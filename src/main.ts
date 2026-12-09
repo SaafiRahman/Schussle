@@ -8,6 +8,7 @@ import { buildWorld } from './render/world.ts';
 import { SkierView } from './render/skierView.ts';
 import { ChaseCamera } from './render/chaseCamera.ts';
 import { Input } from './input.ts';
+import { Speedometer } from './speedometer.ts';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -32,12 +33,13 @@ const cam = new ChaseCamera(window.innerWidth / window.innerHeight);
 
 const hud = {
   timer: document.getElementById('timer')!,
-  speed: document.getElementById('speed')!,
   debug: document.getElementById('debug')!,
   hint: document.getElementById('hint')!,
   finish: document.getElementById('finish')!,
   finishTime: document.getElementById('finish-time')!,
 };
+
+const speedo = new Speedometer(document.getElementById('speedo')!);
 
 const state = createState();
 const prev = createState();
@@ -48,6 +50,7 @@ function restart(): void {
   copyState(state, createState());
   copyState(prev, state);
   recorder.reset();
+  speedo.reset();
   acc = 0;
   cam.snap(state.x, height(state.x, state.z), state.z, state.heading);
   hud.finish.hidden = true;
@@ -76,6 +79,7 @@ function frame(now: number): void {
     const mask = input.mask();
     if (state.started || mask !== 0) recorder.push(mask);
     step(state, mask);
+    speedo.tick(speedOf(state) - speedOf(prev), DT);
     acc -= DT;
     steps++;
   }
@@ -101,7 +105,7 @@ function frame(now: number): void {
   // HUD
   const shownTime = state.finished ? state.finishTime : state.started ? (state.tick + a) / SIM.tickRate : 0;
   hud.timer.textContent = shownTime.toFixed(2);
-  hud.speed.textContent = `${Math.round(speed * 3.6)} km/h`;
+  speedo.update(speed, state.tuck);
   hud.debug.textContent = `${state.tuck ? 'TUCK ' : ''}${state.carve ? 'CARVE ' : ''}${state.skidding ? 'SKID ' : ''}slide ${Math.abs(state.slide).toFixed(1)} m/s`;
   hud.hint.hidden = state.started;
   if (state.finished && hud.finish.hidden) {

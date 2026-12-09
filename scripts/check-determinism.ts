@@ -2,7 +2,7 @@
 // recorded, then the recording is replayed and both runs must finish on the
 // exact same time. Also prints a few feel numbers to compare with the spec.
 // Usage: npm run check
-import { INPUT, createState, speedOf, step } from '../src/sim/skier.ts';
+import { INPUT, createState, speedOf, step, turnRateFor } from '../src/sim/skier.ts';
 import { decodeRLE, encodeRLE } from '../src/sim/replay.ts';
 import { mulberry32 } from '../src/sim/math.ts';
 
@@ -48,17 +48,58 @@ function straightRun(tuck: boolean) {
   console.log(`  ${tuck ? 'tuck  ' : 'normal'}: top ${top.toFixed(1)} m/s (${(top * 3.6).toFixed(0)} km/h), 90% of it after ${t90.toFixed(2)} s`);
 }
 
-function turnTime() {
-  // Cruise straight for 6 s, then hold right: time to turn 90°.
-  const s = createState();
-  for (let i = 0; i < 360; i++) step(s, i === 0 ? INPUT.TUCK : 0);
-  const v0 = speedOf(s);
-  let t = 0;
-  while (s.heading > -Math.PI / 2 && t < 600) {
-    step(s, INPUT.RIGHT);
-    t++;
+function turnTable() {
+  // Full-lock 90° turns started at fixed speeds: time taken and path radius (speed ÷ rate).
+  const modes: [string, number][] = [['normal', 0], ['tuck', INPUT.TUCK], ['carve', INPUT.CARVE]];
+  for (const kmh of [30, 60, 90, 110, 130]) {
+    const v = kmh / 3.6;
+    const cells = modes.map(([name, extra]) => {
+      const s = createState();
+      s.started = true;
+      s.vz = v;
+      let t = 0;
+      while (s.heading > -Math.PI / 2 && t < 600) {
+        step(s, INPUT.RIGHT | extra);
+        t++;
+      }
+      const r = v / turnRateFor(v, extra === INPUT.TUCK, extra === INPUT.CARVE ? 1 : 0);
+      return `${name} ${(t / 60).toFixed(2)}s r=${r.toFixed(1)}m →${Math.round(speedOf(s) * 3.6)}`;
+    });
+    console.log(`  ${String(kmh).padStart(3)} km/h  ${cells.join('   ')}`);
   }
-  console.log(`  90° turn at ${(v0 * 3.6).toFixed(0)} km/h: ${(t / 60).toFixed(2)} s, exit speed ${(speedOf(s) * 3.6).toFixed(0)} km/h`);
+}
+
+function brakeTest() {
+  // From 90 km/h straight downhill: time to drop to 30 km/h, and how far you turn meanwhile.
+  const cases: [string, number][] = [['carve, no steer', INPUT.CARVE], ['carve + steer', INPUT.CARVE | INPUT.RIGHT], ['steer only', INPUT.RIGHT]];
+  for (const [name, mask] of cases) {
+    const s = createState();
+    s.started = true;
+    s.vz = 25;
+    let turned = 0;
+    let t = 0;
+    while (speedOf(s) > 30 / 3.6 && t < 600) {
+      const h0 = s.heading;
+      step(s, mask);
+      let dh = s.heading - h0;
+      if (dh > Math.PI) dh -= 2 * Math.PI;
+      if (dh < -Math.PI) dh += 2 * Math.PI;
+      turned += dh;
+      t++;
+    }
+    const deg = Math.round((Math.abs(turned) * 180) / Math.PI);
+    console.log(`  ${name.padEnd(16)} ${t >= 600 ? 'never drops below 30 km/h in 10 s' : `90→30 km/h in ${(t / 60).toFixed(2)} s, turned ${deg}°`}`);
+  }
+}
+
+function backwardsTest() {
+  // Start stopped, facing straight uphill, no input: should slide down backwards.
+  const s = createState();
+  s.started = true;
+  s.heading = Math.PI;
+  for (let i = 0; i < 180; i++) step(s, 0);
+  const fwd = s.vx * Math.sin(s.heading) + s.vz * Math.cos(s.heading);
+  console.log(`  facing uphill, 3 s no input: ${(speedOf(s) * 3.6).toFixed(0)} km/h, ${fwd < 0 ? 'backwards' : 'forwards'}, moved ${s.z.toFixed(1)} m downhill`);
 }
 
 const a = botRun();
@@ -70,7 +111,12 @@ console.log(`Replay:   finished=${b.finished} time=${b.finishTime.toFixed(4)} s,
 console.log('Feel numbers:');
 straightRun(false);
 straightRun(true);
-turnTime();
+console.log('90° turns at full lock (time, radius, exit km/h):');
+turnTable();
+console.log('Braking:');
+brakeTest();
+console.log('Backwards:');
+backwardsTest();
 
 const same = a.s.finished && a.s.tick === b.tick && a.s.finishTime === b.finishTime && a.s.x === b.x && a.s.vz === b.vz;
 console.log(same ? 'PASS: replay matches exactly' : 'FAIL: replay differs');

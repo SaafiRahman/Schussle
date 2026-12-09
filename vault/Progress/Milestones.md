@@ -8,7 +8,7 @@ Build in order, one per session if possible. Stop at the end of each, summarize,
 
 | # | Milestone | Status |
 |---|---|---|
-| 1 | **Skiing feel prototype**: Vite + Three.js + TS, noisy sloped heightmap, capsule skier, chase camera, all controls, timer, instant restart, all numbers in `src/config.ts`. Most important; stop for the user to tune. | done (2026-12-08), tuning |
+| 1 | **Skiing feel prototype**: Vite + Three.js + TS, noisy sloped heightmap, capsule skier, chase camera, all controls, timer, instant restart, all numbers in `src/config.ts`. Most important; stop for the user to tune. | done (2026-12-08); feel signed off for now |
 | 2 | **Track generator + gameplay**: offline generator → daily track JSON; game loads today's. Gates, trees, rocks, jumps, shortcuts, snow types, checkpoints, collisions, tumbles, penalties, finish screen. | todo |
 | 3 | **Look and feel**: toon shading, outlines, low-poly skier/trees, snow spray, speed FOV, landing shake, wind/carve sounds, 3-2-1 countdown, green/red splits, mobile touch controls. | todo |
 | 4 | **Replays and ghosts**: record inputs per tick, local PB (try/catch around localStorage), ghost of best run, verify replay reproduces exact finish time. | todo |

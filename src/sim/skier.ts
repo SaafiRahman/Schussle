@@ -2,7 +2,7 @@
 // Coordinates: x across the slope, z downhill, heading 0 = straight downhill,
 // direction = (sin h, cos h). Positive steer means "right on screen" (towards -x).
 import { SIM, SKI, TERRAIN } from '../config.ts';
-import { clamp, cos, lerp, sin, wrapAngle } from './math.ts';
+import { clamp, cos, sin, wrapAngle } from './math.ts';
 import { gradient } from './terrain.ts';
 
 export const INPUT = { LEFT: 1, RIGHT: 2, TUCK: 4, CARVE: 8 } as const;
@@ -18,6 +18,7 @@ export interface SkierState {
   steer: number; // smoothed steering, -1 (left) … 1 (right)
   tuck: boolean;
   carve: boolean;
+  carveAmount: number; // 0…1, ramps up while carve is held so taps are gentle
   slide: number; // signed sideways speed relative to the skis (m/s)
   skidding: boolean;
   started: boolean;
@@ -36,6 +37,7 @@ export function createState(): SkierState {
     steer: 0,
     tuck: false,
     carve: false,
+    carveAmount: 0,
     slide: 0,
     skidding: false,
     started: false,
@@ -51,6 +53,27 @@ export function copyState(dst: SkierState, src: SkierState): void {
 
 export function speedOf(s: SkierState): number {
   return Math.sqrt(s.vx * s.vx + s.vz * s.vz);
+}
+
+/**
+ * Full-lock turn rate (rad/s). Turning is defined by radius, which grows with speed²,
+ * so rate = speed ÷ radius (kept between a floor and a cap for slow-speed handling).
+ * Tuck widens the radius, carve tightens it: both scale the whole speed curve.
+ */
+export function turnRateFor(speed: number, tuck: boolean, carveAmount: number): number {
+  const radius = SKI.radiusMin + SKI.radiusGrowth * speed * speed;
+  const base = clamp(speed / radius, SKI.turnRateMin, SKI.turnRateMax);
+  const mul = (tuck ? SKI.tuckRadiusMul : 1) * (1 + (SKI.carveRadiusMul - 1) * carveAmount);
+  return base / mul;
+}
+
+/**
+ * Theoretical top speed (m/s) pointing straight down the base-grade slope, where the
+ * slope's push equals drag + friction. Real top speed varies a little with the bumps.
+ */
+export function topSpeed(tuck: boolean): number {
+  const push = SKI.downhillAccel * (tuck ? SKI.tuckAccelMul : 1) - SKI.snowFriction;
+  return Math.sqrt(push / (SKI.drag * (tuck ? SKI.tuckDragMul : 1)));
 }
 
 const grad = { x: 0, z: 0 };
@@ -73,19 +96,31 @@ export function step(s: SkierState, input: number): void {
   const target = (right ? 1 : 0) - (left ? 1 : 0);
   const rate = target === 0 ? SKI.steerReturn : SKI.steerRise;
   s.steer += clamp(target - s.steer, -rate * DT, rate * DT);
+  // Carve builds up over carveRise seconds and fades over carveRelease.
+  const carveRate = s.carve ? 1 / SKI.carveRise : 1 / SKI.carveRelease;
+  s.carveAmount += clamp((s.carve ? 1 : 0) - s.carveAmount, -carveRate * DT, carveRate * DT);
+  const carve = s.carveAmount;
 
   const speed = speedOf(s);
-  let turnRate = lerp(SKI.turnRateSlow, SKI.turnRateFast, clamp(speed / SKI.turnSpeedRef, 0, 1));
-  if (s.tuck) turnRate *= SKI.tuckSteerMul;
-  if (s.carve) turnRate *= SKI.carveTurnMul;
-  s.heading = wrapAngle(s.heading - s.steer * turnRate * DT);
+  let turn = s.steer * turnRateFor(speed, s.tuck, carve);
+  // Slip-angle limit: the skis can't point further than maxSlip away from the direction
+  // of travel, so you can't spin on the spot at speed. Steering into the slide fades out.
+  if (speed > SKI.pivotSpeed) {
+    const c = cos(s.heading);
+    const sn = sin(s.heading);
+    const slipSin = (s.vx * c - s.vz * sn) / speed; // sine of the slip angle
+    const backwards = s.vx * sn + s.vz * c < 0; // skiing backwards flips which way the slide grows
+    const maxSin = SKI.maxSlipSin + (SKI.carveMaxSlipSin - SKI.maxSlipSin) * carve;
+    if (turn * slipSin * (backwards ? -1 : 1) > 0) turn *= clamp((maxSin - Math.abs(slipSin)) / (maxSin * 0.35), 0, 1);
+  }
+  s.heading = wrapAngle(s.heading - turn * DT);
 
   const dx = sin(s.heading);
   const dz = cos(s.heading);
   const nx = dz; // perpendicular to the skis
   const nz = -dx;
 
-  // Split velocity into along-ski (forward) and across-ski (slide) parts.
+  // Split velocity into along-ski (forward, negative = backwards) and across-ski (slide) parts.
   let vf = s.vx * dx + s.vz * dz;
   let vs = s.vx * nx + s.vz * nz;
 
@@ -93,27 +128,28 @@ export function step(s: SkierState, input: number): void {
   gradient(s.x, s.z, grad);
   const along = -(grad.x * dx + grad.z * dz);
   let push = (SKI.downhillAccel * along) / TERRAIN.grade;
-  if (s.tuck && push > 0) push *= SKI.tuckAccelMul;
+  if (s.tuck && push * (vf !== 0 ? vf : 1) > 0) push *= SKI.tuckAccelMul; // tuck helps whichever way you're going
   vf += push * DT;
 
   // Drag (∝ speed²), snow friction, carve brake.
   const dragK = s.tuck ? SKI.drag * SKI.tuckDragMul : SKI.drag;
   vf -= dragK * speed * vf * DT;
-  const decel = SKI.snowFriction + (s.carve ? SKI.carveBrake : 0);
+  const decel = SKI.snowFriction + SKI.carveBrake * carve;
   vf -= Math.sign(vf) * Math.min(Math.abs(vf), decel * DT);
 
   // Grip: redirect sideways motion into forward motion, up to the grip limit.
   const absVs = Math.abs(vs);
-  const grip = SKI.gripAccel * (s.carve ? SKI.carveGripMul : 1) * DT;
+  const switchMul = vf < 0 ? SKI.switchGripMul : 1;
+  const grip = SKI.gripAccel * (1 + (SKI.carveGripMul - 1) * carve) * switchMul * DT;
   let rest = absVs - Math.min(absVs, grip);
-  if (vf > 0) vf = Math.sqrt(vf * vf + SKI.gripEfficiency * (absVs * absVs - rest * rest));
+  if (vf !== 0) vf = Math.sign(vf) * Math.sqrt(vf * vf + SKI.gripEfficiency * (absVs * absVs - rest * rest));
   // Anything left over is a skid: it bleeds off and drags the skier down.
   if (rest > 0) {
     rest -= Math.min(rest, SKI.skidBrake * DT);
-    vf -= Math.min(vf > 0 ? vf : 0, SKI.skidDrag * rest * DT);
+    vf -= Math.sign(vf) * Math.min(Math.abs(vf), SKI.skidDrag * rest * DT);
   }
   vs = vs < 0 ? -rest : rest;
-  if (vf < 0) vf = 0; // no skiing backwards: point downhill to get going again
+  if (!SKI.allowBackwards && vf < 0) vf = 0; // backwards off: point downhill to get going again
 
   s.slide = vs;
   s.skidding = rest > SKI.skidThreshold;

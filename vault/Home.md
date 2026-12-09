@@ -4,7 +4,7 @@ updated: 2026-12-08
 ---
 # Skidle
 
-**Status (2026-12-08):** Milestone 1 (skiing feel prototype) done, waiting for the user to playtest and tune. Next: Milestone 2.
+**Status (2026-12-08):** Milestone 1 done; feel tuned over three playtests and signed off for now. Next: Milestone 2 (track generator + gameplay), plan pending approval.
 
 A daily downhill ski speedrun game in the browser. One new mountain per day, the same for everyone, with a global leaderboard and a daily TikTok overlay video of the top runs.
 
