@@ -1,0 +1,12 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd3ff; touch-action: none; user-select: none; -webkit-user-select: none; }
+#game { display: block; width: 100vw; height: 100vh; }
+#hud { position: fixed; inset: 0; pointer-events: none; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; text-shadow: 0 2px 0 rgba(20, 40, 80, 0.55); }
+#timer { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); font-size: 44px; font-weight: 900; font-variant-numeric: tabular-nums; }
+#speed { position: absolute; bottom: 18px; left: 20px; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#debug { position: absolute; bottom: 20px; right: 20px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; opacity: 0.85; text-align: right; }
+#hint { position: absolute; top: 38%; width: 100%; text-align: center; font-size: 18px; font-weight: 600; line-height: 1.7; }
+#hint b { font-size: 30px; font-weight: 900; }
+#finish { position: absolute; top: 30%; width: 100%; text-align: center; font-weight: 900; }
+#finish .label { font-size: 28px; letter-spacing: 6px; }
+#finish-time { font-size: 72px; font-variant-numeric: tabular-nums; }
+#finish .small { font-size: 18px; font-weight: 600; }

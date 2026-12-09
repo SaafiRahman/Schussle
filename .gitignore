@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.local
+.DS_Store
+
+# Obsidian per-user state
+vault/.obsidian/workspace*.json
+vault/.obsidian/cache

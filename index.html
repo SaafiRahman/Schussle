@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Skidle</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div id="timer">0.00</div>
+      <div id="speed"></div>
+      <div id="debug"></div>
+      <div id="hint">
+        <b>Press any control to start</b><br />
+        A/D or ←/→ steer · W/↑ tuck · S/Space carve · R restart
+      </div>
+      <div id="finish" hidden>
+        <div class="label">FINISH</div>
+        <div id="finish-time"></div>
+        <div class="small">R to restart</div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

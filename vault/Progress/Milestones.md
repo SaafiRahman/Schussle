@@ -1,0 +1,19 @@
+---
+tags: [progress]
+updated: 2026-12-08
+---
+# Milestones
+
+Build in order, one per session if possible. Stop at the end of each, summarize, explain how to run it, update the vault.
+
+| # | Milestone | Status |
+|---|---|---|
+| 1 | **Skiing feel prototype**: Vite + Three.js + TS, noisy sloped heightmap, capsule skier, chase camera, all controls, timer, instant restart, all numbers in `src/config.ts`. Most important; stop for the user to tune. | done (2026-12-08), tuning |
+| 2 | **Track generator + gameplay**: offline generator → daily track JSON; game loads today's. Gates, trees, rocks, jumps, shortcuts, snow types, checkpoints, collisions, tumbles, penalties, finish screen. | todo |
+| 3 | **Look and feel**: toon shading, outlines, low-poly skier/trees, snow spray, speed FOV, landing shake, wind/carve sounds, 3-2-1 countdown, green/red splits, mobile touch controls. | todo |
+| 4 | **Replays and ghosts**: record inputs per tick, local PB (try/catch around localStorage), ghost of best run, verify replay reproduces exact finish time. | todo |
+| 5 | **Leaderboard**: Supabase; display name (no login) + random device ID; submit time + inputs; today's top 100 and your rank. | todo |
+| 6 | **Overlay video page**: `/replay` loads a date's top N, simulates all at once, colored trails at 1080×1920, winner glows, top 3 named, crash graveyard; record via `captureStream()` + `MediaRecorder` or Playwright. | todo |
+| 7 | **Deploy**. | todo |
+
+Session logs: [[2026-12-08]].
