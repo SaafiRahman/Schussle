@@ -1,28 +1,14 @@
 // All tunable numbers for Skidle. Units: metres, seconds, radians unless noted.
-// Tuning history lives in vault/Tuning.md.
+// Tuning history lives in vault/Tuning.md. Track generator numbers live in src/gen/genConfig.ts.
 
 export const SIM = {
   tickRate: 60, // simulation ticks per second (fixed; changing it changes every replay)
 };
 
-export const TERRAIN = {
-  seed: 20261208, // terrain noise seed (Milestone 2 will derive this from the date)
-  courseLength: 800, // metres from start line to finish line, downhill
-  startZ: 0, // z of the start line (downhill is +z)
-  halfWidth: 40, // half-width of the skiable corridor before the side walls rise
-  grade: 0.3, // base slope: metres of drop per metre downhill (0.3 ≈ 17°)
-  noiseLarge: 4.0, // height (m) of big rolling bumps
-  noiseLargeCell: 110, // size (m) of big bumps
-  noiseSmall: 1.2, // height (m) of small bumps
-  noiseSmallCell: 28, // size (m) of small bumps
-  wallSteepness: 0.04, // how fast the side walls rise outside the corridor (height = k × distance²)
-  hardLimit: 75, // |x| beyond which the skier is stopped like hitting a fence
-};
-
 export const SKI = {
-  downhillAccel: 15, // m/s² of push when pointing straight down the base-grade slope
-  snowFriction: 0.4, // m/s² constant friction from the snow
-  drag: 0.02, // air drag coefficient (decel = drag × speed²); sets normal top speed ≈ 27 m/s
+  downhillAccel: 15, // m/s² of push when pointing straight down a slope of refGrade
+  refGrade: 0.3, // slope (drop per metre) at which downhillAccel applies; steeper pushes more
+  drag: 0.014, // air drag coefficient (decel = drag × speed²); sets normal top speed ≈ 32 m/s
   tuckAccelMul: 1.1, // tuck multiplies downhill push by this
   tuckDragMul: 0.65, // tuck multiplies drag by this (≈30% higher top speed)
   // Turning works by radius: radius = radiusMin + radiusGrowth × speed², so turns widen
@@ -51,14 +37,51 @@ export const SKI = {
   carveGripMul: 0.8, // full carve multiplies grip by this, so carving slides more
 };
 
+// Snow types: friction (m/s² of constant slowdown) and grip multiplier.
+export const SNOW = {
+  groomed: { friction: 0.4, grip: 1.0 }, // on the piste: fast and predictable
+  powder: { friction: 3.0, grip: 1.25 }, // off-piste and tree runs: slower, more grip
+  ice: { friction: 0.15, grip: 0.55 }, // patches on fast sections: fast, slides easily
+};
+
+export const AIR = {
+  gravity: 20, // m/s² while airborne (arcade: stronger than real 9.8 so jumps feel snappy, not floaty)
+  absorb: 3, // m/s of upward speed the legs soak up when leaving the ground over bumps (not kickers)
+  stickGap: 0.06, // metres the ground may fall away per tick before you leave it (stops crest hops)
+  mogulPull: 4, // × gravity while airborne over moguls (keeps the hops short)
+  mogulHop: 2.2, // m/s: most upward speed you leave a mogul with (a little hop off each crest, no boost)
+  steerMul: 0.5, // turn rate multiplier in the air; air steering turns your direction of travel too
+  // Landing boost grows with air time: landBoost + boostPerAirSecond × (air time − boostMinAir).
+  landBoost: 0.04, // boost (fraction of speed) for a jump of exactly boostMinAir (0.04 = +4 %)
+  boostPerAirSecond: 0.13, // extra boost per second in the air beyond boostMinAir
+  maxBoost: 0.2, // the boost never exceeds this (+20 %)
+  boostMinAir: 0.3, // seconds in the air needed for any boost (no boosts off small bumps)
+};
+
+export const CRASH = {
+  skierRadius: 0.45, // collision radius of the skier (m)
+  tumbleTime: 0.8, // seconds of tumbling with no control
+  keepSpeed: 0.3, // fraction of speed kept when you hit something
+  tumbleDecel: 12, // m/s² slowdown while tumbling
+  fenceMargin: 15, // metres past the valley walls where an invisible fence stops you
+  fallMargin: 2.5, // metres past a cliff edge where you're committed to falling off
+  fallTime: 0.9, // seconds of falling before you respawn (the timer keeps running)
+  respawnSpeed: 6, // m/s you set off with after respawning at the last gate
+};
+
+export const RACE = {
+  missedGatePenalty: 1.5, // seconds added per missed gate
+};
+
 export const CAMERA = {
+  vertLag: 0.12, // seconds: camera height and look point follow the skier's height this smoothly (hides bump jitter)
   distMin: 6.5, // distance behind the skier at standstill
   distMax: 9.5, // distance behind at speedForMax
   heightMin: 3.0, // height above the skier at standstill
   heightMax: 3.8, // height above at speedForMax
   fovMin: 62, // vertical field of view (degrees) at standstill
   fovMax: 84, // field of view at speedForMax
-  speedForMax: 32, // speed (m/s) where the camera reaches its max pull-back and FOV
+  speedForMax: 38, // speed (m/s) where the camera reaches its max pull-back and FOV
   posLag: 0.12, // camera position lag (seconds to close ~63% of the gap)
   dirLag: 0.18, // how slowly the camera swings round behind a turn (seconds)
   fovLag: 0.35, // how slowly the FOV follows speed (seconds)
@@ -69,11 +92,11 @@ export const CAMERA = {
 export const VISUAL = {
   maxLean: 0.55, // radians the skier leans into a full-lock turn at speed
   leanFullSpeed: 26, // speed (m/s) at which the lean reaches maxLean
-  treeDensity: 1 / 70, // trees per m² off-piste (render only for now)
-  poleSpacing: 20, // metres between course-edge poles
+  decorTreeDensity: 1 / 90, // scenery-only trees per m² beyond the valley walls
+  poleSpacing: 25, // metres between piste-edge marker poles
 };
 
 export const HUD = {
-  speedBarMax: 150, // km/h at the right end of the speedometer bar
+  speedBarMax: 180, // km/h at the right end of the speedometer bar
   accelSmoothing: 0.25, // seconds of smoothing on the acceleration readout (lower = twitchier)
 };

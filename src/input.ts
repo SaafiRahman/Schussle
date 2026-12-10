@@ -30,6 +30,7 @@ export class Input {
     });
 
     const onTouch = (e: TouchEvent) => {
+      if (e.target instanceof Element && e.target.closest('#admin')) return; // let the admin picker work
       e.preventDefault();
       this.touches.clear();
       for (const t of Array.from(e.touches)) {

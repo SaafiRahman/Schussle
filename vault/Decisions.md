@@ -1,10 +1,97 @@
 ---
 tags: [log]
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 # Decisions
 
 Dated log: decision, options considered, why. Newest first.
+
+## 2026-12-10 (later): Middle gravity, little mogul hops
+- **Decision:** gravity 20 (between the old 16 and 26). Moguls: take-off speed capped at 2.2 m/s and 4× gravity while airborne over them → many short hops, soft landings, no boost. Camera height/look point smoothed (0.12 s).
+- **Options:** grip that keeps you on the snow (tried: all-or-nothing, either 0 hops or 1.5–4 m launches).
+- **Why:** user: with grip "you don't jump at all… your camera's just shaking"; wants "little hops on the moguls" and airtime between the old and the 26 m/s² version.
+
+## 2026-12-10: Heavier air gravity; moguls keep you on the snow (superseded the same day)
+- **Decision:** air gravity 16 → 26 m/s², jump boost rescaled to air time (boostMinAir 0.25 s, +14 %/s) so jumps pay the same. Mogul fields add 0.4 m to the stick gap (you ride the bumps). Ordinary bumps soak up 3 m/s of launch speed; kickers keep full launch.
+- **Options:** only more gravity (measured: moguls still 86–99 % airborne at 90–120 km/h with any gravity up to 28, the bumps curve away faster than any gravity); smaller/longer moguls (lose the mogul feel).
+- **Why:** user on Wednesday's moguls: "so much airtime… you don't really even get to bump", and "the gravity of our game is way too floaty overall".
+
+## 2026-12-10: Terrain types (overhaul stage B), plus a ridge type
+- **Decision:** stretches of the course (90–180 m) get a terrain type: forest trail (narrower, dense trees up to the edge, walls), mogul field (regular bumps, nothing on the piste, no kickers), open bowl (1.8× wide, sparse obstacles, walls), narrow chute (half width, steep walls, rocks on the walls only), and **ridge** (0.45× width, cliff drops on both sides 1.5 m past the piste, zero obstacles). 1–4 per day, by difficulty; chutes from difficulty 0.4, ridges from 0.25, moguls from 0.2. Ridges, chutes and bowls stay off hairpins and shortcuts.
+- **Options:** terrain types as whole-day themes; ridge as a variant of the existing cliffside edges.
+- **Why:** user asked for the four types, and added the ridge: "no trees or rocks… cliffs on both sides… the difficulty comes from just not falling off the sides".
+
+## 2026-12-10: Shortcuts are hinted, not signposted; skipped gates are shown
+- **Decision:** no big "SHORTCUT" sign or orange entrance poles. The entrance is hinted by faint ski tracks of earlier skiers peeling off into it and one small wooden stake. The 3 skippable gates keep their small orange caps. Taking a shortcut shows "Shortcut! Skipped N gates"; the finish screen says "Skipped N gates (shortcut)".
+- **Options:** keep the sign; no hint at all; require gates on the shortcut path.
+- **Why:** user took Tuesday's shortcut and thought the game had forgotten missed gates (skipping is legal but nothing said so). User wants the shortcut "more subtle… but there should be some hint".
+
+## 2026-12-10: Track generation overhaul: sections, corners, terrain types
+- **Decision:** courses are built from sections (like racing-game track pieces). Corner types: hairpins, S-curves/chicanes, long sweepers, straights. Terrain types: forest trail, mogul field, open bowl, narrow chute (plus the current groomed piste). The route becomes a free 2D path so real hairpins/switchbacks across the slope are possible.
+- **Options:** keep the x(z) route and fake hairpins with the tightest swerves (less work, less dramatic).
+- **Why:** user: tracks feel like "a straight line down to the bottom, and then there's just obstacles in the way"; wants traditional racing corners and varied terrain.
+
+## 2026-12-10: Planning validation bot + gate repair (generatorVersion 6)
+- **Decision:** replace the reactive bot with a planner (racing line through gate windows + speed profile from curvature and grip + backward braking pass). If the bot only misses gates, move those gates towards its line (up to 3 rounds) instead of rerolling. Shortcut rule: save ≥ 0.5 s (no upper limit). Time tolerance tightened to 90–110 % of target.
+- **Options:** keep patching the reactive bot (more caution levels, more rerolls).
+- **Why:** the reactive bot's time varied ±2 s on the same line, so shortcut checks passed by chance and hard days needed 30–50 rerolls. Now 53 of 56 test dates pass first try, none fail; the bot's time is a usable par.
+
+## 2026-12-10: Jump boost grows with air time
+- **Decision:** boost = 4 % + 8 % per second of air beyond 0.35 s, max 20 %. Replaces the flat +6 %.
+- **Why:** user: the longer you're in the air, the bigger the boost should be.
+- **Knock-on:** bigger boosts plus the +20 % speed made the main-route detour beside shortcuts too sharp for the validation bot; shortcut spans scaled ×1.19 ([130, 200] → [155, 240] m), generatorVersion 5.
+
+## 2026-12-10: Top speed +20 %, tracks scaled to match (generatorVersion 4)
+- **Decision:** drag 0.02 → 0.014 (normal ≈ 116 km/h, tuck ≈ 151 km/h). The generator's expected speed 21 → 25 m/s and bend spacing ×1.19, so gates and bends keep the same rhythm in seconds.
+- **Why:** user: hits max speed too often, "it's just fun to go fast". Without scaling, the faster skier met bends and gates sooner and the bot failed most hard days.
+- **Bot:** its safe bend speed now also respects grip (v²/r ≤ 0.85 × gripAccel); above the old top speed a full-lock turn skids. It also steers in the air now that air steering turns your direction (hands off, it drifted off line).
+
+## 2026-12-10: Admin day picker only in dev or with ?admin
+- **Decision:** the track picker shows when running `npm run dev` or when the URL has `?admin`; a normal production visit never shows it.
+- **Why:** the user wants to try every generated map easily; players should only see today's. No login or real admin auth yet (accounts are out of scope); `?date=` already worked before, so this exposes nothing new.
+
+## 2026-12-10: Jumps = always a small boost, simple air steering
+- **Decision:** every jump (≥ 0.35 s of air) gives +6 % speed on landing, with no landing losses. In the air you only steer left/right (0.5× the ground turn rate), and steering turns your direction of travel too.
+- **Options:** first built a pitch model (W/S tip the skis, landing graded on pitch and slip, boost up to +15 %, bad landings cost speed, an in-air gauge). The user tried the idea and found it too complex.
+- **Why:** user: "keep it simple… it should always just give you a small speed boost every time you take a jump."
+
+## 2026-12-10: Shortcut taken = nearer its line than the route's
+- **Decision:** at the shortcut's decision line you've taken it if you're closer to its centre line than to the route's. The old extra rule (inside its corridor, ±4–6 m) is gone.
+- **Why:** drifting out of a narrow gully at the decision line turned every gate along the detour into a penalty: the likely cause of "forced to miss ~4 gates" in playtest 2.
+
+## 2026-12-10: Closer gates, 3 per shortcut (generatorVersion 3)
+- **Decision:** gates 1.1 s apart (was 1.3), offset [2, 4.5] m (was [3, 8.5]), no extra push-out beside shortcuts; each shortcut detour gets exactly 3 skippable gates; spacing restarts after a jump landing or shortcut instead of dropping gates. Detour bulge [30, 40] m (was [26, 36]) so shortcuts still save time. Landing zone [40, 50] m by difficulty.
+- **Options:** 2 gates per detour (left 100+ m gaps); landing zone 30 m (bot missed the gate after a jump while landing).
+- **Why:** playtest 2: gates too far apart and too far off the line, and a shortcut made you skip 5–7 gates.
+
+## 2026-12-08: Missed gate = +1.5 s
+- **Decision:** lowered from +2 s to +1.5 s (user's call after the first M2 playtest). Skipping a gate on purpose for a faster line is allowed and part of route-finding.
+- **Options:** +5 s (skipping never pays), +3 s, keep +2 s.
+
+## 2026-12-08: Cliffside mountain, mixed by day; fall = respawn at the last gate
+- **Decision:** the course is split into sections with a wall or a drop on each side. Easy days are mostly a mountainside with one drop; hard days get ridge sections (drops both sides); some easy sections are plain valleys. Past the drop edge the ground falls ~70 m. Skiing more than 2.5 m past the edge = fall: ~1 s of falling, then respawn just past the last gate reached, at 6 m/s, with the timer still running.
+- **Options:** pure cliffside, pure ridge; respawn every ~5 s, only at split lines, or at every gate (chosen: every gate, forgiving).
+- **Why:** the user pictured a cliffside with a risk of falling off, not a valley. The bot validation also fails a track if the bot falls.
+
+## 2026-12-08: Harder tracks
+- **Decision:** narrower gates (10 → 6 m), gates further off the line, 2–5 jumps (±1 per day, heights vary per jump), denser piste obstacles on hard days (1/900 → 1/260 per m²) with a tighter clear line. The generator then skis every line with the bot and removes only the obstacles it hits, so a clean line always exists. Shoulders before a drop keep only 15 % of the off-piste trees so edges stay open.
+- **Why:** user found the first tracks far too easy: too few obstacles and jumps.
+
+## 2026-12-08: Shortcuts = main route detours, with skippable gates
+- **Decision:** the generator picks shortcut spans first, then swings the main route out into a wide detour there (`bulge`); the shortcut keeps the direct line (straightened). Gates along the detour can be skipped without penalty by whoever takes the shortcut. "Taken" = crossing the shortcut's widest point nearer its centre line than the route's; gates before that wait (pending) until it's decided.
+- **Options tried:** shortcuts cutting existing bends (saved ~0 s or lost time: the gentle bends are nearly straight); no gates alongside shortcuts (main route was then *faster*).
+- **Why:** the brief wants shortcuts that save 1–3 s if clean. The bot measures each shortcut and the track is rerolled unless every one saves 0.5–3.5 s and is clean.
+
+## 2026-12-08: Cliffs are drop-offs, landing loss by angle
+- **Decision:** cliff = the ground falls away at an edge and recovers over 60 m (no run-up ramp), with soft sides. Landing loss depends on how much steeper you fall than the slope you land on (`landTolerance`, `lossPerSlope`), plus a sideways-landing loss. Speed is fully kept in the air (no air drag). Air steering is weak (0.2) so mid-air steering can't easily ruin landings.
+- **Why:** first versions made every jump cost 25–50 % of speed (speed-based impact, air drag, kicker run-ups that slowed you), contradicting "speed is kept in the air".
+
+## 2026-12-08: Validation bot with caution levels
+- **Decision:** the bot aims at the inside of each gate, steers by its velocity, brakes for turns it can't make (radius model), and retries at lower "caution" speeds before declaring a track unskiable.
+- **Why:** the bot must prove a track is finishable, not race it; a single fast bot rerolled good tracks.
+
+## 2026-12-08: Track format and world
+- **Decision:** `src/track/types.ts` defines the JSON. Route and shortcut lines are sampled `x(z)` paths (monotonic downhill). Terrain = base grade + noise (calmer on piste) + valley rise off-piste + walls, built by `createWorld(track)` in `src/sim/world.ts`, shared by game, bot and Node. Physics constants stay in `src/config.ts`; terrain shape comes from the track file, so old tracks keep their shape when the generator changes.
 
 ## 2026-12-08: Skiing backwards allowed
 - **Decision:** forward speed along the skis may go negative, so facing uphill slides you down backwards. Grip, drag, skid and the slip limit work in both directions. On by default (`allowBackwards`), with a `switchGripMul` knob (1.0 = no penalty).

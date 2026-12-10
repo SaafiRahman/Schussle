@@ -39,13 +39,32 @@ export class SkierView {
     scene.add(this.shadow);
   }
 
-  update(x: number, y: number, z: number, heading: number, steer: number, speed: number, tuck: boolean, carve: boolean): void {
+  /**
+   * groundY: snow height under the skier (for the shadow). tumble: 0…1 progress of a crash
+   * tumble (0 = upright). airborne: tilts the body back a little in the air.
+   */
+  update(
+    x: number, y: number, z: number, groundY: number, heading: number, steer: number, speed: number,
+    tuck: boolean, carve: boolean, airborne: boolean, tumble: number, blink: boolean,
+  ): void {
     this.root.position.set(x, y, z);
     this.root.rotation.y = heading;
     const speedT = Math.min(speed / VISUAL.leanFullSpeed, 1);
-    this.lean.rotation.z = steer * VISUAL.maxLean * (0.35 + 0.65 * speedT) * (carve ? 1.3 : 1);
-    this.body.scale.y = tuck ? 0.72 : 1;
-    this.body.rotation.x = tuck ? 0.45 : carve ? -0.15 : 0.08;
-    this.shadow.position.set(x, y + 0.03, z);
+    if (tumble > 0) {
+      // Cartoon cartwheel: two full rolls while sliding.
+      this.lean.rotation.z = tumble * Math.PI * 4;
+      this.lean.position.y = Math.sin(tumble * Math.PI) * 0.6;
+      this.body.rotation.x = 0;
+      this.body.scale.y = 1;
+    } else {
+      this.lean.position.y = 0;
+      this.lean.rotation.z = steer * VISUAL.maxLean * (0.35 + 0.65 * speedT) * (carve ? 1.3 : 1) * (airborne ? 0.3 : 1);
+      this.body.scale.y = tuck ? 0.72 : 1;
+      this.body.rotation.x = airborne ? -0.25 : tuck ? 0.45 : carve ? -0.15 : 0.08;
+    }
+    this.root.visible = !blink;
+    const h = Math.max(0, y - groundY);
+    this.shadow.position.set(x, groundY + 0.03, z);
+    this.shadow.scale.setScalar(1 / (1 + h * 0.3));
   }
 }

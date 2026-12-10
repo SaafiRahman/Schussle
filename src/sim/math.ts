@@ -77,3 +77,34 @@ export function valueNoise(x: number, z: number, cell: number, seed: number): nu
   const d = hash2(ix + 1, iz + 1, seed);
   return lerp(lerp(a, b, ux), lerp(c, d, ux), uz);
 }
+
+/** Hermite smoothstep: 0 at e0, 1 at e1. */
+export function smoothstep(e0: number, e1: number, v: number): number {
+  const t = clamp((v - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/** FNV-1a hash of a string → unsigned 32-bit int (used to seed from a date). */
+export function hashString(str: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/** atan(v) for any v: polynomial on [-1, 1] (max error ~0.001 rad), reflected outside. */
+export function atan(v: number): number {
+  if (v > 1) return HALF_PI - atan(1 / v);
+  if (v < -1) return -HALF_PI - atan(1 / v);
+  const a = Math.abs(v);
+  return v * (PI / 4 + 0.273 * (1 - a));
+}
+
+/** Angle of the vector (y, x) like Math.atan2(y, x), built on our atan (error ~0.001 rad). */
+export function atan2(y: number, x: number): number {
+  if (x > 0) return atan(y / x);
+  if (x < 0) return y >= 0 ? atan(y / x) + PI : atan(y / x) - PI;
+  return y > 0 ? HALF_PI : y < 0 ? -HALF_PI : 0;
+}

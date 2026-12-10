@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "gen": "node --experimental-strip-types --no-warnings scripts/generate.ts",
     "check": "node --experimental-strip-types --no-warnings scripts/check-determinism.ts"
   },
   "dependencies": {

@@ -1,6 +1,6 @@
 ---
 tags: [design, feel]
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 # Skiing Feel
 
@@ -20,8 +20,8 @@ updated: 2026-12-08
 - **Skis grip:** you go where the skis point, little sideways slide. Turning too hard at high speed → **skid**: sideways slide, speed loss, spray.
 - **Slip limit:** the skis can't point more than ~37° away from where you're travelling (~64° while carving), so you can't pivot on the spot at speed. Carve builds up over ~0.3 s.
 - **Backwards (switch):** facing uphill, you slide down backwards; same grip and steering (A/D still curve your travel left/right on screen). Toggle `allowBackwards`, tune `switchGripMul`.
-- **Air drag** ∝ speed², giving a natural top speed. Tuck lowers drag (~30% higher top speed).
-- **Jumps:** speed kept in the air. Landing aligned with the slope keeps momentum; flat or sideways landing loses a big chunk.
+- **Air drag** ∝ speed², giving a natural top speed: ≈ 116 km/h normal, ≈ 151 km/h in tuck (raised 20 % on 2026-12-10 because going fast is fun). Tuck lowers drag (~30% higher top speed).
+- **Jumps:** speed kept in the air. A/D steer in the air (half the ground turn rate) and turn your direction of travel, not just the skis. Air gravity 20 m/s² (kickers give 0.7–1 s of air). **Every landing after ≥ 0.3 s of air gives a speed boost that grows with air time** (+4 % at 0.3 s, +13 % per extra second, max +20 %; a typical 0.8 s jump ≈ +10 %), no landing losses and no landing judgment. HUD shows "Jump boost +5 km/h". Legs absorb 3 m/s of launch over ordinary bumps (not kickers); over moguls you leave each crest with at most 2.2 m/s upward and are pulled down 4× harder while airborne, so you get lots of little hops (0.15–0.35 s), with soft landings and no boost. The camera smooths its height so bumps don't shake the view.
 - **Snow types:** groomed = fast, predictable; powder = slower, more grip; ice = fast, less grip. (Not in M1.)
 
 ## Target numbers
@@ -37,3 +37,6 @@ updated: 2026-12-08
 
 ## Game feel
 HUD speedometer (speed, acceleration, normal/tuck top-speed marks, peak). Camera pulls back and widens FOV with speed, follows with slight lag; snow spray on carve/skid; small shake on hard landings; wind and carving sounds scale with speed; 3-2-1 countdown; live timer; split checkpoints (1 on short days, 2–3 on long), green if ahead of PB, red if behind.
+
+## Falling off (2026-12-08)
+More than 2.5 m past a cliff edge = you fall: about 1 s, then respawn just past the last gate you reached, pointing along the line at 6 m/s. The timer keeps running. Numbers: `CRASH.fallMargin`, `fallTime`, `respawnSpeed`. Missed gate: +1.5 s (`RACE.missedGatePenalty`).

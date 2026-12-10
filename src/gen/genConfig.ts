@@ -1,0 +1,168 @@
+// All track generator numbers. Changing anything here changes future tracks only:
+// already-generated files in public/tracks/ stay as they are. Bump `version` when the
+// output for the same date would change.
+// "easy"/"hard" pairs are blended by the day's difficulty (0 … 1).
+
+export const GEN = {
+  version: 9, // 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
+
+  // Day settings by weekday (0 = Sunday … 6 = Saturday). seconds = target run length.
+  weekdays: [
+    { difficulty: 0.6, seconds: 36, twist: 'chaos' }, // Sunday: chaos day (fog, extra ice)
+    { difficulty: 0.1, seconds: 26, twist: 'none' }, // Monday: easiest
+    { difficulty: 0.25, seconds: 30, twist: 'none' },
+    { difficulty: 0.4, seconds: 34, twist: 'none' },
+    { difficulty: 0.55, seconds: 38, twist: 'none' },
+    { difficulty: 0.7, seconds: 42, twist: 'none' },
+    { difficulty: 0.9, seconds: 54, twist: 'none' }, // Saturday: the long, hard run
+  ],
+  secondsJitter: 3, // ± random seconds added to the weekday's target length
+  expectedSpeed: 25, // m/s first guess of average speed, to turn seconds into metres (bot corrects it)
+  routeStep: 2, // metres of arc length between route samples
+
+  // The route is built from sections, like track pieces. Headings are measured from the fall
+  // line (0 = straight downhill); the route never points uphill.
+  route: {
+    preStart: 80, // metres of route above the start line
+    startStraight: 45, // straight after the start
+    finishStraight: 45, // straight before the finish
+    runOut: 160, // route continues this far past the finish
+    maxHeading: 1.4, // rad (~80°): steepest the route may cut across the slope
+    xSoft: 70, // beyond this |x| (m), corners turn back towards the middle
+    xMax: 200, // routes wandering further sideways are rejected
+    separation: 12, // extra metres between corridor edges of route parts that aren't neighbours
+    // Chance of each section type, [easy, hard].
+    weights: { straight: [0.3, 0.12], sweeper: [0.4, 0.2], scurve: [0.22, 0.36], hairpin: [0.12, 0.4] },
+    straight: { length: [40, 90] }, // straights also ease the heading back towards the fall line
+    sweeper: { radius: [100, 60], heading: [0.6, 1.05] }, // long constant bend to a new heading (rad)
+    scurve: { radius: [40, 24], heading: [0.75, 1.1], arcs: [2, 3], gap: [10, 22] }, // alternating bends
+    hairpin: { radius: [26, 18], heading: [1.2, 1.4], entryRadius: 30, traverse: [40, 70] }, // traverse, tight turn through the fall line, traverse back
+  },
+
+  terrain: {
+    grade: [0.27, 0.33], // [easy, hard] base slope (drop per metre)
+    pisteHalfWidth: [17, 15], // [easy, hard] groomed corridor half-width (keep > gate offset + width/2 + ~5)
+    bank: 10, // metres beyond the piste over which the benched corridor blends into the mountain
+    pisteNoise: 2.0, // bump height on the piste (m)
+    offPisteNoise: 5.0, // bump height off-piste (m)
+    noiseCell: 75, // bump size (m)
+    detailNoise: 0.45, // small bumps everywhere (m)
+    detailCell: 18,
+    valleyCurve: 0.004, // off-piste rises by k × distance² beyond the piste edge
+    valleyHalfWidth: 65, // distance from the route where steep walls start
+    wallSteepness: 0.05,
+    mogulHeight: 0.55, // bump height in mogul fields (m, ±)
+    mogulSpacing: 5.5, // metres between moguls
+    ridgeShoulder: 1.5, // on a ridge the edge starts this close to the piste (m)
+    chuteWall: 0.06, // a chute's walls rise this much steeper (× distance²) right past the piste
+  },
+
+  // Terrain types: stretches of the course with their own character.
+  zones: {
+    count: [1.5, 3.5], // [easy, hard] zones per day (±1 at random)
+    length: [90, 180], // metres of route per zone
+    gap: 60, // metres of normal piste between zones
+    clearStart: 70, // none this close after the start…
+    clearFinish: 60, // …or before the finish
+    // Per kind: chance [easy, hard], piste half-width as a share of the day's normal width,
+    // and the lowest day difficulty it appears on.
+    kinds: {
+      forest: { weight: [0.35, 0.2], width: 0.75, minDifficulty: 0 }, // forest trail: trees right up to the edge, walls
+      moguls: { weight: [0.25, 0.25], width: 1.0, minDifficulty: 0.2 }, // mogul field: regular bumps across the piste
+      bowl: { weight: [0.4, 0.15], width: 1.8, minDifficulty: 0 }, // open bowl: wide, few obstacles
+      chute: { weight: [0.15, 0.2], width: 0.5, minDifficulty: 0.4 }, // narrow chute: steep walls both sides
+      ridge: { weight: [0.3, 0.35], width: 0.45, minDifficulty: 0.25 }, // ridge: drops on both sides, nothing to hit
+    },
+    forestDensity: 3, // × off-piste tree density in a forest zone
+    bowlDensity: 0.3, // × obstacle density in a bowl (piste and off-piste)
+  },
+
+  gates: {
+    spacingSeconds: 1.1, // seconds of skiing between gates (× expectedSpeed = metres)
+    offset: [2, 4.5], // [easy, hard] how far gates sit off the route line, alternating sides
+    shortcutGates: 3, // gates on the main route alongside each shortcut (skippable by taking it)
+    shortcutGateSpread: [0.15, 0.85], // they're spread evenly over this part of the shortcut's length
+    shortcutEndClear: 8, // no normal gates this close to a shortcut's ends
+    width: [10, 6], // [easy, hard] distance between gate poles (m)
+    startClear: 55, // no gates in the first metres after the start
+    finishClear: 30, // no gates in the last metres before the finish
+    clearBeforeJump: 15, // no gates this close before a jump lip
+    clearAfterJump: [40, 50], // [easy, hard] or this close after it (landing zone; hard days have bigger jumps)
+  },
+
+  jumps: {
+    count: [2, 5], // [easy, hard] (±1 at random per day)
+    lengthPerHeight: 6.5, // ramp length = height × this (keeps the kick gentle enough to land clean)
+    height: [1.0, 1.6], // [easy, hard] typical lip height (m), each jump varies -20…+15 %
+    width: 11,
+    minSpacing: 80, // metres between jumps
+    maxHeading: 0.95, // only where the route points at most this far (rad) from the fall line…
+    maxTurn: 0.25, // …and turns at most this much (rad) from the start of the ramp…
+    straightAfter: 20, // …to this far past the lip
+  },
+
+  shortcuts: {
+    count: [1, 3], // [easy, hard]
+    // A shortcut is a straight line cutting a corner: it leaves the route at s0 and rejoins at s1.
+    routeSpan: [70, 320], // metres of route it cuts out
+    minSave: 40, // route metres saved at least (route span − shortcut length)
+    minRatio: 1.4, // route span ÷ shortcut length at least
+    maxHeading: 0.6, // the shortcut line points at most this far (rad) from the fall line
+    maxBranch: 1.15, // and at most this far (rad) from the route's direction where it leaves and rejoins
+    branchClear: 40, // the shortcut may pass close to the route within this distance (m) of where it leaves/rejoins
+    gap: 40, // metres of route between shortcuts
+    halfWidth: { trees: 6, gully: 4, cliff: 5 },
+    gullyDepth: 2.6, // how deep a gully channel is cut (m)
+    cliffHeight: 2.4, // drop at the cliff edge (m)
+    cliffRecover: 60, // metres after the edge over which the ground recovers to the normal slope
+    treeDensity: 1 / 70, // trees per m² inside a tree-run shortcut
+    treeRunClear: 3, // metres either side of a tree run's centre line kept free of trees
+  },
+
+  obstacles: {
+    cell: 6, // sampling grid (m); at most one obstacle per cell
+    offPisteDensity: 1 / 45, // obstacles per m² off-piste
+    shoulderShare: 0.15, // on the shoulder before a cliff edge, only this share of the off-piste density
+    pisteDensity: [1 / 900, 1 / 260], // [easy, hard] obstacles per m² on the piste
+    rockShare: 0.22, // fraction of obstacles that are rocks
+    treeRadius: [0.5, 0.75], // collision radius range (m)
+    rockRadius: [0.8, 1.6],
+    treeHeight: 6,
+    rockHeight: [0.7, 1.3],
+    lineClearance: [3.5, 2.2], // [easy, hard] metres kept clear around the racing line between gates
+    startClear: 35, // keep the piste clear this far after the start
+    finishClear: 25, // and around the finish
+  },
+
+  edges: {
+    sectionLength: [90, 220], // metres per cliffside section
+    ridgeChance: [0, 0.55], // [easy, hard] chance a section is a ridge (drops on both sides)
+    valleyChance: [0.3, 0], // [easy, hard] chance a section has walls on both sides (no drop)
+    switchSide: 0.35, // chance a one-sided section swaps which side the drop is on
+    shoulder: [14, 5], // [easy, hard] metres of off-piste snow between the piste and the edge
+    dropDepth: 70, // how far the ground falls past the edge (m)
+    startSafe: 60, // the first metres after the start always have exactly one drop
+  },
+
+  ice: {
+    count: [0, 2], // [easy, hard] ice patches on the route
+    chaosExtra: 2, // extra patches on chaos day
+    length: [35, 75], // metres
+  },
+
+  splits: {
+    twoAbove: 34, // target seconds above which there are 2 splits (else 1)
+    threeAbove: 48, // and 3 above this
+  },
+
+  bot: {
+    maxRerolls: 30, // attempts before giving up on a date
+    clearPasses: 4, // times the bot skis each line removing obstacles it hits (keeps a clean line open)
+    minSeconds: 20, // bot time must land in [minSeconds, maxSeconds]
+    maxSeconds: 60,
+    tolerance: [0.9, 1.1], // and within this factor of the day's target seconds
+    shortcutMinSave: 0.5, // each shortcut must be clean for the bot and save at least this many seconds
+    repairRounds: 3, // times a missed gate may be moved towards the bot's line before rerolling
+    repairShare: 0.5, // how far (share of the gap) a missed gate moves towards where the bot crossed
+  },
+};

@@ -19,7 +19,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd3ff; tou
 #debug { position: absolute; bottom: 20px; right: 20px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; opacity: 0.85; text-align: right; }
 #hint { position: absolute; top: 38%; width: 100%; text-align: center; font-size: 18px; font-weight: 600; line-height: 1.7; }
 #hint b { font-size: 30px; font-weight: 900; }
-#finish { position: absolute; top: 30%; width: 100%; text-align: center; font-weight: 900; }
+#finish { position: absolute; top: 24%; left: 50%; transform: translateX(-50%); min-width: 340px; padding: 18px 32px 16px; border-radius: 18px; background: rgba(20, 40, 80, 0.55); text-align: center; font-weight: 900; }
 #finish .label { font-size: 28px; letter-spacing: 6px; }
 #finish-time { font-size: 72px; font-variant-numeric: tabular-nums; }
 #finish .small { font-size: 18px; font-weight: 600; }
+#timer.penalty, #finish-time.penalty { color: #ff6b5a; }
+#day { position: absolute; top: 18px; left: 20px; font-size: 16px; font-weight: 800; opacity: 0.9; }
+#gates { position: absolute; top: 18px; right: 20px; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+#flash { position: absolute; top: 76px; width: 100%; text-align: center; font-size: 26px; font-weight: 900; color: #ff6b5a; }
+#landing { position: absolute; top: 148px; width: 100%; text-align: center; font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums; color: #7dffa0; }
+#split { position: absolute; top: 112px; width: 100%; text-align: center; font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
+#error { position: absolute; top: 40%; width: 100%; text-align: center; font-size: 22px; font-weight: 800; }
+#finish-detail { font-size: 18px; font-weight: 700; line-height: 1.6; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }
+#finish-detail .bad { color: #ff6b5a; }
+#admin { position: absolute; top: 42px; left: 20px; display: flex; align-items: center; gap: 8px; pointer-events: auto; font-size: 13px; font-weight: 700; }
+#admin select { font: inherit; font-size: 14px; padding: 4px 6px; border: 0; border-radius: 8px; background: rgba(20, 40, 80, 0.55); color: #fff; cursor: pointer; }
+#admin select option { color: #000; background: #fff; }
+#admin span { opacity: 0.8; }
+

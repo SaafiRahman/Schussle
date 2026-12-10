@@ -11,15 +11,23 @@
     <canvas id="game"></canvas>
     <div id="hud">
       <div id="timer">0.00</div>
+      <div id="day"></div>
+      <div id="gates"></div>
+      <div id="flash" hidden></div>
+      <div id="split" hidden></div>
+      <div id="landing" hidden></div>
+      <div id="error" hidden></div>
       <div id="speedo"></div>
       <div id="debug"></div>
       <div id="hint">
         <b>Press any control to start</b><br />
-        A/D or ←/→ steer · W/↑ tuck · S/Space carve · R restart
+        A/D or ←/→ steer · W/↑ tuck · S/Space carve · R restart<br />
+        Every jump gives a speed boost
       </div>
       <div id="finish" hidden>
         <div class="label">FINISH</div>
         <div id="finish-time"></div>
+        <div id="finish-detail"></div>
         <div class="small">R to restart</div>
       </div>
     </div>

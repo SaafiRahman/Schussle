@@ -1,6 +1,6 @@
 ---
 tags: [design, generator]
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 # Track Generation
 
@@ -12,7 +12,7 @@ Daily reset time: undecided, see [[Open Questions]].
 1. **Day settings** from the date seed: length (20–60 s), difficulty, snow conditions, optional twist (fog, night).
 2. **Main route:** winding spline down the mountain; tighter bends on harder days.
 3. **Terrain:** base slope + rolling noise; smooth a corridor around the route so it's always skiable.
-4. **Gates:** alternating left/right, ~1–1.5 s of skiing apart; harder days push them farther off the line.
+4. **Gates:** alternating left/right, ~1.1 s of skiing apart, close to the line (2–4.5 m off it by difficulty). Only 3 gates alongside each shortcut.
 5. **Shortcuts (1–3):** tree run, narrow gully or cliff jump that rejoin the route; save 1–3 s if clean, cost more on a crash.
 6. **Jumps:** a few lips where a good landing matters.
 7. **Obstacles:** trees/rocks dense off-piste, sparse near the route, never blocking the path between consecutive gates.
@@ -26,3 +26,24 @@ A bot skis the main route through every gate. If unfinishable, a gate is unreach
 Monday easiest, building through the week. Saturday = long, hard run. Sunday = chaos (fog/ice/twist).
 
 All generator numbers (gate spacing, bend tightness, tree density…) go in a config. Must follow [[Determinism]] (seeded PRNG).
+
+## As built (generatorVersion 2)
+- Code: `src/gen/genConfig.ts` (all numbers), `src/gen/generate.ts`, `src/gen/bot.ts`; CLI `npm run gen -- [--date YYYY-MM-DD] [--days N] [--force] [--reroll]`. Writes `public/tracks/YYYY-MM-DD.json` + `index.json`. Format: `src/track/types.ts`; terrain is rebuilt from the file by `src/sim/world.ts`.
+- **Route:** cosine S-curves between alternating bend apexes (spacing and amplitude by difficulty, capped traverse).
+- **Shortcuts:** spans are picked first; the main route then swings out into a detour there and the shortcut keeps the straightened direct line. Kinds: tree run (groomed centre line through trees), gully (channel cut into the snow), cliff (2.4 m drop-off that recovers over 60 m). The detour gets only 3 gates (spread over 15–85 % of its length), skippable by shortcut takers (small orange caps). Entrances are hinted by faint ski tracks and a small wooden stake, no sign. You've taken a shortcut if you're nearer its line than the route's at its midpoint. See [[Decisions]].
+- **Jumps:** 2–5 kickers (±1 per day; ~1.0–1.6 m, each varies; ramp length 6.5× height) where the route is straight enough. No gates from 15 m before a lip to 40–50 m after it (landing); gate spacing restarts right after a jump or shortcut instead of leaving a hole.
+- **Cliffside:** `edges` sections (90–220 m) with wall or drop per side; ridge chance [0, 0.55], valley chance [0.3, 0]; shoulder [14, 5] m of off-piste before the edge; the start always has exactly one drop. Falling off = respawn at the last gate (see [[Skiing Feel]]).
+- **Obstacle line clearing:** after placing obstacles the bot skis the main line and each shortcut (every caution level), and anything it hits is removed (up to 4 passes).
+- **Obstacles:** jittered grid, fixed number of random draws per cell (so changing one density doesn't reshuffle everything), kept 4 m off the racing line.
+- **Validation bot (planning):** builds a racing line through gate windows (taut string, then curvature smoothing), plans a max speed per point from bend radius and grip with a backward braking pass, then follows it (look-ahead steering, carve to slow, tuck on fast stretches). Steady, near-optimal times, so its time works as a par.
+- **Validation:** the bot must finish clean; if it only missed gates, each missed gate moves halfway towards where the bot crossed (up to 3 rounds) instead of a reroll. Second pass rescales length so the bot's time is within 90–110 % of the target. Each shortcut must be clean and save ≥ 0.5 s. Else reroll (max 30).
+- generatorVersion 6 (2026-12-10): tuned for the +20 % top speed (expectedSpeed 25 m/s, bend spacing [178, 90] m, shortcut span [155, 240] m) and the planning bot. 56 test dates: 53 pass on the first attempt, 3 on the second, none fail. Week of 2026-12-07: 1 attempt each, 17–31 gates, 815–1480 m.
+- generatorVersion 7 (2026-12-10): track format 2, a 2D route built from sections (straights, sweepers, S-curves, hairpins), oriented gates and lines, shortcuts as straight chords cutting corners, walls on both sides around hairpins. Route numbers in `src/gen/genConfig.ts` under `route`. Week of 2026-12-07: 1–2 attempts each, 900–1444 m.
+- generatorVersion 8 (2026-12-10): v7 corners were too timid (hairpin ≈ 100°, course drifted ~20 m sideways). Now hairpins turn 140–155° with 40–70 m traverse legs, S-curves and sweepers bend 35–60°; courses swing 100–190 m sideways.
+- generatorVersion 9 (2026-12-10): terrain zones (`track.zones`, `GEN.zones`): forest, moguls, bowl, chute, ridge. Each has its own piste half-width (blended over 30 m); the sim measures corridor distance against the local width, so walls, drops, snow and the bench follow it. Moguls are a diagonal sine grid on the piste; chutes add steep wall rise; ridges move the cliff edge to 1.5 m past the piste and force drops both sides; forest/bowl/chute force walls. Gates shrink and move inward to fit narrow zones. Bot plans with the local width.
+
+## Section-based overhaul (decided 2026-12-10; stages A and B built)
+See [[Decisions]]. Two stages, user playtests between them.
+- **Stage A, foundation + corners:** route stored as a 2D polyline sampled by arc length (still always heading downhill: headings within about ±80° of the fall line, so even hairpins turn *through* the fall line). Gates, splits, finish and shortcut decision lines become oriented segments judged by crossing. Terrain shaped around the polyline (nearest-point queries via a grid); traverses are benched into the hillside (uphill bank, downhill drop). Generator builds the route from sections: straights, long sweepers, S-curves/chicanes, hairpins.
+- **Stage B, terrain types:** forest trail, mogul field, open bowl, narrow chute as per-section properties (width, obstacles, bumps, walls).
+
