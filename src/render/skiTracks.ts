@@ -3,7 +3,7 @@
 // joins the last one, and when the buffer is full the oldest pieces are reused.
 // Render-only (never touches the simulation).
 import * as THREE from 'three';
-import { TRACKS } from '../config.ts';
+import { GHOST, TRACKS } from '../config.ts';
 import type { World } from '../sim/world.ts';
 import { terrainSurface } from './world.ts';
 
@@ -22,10 +22,16 @@ export interface TrackStyle {
   kind: 'groove' | 'scratch';
   width: number; // each ski's line (m)
   smearWidth: number; // total width at full carve/skid (m)
+  color?: number; // scratch colour (default TRACKS.iceColor)
+  opacity?: number; // scratch opacity (default TRACKS.iceOpacity)
+  single?: boolean; // one centred line instead of one per ski (the ghost's trail)
 }
 
 export const SNOW_TRACKS: TrackStyle = { kind: 'groove', width: TRACKS.width, smearWidth: TRACKS.smearWidth };
 export const ICE_TRACKS: TrackStyle = { kind: 'scratch', width: TRACKS.iceWidth, smearWidth: TRACKS.iceSmearWidth };
+export const GHOST_TRACKS: TrackStyle = {
+  kind: 'scratch', width: GHOST.trailWidth, smearWidth: GHOST.trailWidth, color: GHOST.color, opacity: GHOST.trailOpacity, single: true,
+};
 
 export class SkiTracks {
   private readonly mesh: THREE.Mesh;
@@ -61,10 +67,10 @@ export class SkiTracks {
     // and in shadow, on groomed snow and on powder. Scratches: faint light lines over the ice.
     const groove = style.kind === 'groove';
     const mat = new THREE.MeshBasicMaterial({
-      color: groove ? TRACKS.color : TRACKS.iceColor,
+      color: groove ? TRACKS.color : style.color ?? TRACKS.iceColor,
       blending: groove ? THREE.MultiplyBlending : THREE.NormalBlending,
       premultipliedAlpha: groove,
-      opacity: groove ? 1 : TRACKS.iceOpacity,
+      opacity: groove ? 1 : style.opacity ?? TRACKS.iceOpacity,
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
@@ -76,6 +82,10 @@ export class SkiTracks {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
     scene.add(this.mesh);
+  }
+
+  setVisible(v: boolean): void {
+    this.mesh.visible = v;
   }
 
   clear(): void {
@@ -108,9 +118,11 @@ export class SkiTracks {
     const { width, smearWidth } = this.style;
     const inner = (half - width / 2) * (1 - smear);
     const outer = half + width / 2 + (smearWidth / 2 - half - width / 2) * smear;
-    const edges: [Edge, Edge] = [this.edge(k.x, k.z, rx, rz, -outer, -inner), this.edge(k.x, k.z, rx, rz, inner, outer)];
+    const edges: [Edge, Edge] = this.style.single
+      ? [this.edge(k.x, k.z, rx, rz, -width / 2, width / 2), this.edge(k.x, k.z, rx, rz, -width / 2, width / 2)]
+      : [this.edge(k.x, k.z, rx, rz, -outer, -inner), this.edge(k.x, k.z, rx, rz, inner, outer)];
     if (this.last) {
-      for (let s = 0; s < 2; s++) this.quad(this.last[s], edges[s]);
+      for (let s = 0; s < (this.style.single ? 1 : 2); s++) this.quad(this.last[s], edges[s]);
     }
     this.last = edges;
   }

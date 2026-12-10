@@ -9,7 +9,6 @@ import { CAUTION_LEVELS, planLine, runBot, runBotClean } from './bot.ts';
 import type { CornerKind, EdgeSection, Gate, IceZone, Jump, Line, Obstacle, Polyline, Section, Shortcut, ShortcutKind, TerrainZone, Track, Twist, ZoneKind } from '../track/types.ts';
 import { atan2, cos, hashString, mulberry32, sin } from '../sim/math.ts';
 import { ZONE_BLEND, createWorld, newHit, polyAt, polyLength } from '../sim/world.ts';
-import { GATE_MISSED } from '../sim/skier.ts';
 
 /** Weekday (0 = Sunday) of a YYYY-MM-DD date, independent of time zone. */
 export function weekdayOf(date: string): number {
@@ -328,35 +327,39 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     });
   }
 
-  // --- Gates along the route, alternating sides; a few on the route beside each shortcut.
+  // --- Gates along the route, alternating sides, every one mandatory. None beside a shortcut:
+  // one just before it splits off and one just after it rejoins, so both lines are legal.
   const G = GEN.gates;
   const gates: Gate[] = [];
   const gateSpacing = G.spacingSeconds * GEN.expectedSpeed;
+  const minGap = G.minGapSeconds * GEN.expectedSpeed;
   const offset = byDiff(G.offset);
   const width = byDiff(G.width);
   const clearAfter = byDiff(G.clearAfterJump);
   const spotsG: { s: number; shortcut: number }[] = [];
-  for (let s = startS + G.startClear; s < finishS - G.finishClear; ) {
+  const lastEnd = finishS - G.finishClear;
+  const push = (gs: number) => {
+    const prev = spotsG[spotsG.length - 1];
+    if (prev && gs - prev.s < minGap) spotsG.pop(); // too close: this one wins
+    spotsG.push({ s: Math.round(gs), shortcut: -1 });
+  };
+  for (let s = startS + G.startClear; s < lastEnd; ) {
     const js = kickerS.find((k) => s > k - G.clearBeforeJump && s < k + clearAfter);
     if (js !== undefined) {
       s = js + clearAfter;
       continue;
     }
-    const sc = shortcuts.find((c) => s > c.s0 - G.shortcutEndClear && s < c.s1 + G.shortcutEndClear);
+    const sc = shortcuts.find((c) => s > c.s0 - G.shortcutGateBefore - minGap && s < c.s1 + G.shortcutGateAfter);
     if (sc) {
-      s = sc.s1 + G.shortcutEndClear;
+      push(Math.max(startS + G.startClear, sc.s0 - G.shortcutGateBefore));
+      const after = sc.s1 + G.shortcutGateAfter;
+      if (after < lastEnd) push(after);
+      s = after + gateSpacing * between(0.9, 1.1);
       continue;
     }
-    spotsG.push({ s: Math.round(s), shortcut: -1 });
+    push(s);
     s += gateSpacing * between(0.9, 1.1);
   }
-  shortcuts.forEach((sc, i) => {
-    const [f0, f1] = G.shortcutGateSpread;
-    for (let k = 0; k < G.shortcutGates; k++) {
-      const f = G.shortcutGates === 1 ? (f0 + f1) / 2 : f0 + ((f1 - f0) * k) / (G.shortcutGates - 1);
-      spotsG.push({ s: Math.round(sc.s0 + (sc.s1 - sc.s0) * f), shortcut: i });
-    }
-  });
   spotsG.sort((p, q) => p.s - q.s);
   let gateSide = rand() < 0.5 ? -1 : 1;
   for (const spot of spotsG) {
@@ -676,7 +679,7 @@ function repairAndRun(track: Track): { res: ReturnType<typeof runBotClean>; repa
     if (res.clean || round >= B.repairRounds || !res.finished || s.falls > 0 || s.missed === 0) return { res, repaired };
     track.gates.forEach((g, k) => {
       const a = res.gateA[k];
-      if (s.gateResults[k] !== GATE_MISSED || !Number.isFinite(a)) return;
+      if (!Number.isFinite(a) || Math.abs(a) <= g.width / 2) return; // passed first time (misses are retried now)
       const move = a * B.repairShare; // along the gate line (across the course)
       g.x = r2(g.x + g.dz * move);
       g.z = r2(g.z - g.dx * move);

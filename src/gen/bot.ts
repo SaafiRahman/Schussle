@@ -252,7 +252,7 @@ export interface BotResult {
   inputs: number[];
   finished: boolean;
   time: number; // seconds incl. penalties (or the time it gave up)
-  gateA: number[]; // where along each gate's line (across offset from its centre) the bot crossed; NaN if never
+  gateA: number[]; // where along each gate's line (across offset from its centre) the bot first crossed; NaN if never
 }
 
 export function runBot(
@@ -281,7 +281,7 @@ export function runBot(
       line.z = g.z;
       line.dx = g.dx;
       line.dz = g.dz;
-      if (crossLine(line, x, z, s.x, s.z, cross)) gateA[k] = cross.a;
+      if (Number.isNaN(gateA[k]) && crossLine(line, x, z, s.x, s.z, cross)) gateA[k] = cross.a;
     }
   }
   return { state: s, inputs, finished: s.finished, time: s.finished ? raceTime(s) : maxSeconds, gateA };

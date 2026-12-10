@@ -52,10 +52,16 @@ export const AIR = {
   mogulHop: 2.2, // m/s: most upward speed you leave a mogul with (a little hop off each crest, no boost)
   steerMul: 0.5, // turn rate multiplier in the air; air steering turns your direction of travel too
   // Landing boost grows with air time: landBoost + boostPerAirSecond × (air time − boostMinAir).
-  landBoost: 0.04, // boost (fraction of speed) for a jump of exactly boostMinAir (0.04 = +4 %)
-  boostPerAirSecond: 0.13, // extra boost per second in the air beyond boostMinAir
-  maxBoost: 0.2, // the boost never exceeds this (+20 %)
+  landBoost: 0.08, // boost (fraction of speed) for a jump of exactly boostMinAir (0.08 = +8 %)
+  boostPerAirSecond: 0.2, // extra boost per second in the air beyond boostMinAir
+  maxBoost: 0.3, // the boost never exceeds this (+30 %)
   boostMinAir: 0.3, // seconds in the air needed for any boost (no boosts off small bumps)
+  boostCarry: 1.5, // seconds the boost carries after landing: drag is reduced, fading back to normal
+  boostDragMul: 0.4, // drag multiplier right after a boosted landing (1 = no carry, lower = boost lasts longer)
+};
+
+export const GATES = {
+  grace: 0.75, // metres beyond each pole that still count as through the gate (forgives a near miss; the bot doesn't use it)
 };
 
 export const CRASH = {
@@ -66,11 +72,7 @@ export const CRASH = {
   fenceMargin: 15, // metres past the valley walls where an invisible fence stops you
   fallMargin: 2.5, // metres past a cliff edge where you're committed to falling off
   fallTime: 0.9, // seconds of falling before you respawn (the timer keeps running)
-  respawnSpeed: 6, // m/s you set off with after respawning at the last gate
-};
-
-export const RACE = {
-  missedGatePenalty: 1.5, // seconds added per missed gate
+  respawnSpeed: 6, // m/s you set off with after respawning at the last gate (falls, or 'back to last gate')
 };
 
 export const CAMERA = {
@@ -100,10 +102,13 @@ export const CAMERA = {
 
 export const VISUAL = {
   leanFullSpeed: 26, // speed (m/s) at which steering leans the skier fully into the carve pose
-  decorTreeDensity: 1 / 90, // scenery-only trees per m² beyond the valley walls
   decorSpacing: 7, // metres between chances of edge decoration (saplings, buried pines, scree)
   decorChance: 0.45, // chance per side per step that a decoration is placed
   poleSpacing: 25, // metres between piste-edge marker poles
+  gateMarkerHeight: 4.5, // metres above the snow the arrow over the next gate floats
+  gateMarkerScale: 1.8, // size of that arrow (1 = 1.6 m tall)
+  gateMarkerBobSpeed: 0.8, // bobs per second of that arrow
+  nextGateFlagScale: 1.5, // the next gate's flags are drawn this much bigger
 };
 
 export const SPRAY = {
@@ -141,6 +146,18 @@ export const TRACKS = {
   iceOpacity: 0.35, // how visible the ice scratches are (0 … 1)
   iceWidth: 0.04, // width (m) of each scratch
   iceSmearWidth: 0.35, // total width (m) when carving or skidding on ice
+};
+
+export const GHOST = {
+  color: 0x2f9dff, // tint of the see-through ghost skier and its line (strong blue: pale tints vanish against snow)
+  opacity: 0.55, // how solid the ghost looks (0 … 1)
+  fadeNear: 1.5, // metres: closer than this to you, the ghost is at its faintest
+  fadeFar: 5, // metres: further than this, the ghost is at full opacity
+  closeOpacity: 0.25, // share of its opacity the ghost keeps when right on top of you
+  finishFade: 1.2, // seconds the ghost takes to fade out after it crosses the finish
+  trailWidth: 0.1, // width (m) of the ghost's line on the snow
+  trailOpacity: 0.55, // how visible the ghost's line is (0 … 1)
+  gapEvery: 0.1, // seconds between live gap readout updates (steadier to read than every frame)
 };
 
 export const COUNTDOWN = {

@@ -12,7 +12,7 @@ Daily reset time: undecided, see [[Open Questions]].
 1. **Day settings** from the date seed: length (20–60 s), difficulty, snow conditions, optional twist (fog, night).
 2. **Main route:** winding spline down the mountain; tighter bends on harder days.
 3. **Terrain:** base slope + rolling noise; smooth a corridor around the route so it's always skiable.
-4. **Gates:** alternating left/right, ~1.1 s of skiing apart, close to the line (2–4.5 m off it by difficulty). Only 3 gates alongside each shortcut.
+4. **Gates (all mandatory, in order):** alternating left/right, ~5 s of skiing apart (never closer than 2.5 s), close to the line (2–4.5 m off it by difficulty). No gates beside a shortcut: one 25 m before it splits off and one 20 m after it rejoins. 4–9 gates per run (generator 11).
 5. **Shortcuts (1–3):** tree run, narrow gully or cliff jump that rejoin the route; save 1–3 s if clean, cost more on a crash.
 6. **Jumps:** a few lips where a good landing matters.
 7. **Obstacles:** trees/rocks dense off-piste, sparse near the route, never blocking the path between consecutive gates.

@@ -1,7 +1,12 @@
-// Settings button (gear, top right) and its panel. For now: volume slider and mute.
+// Settings button (gear, top right) and its panel: volume slider, mute, ghost on/off.
 import type { Sound } from './audio.ts';
 
-export function setupSettings(sound: Sound): void {
+export interface SettingsOptions {
+  ghost: boolean; // ghost shown at start
+  onGhost: (on: boolean) => void;
+}
+
+export function setupSettings(sound: Sound, opts: SettingsOptions): void {
   const button = document.getElementById('settings-button')!;
   const panel = document.getElementById('settings') as HTMLDivElement;
   const slider = document.getElementById('volume') as HTMLInputElement;
@@ -42,6 +47,12 @@ export function setupSettings(sound: Sound): void {
   slider.addEventListener('change', () => {
     sound.preview();
     slider.blur();
+  });
+  const ghostToggle = document.getElementById('ghost-toggle') as HTMLInputElement;
+  ghostToggle.checked = opts.ghost;
+  ghostToggle.addEventListener('change', () => {
+    opts.onGhost(ghostToggle.checked);
+    ghostToggle.blur();
   });
   mute.addEventListener('click', () => {
     sound.toggleMute();

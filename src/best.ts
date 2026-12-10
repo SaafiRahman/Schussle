@@ -1,10 +1,12 @@
 // Personal best for today's track, saved on this device (localStorage, wrapped in try/catch:
-// private browsing or blocked storage just means no saved best). Milestone 4 adds the inputs.
+// private browsing or blocked storage just means no saved best). Includes the run's inputs, so
+// it can be replayed (ghost, watch replay).
 import type { Track } from './track/types.ts';
 
 export interface Best {
   time: number; // finish time incl. penalties (s)
   splits: number[]; // split times of that run (s, incl. penalties so far)
+  inputs?: number[]; // the run's per-tick inputs, run-length encoded (sim/replay.ts); missing = no replay
 }
 
 // Keyed by date + seed + reroll, so a rerolled track starts fresh.

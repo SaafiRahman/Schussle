@@ -55,9 +55,42 @@ const rle = encodeRLE(bot.inputs);
 const replay = createState(world);
 for (const m of decodeRLE(rle)) if (!replay.finished) step(replay, m, world);
 const a = bot.state;
-console.log(`Bot on ${date}: finished=${a.finished} time=${raceTime(a).toFixed(4)} s, gates ${a.gateResults.length - a.missed}/${a.gateResults.length}, crashes ${a.crashes}`);
+console.log(`Bot on ${date}: finished=${a.finished} time=${raceTime(a).toFixed(4)} s, gates ${a.nextGate}/${a.gateResults.length}, missed ${a.missed}, crashes ${a.crashes}`);
 console.log(`Replay:            finished=${replay.finished} time=${raceTime(replay).toFixed(4)} s (RLE: ${rle.length} numbers)`);
 const same = a.finished && a.tick === replay.tick && a.finishTime === replay.finishTime && a.x === replay.x && a.vz === replay.vz;
+
+// --- 1b. Mandatory gates on a test slope with two gates: a clean run finishes valid; skiing past
+// a gate outside its poles voids the run (no teleport); 'back to last gate' puts you just past the
+// last gate passed and clears it; crossing the finish with a gate left is a void finish.
+const gw = testWorld();
+gw.track.gates.push(
+  { x: 0, z: 300, dx: 0, dz: 1, s: 400, width: 8, color: 'red' },
+  { x: 0, z: 600, dx: 0, dz: 1, s: 700, width: 8, color: 'blue' },
+);
+function skier(x: number, z: number, nextGate = 0) {
+  const s = createState(gw);
+  s.started = true;
+  s.x = x; s.z = z; s.y = gw.height(x, z); s.vz = 25; s.nextGate = nextGate;
+  for (let k = 0; k < nextGate; k++) s.gateResults[k] = 1;
+  return s;
+}
+const ski = (s: ReturnType<typeof skier>, ticks: number, input = 0) => {
+  for (let i = 0; i < ticks && !s.finished; i++) step(s, input, gw);
+  return s;
+};
+const pass = ski(skier(0, 250), 60 * 90);
+const miss = ski(skier(0, 450, 1), 0);
+miss.x = 9; // beside gate 2 (z 600), outside its poles
+ski(miss, 60 * 8);
+const missZ = miss.z;
+const wasVoid = miss.voided;
+step(miss, INPUT.RESPAWN, gw);
+const late = ski(skier(0, 1700, 1), 60 * 8); // gate 2 never passed, heading for the finish
+const gatesOk =
+  pass.finished && !pass.voided && pass.nextGate === 2 &&
+  wasVoid && miss.respawns === 1 && !miss.voided && missZ > 600 && Math.abs(miss.z - 301) < 0.5 &&
+  late.finished && late.voided;
+console.log(`Gates: clean run finished=${pass.finished} void=${pass.voided}; missed gate → void=${wasVoid}, kept skiing to z=${missZ.toFixed(0)}, back to last gate → z=${miss.z.toFixed(1)} void=${miss.voided}; finish with a gate left → void=${late.voided} → ${gatesOk ? 'OK' : 'WRONG'}`);
 
 // --- 2. Feel numbers on the test slope.
 const flat = testWorld();
@@ -170,3 +203,4 @@ for (const [name, height, length, kind] of jumpShapes) {
 
 console.log(same ? 'PASS: replay matches exactly' : 'FAIL: replay differs');
 if (!same) throw new Error('replay mismatch');
+if (!gatesOk) throw new Error('mandatory gate rules broken');

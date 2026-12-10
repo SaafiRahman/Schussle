@@ -11,11 +11,17 @@ const GAME_KEYS = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...TUCK_KEYS, ...CARVE_K
 export class Input {
   private readonly keys = new Set<string>();
   private readonly touches = new Map<number, { x: number; y0: number; y: number }>();
+  private respawn = false; // 'back to last gate' pressed: sent with the next tick only
 
   constructor(onRestart: () => void) {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyR') {
         if (!e.repeat) onRestart();
+        e.preventDefault();
+        return;
+      }
+      if (e.code === 'Backspace') {
+        if (!e.repeat) this.respawn = true;
         e.preventDefault();
         return;
       }
@@ -34,7 +40,12 @@ export class Input {
     // landed tucks, dragging it down carves. The restart button, admin picker and settings are left alone.
     const onTouch = (e: TouchEvent) => {
       const el = e.target instanceof Element ? e.target : null;
-      if (el?.closest('#admin, #settings, #settings-button')) return; // UI handles its own touches
+      if (el?.closest('#admin, #settings, #settings-button, .hud-button')) return; // UI handles its own touches
+      if (el?.closest('#respawn')) {
+        if (e.type === 'touchstart') this.respawn = true;
+        e.preventDefault();
+        return;
+      }
       if (el?.closest('#restart')) {
         if (e.type === 'touchstart') onRestart();
         e.preventDefault();
@@ -53,6 +64,7 @@ export class Input {
       window.addEventListener(type, onTouch, { passive: false });
     }
     document.getElementById('restart')?.addEventListener('click', () => onRestart());
+    document.getElementById('respawn')?.addEventListener('click', () => (this.respawn = true));
   }
 
   mask(): number {
@@ -62,6 +74,10 @@ export class Input {
     if (any(RIGHT_KEYS)) m |= INPUT.RIGHT;
     if (any(TUCK_KEYS)) m |= INPUT.TUCK;
     if (any(CARVE_KEYS)) m |= INPUT.CARVE;
+    if (this.respawn) {
+      m |= INPUT.RESPAWN;
+      this.respawn = false;
+    }
 
     // Touch: halves steer (both halves = straight), drag up = tuck, drag down = carve.
     const drag = TOUCH.dragThreshold * window.innerHeight;

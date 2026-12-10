@@ -1,6 +1,6 @@
 ---
 tags: [design]
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 # Concept
 
@@ -20,6 +20,6 @@ Cartoony 3D: toon shading, outlines, chunky low-poly shapes, bright colors, whit
 - Feel over features. See [[Skiing Feel]].
 
 ## Launch scope (weekend)
-In: one daily mountain with gates, trees, jumps, shortcuts; great skiing; timer, splits, penalties; run recording; ghost of your best; global daily leaderboard; replay/overlay page; deploy.
+In: one daily mountain with gates, trees, jumps, shortcuts; great skiing; timer, splits, mandatory gates; run recording; ghost of your best; global daily leaderboard; replay/overlay page; deploy.
 
 Out (until asked): coins, cases, cosmetics, accounts/login, server-side cheat checks, menus beyond the minimum, automated video pipeline.

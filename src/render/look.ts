@@ -21,12 +21,10 @@ export const LOOK = {
   snow: { groomed: 0xffffff, powder: 0xeaf1ff, ice: 0x9fe6ff },
   rockFace: 0x56668a, // cliff faces in the terrain
   patch: 0.05, // how much darker the soft snow patches are (0…1)
+  gateMarker: 0xffd21f, // arrow over the next gate (turns red when the run is void)
   mogulShade: 1.8, // how strongly mogul bumps are shaded light/dark by which way they face the sun
   valley: 0xcfe0ff, // the hazy slope far below the cliffs
   // Objects.
-  leaf: [0x18c060, 0x0e924c] as [number, number], // pines vary between these
-  trunk: 0x8a4b22,
-  rock: 0x7d88a8,
   outline: 0x14203d,
   outlineWidth: 0.06, // metres (scenery)
   outlineThin: 0.012, // metres (skier)

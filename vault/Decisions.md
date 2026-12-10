@@ -6,6 +6,21 @@ updated: 2026-12-10
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-10: Mandatory gates, no time penalty
+- **Decision:** every gate must be passed, in order. Missing one puts you back just before it (facing it, low speed) while the clock keeps running; there is no time penalty any more. Fewer gates: about one per 5 s of skiing (≈ 8–12 per run). Shortcuts have no gates alongside them, only one gate before the split and one after the rejoin.
+- **Options:** on a miss, go back up for it (finish doesn't count until all passed) or end the run; gates every ~2 or ~3 s; shortcuts with their own gates.
+- **Why:** user: in the daily TikTok overlay, runs that skipped gates and rushed down would look like winners and the video can't show the penalty. With mandatory gates every finishing run took the same gates, so the fastest trail really is the fastest valid run.
+
+## 2026-12-10: Jump boost carry
+- **Decision:** after a boosted landing, drag is reduced for `AIR.boostCarry` 1.5 s (starts at `boostDragMul` 0.4×, fades back to 1), and the boost itself is bigger (+8 % + 20 %/s of air, max +30 %). New sim state field `boostTicks`.
+- **Options:** only a bigger instant boost. Measured: even +40 % saved only ≈ 0.25 s, because the extra speed sits above top speed where drag is strongest; it also made cliffs nearly worthless.
+- **Why:** user: jumps hindered or gave no clear advantage. Measured before: −0.07 to +0.07 s per jump (the kicker ramp climb costs ~8 km/h, no slope push in the air, the boost drained in a second). Now ≈ +0.3–0.4 s for every jump size. Saved best runs from older physics no longer replay; the next finished run replaces them.
+
+## 2026-12-10: Milestone 4 ghost choices
+- **Decision:** the ghost of your best run is the same skier, see-through and tinted one colour, no outline. It leaves a faint coloured line (no spray, no grooves). Extras: a live gap readout next to the timer (green ahead, red behind), a ghost on/off switch in settings, and a "watch best run" replay button on the finish screen.
+- **Options:** solid coloured skier or a simple marker; no ghost trail; the replay viewer could have waited for the Milestone 6 replay page.
+- **Why:** user's picks.
+
 ## 2026-12-10: Moguls become separate bumps with lanes (generator 10)
 - **Decision:** a new terrain setting `mogulShape: 'bumps'` keeps only the raised half of the old sine grid, squared, so bumps fade into flat snow: crests 7.5 m apart, 0.8 m tall. Old track files have no `mogulShape` and keep the egg-crate. Dec 10–20 regenerated; Dec 7–9 untouched. Mesh cells in mogul fields are split 3×3, with crack-free edges against plain cells, and each bump gets light/dark vertex shading by sun direction (`LOOK.mogulShade`).
 - **Options:** only widen the old spacing (still no flat lanes, every spot a bump or dip); random scattered bumps (harder to keep deterministic and readable); a finer mesh everywhere (too many triangles for phones).
@@ -156,3 +171,7 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-08: No AI attribution in commits/PRs
 - **Decision:** `.claude/settings.json` sets empty commit/PR attribution. Commits use the user's own git identity.
 - **Why:** user's rule in the brief.
+
+## 2026-12-10: Missed gate voids the run; Backspace = back to last gate
+- **Decision:** missing a gate no longer teleports you (user: it felt wrong). The run is marked void with a banner; you can keep skiing, but the finish shows VOID and isn't saved. New control **Backspace** (touch: ⚑ button) puts you just past the last gate passed, any time, clock running; it clears the void. It's a recorded input bit (`INPUT.RESPAWN`) so replays reproduce it. The next gate stands out (1.5× flags, solid line, bobbing yellow arrow, red when void).
+- **Options:** auto send-back (previous version, rejected by the user); respawn at split checkpoints (too far apart with 1–3 per run, so gates act as the checkpoints).

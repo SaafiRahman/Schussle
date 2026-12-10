@@ -4,7 +4,7 @@
 // "easy"/"hard" pairs are blended by the day's difficulty (0 … 1).
 
 export const GEN = {
-  version: 10, // 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
+  version: 11, // 11: every gate is mandatory (no penalties): one per ~5 s, none beside shortcuts, a gate before each split and after each rejoin. 10: 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
 
   // Day settings by weekday (0 = Sunday … 6 = Saturday). seconds = target run length.
   weekdays: [
@@ -78,11 +78,11 @@ export const GEN = {
   },
 
   gates: {
-    spacingSeconds: 1.1, // seconds of skiing between gates (× expectedSpeed = metres)
+    spacingSeconds: 5, // seconds of skiing between gates (× expectedSpeed = metres). Every gate is mandatory
     offset: [2, 4.5], // [easy, hard] how far gates sit off the route line, alternating sides
-    shortcutGates: 3, // gates on the main route alongside each shortcut (skippable by taking it)
-    shortcutGateSpread: [0.15, 0.85], // they're spread evenly over this part of the shortcut's length
-    shortcutEndClear: 8, // no normal gates this close to a shortcut's ends
+    shortcutGateBefore: 25, // a gate this many metres before each shortcut splits off (none beside it)
+    shortcutGateAfter: 20, // and one this many metres after it rejoins
+    minGapSeconds: 2.5, // gates are never closer than this (seconds of skiing)
     width: [10, 6], // [easy, hard] distance between gate poles (m)
     startClear: 55, // no gates in the first metres after the start
     finishClear: 30, // no gates in the last metres before the finish

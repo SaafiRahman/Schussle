@@ -1,19 +1,17 @@
 // Skier simulation: one fixed tick at a time, deterministic, no Three.js.
 // Coordinates: x across the slope, z downhill, y up; heading 0 = straight downhill,
 // direction = (sin h, cos h). Positive steer means "right on screen" (towards -x).
-import { AIR, CRASH, RACE, SIM, SKI, SNOW } from '../config.ts';
+import { AIR, CRASH, GATES, SIM, SKI, SNOW } from '../config.ts';
 import { atan2, clamp, cos, sin, wrapAngle } from './math.ts';
-import { crossLine, newHit, polyAt, type World } from './world.ts';
+import { crossLine, newHit, type World } from './world.ts';
 import type { Line } from '../track/types.ts';
 
-export const INPUT = { LEFT: 1, RIGHT: 2, TUCK: 4, CARVE: 8 } as const;
+// RESPAWN is sent for one tick when you press 'back to last gate' (recorded like any input).
+export const INPUT = { LEFT: 1, RIGHT: 2, TUCK: 4, CARVE: 8, RESPAWN: 16 } as const;
 
 export const DT = 1 / SIM.tickRate;
 
 export const GATE_PASSED = 1;
-export const GATE_MISSED = 2;
-export const GATE_SKIPPED = 3; // skipped legally by taking a shortcut
-export const GATE_PENDING = 4; // missed a shortcut gate before we know if you took the shortcut
 
 export interface SkierState {
   x: number;
@@ -32,6 +30,7 @@ export interface SkierState {
   airborne: boolean;
   airTicks: number; // ticks in the air so far (this jump)
   landGain: number; // speed gained (m/s) by the last landing's boost (0 = none)
+  boostTicks: number; // ticks of boost carry left after a boosted landing (drag reduced, fading out)
   landImpact: number; // impact speed (m/s) of the last landing, for camera shake
   landTick: number; // tick of the last landing
   tumble: number; // ticks of tumbling left (0 = in control)
@@ -44,11 +43,13 @@ export interface SkierState {
   tick: number; // ticks since the start
   finishTime: number; // seconds without penalties, sub-tick precision; -1 until finished
   nextGate: number;
-  gateResults: number[]; // per gate: 0 = not reached, GATE_PASSED, GATE_MISSED, GATE_SKIPPED
+  gateResults: number[]; // per gate: 0 = not passed yet, GATE_PASSED
   shortcutsTaken: number; // bitmask: bit i set = took shortcut i
-  missed: number;
+  missed: number; // gates missed this run (each one voided the run until you went back)
+  voided: boolean; // missed a gate and haven't gone back yet: the run won't count
+  respawns: number; // times you went back to the last gate
   nextCheckpoint: number;
-  splits: number[]; // time (s, incl. penalties so far) at each checkpoint
+  splits: number[]; // time (s) at each checkpoint
 }
 
 export function createState(world: World): SkierState {
@@ -73,6 +74,7 @@ export function createState(world: World): SkierState {
     airborne: false,
     airTicks: 0,
     landGain: 0,
+    boostTicks: 0,
     landImpact: 0,
     landTick: -1,
     tumble: 0,
@@ -88,6 +90,8 @@ export function createState(world: World): SkierState {
     gateResults: t.gates.map(() => 0),
     shortcutsTaken: 0,
     missed: 0,
+    voided: false,
+    respawns: 0,
     nextCheckpoint: 0,
     splits: [],
   };
@@ -103,10 +107,9 @@ export function speedOf(s: SkierState): number {
   return Math.sqrt(s.vx * s.vx + s.vz * s.vz);
 }
 
-/** Current race time in seconds including missed-gate penalties. */
+/** Current race time in seconds (sub-tick precise once finished). No penalties: every gate is mandatory. */
 export function raceTime(s: SkierState): number {
-  const base = s.finished ? s.finishTime : s.tick * DT;
-  return base + s.missed * RACE.missedGatePenalty;
+  return s.finished ? s.finishTime : s.tick * DT;
 }
 
 /**
@@ -135,14 +138,22 @@ const fenceHit = newHit();
 const lineHit = newHit();
 const cross = { f: 0, a: 0 };
 const gateLine: Line = { x: 0, z: 0, dx: 0, dz: 1, half: 0 };
-const GATE_LOOKAHEAD = 8; // gates ahead whose lines count (crossing a later one = the ones before were missed)
+const GATE_LOOKAHEAD = 8; // later gates whose lines count: crossing one before passing the next gate = you missed it
 
 export function step(s: SkierState, input: number, world: World): void {
   if (!s.started) {
-    if (input === 0) return; // frozen at the start until the first input
+    if ((input & ~INPUT.RESPAWN) === 0) return; // frozen at the start until the first real input
     s.started = true;
   }
   s.tick++;
+  if (input & INPUT.RESPAWN && !s.finished) {
+    // Back to the last gate passed (clock keeps running); a missed gate is ahead of you again.
+    s.falling = 0;
+    s.respawns++;
+    s.voided = false;
+    respawn(s, world);
+    return;
+  }
   if (s.finished) input = INPUT.CARVE; // auto-brake after the finish line
   if (s.tumble > 0 || s.falling > 0) input = 0; // no control while tumbling or falling
 
@@ -243,7 +254,13 @@ function groundStep(s: SkierState, speed: number, world: World): void {
   vf += push * DT;
 
   // Drag (∝ speed²), snow friction, carve brake.
-  const dragK = s.tuck ? SKI.drag * SKI.tuckDragMul : SKI.drag;
+  let dragK = s.tuck ? SKI.drag * SKI.tuckDragMul : SKI.drag;
+  if (s.boostTicks > 0) {
+    // Boost carry after a jump: less drag, fading back to normal, so the landing boost lasts.
+    const left = s.boostTicks / (AIR.boostCarry * SIM.tickRate);
+    dragK *= 1 - (1 - AIR.boostDragMul) * left;
+    s.boostTicks--;
+  }
   vf -= dragK * speed * vf * DT;
   const decel = snow.friction + SKI.carveBrake * carve;
   vf -= Math.sign(vf) * Math.min(Math.abs(vf), decel * DT);
@@ -337,6 +354,7 @@ function verticalStep(s: SkierState, world: World, speed: number): void {
   s.vz *= k;
   s.vy = groundDrop * -speed * k;
   s.landGain = speed * (k - 1);
+  s.boostTicks = k > 1 ? Math.round(AIR.boostCarry * SIM.tickRate) : 0;
 }
 
 function checkCollisions(s: SkierState, world: World): void {
@@ -382,43 +400,20 @@ function getUp(s: SkierState): void {
   s.immune = Math.round(0.6 * SIM.tickRate);
 }
 
-/**
- * Back on the course after falling off: just past the last gate reached (on the shortcut's
- * line if you skipped it via the shortcut, or were heading down it), pointing along the line.
- */
+/** Back on the course after falling off: just past the last gate passed, pointing along the course. */
 function respawn(s: SkierState, world: World): void {
   const t = world.track;
   const i = s.nextGate - 1;
-  let x: number;
-  let z: number;
-  let dx: number;
-  let dz: number;
   if (i < 0) {
     const at = world.routeAt(t.startS, lineHit);
-    x = at.x;
-    z = at.z;
-    dx = at.dx;
-    dz = at.dz;
+    placeAt(s, world, at.x, at.z, at.dx, at.dz);
   } else {
     const g = t.gates[i];
-    x = g.x + g.dx;
-    z = g.z + g.dz;
-    dx = g.dx;
-    dz = g.dz;
-    const r = s.gateResults[i];
-    if (g.shortcut !== undefined && (r === GATE_SKIPPED || r === GATE_PENDING)) {
-      // On the shortcut (or heading down it): back to its line, a little before where we fell.
-      const onSc = world.nearShortcut(g.shortcut, s.x, s.z, lineHit).d < world.nearRoute(s.x, s.z, fenceHit).d;
-      if (r === GATE_SKIPPED || onSc) {
-        const sc = t.shortcuts[g.shortcut];
-        const at = polyAt(sc.path, Math.max(0, world.nearShortcut(g.shortcut, s.x, s.z, lineHit).s - 12), lineHit);
-        x = at.x;
-        z = at.z;
-        dx = at.dx;
-        dz = at.dz;
-      }
-    }
+    placeAt(s, world, g.x + g.dx, g.z + g.dz, g.dx, g.dz);
   }
+}
+
+function placeAt(s: SkierState, world: World, x: number, z: number, dx: number, dz: number): void {
   s.x = x;
   s.z = z;
   s.y = world.height(x, z);
@@ -427,38 +422,23 @@ function respawn(s: SkierState, world: World): void {
   s.vz = dz * CRASH.respawnSpeed;
   s.vy = 0;
   s.airborne = false;
+  s.airTicks = 0;
   s.tumble = 0;
   s.steer = 0;
   s.carveAmount = 0;
   s.slide = 0;
+  s.boostTicks = 0;
   s.immune = Math.round(0.6 * SIM.tickRate);
-}
-
-/** A gate not crossed between its poles: skipped if its shortcut was taken, pending if that's still open, else missed. */
-function settleMiss(s: SkierState, world: World, k: number): void {
-  const g = world.track.gates[k];
-  let r = GATE_MISSED;
-  if (g.shortcut !== undefined) r = s.shortcutsTaken & (1 << g.shortcut) ? GATE_SKIPPED : GATE_PENDING;
-  s.gateResults[k] = r;
-  if (r === GATE_MISSED) s.missed++;
-}
-
-/** Pending gates of any shortcut other than `keep` are now behind us: the shortcut wasn't taken. */
-function resolvePending(s: SkierState, world: World, keep: number | undefined): void {
-  const gates = world.track.gates;
-  for (let k = 0; k < s.nextGate; k++) {
-    if (s.gateResults[k] !== GATE_PENDING || gates[k].shortcut === keep) continue;
-    s.gateResults[k] = GATE_MISSED;
-    s.missed++;
-  }
 }
 
 /** Gates, shortcuts, split checkpoints and the finish line, judged where the move crosses each line. */
 function judgeLines(s: SkierState, world: World, prevX: number, prevZ: number): void {
   const t = world.track;
 
-  // Gates: the first line crossed (forwards, near its centre) among the next few gates.
-  const last = Math.min(t.gates.length, s.nextGate + GATE_LOOKAHEAD);
+  // Gates, in order: the next gate's line crossed between its poles = passed. Crossing it outside
+  // the poles, or crossing a later gate's line first, = missed: the run is void until you go back
+  // to the last gate (nothing is judged meanwhile).
+  const last = s.voided ? 0 : Math.min(t.gates.length, s.nextGate + GATE_LOOKAHEAD);
   for (let k = s.nextGate; k < last; k++) {
     const g = t.gates[k];
     gateLine.x = g.x;
@@ -467,33 +447,33 @@ function judgeLines(s: SkierState, world: World, prevX: number, prevZ: number): 
     gateLine.dz = g.dz;
     gateLine.half = world.zones.halfWidth(g.s) + 12;
     if (!crossLine(gateLine, prevX, prevZ, s.x, s.z, cross)) continue;
-    for (let j = s.nextGate; j < k; j++) settleMiss(s, world, j); // never reached those
-    if (Math.abs(cross.a) <= g.width / 2) s.gateResults[k] = GATE_PASSED;
-    else settleMiss(s, world, k);
-    s.nextGate = k + 1;
-    resolvePending(s, world, g.shortcut);
+    if (k === s.nextGate && Math.abs(cross.a) <= g.width / 2 + GATES.grace) {
+      s.gateResults[k] = GATE_PASSED;
+      s.nextGate++;
+    } else {
+      s.missed++;
+      s.voided = true;
+      return; // nothing else counts on the move that missed
+    }
     break;
   }
 
-  // Shortcuts: crossing the decision line inside a shortcut means you took it.
+  // Shortcuts: crossing the decision line inside a shortcut means you took it (for the HUD).
   for (let i = 0; i < t.shortcuts.length; i++) {
     if (s.shortcutsTaken & (1 << i)) continue;
-    if (!crossLine(t.shortcuts[i].decide, prevX, prevZ, s.x, s.z, cross)) continue;
-    s.shortcutsTaken |= 1 << i;
-    for (let k = 0; k < t.gates.length; k++) {
-      if (t.gates[k].shortcut === i && s.gateResults[k] === GATE_PENDING) s.gateResults[k] = GATE_SKIPPED;
-    }
+    if (crossLine(t.shortcuts[i].decide, prevX, prevZ, s.x, s.z, cross)) s.shortcutsTaken |= 1 << i;
   }
 
-  if (s.nextCheckpoint < t.checkpoints.length && crossLine(t.checkpoints[s.nextCheckpoint], prevX, prevZ, s.x, s.z, cross)) {
-    s.splits.push((s.tick - 1 + cross.f) * DT + s.missed * RACE.missedGatePenalty);
+  if (!s.voided && s.nextCheckpoint < t.checkpoints.length && crossLine(t.checkpoints[s.nextCheckpoint], prevX, prevZ, s.x, s.z, cross)) {
+    s.splits.push((s.tick - 1 + cross.f) * DT);
     s.nextCheckpoint++;
   }
 
   if (!s.finished && crossLine(t.finish, prevX, prevZ, s.x, s.z, cross)) {
-    // Gates never reached count as missed (or skipped via a taken shortcut).
-    while (s.nextGate < t.gates.length) settleMiss(s, world, s.nextGate++);
-    resolvePending(s, world, undefined);
+    if (s.nextGate < t.gates.length && !s.voided) {
+      s.missed++; // a gate still to pass: the run is void
+      s.voided = true;
+    }
     s.finished = true;
     s.finishTime = (s.tick - 1 + cross.f) * DT;
   }

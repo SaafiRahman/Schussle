@@ -4,7 +4,7 @@ updated: 2026-12-10
 ---
 # Skidle
 
-**Status (2026-12-10):** Milestones 1–3 done and committed. M3 signed off after a playtest round (volume setting, ski tracks, more spray, bigger turn poses, pole fixes, readable moguls with lanes, ice scratches). **Next:** Milestone 4 (replays and ghosts). Handoff notes at the end of [[2026-12-10]].
+**Status (2026-12-10):** Milestones 1–4 done and committed (M4: ghost of your best run, live gap, ghost toggle, watch-best replay; plus mandatory gates: a miss voids the run, Backspace = back to last gate, next-gate arrow). **Next:** Milestone 5 (Supabase leaderboard): needs the user's Supabase project URL + anon key, the daily reset time (Pacific vs UTC) and a call on name filtering. Handoff notes at the end of [[2026-12-10]].
 
 A daily downhill ski speedrun game in the browser. One new mountain per day, the same for everyone, with a global leaderboard and a daily TikTok overlay video of the top runs.
 

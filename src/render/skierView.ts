@@ -5,7 +5,7 @@
 // between them from the skiing state. Materials are swapped for our toon look + outline. Render-only.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { SKIER_POSE, VISUAL } from '../config.ts';
+import { GHOST, SKIER_POSE, VISUAL } from '../config.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/skier/skidle_rig.glb`;
@@ -37,7 +37,13 @@ export class SkierView {
   private readonly tq4 = new THREE.Quaternion();
   private readonly tq5 = new THREE.Quaternion();
 
-  constructor(scene: THREE.Scene) {
+  private readonly ghost: boolean;
+  private ghostMat: THREE.MeshToonMaterial | null = null;
+  private ghostOpacity = 0; // ghost only: last requested opacity (applied when the model arrives)
+
+  /** ghost: see-through, one colour, no outline or shadow (the ghost of your best run). */
+  constructor(scene: THREE.Scene, opts: { ghost?: boolean } = {}) {
+    this.ghost = opts.ghost ?? false;
     this.root.add(this.spin);
     this.root.scale.setScalar(SKIER_POSE.scale);
     scene.add(this.root);
@@ -45,7 +51,7 @@ export class SkierView {
       new THREE.CircleGeometry(0.7, 20).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: LOOK.hemiGround, transparent: true, opacity: 0.35, depthWrite: false }),
     );
-    scene.add(this.shadow);
+    if (!this.ghost) scene.add(this.shadow);
     new GLTFLoader().load(MODEL_URL, (gltf) => this.setup(gltf.scene, gltf.animations), undefined, (e) => console.error('skier model', e));
   }
 
@@ -54,6 +60,18 @@ export class SkierView {
     model.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
     });
+    if (this.ghost) {
+      // One shared see-through material. depthWrite stays on so the ghost's own parts hide each
+      // other (no inside-out look); it draws after the opaque world, over the snow.
+      this.ghostMat = toon(GHOST.color, { transparent: true, opacity: GHOST.opacity });
+      for (const m of meshes) {
+        m.material = this.ghostMat;
+        m.castShadow = false;
+      }
+      this.setupBones(model, clips);
+      this.setOpacity(this.ghostOpacity); // it may have been hidden before the model loaded
+      return;
+    }
     for (const m of meshes) {
       const src = m.material as THREE.MeshStandardMaterial;
       let mat = this.materials.get(src.name);
@@ -68,6 +86,18 @@ export class SkierView {
       m.add(new THREE.Mesh(outlineGeometry(m.geometry), outlineMaterial(LOOK.outlineThin)));
     }
     this.materials.get('pole_shaft')?.color.set(SKIER_POSE.poleShaftColor);
+    this.setupBones(model, clips);
+  }
+
+  /** Ghost only: 0 hides it. */
+  setOpacity(o: number): void {
+    if (!this.ghost) return;
+    this.ghostOpacity = o;
+    this.root.visible = o > 0.01;
+    if (this.ghostMat) this.ghostMat.opacity = o;
+  }
+
+  private setupBones(model: THREE.Object3D, clips: THREE.AnimationClip[]): void {
     // Bones are the non-mesh nodes under the armature.
     const rig = model.getObjectByName('skidle_rig') ?? model;
     rig.traverse((o) => {

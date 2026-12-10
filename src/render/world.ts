@@ -5,7 +5,7 @@ import { VISUAL } from '../config.ts';
 import type { Gate, Jump, Line } from '../track/types.ts';
 import { valueNoise } from '../sim/math.ts';
 import { newHit, polyAt, polyLength, type World } from '../sim/world.ts';
-import { GATE_MISSED, GATE_PASSED, GATE_PENDING, GATE_SKIPPED } from '../sim/skier.ts';
+import { GATE_PASSED } from '../sim/skier.ts';
 import { LOOK, outlineMaterial, outlined, toon } from './look.ts';
 import { bakeProp, buildRock, buildTree, type BakedProp, type RockKind, type TreeKind } from './props.ts';
 
@@ -27,7 +27,8 @@ const COLORS = {
 
 export interface WorldView {
   /** Recolour gates from the skier's per-gate results. */
-  updateGates(results: number[]): void;
+  /** Gate colours, plus the highlighted next gate (red marker when the run is void). */
+  updateGates(results: number[], next: number, voided: boolean, now: number): void;
 }
 
 export function buildWorld(scene: THREE.Scene, world: World): WorldView {
@@ -46,12 +47,26 @@ export function buildWorld(scene: THREE.Scene, world: World): WorldView {
   const gates = t.gates.map((g) => buildGate(world, g));
   for (const g of gates) scene.add(g.group);
   let last: number[] = [];
+  let lastNext = -1;
+  // Marker over the next gate: a bobbing arrow pointing down at its middle.
+  const marker = buildGateMarker();
+  marker.group.scale.setScalar(VISUAL.gateMarkerScale);
+  scene.add(marker.group);
   return {
-    updateGates(results) {
+    updateGates(results, next, voided, now) {
       for (let i = 0; i < gates.length; i++) {
-        if (results[i] !== last[i]) gates[i].setState(results[i]);
+        if (results[i] !== last[i] || (i === next) !== (i === lastNext)) gates[i].setState(results[i], i === next);
       }
       last = results.slice();
+      lastNext = next;
+      const g = t.gates[next];
+      marker.group.visible = g !== undefined;
+      if (g) {
+        const bob = Math.sin(now / 1000 * VISUAL.gateMarkerBobSpeed * Math.PI * 2) * 0.25;
+        marker.group.position.set(g.x, world.height(g.x, g.z) + VISUAL.gateMarkerHeight + bob, g.z);
+        marker.group.rotation.y = now / 1000 * 1.5;
+        marker.setColor(voided ? COLORS.red : LOOK.gateMarker);
+      }
     },
   };
 }
@@ -443,7 +458,17 @@ function buildPistePoles(world: World): THREE.InstancedMesh {
   return mesh;
 }
 
-function buildGate(world: World, gate: Gate): { group: THREE.Group; setState: (r: number) => void } {
+/** A chunky downward arrow that floats over the next gate. */
+function buildGateMarker(): { group: THREE.Group; setColor: (c: THREE.ColorRepresentation) => void } {
+  const group = new THREE.Group();
+  const mat = toon(LOOK.gateMarker);
+  const head = outlined(new THREE.ConeGeometry(0.75, 1.1, 4).rotateX(Math.PI).translate(0, 0.55, 0), mat, LOOK.outlineThin);
+  const shaft = outlined(new THREE.BoxGeometry(0.45, 0.9, 0.45).translate(0, 1.5, 0), mat, LOOK.outlineThin);
+  group.add(head, shaft);
+  return { group, setColor: (c) => mat.color.set(c) };
+}
+
+function buildGate(world: World, gate: Gate): { group: THREE.Group; setState: (r: number, next: boolean) => void } {
   const group = new THREE.Group();
   const base = gate.color === 'red' ? COLORS.red : COLORS.blue;
   const flagMat = toon(base, { side: THREE.DoubleSide });
@@ -454,12 +479,14 @@ function buildGate(world: World, gate: Gate): { group: THREE.Group; setState: (r
   const az = -gate.dx;
   const heading = Math.atan2(gate.dx, gate.dz);
   const pole = (side: number) => ({ x: gate.x + (ax * side * gate.width) / 2, z: gate.z + (az * side * gate.width) / 2 });
+  const flags: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
     const { x, z } = pole(side);
     const y = world.height(x, z);
     const p = outlined(poleGeo, poleMat, LOOK.outlineThin);
     p.position.set(x, y, z);
     const flag = new THREE.Mesh(flagGeo, flagMat);
+    flags.push(flag);
     flag.position.set(x - side * 0.62 * ax, y + 2.05, z - side * 0.62 * az);
     flag.rotation.y = heading;
     group.add(p, flag);
@@ -469,7 +496,7 @@ function buildGate(world: World, gate: Gate): { group: THREE.Group; setState: (r
   const a = pole(-1);
   const b = pole(1);
   group.add(buildStrip(world, a.x, a.z, b.x, b.z, gate.dx, gate.dz, 0.12, lineMat));
-  // Gates that a shortcut lets you skip get orange pole caps.
+  // (Old tracks only) gates that a shortcut let you skip got orange pole caps.
   if (gate.shortcut !== undefined) {
     const capMat = toon(COLORS.shortcut);
     for (const side of [-1, 1]) {
@@ -481,11 +508,13 @@ function buildGate(world: World, gate: Gate): { group: THREE.Group; setState: (r
   }
   return {
     group,
-    setState(r) {
-      const color =
-        r === GATE_PASSED ? COLORS.passed : r === GATE_MISSED || r === GATE_SKIPPED || r === GATE_PENDING ? COLORS.missed : base;
+    setState(r, next) {
+      const color = r === GATE_PASSED ? COLORS.passed : base;
       flagMat.color.set(color);
       lineMat.color.set(color);
+      // The next gate stands out: bigger flags and a solid line between the poles.
+      for (const f of flags) f.scale.setScalar(next ? VISUAL.nextGateFlagScale : 1);
+      lineMat.opacity = next ? 0.8 : 0.35;
     },
   };
 }

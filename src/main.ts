@@ -1,8 +1,8 @@
 // Game loop: loads today's track, runs the fixed 60 Hz simulation, renders interpolated between ticks.
 import * as THREE from 'three';
-import { CAMERA, COUNTDOWN, CRASH, RACE, SIM, SPRAY } from './config.ts';
-import { DT, GATE_MISSED, GATE_PASSED, GATE_SKIPPED, copyState, createState, raceTime, speedOf, step } from './sim/skier.ts';
-import { InputRecorder } from './sim/replay.ts';
+import { CAMERA, COUNTDOWN, CRASH, GHOST, SIM, SPRAY } from './config.ts';
+import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step } from './sim/skier.ts';
+import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
 import type { Track } from './track/types.ts';
 import { buildWorld } from './render/world.ts';
@@ -17,6 +17,7 @@ import { ICE_TRACKS, SkiTracks } from './render/skiTracks.ts';
 import { Sound } from './audio.ts';
 import { setupSettings } from './settings.ts';
 import { loadBest, saveBest, type Best } from './best.ts';
+import { Ghost, progressOf, simulate } from './ghost.ts';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -35,6 +36,12 @@ const hud = {
   finishTime: document.getElementById('finish-time')!,
   finishDetail: document.getElementById('finish-detail')!,
   error: document.getElementById('error')!,
+  gap: document.getElementById('gap')!,
+  void: document.getElementById('void')!,
+  respawn: document.getElementById('respawn')!,
+  replay: document.getElementById('replay')!,
+  watchBest: document.getElementById('watch-best')!,
+  finishLabel: document.querySelector('#finish .label')!,
 };
 
 /** Today's date (local time until the daily reset time is decided), or ?date=YYYY-MM-DD. */
@@ -100,8 +107,43 @@ function start(world: World): void {
   const skiTracks = new SkiTracks(scene, world);
   const iceTracks = new SkiTracks(scene, world, ICE_TRACKS); // thin scratches on ice instead of grooves
   const sound = new Sound();
-  setupSettings(sound);
   let best: Best | null = loadBest(track);
+  // Ghost of your best run. Its inputs are replayed once on load to check they still reproduce
+  // the saved time (they won't if the physics were tuned since); if not, no ghost.
+  const ghost = new Ghost(scene, world);
+  let bestInputs: number[] | null = null;
+  function useBestInputs(rle: number[] | undefined, time: number): void {
+    bestInputs = null;
+    if (!rle) return;
+    const inputs = decodeRLE(rle);
+    const check = simulate(world, inputs);
+    if (check.finished && raceTime(check) === time) {
+      bestInputs = inputs;
+      ghost.load(inputs);
+    } else console.warn(`Saved best run no longer replays to ${time} s (got ${check.finished ? raceTime(check) : 'no finish'}): no ghost`);
+  }
+  if (best) useBestInputs(best.inputs, best.time);
+  try {
+    ghost.visible = localStorage.getItem('skidle.ghost') !== '0';
+  } catch {
+    /* storage blocked: ghost on */
+  }
+  setupSettings(sound, {
+    ghost: ghost.visible,
+    onGhost: (on) => {
+      ghost.visible = on;
+      try {
+        localStorage.setItem('skidle.ghost', on ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+    },
+  });
+  // Watching a replay of your best run: its inputs drive the sim instead of the controls.
+  let replay: number[] | null = null;
+  let replayIndex = 0;
+  let youProgress = 0; // furthest you've got down the course this run (for the gap readout)
+  let gapAt = 0;
 
   const state = createState(world);
   const prev = createState(world);
@@ -115,6 +157,7 @@ function start(world: World): void {
   let seenLand = -1;
   let seenShortcuts = 0;
   let seenMissed = 0;
+  let seenRespawns = 0;
   let seenSplits = 0;
   let seenFalls = 0;
   let wasFalling = false;
@@ -147,6 +190,12 @@ function start(world: World): void {
   const startAt = adminEnabled() ? Number(new URLSearchParams(location.search).get('at')) || 0 : 0;
 
   function restart(): void {
+    replay = null;
+    hud.replay.hidden = true;
+    ghost.hidden = false;
+    ghost.reset();
+    youProgress = 0;
+    hud.gap.hidden = true;
     copyState(state, createState(world));
     if (startAt > 0) {
       const at = world.routeAt(world.track.startS + startAt, newHit());
@@ -159,7 +208,7 @@ function start(world: World): void {
     recorder.reset();
     speedo.reset();
     acc = 0;
-    seenMissed = seenSplits = seenFalls = seenCrashes = seenPassed = 0;
+    seenMissed = seenSplits = seenFalls = seenCrashes = seenPassed = seenRespawns = 0;
     wasFalling = wasStarted = goShown = false;
     airFrom = -1;
     spray.clear();
@@ -177,7 +226,7 @@ function start(world: World): void {
     seenLand = -1;
     seenShortcuts = 0;
     hud.landing.hidden = true;
-    worldView.updateGates(state.gateResults);
+    worldView.updateGates(state.gateResults, state.nextGate, state.voided, performance.now());
     cam.snap(state.x, state.y, state.z, state.heading);
     hud.finish.hidden = true;
     hud.hint.hidden = false;
@@ -186,6 +235,28 @@ function start(world: World): void {
   }
 
   const input = new Input(restart);
+
+  /** Watch your best run play back (P, or the button on the finish screen). R goes back to skiing. */
+  function watchBest(): void {
+    if (!bestInputs) return;
+    restart();
+    replay = bestInputs;
+    replayIndex = 0;
+    ghost.hidden = true;
+    hud.hint.hidden = true;
+    hud.replay.textContent = `REPLAY · Best run ${fmt(best ? best.time : 0)}`;
+    hud.replay.hidden = false;
+  }
+  hud.watchBest.addEventListener('click', () => watchBest());
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyP' || e.repeat || hud.finish.hidden) return;
+    if (bestInputs) watchBest();
+    else {
+      hud.flash.textContent = 'No replay saved yet: finish a run first';
+      hud.flash.hidden = false;
+      flashUntil = performance.now() + 1600;
+    }
+  });
 
   function resize(): void {
     renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -204,10 +275,16 @@ function start(world: World): void {
     let steps = 0;
     while (acc >= DT && steps < 8) {
       copyState(prev, state);
-      const mask = now < countdownEnd ? 0 : input.mask(); // controls locked during the 3-2-1
-      if (state.started || mask !== 0) recorder.push(mask);
+      let mask: number;
+      if (replay) mask = replayIndex < replay.length ? replay[replayIndex++] : 0;
+      else mask = now < countdownEnd ? 0 : input.mask(); // controls locked during the 3-2-1
+      const racing = state.started || mask !== 0;
+      if (racing && !state.finished && !replay) recorder.push(mask);
+      if (racing) ghost.tick(); // the ghost moves one tick for each of yours, from your first input
       step(state, mask, world);
-      if (prev.falling > 0 && state.falling === 0) copyState(prev, state); // respawned: don't blend the teleport
+      if (state.started && !state.finished) youProgress = Math.max(youProgress, progressOf(world, state));
+      // Respawned (fell off, or back to the last gate): don't blend the teleport.
+      if ((prev.falling > 0 && state.falling === 0) || state.respawns > prev.respawns) copyState(prev, state);
       speedo.tick(speedOf(state) - speedOf(prev), DT);
       // Ski tracks follow every tick (not every frame) so curves stay smooth at low frame rates.
       const onSnow = !state.airborne && state.tumble === 0 && state.falling === 0 && state.started;
@@ -235,6 +312,7 @@ function start(world: World): void {
     const blink = state.immune > 0 && Math.floor(now / 80) % 2 === 0;
 
     skierView.update(x, y, z, world.height(x, z), heading, steer, speed, state.tuck, state.carve, state.airborne, tumble, blink);
+    ghost.render(a, now, x, z);
     cam.update(frameDt, x, y, z, state.vx, state.vz, heading);
     const ground = world.height(x, z);
     skiTracks.commit();
@@ -292,13 +370,23 @@ function start(world: World): void {
     sun.target.position.set(x, y, z);
     lamp.position.set(x, y + 2.2, z);
     lamp.target.position.set(x + Math.sin(heading) * 20, y - 3, z + Math.cos(heading) * 20);
-    worldView.updateGates(state.gateResults);
+    worldView.updateGates(state.gateResults, state.nextGate, state.voided, now);
 
-    // HUD: timer (red once a gate was missed), gate counter, penalty flash, split time.
-    const running = (state.tick + a) / SIM.tickRate + state.missed * RACE.missedGatePenalty;
+    // HUD: timer, gate counter, missed-gate flash, split time.
+    const running = (state.tick + a) / SIM.tickRate;
     hud.timer.textContent = fmt(state.finished ? raceTime(state) : state.started ? running : 0);
-    hud.timer.classList.toggle('penalty', state.missed > 0);
-    const done = state.gateResults.filter((r) => r !== 0).length;
+    // Live gap to your best run (a few times a second, so it's readable).
+    if (now >= gapAt) {
+      gapAt = now + GHOST.gapEvery * 1000;
+      const gap = replay ? null : ghost.gap(state, youProgress);
+      hud.gap.hidden = gap === null;
+      if (gap !== null) {
+        hud.gap.textContent = `${gap <= 0 ? '−' : '+'}${fmt(Math.abs(gap))}`;
+        hud.gap.classList.toggle('ahead', gap <= 0);
+        hud.gap.classList.toggle('behind', gap > 0);
+      }
+    }
+    const done = state.nextGate;
     hud.gates.textContent = `Gates ${done}/${totalGates}`;
     if (state.falls > seenFalls) {
       seenFalls = state.falls;
@@ -310,11 +398,19 @@ function start(world: World): void {
     if (wasFalling && state.falling === 0) cam.snap(state.x, state.y, state.z, state.heading);
     wasFalling = state.falling > 0;
     if (state.missed > seenMissed) {
+      // Every gate is mandatory: a miss voids the run until you go back to the last gate.
       seenMissed = state.missed;
       sound.missed();
-      hud.flash.textContent = `+${RACE.missedGatePenalty} s missed gate`;
-      hud.flash.hidden = false;
-      flashUntil = now + 1200;
+      if (!state.finished) {
+        hud.void.innerHTML = `Missed gate ${state.nextGate + 1}: run void` +
+          '<small class="keys">Backspace: back to last gate · R: restart</small><small class="touch">Tap ⚑ to go back to the last gate</small>';
+      }
+    }
+    hud.void.hidden = !state.voided || state.finished;
+    hud.respawn.classList.toggle('urgent', state.voided && !state.finished);
+    if (state.respawns > seenRespawns) {
+      seenRespawns = state.respawns;
+      cam.snap(state.x, state.y, state.z, state.heading);
     }
     if (now > flashUntil) hud.flash.hidden = true;
     const passed = state.gateResults.filter((r) => r === GATE_PASSED).length;
@@ -356,9 +452,8 @@ function start(world: World): void {
     if (state.shortcutsTaken !== seenShortcuts) {
       const fresh = state.shortcutsTaken & ~seenShortcuts;
       seenShortcuts = state.shortcutsTaken;
-      const n = track.gates.filter((g) => g.shortcut !== undefined && fresh & (1 << g.shortcut)).length;
-      if (n > 0) {
-        hud.landing.textContent = `Shortcut! Skipped ${n} gate${n > 1 ? 's' : ''}`;
+      if (fresh !== 0) {
+        hud.landing.textContent = 'Shortcut!';
         hud.landing.hidden = false;
         landingUntil = now + 1800;
       }
@@ -368,7 +463,7 @@ function start(world: World): void {
     speedo.update(speed, state.tuck);
     const flags = `${state.airborne ? 'AIR ' : ''}${state.tuck ? 'TUCK ' : ''}${state.carve ? 'CARVE ' : ''}${state.skidding ? 'SKID ' : ''}`;
     hud.debug.textContent = `${flags}${world.snowAt(x, z)}`;
-    hud.hint.hidden = state.started || now < countdownEnd || !hud.countdown.hidden;
+    hud.hint.hidden = state.started || now < countdownEnd || !hud.countdown.hidden || replay !== null;
     if (state.finished && hud.finish.hidden) showFinish();
 
     renderer.render(scene, cam.camera);
@@ -377,25 +472,52 @@ function start(world: World): void {
 
   function showFinish(): void {
     hud.finish.hidden = false;
+    hud.gap.hidden = true;
+    hud.finishLabel.textContent = replay ? 'REPLAY' : state.voided ? 'VOID' : 'FINISH';
+    hud.finishTime.classList.toggle('penalty', state.voided);
     hud.finishTime.textContent = fmt(raceTime(state));
-    hud.finishTime.classList.toggle('penalty', state.missed > 0);
     const time = raceTime(state);
     const prevBest = best;
-    const missed = state.gateResults.filter((r) => r === GATE_MISSED).length;
-    const lines = [`Skiing ${fmt(state.finishTime)} s`];
-    if (missed > 0) {
-      lines.push(`<span class="bad">${missed} missed gate${missed > 1 ? 's' : ''} +${fmt(missed * RACE.missedGatePenalty)} s</span>`);
+    if (state.voided) {
+      // Missed a gate and didn't go back: the run doesn't count.
+      hud.finishDetail.innerHTML = `<span class="bad">Missed gate ${state.nextGate + 1}: this run doesn't count</span><br />Every gate must be passed. Backspace (or ⚑) after a miss takes you back to the last gate.`;
+      hud.watchBest.hidden = bestInputs === null;
+      sound.finish(false);
+      return;
     }
+    const lines: string[] = [`All ${totalGates} gates`];
+    if (state.respawns > 0) lines.push(`Went back to the last gate ${state.respawns}×`);
     if (state.crashes > 0) lines.push(`${state.crashes} crash${state.crashes > 1 ? 'es' : ''}`);
     if (state.falls > 0) lines.push(`${state.falls} fall${state.falls > 1 ? 's' : ''} off the edge`);
-    const skipped = state.gateResults.filter((r) => r === GATE_SKIPPED).length;
-    if (skipped > 0) lines.push(`Skipped ${skipped} gate${skipped > 1 ? 's' : ''} (shortcut)`);
+    const shortcuts = track.shortcuts.filter((_, i) => state.shortcutsTaken & (1 << i)).length;
+    if (shortcuts > 0) lines.push(`Took ${shortcuts} shortcut${shortcuts > 1 ? 's' : ''}`);
     if (state.splits.length > 0) lines.push(`Splits: ${state.splits.map(fmt).join(' · ')}`);
-    // Personal best (saved on this device).
-    if (!prevBest || time < prevBest.time) {
-      best = { time, splits: state.splits.slice() };
+    if (replay) {
+      // Watching a replay: nothing to save. It must land on exactly the saved time.
+      lines.unshift(prevBest && time === prevBest.time ? 'Your best run' : '<span class="bad">Replay drifted from the saved time</span>');
+      hud.finishDetail.innerHTML = lines.join('<br />');
+      hud.watchBest.hidden = false;
+      hud.replay.hidden = true; // the finish panel says REPLAY now
+      return;
+    }
+    // Personal best (saved on this device), with the run's inputs so it can be replayed. The
+    // inputs are checked first: replaying them must give exactly the same time.
+    if (startAt > 0) {
+      lines.unshift('Practice start (?at=): not saved');
+    } else if (!prevBest || time < prevBest.time || bestInputs === null) {
+      // (A saved best without a replay, from before replays existed or from older physics,
+      // is replaced by the next finished run so you get a ghost.)
+      const inputs = recorder.inputs.slice();
+      const check = simulate(world, inputs);
+      const ok = check.finished && raceTime(check) === time;
+      if (ok) console.info(`Replay check: ${inputs.length} ticks reproduce ${time} s exactly`);
+      else console.error(`Replay check FAILED: run ${time} s, replay ${check.finished ? raceTime(check) : 'did not finish'}`);
+      best = { time, splits: state.splits.slice(), inputs: ok ? encodeRLE(inputs) : undefined };
       saveBest(track, best);
-      lines.unshift(prevBest ? `<span class="good">New personal best! −${fmt(prevBest.time - time)}</span>` : '<span class="good">Personal best!</span>');
+      useBestInputs(best.inputs, time);
+      lines.unshift(!prevBest || time >= prevBest.time
+        ? `<span class="good">Personal best!</span>${prevBest ? ' (your old best had no replay)' : ''}`
+        : `<span class="good">New personal best! −${fmt(prevBest.time - time)}</span>`);
       sound.finish(true);
     } else {
       lines.unshift(`<span class="bad">+${fmt(time - prevBest.time)}</span> vs best ${fmt(prevBest.time)}`);
@@ -403,11 +525,12 @@ function start(world: World): void {
     }
     showBest();
     hud.finishDetail.innerHTML = lines.join('<br />');
+    hud.watchBest.hidden = bestInputs === null;
   }
 
   requestAnimationFrame(frame);
   // Handy for debugging in the console: window.skidle.recorder.inputs etc.
-  (window as unknown as { skidle: unknown }).skidle = { state, recorder, track, world, input };
+  (window as unknown as { skidle: unknown }).skidle = { state, recorder, track, world, input, ghost, watchBest };
 }
 
 main().catch((err: unknown) => {

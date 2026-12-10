@@ -22,7 +22,7 @@ updated: 2026-12-10
 - **Slip limit:** the skis can't point more than ~37° away from where you're travelling (~64° while carving), so you can't pivot on the spot at speed. Carve builds up over ~0.3 s.
 - **Backwards (switch):** facing uphill, you slide down backwards; same grip and steering (A/D still curve your travel left/right on screen). Toggle `allowBackwards`, tune `switchGripMul`.
 - **Air drag** ∝ speed², giving a natural top speed: ≈ 116 km/h normal, ≈ 151 km/h in tuck (raised 20 % on 2026-12-10 because going fast is fun). Tuck lowers drag (~30% higher top speed).
-- **Jumps:** speed kept in the air. A/D steer in the air (half the ground turn rate) and turn your direction of travel, not just the skis. Air gravity 20 m/s² (kickers give 0.7–1 s of air). **Every landing after ≥ 0.3 s of air gives a speed boost that grows with air time** (+4 % at 0.3 s, +13 % per extra second, max +20 %; a typical 0.8 s jump ≈ +10 %), no landing losses and no landing judgment. HUD shows "Jump boost +5 km/h". Legs absorb 3 m/s of launch over ordinary bumps (not kickers); over moguls you leave each crest with at most 2.2 m/s upward and are pulled down 4× harder while airborne, so you get lots of little hops (0.15–0.35 s), with soft landings and no boost. The camera smooths its height so bumps don't shake the view.
+- **Jumps:** speed kept in the air. A/D steer in the air (half the ground turn rate) and turn your direction of travel, not just the skis. Air gravity 20 m/s² (kickers give 0.7–1 s of air). **Every landing after ≥ 0.3 s of air gives a speed boost that grows with air time** (+8 % at 0.3 s, +20 % per extra second, max +30 %; a typical 0.8 s jump ≈ +18 %), then a **boost carry**: for 1.5 s drag starts at 40 % and fades back to normal, so the boost lasts instead of being eaten by drag at once. A clean jump saves ≈ 0.3–0.4 s vs skiing the same slope without it. No landing losses and no landing judgment. HUD shows "Jump boost +16 km/h". Legs absorb 3 m/s of launch over ordinary bumps (not kickers); over moguls you leave each crest with at most 2.2 m/s upward and are pulled down 4× harder while airborne, so you get lots of little hops (0.15–0.35 s), with soft landings and no boost. The camera smooths its height so bumps don't shake the view.
 - **Snow types:** groomed = fast, predictable; powder = slower, more grip; ice = fast, less grip. (Not in M1.)
 
 ## Target numbers
@@ -33,7 +33,7 @@ updated: 2026-12-10
 | 90° turn at cruise | ~0.6 s |
 | Tuck top speed | ~30% faster |
 | Restart to skiing | < 0.5 s |
-| Missed gate | +2 s, keep skiing, time shown red |
+| Missed gate | every gate is mandatory (0.75 m of hidden grace beyond each pole, `GATES.grace`): a miss doesn't move you, it voids the run (red banner). **Backspace / ⚑** = back to the last gate passed (clock keeps running), which clears the void. A void finish shows VOID and saves nothing. The next gate has bigger flags and a yellow arrow over it (red when void) |
 | Tree/rock crash | Cartoon tumble, ~1 s lost, pop up facing downhill |
 
 ## Game feel
