@@ -6,3 +6,7 @@ dist/
 # Obsidian per-user state
 vault/.obsidian/workspace*.json
 vault/.obsidian/cache
+
+# Blender backup files
+*.blend1
+*.blend2

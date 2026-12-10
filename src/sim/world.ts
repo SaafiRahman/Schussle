@@ -85,6 +85,23 @@ export function polyAt(p: Polyline, s: number, out: PathHit): PathHit {
 
 export const ZONE_BLEND = 30; // metres over which a terrain zone blends in and out
 
+/**
+ * Mogul pattern at (x, z), before height and zone weight. Old tracks: a diagonal egg-crate of
+ * bumps and dips (−1 … 1). 'bumps': only the raised half, squared so each bump fades smoothly into
+ * flat snow (0 … 1), leaving diagonal lanes between them to weave through.
+ */
+export function mogulShape(shape: 'bumps' | undefined, spacing: number, x: number, z: number): number {
+  if (shape !== 'bumps') {
+    const k = 6.2831853 / (spacing * 1.4142136);
+    return sin(k * (x + z)) * sin(k * (x - z));
+  }
+  // = (cos 2kz − cos 2kx) / 2: crests on a square grid `spacing` apart (x across, z down the
+  // hill), flat lanes straight down and diagonally between them.
+  const k = 3.14159265 / spacing;
+  const p = sin(k * (x + z)) * sin(k * (x - z));
+  return p > 0 ? p * p : 0;
+}
+
 const ZONE_KINDS: ZoneKind[] = ['forest', 'moguls', 'bowl', 'chute', 'ridge'];
 
 /** Piste half-width and terrain-type weights (0…1) at any arc position on the route. */
@@ -344,8 +361,7 @@ export function createWorld(track: Track): World {
       // Moguls: a regular field of bumps on the piste (diagonal grid).
       const mw = zones.weight('moguls', c.s) * (1 - smoothstep(HW - 3, HW, d));
       if (mw > 0) {
-        const k = 6.2831853 / (T.mogulSpacing * 1.4142136);
-        h += mw * T.mogulHeight * sin(k * (x + z)) * sin(k * (x - z));
+        h += mw * T.mogulHeight * mogulShape(T.mogulShape, T.mogulSpacing, x, z);
       }
     }
     // Off-piste: rising valley walls, or a shoulder and then a drop.

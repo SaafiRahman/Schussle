@@ -1,21 +1,29 @@
 // Game loop: loads today's track, runs the fixed 60 Hz simulation, renders interpolated between ticks.
 import * as THREE from 'three';
-import { CRASH, RACE, SIM } from './config.ts';
-import { DT, GATE_MISSED, GATE_SKIPPED, copyState, createState, raceTime, speedOf, step } from './sim/skier.ts';
+import { CAMERA, COUNTDOWN, CRASH, RACE, SIM, SPRAY } from './config.ts';
+import { DT, GATE_MISSED, GATE_PASSED, GATE_SKIPPED, copyState, createState, raceTime, speedOf, step } from './sim/skier.ts';
 import { InputRecorder } from './sim/replay.ts';
-import { createWorld, type World } from './sim/world.ts';
+import { createWorld, newHit, type World } from './sim/world.ts';
 import type { Track } from './track/types.ts';
 import { buildWorld } from './render/world.ts';
 import { SkierView } from './render/skierView.ts';
 import { ChaseCamera } from './render/chaseCamera.ts';
 import { Input } from './input.ts';
 import { Speedometer } from './speedometer.ts';
-import { setupAdmin } from './admin.ts';
+import { adminEnabled, setupAdmin } from './admin.ts';
+import { LOOK, skyTexture } from './render/look.ts';
+import { SnowSpray } from './render/snowSpray.ts';
+import { ICE_TRACKS, SkiTracks } from './render/skiTracks.ts';
+import { Sound } from './audio.ts';
+import { setupSettings } from './settings.ts';
+import { loadBest, saveBest, type Best } from './best.ts';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const hud = {
   timer: document.getElementById('timer')!,
+  best: document.getElementById('best')!,
+  countdown: document.getElementById('countdown')!,
   day: document.getElementById('day')!,
   gates: document.getElementById('gates')!,
   flash: document.getElementById('flash')!,
@@ -70,11 +78,12 @@ function start(world: World): void {
   const scene = new THREE.Scene();
   const night = track.settings.twist === 'night';
   const fog = track.settings.twist === 'fog';
-  const sky = new THREE.Color(night ? 0x1b2547 : fog ? 0xd5dde8 : 0x9fd3ff);
-  scene.background = sky;
-  scene.fog = fog ? new THREE.Fog(sky, 20, 140) : new THREE.Fog(sky, night ? 60 : 120, night ? 260 : 520);
-  scene.add(new THREE.HemisphereLight(night ? 0x8aa0e0 : 0xdff1ff, 0x8aa4c8, night ? 0.9 : 1.6));
-  const sun = new THREE.DirectionalLight(night ? 0xbcd0ff : 0xfff4e0, night ? 0.9 : 2.2);
+  const skyCols = night ? LOOK.night.sky : fog ? LOOK.fog.sky : LOOK.sky;
+  const fogRange = night ? LOOK.night.fogRange : fog ? LOOK.fog.fogRange : LOOK.fogRange;
+  scene.background = skyTexture(skyCols);
+  scene.fog = new THREE.Fog(new THREE.Color(skyCols[2]), fogRange[0], fogRange[1]);
+  scene.add(new THREE.HemisphereLight(LOOK.hemiSky, LOOK.hemiGround, night ? LOOK.night.hemiIntensity : LOOK.hemiIntensity));
+  const sun = new THREE.DirectionalLight(night ? LOOK.night.sun : LOOK.sun, night ? LOOK.night.sunIntensity : LOOK.sunIntensity);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 1, far: 200 });
@@ -87,6 +96,12 @@ function start(world: World): void {
   const skierView = new SkierView(scene);
   const cam = new ChaseCamera(window.innerWidth / window.innerHeight, world);
   const speedo = new Speedometer(document.getElementById('speedo')!);
+  const spray = new SnowSpray(scene, world);
+  const skiTracks = new SkiTracks(scene, world);
+  const iceTracks = new SkiTracks(scene, world, ICE_TRACKS); // thin scratches on ice instead of grooves
+  const sound = new Sound();
+  setupSettings(sound);
+  let best: Best | null = loadBest(track);
 
   const state = createState(world);
   const prev = createState(world);
@@ -103,15 +118,61 @@ function start(world: World): void {
   let seenSplits = 0;
   let seenFalls = 0;
   let wasFalling = false;
+  let seenCrashes = 0;
+  let seenPassed = 0;
+  let wasStarted = false;
+  let goShown = false; // GO already shown for this run
+  let airFrom = -1; // tick the current jump left the ground (-1 = on the ground)
+  let lastAir = 0; // seconds in the air of the last jump
+  // Countdown: the full 3-2-1 on the first run only; restarts flash GO when you set off.
+  let countdownEnd = performance.now() + 3 * COUNTDOWN.step * 1000;
+  let countdownShown = -1; // last number shown (3, 2, 1, 0 = GO)
+  let goUntil = 0;
+  let firstRun = true;
+
+  function showCountdown(text: string, go: boolean): void {
+    hud.countdown.textContent = text;
+    hud.countdown.hidden = false;
+    hud.countdown.classList.toggle('go', go);
+    hud.countdown.classList.remove('pop');
+    void hud.countdown.offsetWidth; // restart the pop animation
+    hud.countdown.classList.add('pop');
+  }
+
+  function showBest(): void {
+    hud.best.textContent = best ? `Best ${fmt(best.time)}` : '';
+  }
+
+  // Dev/admin only: ?at=<metres> starts that far down the course (to look at one section).
+  const startAt = adminEnabled() ? Number(new URLSearchParams(location.search).get('at')) || 0 : 0;
 
   function restart(): void {
     copyState(state, createState(world));
+    if (startAt > 0) {
+      const at = world.routeAt(world.track.startS + startAt, newHit());
+      state.x = at.x;
+      state.z = at.z;
+      state.y = world.height(at.x, at.z);
+      state.heading = Math.atan2(at.dx, at.dz);
+    }
     copyState(prev, state);
     recorder.reset();
     speedo.reset();
     acc = 0;
-    seenMissed = seenSplits = seenFalls = 0;
-    wasFalling = false;
+    seenMissed = seenSplits = seenFalls = seenCrashes = seenPassed = 0;
+    wasFalling = wasStarted = goShown = false;
+    airFrom = -1;
+    spray.clear();
+    skiTracks.clear();
+    iceTracks.clear();
+    if (!firstRun || performance.now() >= countdownEnd) {
+      // A restart (or R during the first countdown) skips the 3-2-1.
+      countdownEnd = 0;
+      hud.countdown.hidden = true;
+      firstRun = false;
+    }
+    showBest();
+    hud.split.classList.remove('ahead', 'behind');
     flashUntil = splitUntil = landingUntil = 0;
     seenLand = -1;
     seenShortcuts = 0;
@@ -143,11 +204,17 @@ function start(world: World): void {
     let steps = 0;
     while (acc >= DT && steps < 8) {
       copyState(prev, state);
-      const mask = input.mask();
+      const mask = now < countdownEnd ? 0 : input.mask(); // controls locked during the 3-2-1
       if (state.started || mask !== 0) recorder.push(mask);
       step(state, mask, world);
       if (prev.falling > 0 && state.falling === 0) copyState(prev, state); // respawned: don't blend the teleport
       speedo.tick(speedOf(state) - speedOf(prev), DT);
+      // Ski tracks follow every tick (not every frame) so curves stay smooth at low frame rates.
+      const onSnow = !state.airborne && state.tumble === 0 && state.falling === 0 && state.started;
+      const onIce = world.snowAt(state.x, state.z) === 'ice';
+      const trackIn = { x: state.x, z: state.z, heading: state.heading, carve: state.carveAmount, slide: state.slide };
+      skiTracks.update({ ...trackIn, grounded: onSnow && !onIce });
+      iceTracks.update({ ...trackIn, grounded: onSnow && onIce });
       acc -= DT;
       steps++;
     }
@@ -169,7 +236,59 @@ function start(world: World): void {
 
     skierView.update(x, y, z, world.height(x, z), heading, steer, speed, state.tuck, state.carve, state.airborne, tumble, blink);
     cam.update(frameDt, x, y, z, state.vx, state.vz, heading);
-    sun.position.set(x + 35, y + 30, z - 10);
+    const ground = world.height(x, z);
+    skiTracks.commit();
+    iceTracks.commit();
+    const snowHere = world.snowAt(x, z);
+    spray.update(frameDt, {
+      x, y: ground, z, vx: state.vx, vz: state.vz, heading, steer,
+      carve: state.carveAmount, slide: state.slide, speed,
+      grounded: !state.airborne && state.tumble === 0 && state.falling === 0 && state.started && !state.finished,
+      powder: snowHere === 'powder',
+      ice: snowHere === 'ice',
+    });
+    sound.update({
+      speed, carve: state.carveAmount, steer, skidding: state.skidding, grounded: !state.airborne && state.falling === 0,
+      tuck: state.tuck, running: state.started && state.falling === 0,
+    });
+    if (state.airborne && airFrom < 0) airFrom = state.tick;
+    if (!state.airborne && airFrom >= 0) {
+      lastAir = (state.tick - airFrom) / SIM.tickRate;
+      airFrom = -1;
+    }
+    // Crash: snow burst, shake, thump.
+    if (state.crashes > seenCrashes) {
+      seenCrashes = state.crashes;
+      spray.burst(x, ground, z, state.vx, state.vz, 1);
+      cam.shake(CAMERA.crashShake);
+      sound.crash();
+    }
+
+    // Countdown (first run) and GO.
+    if (countdownEnd > 0 && firstRun) {
+      const left = (countdownEnd - now) / 1000;
+      const n = left > 0 ? Math.ceil(left / COUNTDOWN.step) : 0;
+      if (n !== countdownShown) {
+        countdownShown = n;
+        showCountdown(n > 0 ? String(n) : 'GO!', n === 0);
+        sound.beep(n === 0);
+        if (n === 0) {
+          goShown = true;
+          goUntil = now + COUNTDOWN.goTime * 1000;
+          firstRun = false;
+        }
+      }
+    }
+    if (state.started && !wasStarted && !goShown) {
+      goShown = true;
+      // Setting off after a restart: a quick GO (no waiting).
+      showCountdown('GO!', true);
+      sound.beep(true);
+      goUntil = now + COUNTDOWN.goTime * 1000 * 0.7;
+    }
+    wasStarted = state.started;
+    if (!hud.countdown.hidden && now > goUntil && (countdownEnd === 0 || now >= countdownEnd)) hud.countdown.hidden = true;
+    sun.position.set(x + LOOK.sunDir[0] * 60, y + LOOK.sunDir[1] * 60, z + LOOK.sunDir[2] * 60);
     sun.target.position.set(x, y, z);
     lamp.position.set(x, y + 2.2, z);
     lamp.target.position.set(x + Math.sin(heading) * 20, y - 3, z + Math.cos(heading) * 20);
@@ -192,14 +311,25 @@ function start(world: World): void {
     wasFalling = state.falling > 0;
     if (state.missed > seenMissed) {
       seenMissed = state.missed;
+      sound.missed();
       hud.flash.textContent = `+${RACE.missedGatePenalty} s missed gate`;
       hud.flash.hidden = false;
       flashUntil = now + 1200;
     }
     if (now > flashUntil) hud.flash.hidden = true;
+    const passed = state.gateResults.filter((r) => r === GATE_PASSED).length;
+    if (passed > seenPassed) sound.gate();
+    seenPassed = passed;
     if (state.splits.length > seenSplits) {
       seenSplits = state.splits.length;
-      hud.split.textContent = `Split ${seenSplits}   ${fmt(state.splits[seenSplits - 1])}`;
+      // Green if ahead of your personal best's split, red if behind.
+      const t = state.splits[seenSplits - 1];
+      const ref = best?.splits[seenSplits - 1];
+      const diff = ref !== undefined ? t - ref : null;
+      hud.split.textContent = `Split ${seenSplits}   ${fmt(t)}${diff !== null ? `   ${diff <= 0 ? '−' : '+'}${fmt(Math.abs(diff))}` : ''}`;
+      hud.split.classList.toggle('ahead', diff !== null && diff <= 0);
+      hud.split.classList.toggle('behind', diff !== null && diff > 0);
+      if (diff !== null) sound.split(diff <= 0);
       hud.split.hidden = false;
       splitUntil = now + 2500;
     }
@@ -208,6 +338,13 @@ function start(world: World): void {
     // Jump boost message.
     if (state.landTick !== seenLand) {
       seenLand = state.landTick;
+      // Real jumps only (mogul hops land often and would shake all the time).
+      if (state.landTick > 0 && state.started && lastAir >= CAMERA.landShakeMinAir) {
+        const k = (state.landImpact - CAMERA.landShakeMin) / (CAMERA.landShakeFull - CAMERA.landShakeMin);
+        if (k > 0) cam.shake(Math.min(1, k) * 0.8);
+        if (snowHere !== 'ice' || SPRAY.iceMul > 0) spray.burst(x, ground, z, state.vx, state.vz, (snowHere === 'ice' ? SPRAY.iceMul : 1) * (0.3 + 0.7 * Math.min(1, state.landImpact / CAMERA.landShakeFull)));
+        sound.land(Math.max(state.landImpact, 3));
+      }
       const kmh = Math.round(state.landGain * 3.6);
       if (kmh > 0) {
         hud.landing.textContent = `Jump boost +${kmh} km/h`;
@@ -231,7 +368,7 @@ function start(world: World): void {
     speedo.update(speed, state.tuck);
     const flags = `${state.airborne ? 'AIR ' : ''}${state.tuck ? 'TUCK ' : ''}${state.carve ? 'CARVE ' : ''}${state.skidding ? 'SKID ' : ''}`;
     hud.debug.textContent = `${flags}${world.snowAt(x, z)}`;
-    hud.hint.hidden = state.started;
+    hud.hint.hidden = state.started || now < countdownEnd || !hud.countdown.hidden;
     if (state.finished && hud.finish.hidden) showFinish();
 
     renderer.render(scene, cam.camera);
@@ -242,6 +379,8 @@ function start(world: World): void {
     hud.finish.hidden = false;
     hud.finishTime.textContent = fmt(raceTime(state));
     hud.finishTime.classList.toggle('penalty', state.missed > 0);
+    const time = raceTime(state);
+    const prevBest = best;
     const missed = state.gateResults.filter((r) => r === GATE_MISSED).length;
     const lines = [`Skiing ${fmt(state.finishTime)} s`];
     if (missed > 0) {
@@ -252,6 +391,17 @@ function start(world: World): void {
     const skipped = state.gateResults.filter((r) => r === GATE_SKIPPED).length;
     if (skipped > 0) lines.push(`Skipped ${skipped} gate${skipped > 1 ? 's' : ''} (shortcut)`);
     if (state.splits.length > 0) lines.push(`Splits: ${state.splits.map(fmt).join(' · ')}`);
+    // Personal best (saved on this device).
+    if (!prevBest || time < prevBest.time) {
+      best = { time, splits: state.splits.slice() };
+      saveBest(track, best);
+      lines.unshift(prevBest ? `<span class="good">New personal best! −${fmt(prevBest.time - time)}</span>` : '<span class="good">Personal best!</span>');
+      sound.finish(true);
+    } else {
+      lines.unshift(`<span class="bad">+${fmt(time - prevBest.time)}</span> vs best ${fmt(prevBest.time)}`);
+      sound.finish(false);
+    }
+    showBest();
     hud.finishDetail.innerHTML = lines.join('<br />');
   }
 

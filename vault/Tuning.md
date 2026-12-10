@@ -100,3 +100,23 @@ _No playtest feedback yet._
 - Grip sweep (g 20, grip 0…0.25): all-or-nothing. Hop cap alone: no help (the trough behind each crest is ~1.1 m deep). Pull ×2/3/4/5 sweep → ×4: 23 / 57 / 83 % airborne at 54 / 90 / 119 km/h, hops ≤ 0.17–0.37 s.
 - Now: gravity 20, absorb 3, mogulHop 2.2, mogulPull 4, boostMinAir 0.3, boostPerAirSecond 0.13; CAMERA.vertLag 0.12. Kickers 0.68–1.02 s air, boosts +6 / +10 / +14 km/h at 60 / 90 / 120.
 - _Waiting for the user to try it._
+
+## Skier poses (2026-12-10)
+- `SKIER_POSE.steerCarve` 0.6 → 0.35: user couldn't tell carving (S) apart from plain steering. Carve+steer = full carve lean; S alone = Brake (snowplow) pose.
+
+## Trees and rocks (2026-12-10)
+- Props kit, picked by scenario; trees sized ×1.15 from collision radius, `LOOK.propOutline` 0.045, edge decor spacing 7 m / chance 0.45. User: "looks pretty nice". No changes.
+
+## Milestone 3 game feel, starting values (2026-12-10, not yet playtested)
+- Spray `SPRAY`: carveRate 160/s, skidRate 140/s, turnRate 35/s, powderRate 22/s, bits 0.05–0.13 m, life 0.35–0.8 s, burst 70.
+- Shake `CAMERA`: shakeMax 0.35 m, decay 1.8/s, landShakeMinAir 0.3 s, landShakeMin 5 m/s, landShakeFull 14 m/s, crashShake 0.75. Measured impacts: mogul hops 4–7 m/s, big jumps 9–10 m/s.
+- Audio `AUDIO`: master 0.7, wind 0.35, hiss 0.22, land 0.9, crash 0.9, gate 0.12, beep 0.16.
+- Countdown step 0.6 s; touch drag 6 % of screen height; portrait FOV ×1.3, cap 100°.
+- User first reaction: "this is not bad". Detailed feel feedback still to come.
+- 2026-12-10: user: sound effects "super loud". Added a volume slider in the settings panel, starting at `AUDIO.defaultVolume` 0.5 (= half the old loudness). Player setting saved in localStorage.
+- 2026-12-10: user: not enough snow spray when turning. Spray: turnRate 35 → 110/s (and 35 % of it even at low speed, `turnMinSpeed`), extra sideways throw from steering (`turnKick` 3 m/s), carveRate 160 → 220, skidRate 140 → 200, bits bigger (0.07–0.19 m), thrown higher, a touch bluer (0xe8f0fa) so they read on white snow, maxBits 600 → 1200. Awaiting the user's verdict.
+- Ski tracks `TRACKS` (new): groove 0.09 m, gap 0.26 m, smear band 0.9 m at full skid (carve smears 70 %), colour 0xcbd8ea multiplied onto the snow, a piece every 0.35 m, 6000 pieces per ski kept.
+- 2026-12-10: user: carve L/R poses look great, plain and tucked turns too subtle, "exaggerate them". Cause: plain and tucked turns only blended 35 % into their poses (`steerCarve`). Now `SKIER_POSE`: steerLean 0.8 (plain → Carve_L/R), tuckTurnLean 1.25 (Tuck_L/R, extrapolated past the authored pose), turnLowSpeed 0.5, plus a whole-body bank onto the edges: bankPlain 10°, bankTuck 15°, bankCarve 4°. Awaiting the user's verdict.
+- 2026-12-10: user: pole shafts clip through the body in tucked turns, "angle them outwards". `SKIER_POSE.poleSplayYaw` 18° (outward seen from above) and `poleSplayRoll` 8° (outward seen from behind), applied to the hand bones by tuck weight. User: "a bit too outwards", wants the middle → yaw 9°, roll 4° (inside pole near the leg again in tucked turns) → tried 12°/6°; user: back to 9°/4°, and instead push the outside pole of a tucked turn out (left pole when turning right): `poleTurnSplayYaw` 10°, `poleTurnSplayRoll` 6° extra, weighted by turn × tuck.
+- 2026-12-10: user: moguls hard to see and too many, wants room to swerve between them. Generator 10: `mogulShape` 'bumps', `mogulSpacing` 7.5 m (crest to crest), `mogulHeight` 0.8 m (was an egg-crate of ±0.55 m, 5.5 m). Render: mogul cells split 3×3, `LOOK.mogulShade` 1.8 (1.1 looked too soft). Awaiting the user's verdict.
+- 2026-12-10: user: on ice the trail should be smaller and a different colour, and spray reduced or gone. Ice now gets its own track layer: thin white scratches (`TRACKS.iceColor` white, `iceOpacity` 0.35, `iceWidth` 0.04 m, `iceSmearWidth` 0.35 m) instead of grooves. `SPRAY.iceMul` 0: no spray or landing bursts on ice (crash bursts kept).

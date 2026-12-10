@@ -6,20 +6,23 @@ import type { Gate, Jump, Line } from '../track/types.ts';
 import { valueNoise } from '../sim/math.ts';
 import { newHit, polyAt, polyLength, type World } from '../sim/world.ts';
 import { GATE_MISSED, GATE_PASSED, GATE_PENDING, GATE_SKIPPED } from '../sim/skier.ts';
+import { LOOK, outlineMaterial, outlined, toon } from './look.ts';
+import { bakeProp, buildRock, buildTree, type BakedProp, type RockKind, type TreeKind } from './props.ts';
 
 const STEP = 2.5; // terrain mesh resolution (m)
+const SUB = 3; // mogul-field cells are split SUB × SUB (2.5 m → 0.83 m)
 const HALF_EXTENT = 110; // mesh reaches this far from the route
 
 const COLORS = {
-  groomed: new THREE.Color(0xffffff),
-  powder: new THREE.Color(0xe4ecfa),
-  ice: new THREE.Color(0xbfe6f5),
-  rock: new THREE.Color(0x6f7787),
-  red: 0xff3b3b,
-  blue: 0x2e7bff,
-  passed: 0x3ddc6b,
-  missed: 0x8a8f99,
-  shortcut: 0xff8a1f,
+  groomed: new THREE.Color(LOOK.snow.groomed),
+  powder: new THREE.Color(LOOK.snow.powder),
+  ice: new THREE.Color(LOOK.snow.ice),
+  rock: new THREE.Color(LOOK.rockFace),
+  red: LOOK.gateRed,
+  blue: LOOK.gateBlue,
+  passed: LOOK.passed,
+  missed: LOOK.missed,
+  shortcut: LOOK.shortcut,
 };
 
 export interface WorldView {
@@ -53,8 +56,28 @@ export function buildWorld(scene: THREE.Scene, world: World): WorldView {
   };
 }
 
-/** Terrain grid over the course area; only cells within HALF_EXTENT of the route are built. */
-function buildTerrain(world: World): THREE.Mesh {
+/**
+ * The terrain grid, shared by the mesh and terrainSurface. Cells are STEP metres; only cells
+ * near the route are built. Cells in mogul fields are split SUB × SUB so the bumps keep their
+ * shape. Where a split cell meets a plain one, the extra points on the shared edge sit on the
+ * plain cell's straight edge, so there are no cracks.
+ */
+interface TerrainGrid {
+  x0: number;
+  z0: number;
+  nx: number;
+  nz: number;
+  keep: Uint8Array; // 1 = cell is built
+  fine: Uint8Array; // 1 = cell is split SUB × SUB
+  /** Height of the point (fx, fz) on the fine grid (SUB points per cell). */
+  heightAt(fx: number, fz: number): number;
+}
+
+const grids = new WeakMap<World, TerrainGrid>();
+
+function terrainGrid(world: World): TerrainGrid {
+  const cached = grids.get(world);
+  if (cached) return cached;
   const r = world.track.route;
   let minX = Infinity;
   let maxX = -Infinity;
@@ -67,43 +90,137 @@ function buildTerrain(world: World): THREE.Mesh {
   const nx = Math.ceil((maxX - minX + 2 * HALF_EXTENT) / STEP);
   const nz = Math.ceil((r.z[r.z.length - 1] - r.z[0] + 2 * HALF_EXTENT) / STEP);
   const hit = newHit();
-  // Which cells to build: near the route (checked at the cell centre, with a margin).
   const keep = new Uint8Array(nx * nz);
+  const fine = new Uint8Array(nx * nz);
+  const reach = world.track.terrain.pisteHalfWidth + 2 * STEP;
   for (let iz = 0; iz < nz; iz++) {
     for (let ix = 0; ix < nx; ix++) {
-      const d = world.nearRoute(x0 + (ix + 0.5) * STEP, z0 + (iz + 0.5) * STEP, hit).d;
-      if (d < HALF_EXTENT) keep[iz * nx + ix] = 1;
+      const cx = x0 + (ix + 0.5) * STEP;
+      const cz = z0 + (iz + 0.5) * STEP;
+      const d = world.nearRoute(cx, cz, hit).d;
+      if (d >= HALF_EXTENT) continue;
+      keep[iz * nx + ix] = 1;
+      // Split cells on the piste wherever a mogul field reaches (checked at the centre and corners).
+      if (d < reach + STEP) {
+        const h = STEP / 2;
+        if (world.moguls(cx, cz) > 0 || world.moguls(cx - h, cz - h) > 0 || world.moguls(cx + h, cz - h) > 0 ||
+            world.moguls(cx - h, cz + h) > 0 || world.moguls(cx + h, cz + h) > 0) fine[iz * nx + ix] = 1;
+      }
     }
   }
-  const vid = new Int32Array((nx + 1) * (nz + 1)).fill(-1);
+  const cellIs = (a: Uint8Array, ix: number, iz: number) => ix >= 0 && iz >= 0 && ix < nx && iz < nz && a[iz * nx + ix] === 1;
+  const plain = (ix: number, iz: number) => cellIs(keep, ix, iz) && !cellIs(fine, ix, iz);
+  const f = STEP / SUB;
+  const heightAt = (fx: number, fz: number): number => {
+    const x = x0 + fx * f;
+    const z = z0 + fz * f;
+    const ix = Math.floor(fx / SUB);
+    const iz = Math.floor(fz / SUB);
+    const onX = fx % SUB === 0; // on a coarse line of constant x
+    const onZ = fz % SUB === 0; // on a coarse line of constant z
+    if (onX && onZ) return world.heightBase(x, z);
+    // On an edge shared with a plain cell: follow that cell's straight edge.
+    if (onX && (plain(ix - 1, iz) || plain(ix, iz))) {
+      const t = (fz % SUB) / SUB;
+      const za = z0 + iz * STEP;
+      return world.heightBase(x, za) * (1 - t) + world.heightBase(x, za + STEP) * t;
+    }
+    if (onZ && (plain(ix, iz - 1) || plain(ix, iz))) {
+      const t = (fx % SUB) / SUB;
+      const xa = x0 + ix * STEP;
+      return world.heightBase(xa, z) * (1 - t) + world.heightBase(xa + STEP, z) * t;
+    }
+    return world.heightBase(x, z);
+  };
+  const grid = { x0, z0, nx, nz, keep, fine, heightAt };
+  grids.set(world, grid);
+  return grid;
+}
+
+/**
+ * Height of the drawn terrain mesh (flat triangles between grid points), plus any jump or bump
+ * on top. Decals like ski tracks use this so they sit exactly on the visible snow instead of
+ * sinking into it where the smooth heightfield dips below the mesh.
+ */
+export function terrainSurface(world: World): (x: number, z: number) => number {
+  const g = terrainGrid(world);
+  return (x, z) => {
+    const cx = Math.floor((x - g.x0) / STEP);
+    const cz = Math.floor((z - g.z0) / STEP);
+    const n = cx >= 0 && cz >= 0 && cx < g.nx && cz < g.nz && g.fine[cz * g.nx + cx] ? SUB : 1;
+    const step = STEP / n;
+    const fx = (x - g.x0) / step;
+    const fz = (z - g.z0) / step;
+    const ix = Math.floor(fx);
+    const iz = Math.floor(fz);
+    const u = fx - ix;
+    const v = fz - iz;
+    const m = SUB / n; // fine-grid points per triangle-grid step
+    const h = (i: number, j: number) => g.heightAt((ix + i) * m, (iz + j) * m);
+    const hb = h(1, 0);
+    const hd = h(0, 1);
+    // Cells are split along the b–d diagonal, as in buildTerrain.
+    const mesh = u + v <= 1 ? h(0, 0) * (1 - u - v) + hb * u + hd * v : h(1, 1) * (u + v - 1) + hb * (1 - v) + hd * (1 - u);
+    return mesh + (world.height(x, z) - world.heightBase(x, z));
+  };
+}
+
+/** Terrain grid over the course area; only cells within HALF_EXTENT of the route are built. */
+function buildTerrain(world: World): THREE.Mesh {
+  const g = terrainGrid(world);
+  const { x0, z0, nx, nz, keep, fine } = g;
+  const f = STEP / SUB;
+  const fw = nx * SUB + 1; // fine-grid points per row
+  const vid = new Map<number, number>();
   const pos: number[] = [];
   const col: number[] = [];
   const c = new THREE.Color();
-  const vertex = (ix: number, iz: number): number => {
-    const k = iz * (nx + 1) + ix;
-    if (vid[k] >= 0) return vid[k];
-    const x = x0 + ix * STEP;
-    const z = z0 + iz * STEP;
-    vid[k] = pos.length / 3;
-    pos.push(x, world.heightBase(x, z), z);
+  const sun = new THREE.Vector3(...LOOK.sunDir).normalize();
+  const shadeE = 0.35; // metres: finite-difference step for the mogul shading
+  const vertex = (fx: number, fz: number): number => {
+    const k = fz * fw + fx;
+    const known = vid.get(k);
+    if (known !== undefined) return known;
+    const x = x0 + fx * f;
+    const z = z0 + fz * f;
+    const id = pos.length / 3;
+    vid.set(k, id);
+    pos.push(x, g.heightAt(fx, fz), z);
     const past = world.beyondEdge(x, z);
     if (past > 1) c.copy(COLORS.rock).offsetHSL(0, 0, Math.min(0.08, past * 0.004) - 0.04 * valueNoise(x, z, 4, 79));
     else c.copy(COLORS[world.snowAt(x, z)]);
     // Soft blue-grey patches so speed and bumps read on the white snow.
     const patch = valueNoise(x, z, 7, 77) * 0.6 + valueNoise(x, z, 2.5, 78) * 0.4;
-    c.offsetHSL(0, 0, -0.06 - 0.06 * patch);
-    col.push(c.r, c.g, Math.min(1, c.b + 0.03));
-    return vid[k];
+    c.offsetHSL(0, 0, -LOOK.patch * patch);
+    // Moguls: brighter on the sunny side of each bump, bluer and darker on the shaded side, so
+    // they read even where the toon lighting puts the whole slope in one band.
+    if (world.moguls(x, z) > 0) {
+      const gx = (world.heightBase(x + shadeE, z) - world.heightBase(x - shadeE, z)) / (2 * shadeE);
+      const gz = (world.heightBase(x, z + shadeE) - world.heightBase(x, z - shadeE)) / (2 * shadeE);
+      // Local relief only: subtract the slope's own tilt, measured over a wider step.
+      const W = 3;
+      const bx = (world.heightBase(x + W, z) - world.heightBase(x - W, z)) / (2 * W);
+      const bz = (world.heightBase(x, z + W) - world.heightBase(x, z - W)) / (2 * W);
+      const lit = -(gx - bx) * sun.x - (gz - bz) * sun.z;
+      c.offsetHSL(lit < 0 ? 0.02 : 0, 0, Math.max(-0.35, Math.min(0.12, lit * LOOK.mogulShade)));
+    }
+    col.push(c.r, c.g, c.b);
+    return id;
   };
   const idx: number[] = [];
+  const quad = (fx: number, fz: number, n: number) => {
+    const a = vertex(fx, fz);
+    const b = vertex(fx + n, fz);
+    const d = vertex(fx, fz + n);
+    const e = vertex(fx + n, fz + n);
+    idx.push(a, d, b, b, d, e);
+  };
   for (let iz = 0; iz < nz; iz++) {
     for (let ix = 0; ix < nx; ix++) {
       if (!keep[iz * nx + ix]) continue;
-      const a = vertex(ix, iz);
-      const b = vertex(ix + 1, iz);
-      const d = vertex(ix, iz + 1);
-      const e = vertex(ix + 1, iz + 1);
-      idx.push(a, d, b, b, d, e);
+      if (fine[iz * nx + ix]) {
+        for (let j = 0; j < SUB; j++) for (let i = 0; i < SUB; i++) quad(ix * SUB + i, iz * SUB + j, 1);
+      } else quad(ix * SUB, iz * SUB, SUB);
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -111,7 +228,7 @@ function buildTerrain(world: World): THREE.Mesh {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  const mesh = new THREE.Mesh(geo, toon(0xffffff, { vertexColors: true }));
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -134,61 +251,168 @@ function buildValleyFloor(world: World): THREE.Mesh {
     pos.setY(i, -t.terrain.grade * z - depth + 25 * valueNoise(x, z, 260, 91));
   }
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xdfe9f5, flatShading: true }));
+  return new THREE.Mesh(geo, toon(LOOK.valley));
+}
+
+// ---------------- trees & rocks ----------------
+// Obstacles keep their gameplay shape (collision radius, height) from the track; only how they
+// look is chosen here, from where they stand: forests get dense spruce and frosted trees, cliff
+// edges get wind-bent pines, snags and crags, the top of the course is wintry, chutes are lined
+// with crags. Picks are seeded from the position, so everyone sees the same mountain.
+
+type Mix<K extends string> = [K, number][];
+const TREE_MIX: Record<'normal' | 'forest' | 'edge' | 'top', Mix<TreeKind>> = {
+  normal: [['pine', 26], ['spruce', 18], ['snowpine', 12], ['frosted', 12], ['frostedspruce', 8], ['larch', 5], ['leaning', 4], ['bare', 3]],
+  forest: [['pine', 22], ['spruce', 26], ['frosted', 16], ['frostedspruce', 14], ['snowpine', 12], ['larch', 5], ['leaning', 2], ['bare', 1]],
+  edge: [['leaning', 30], ['pine', 22], ['snowpine', 20], ['bare', 16], ['spruce', 12]],
+  top: [['frosted', 26], ['snowpine', 24], ['frostedspruce', 14], ['pine', 14], ['bare', 12], ['leaning', 10]],
+};
+const ROCK_MIX: Record<'normal' | 'chute' | 'edge' | 'piste', Mix<RockKind>> = {
+  normal: [['boulder', 40], ['snowcap', 30], ['cluster', 20], ['crag', 10]],
+  chute: [['crag', 35], ['boulder', 30], ['cluster', 20], ['snowcap', 15]],
+  edge: [['crag', 35], ['boulder', 35], ['cluster', 30]],
+  piste: [['snowcap', 45], ['boulder', 40], ['cluster', 15]],
+};
+const SEEDS: Record<string, number> = { frosted: 3, frostedspruce: 3, larch: 2, bare: 2, leaning: 3, crag: 3 }; // variants per kind (default 4)
+
+/** Position hash → [0, 1). */
+function hash(x: number, z: number, salt: number): number {
+  let h = Math.imul(Math.round(x * 10) | 0, 73856093) ^ Math.imul(Math.round(z * 10) | 0, 19349663) ^ Math.imul(salt, 83492791);
+  h = Math.imul(h ^ (h >>> 13), 0x5bd1e995);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+function pickFrom<K extends string>(mix: Mix<K>, r: number, boost?: (k: K) => number): K {
+  const w = mix.map(([k, v]) => v * (boost ? boost(k) : 1));
+  let x = r * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < mix.length; i++) if ((x -= w[i]) <= 0) return mix[i][0];
+  return mix[0][0];
+}
+
+interface Placement { x: number; y: number; z: number; rot: number; sx: number; sy: number; sz: number }
+
+/** Instanced toon meshes (+ outlines) for every (kind, seed) prototype that got placements. */
+class PropBatch {
+  private protos = new Map<string, BakedProp>();
+  private placed = new Map<string, Placement[]>();
+
+  proto(type: 'tree' | 'rock', kind: string, seed: number): BakedProp {
+    const key = `${type}:${kind}:${seed}`;
+    let p = this.protos.get(key);
+    if (!p) {
+      p = bakeProp(type === 'tree' ? buildTree(kind as TreeKind, seed) : buildRock(kind as RockKind, seed));
+      this.protos.set(key, p);
+    }
+    return p;
+  }
+
+  add(type: 'tree' | 'rock', kind: string, seed: number, pl: Placement): void {
+    this.proto(type, kind, seed);
+    const key = `${type}:${kind}:${seed}`;
+    const list = this.placed.get(key) ?? [];
+    list.push(pl);
+    this.placed.set(key, list);
+  }
+
+  build(): THREE.Group {
+    const g = new THREE.Group();
+    // Faceted like the kit: the normals stored are hull normals (for the outline), so the fill
+    // shades flat from its faces instead. MeshToonMaterial honours flatShading at runtime.
+    const mat = Object.assign(toon(0xffffff, { vertexColors: true }), { flatShading: true });
+    const out = outlineMaterial(LOOK.propOutline);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3();
+    for (const [key, list] of this.placed) {
+      const proto = this.protos.get(key)!;
+      const body = new THREE.InstancedMesh(proto.geo, mat, list.length);
+      const edge = new THREE.InstancedMesh(proto.outline, out, list.length);
+      list.forEach((pl, i) => {
+        m.compose(p.set(pl.x, pl.y, pl.z), q.setFromAxisAngle(up, pl.rot), s.set(pl.sx, pl.sy, pl.sz));
+        body.setMatrixAt(i, m);
+        edge.setMatrixAt(i, m);
+      });
+      body.castShadow = true;
+      g.add(body, edge);
+    }
+    return g;
+  }
 }
 
 function buildObstacles(world: World): THREE.Group {
-  const obs = world.track.obstacles;
-  const trees = obs.filter((o) => o.kind === 'tree');
-  const rocks = obs.filter((o) => o.kind === 'rock');
-  const g = new THREE.Group();
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const p = new THREE.Vector3();
-  const s = new THREE.Vector3();
-  const e = new THREE.Euler();
-  const tint = new THREE.Color();
-  let seed = 1;
-  const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const t = world.track;
+  const batch = new PropBatch();
+  const hit = newHit();
+  const len = polyLength(t.route);
+  const wintry = t.settings.twist !== 'none'; // fog and night days lean on the snowier trees
 
-  const foliage = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(1, 3, 7).translate(0, 2.6, 0),
-    new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
-    trees.length,
-  );
-  const trunk = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.3, 0.38, 1.2, 6).translate(0, 0.6, 0),
-    new THREE.MeshLambertMaterial({ color: 0x7a4a2a, flatShading: true }),
-    trees.length,
-  );
-  trees.forEach((o, i) => {
-    const scale = o.r * 2.3; // foliage looks a bit wider than its collision radius (forgiving)
-    p.set(o.x, world.height(o.x, o.z) - 0.15, o.z);
-    q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, rnd() * Math.PI * 2);
-    s.set(scale, scale * (0.9 + rnd() * 0.5), scale);
-    m.compose(p, q, s);
-    foliage.setMatrixAt(i, m);
-    trunk.setMatrixAt(i, m);
-    foliage.setColorAt(i, tint.setHSL(0.37 + rnd() * 0.05, 0.5, 0.24 + rnd() * 0.1));
-  });
-  foliage.castShadow = true;
+  for (const o of t.obstacles) {
+    const r1 = hash(o.x, o.z, 1);
+    const r2 = hash(o.x, o.z, 2);
+    const rot = hash(o.x, o.z, 3) * Math.PI * 2;
+    const ground = world.height(o.x, o.z);
+    const near = world.nearRoute(o.x, o.z, hit);
+    const s = near.s;
+    const zone = world.zones.at(s);
+    const edge = world.beyondEdge(o.x, o.z) > -10;
+    const onPiste = near.d < world.zones.halfWidth(s);
+    if (o.kind === 'tree') {
+      const ctx = edge ? 'edge' : s < len * 0.12 ? 'top' : zone === 'forest' ? 'forest' : 'normal';
+      const kind = pickFrom(TREE_MIX[ctx], r1, (k) => (wintry && (k === 'frosted' || k === 'frostedspruce' || k === 'snowpine') ? 2 : 1));
+      const seed = 1 + Math.floor(r2 * (SEEDS[kind] ?? 4));
+      // Sized from the collision radius (0.5–0.75 m) so bigger trunks get bigger trees, ±10 %.
+      const k = (o.r / 0.62) * 1.15 * (0.9 + hash(o.x, o.z, 4) * 0.2);
+      batch.add('tree', kind, seed, { x: o.x, y: ground - 0.15, z: o.z, rot, sx: k, sy: k, sz: k });
+    } else {
+      const ctx = zone === 'chute' ? 'chute' : edge ? 'edge' : onPiste ? 'piste' : 'normal';
+      const kind = o.h < 0.85 && r1 < 0.5 ? 'slab' : pickFrom(ROCK_MIX[ctx], r1);
+      const seed = 1 + Math.floor(r2 * (SEEDS[kind] ?? 4));
+      const proto = batch.proto('rock', kind, seed);
+      // Fit the rock to its collision shape: footprint ≈ radius, top ≈ the jump-over height.
+      const sxz = (o.r * 1.05) / proto.radius;
+      const sy = kind === 'crag' ? sxz : Math.max(0.5, o.h / proto.height) * (kind === 'slab' ? 0.8 : 1);
+      batch.add('rock', kind, seed, { x: o.x, y: ground - 0.08, z: o.z, rot, sx: sxz, sy, sz: sxz });
+    }
+  }
+  addEdgeDecor(world, batch);
+  return batch.build();
+}
 
-  const rockMesh = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(1, 0),
-    new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
-    rocks.length,
-  );
-  rocks.forEach((o, i) => {
-    p.set(o.x, world.height(o.x, o.z) + o.h * 0.25, o.z);
-    q.setFromEuler(e.set(rnd() * 3, rnd() * 3, rnd() * 3));
-    s.set(o.r, o.h * 0.8, o.r);
-    m.compose(p, q, s);
-    rockMesh.setMatrixAt(i, m);
-    rockMesh.setColorAt(i, tint.setHSL(0.6, 0.08, 0.5 + rnd() * 0.15));
-  });
-  rockMesh.castShadow = true;
-  g.add(foliage, trunk, rockMesh);
-  return g;
+/**
+ * Decoration along the piste edges (no collision): saplings, buried pines and scree, so the
+ * run edges don't end in bare snow. Kept off shortcuts, jumps, the start and cliff edges.
+ */
+function addEdgeDecor(world: World, batch: PropBatch): void {
+  const t = world.track;
+  const len = polyLength(t.route);
+  const at = newHit();
+  const sh = newHit();
+  for (let s = 40; s < len - 30; s += VISUAL.decorSpacing) {
+    world.routeAt(s, at);
+    const half = world.zones.halfWidth(s);
+    if (world.zones.weight('ridge', s) > 0.05) continue;
+    for (const side of [-1, 1]) {
+      const r = hash(s, side, 11);
+      if (r > VISUAL.decorChance) continue;
+      const off = half + 1.5 + hash(s, side, 12) * 7;
+      const x = at.x + at.dz * off * side;
+      const z = at.z - at.dx * off * side;
+      if (world.beyondEdge(x, z) > -3) continue;
+      if (t.shortcuts.some((sc, i) => world.nearShortcut(i, x, z, sh).d < sc.halfWidth + 3 && sh.s > 0 && sh.s < polyLength(sc.path))) continue;
+      if (t.jumps.some((j) => (x - j.x) ** 2 + (z - j.z) ** 2 < (j.width + j.length + 8) ** 2)) continue;
+      if (t.obstacles.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 1.2) ** 2)) continue;
+      const kr = hash(s, side, 13);
+      const rot = hash(s, side, 14) * Math.PI * 2;
+      const seed = 1 + Math.floor(hash(s, side, 15) * 4);
+      const y = world.height(x, z);
+      const k = 0.85 + hash(s, side, 16) * 0.3;
+      if (kr < 0.4) batch.add('tree', 'sapling', seed, { x, y: y - 0.05, z, rot, sx: k, sy: k, sz: k });
+      else if (kr < 0.65) batch.add('tree', 'buried', seed, { x, y: y - 0.1, z, rot, sx: k, sy: k, sz: k });
+      else batch.add('rock', 'pebbles', seed, { x, y: y - 0.03, z, rot, sx: k, sy: k, sz: k });
+    }
+  }
 }
 
 /** Small orange/blue poles marking the piste edges. */
@@ -198,7 +422,7 @@ function buildPistePoles(world: World): THREE.InstancedMesh {
   for (let s = t.startS; s <= t.finishS; s += VISUAL.poleSpacing) ss.push(s);
   const mesh = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.07, 0.07, 1.4, 6).translate(0, 0.7, 0),
-    new THREE.MeshLambertMaterial(),
+    toon(0xffffff),
     ss.length * 2,
   );
   const m = new THREE.Matrix4();
@@ -213,7 +437,7 @@ function buildPistePoles(world: World): THREE.InstancedMesh {
       const z = p.z - p.dx * off;
       m.makeTranslation(x, world.height(x, z), z);
       mesh.setMatrixAt(k, m);
-      mesh.setColorAt(k++, c.set(side < 0 ? 0xff7a1a : 0x2e7bff));
+      mesh.setColorAt(k++, c.set(side < 0 ? LOOK.markers[0] : LOOK.markers[1]));
     }
   }
   return mesh;
@@ -222,8 +446,8 @@ function buildPistePoles(world: World): THREE.InstancedMesh {
 function buildGate(world: World, gate: Gate): { group: THREE.Group; setState: (r: number) => void } {
   const group = new THREE.Group();
   const base = gate.color === 'red' ? COLORS.red : COLORS.blue;
-  const flagMat = new THREE.MeshLambertMaterial({ color: base, side: THREE.DoubleSide });
-  const poleMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const flagMat = toon(base, { side: THREE.DoubleSide });
+  const poleMat = flagMat;
   const poleGeo = new THREE.CylinderGeometry(0.08, 0.08, 2.6, 6).translate(0, 1.3, 0);
   const flagGeo = new THREE.PlaneGeometry(1.2, 0.95);
   const ax = gate.dz; // across the course
@@ -233,7 +457,7 @@ function buildGate(world: World, gate: Gate): { group: THREE.Group; setState: (r
   for (const side of [-1, 1]) {
     const { x, z } = pole(side);
     const y = world.height(x, z);
-    const p = new THREE.Mesh(poleGeo, poleMat);
+    const p = outlined(poleGeo, poleMat, LOOK.outlineThin);
     p.position.set(x, y, z);
     const flag = new THREE.Mesh(flagGeo, flagMat);
     flag.position.set(x - side * 0.62 * ax, y + 2.05, z - side * 0.62 * az);
@@ -247,7 +471,7 @@ function buildGate(world: World, gate: Gate): { group: THREE.Group; setState: (r
   group.add(buildStrip(world, a.x, a.z, b.x, b.z, gate.dx, gate.dz, 0.12, lineMat));
   // Gates that a shortcut lets you skip get orange pole caps.
   if (gate.shortcut !== undefined) {
-    const capMat = new THREE.MeshLambertMaterial({ color: COLORS.shortcut });
+    const capMat = toon(COLORS.shortcut);
     for (const side of [-1, 1]) {
       const { x, z } = pole(side);
       const cap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), capMat);
@@ -304,23 +528,20 @@ function buildArch(world: World, l: Line, postColor: number, bannerColor: number
   const ax = l.dz;
   const az = -l.dx;
   const heading = Math.atan2(l.dx, l.dz);
-  const mat = new THREE.MeshLambertMaterial({ color: postColor, flatShading: true });
+  const mat = toon(postColor);
   let top = -Infinity;
   for (const side of [-1, 1]) {
     const x = l.x + ax * side * w;
     const z = l.z + az * side * w;
     const y = world.height(x, z);
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.8, postH, 0.8), mat);
+    const post = outlined(new THREE.BoxGeometry(0.8, postH, 0.8), mat);
     post.position.set(x, y + postH / 2, z);
     post.rotation.y = heading;
     g.add(post);
     top = Math.max(top, y + postH);
   }
   if (bannerColor === null) return g;
-  const banner = new THREE.Mesh(
-    new THREE.BoxGeometry(2 * w + 0.8, 1.4, 0.4),
-    new THREE.MeshLambertMaterial({ color: bannerColor, flatShading: true }),
-  );
+  const banner = outlined(new THREE.BoxGeometry(2 * w + 0.8, 1.4, 0.4), toon(bannerColor));
   banner.position.set(l.x, top, l.z);
   banner.rotation.y = heading;
   g.add(banner);

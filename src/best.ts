@@ -1,0 +1,30 @@
+// Personal best for today's track, saved on this device (localStorage, wrapped in try/catch:
+// private browsing or blocked storage just means no saved best). Milestone 4 adds the inputs.
+import type { Track } from './track/types.ts';
+
+export interface Best {
+  time: number; // finish time incl. penalties (s)
+  splits: number[]; // split times of that run (s, incl. penalties so far)
+}
+
+// Keyed by date + seed + reroll, so a rerolled track starts fresh.
+const key = (t: Track) => `skidle.best.${t.date}.${t.seed}.${t.reroll}`;
+
+export function loadBest(track: Track): Best | null {
+  try {
+    const raw = localStorage.getItem(key(track));
+    if (!raw) return null;
+    const b = JSON.parse(raw) as Best;
+    return typeof b.time === 'number' && Array.isArray(b.splits) ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveBest(track: Track, best: Best): void {
+  try {
+    localStorage.setItem(key(track), JSON.stringify(best));
+  } catch {
+    /* storage blocked or full: keep the best for this session only */
+  }
+}

@@ -11,6 +11,20 @@
     <canvas id="game"></canvas>
     <div id="hud">
       <div id="timer">0.00</div>
+      <div id="best"></div>
+      <div id="countdown" hidden></div>
+      <button id="restart" aria-label="Restart">↻</button>
+      <button id="settings-button" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+      </button>
+      <div id="settings" hidden>
+        <div class="settings-head">Settings<button id="settings-close" aria-label="Close">×</button></div>
+        <label class="settings-row" for="volume">
+          <span>Volume</span><span id="volume-value"></span>
+        </label>
+        <input id="volume" type="range" min="0" max="100" step="1" />
+        <button id="mute" type="button"></button>
+      </div>
       <div id="day"></div>
       <div id="gates"></div>
       <div id="flash" hidden></div>
@@ -20,15 +34,17 @@
       <div id="speedo"></div>
       <div id="debug"></div>
       <div id="hint">
-        <b>Press any control to start</b><br />
-        A/D or ←/→ steer · W/↑ tuck · S/Space carve · R restart<br />
+        <b class="keys">Press any control to start</b>
+        <b class="touch">Touch to start</b><br />
+        <span class="keys">A/D or ←/→ steer · W/↑ tuck · S/Space carve · R restart · M mute · ⚙ settings</span>
+        <span class="touch">Hold left or right to steer<br />Drag up to tuck · drag down to carve</span><br />
         Every jump gives a speed boost
       </div>
       <div id="finish" hidden>
         <div class="label">FINISH</div>
         <div id="finish-time"></div>
         <div id="finish-detail"></div>
-        <div class="small">R to restart</div>
+        <div class="small"><span class="keys">R to restart</span><span class="touch">Tap ↻ to restart</span></div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

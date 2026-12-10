@@ -471,6 +471,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
       dropDepth: E.dropDepth,
       mogulHeight: T.mogulHeight,
       mogulSpacing: T.mogulSpacing,
+      mogulShape: 'bumps',
       ridgeShoulder: T.ridgeShoulder,
       chuteWall: T.chuteWall,
     },

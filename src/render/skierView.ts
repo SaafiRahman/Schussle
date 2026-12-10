@@ -1,66 +1,202 @@
-// The placeholder capsule skier: body leans into turns and crouches in tuck.
-// Skis point along the heading, the body moves along the velocity, so a skid is visible.
+// The skier: the Blender-built "Classic" pill skier (art/skier, exported to
+// public/models/skier/skidle_rig.glb). Every part hangs rigidly off one of 12 bones, so
+// cosmetics are just other parts on the same bones. The file carries one-frame poses (Ski,
+// Tuck, Tuck_L/R, Brake, Carve_L/R, Air, Crash; L/R = the skier's left/right); each frame we blend
+// between them from the skiing state. Materials are swapped for our toon look + outline. Render-only.
 import * as THREE from 'three';
-import { VISUAL } from '../config.ts';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { SKIER_POSE, VISUAL } from '../config.ts';
+import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
+
+const MODEL_URL = `${import.meta.env.BASE_URL}models/skier/skidle_rig.glb`;
+const POSES = ['Ski', 'Tuck', 'Tuck_L', 'Tuck_R', 'Brake', 'Carve_L', 'Carve_R', 'Air', 'Crash'] as const;
+type PoseName = (typeof POSES)[number];
+type BonePose = { p: THREE.Vector3; q: THREE.Quaternion };
+type Pose = Map<string, BonePose>;
+const UP = new THREE.Vector3(0, 1, 0);
+const FORWARD = new THREE.Vector3(0, 0, 1);
+const BANK_SIGN = 1; // flips the bank direction if the model's forward axis is reversed
+const AIR_LIFT = 0.55; // the Air pose was authored lifted off the snow; the sim already does that
 
 export class SkierView {
-  readonly root = new THREE.Group(); // positioned on the snow, yawed to the heading
-  private readonly lean = new THREE.Group(); // rolls into turns
-  private readonly body: THREE.Mesh;
+  readonly root = new THREE.Group(); // on the snow, yawed to the heading
+  private readonly spin = new THREE.Group(); // crash cartwheel
   private readonly shadow: THREE.Mesh;
+  private bones: THREE.Object3D[] = [];
+  private poses = new Map<PoseName, Pose>();
+  /** Part materials by name (jacket, helmet, ski_L…), for recolouring cosmetics later. */
+  readonly materials = new Map<string, THREE.MeshToonMaterial>();
+  // Eased blend weights.
+  private w = { tuck: 0, brake: 0, left: 0, right: 0, air: 0, crash: 0, bank: 0 };
+  private last = performance.now();
+  private handL: THREE.Object3D | null = null;
+  private handR: THREE.Object3D | null = null;
+  private readonly tq1 = new THREE.Quaternion();
+  private readonly tq2 = new THREE.Quaternion();
+  private readonly tq3 = new THREE.Quaternion();
+  private readonly tq4 = new THREE.Quaternion();
+  private readonly tq5 = new THREE.Quaternion();
 
   constructor(scene: THREE.Scene) {
-    const jacket = new THREE.MeshLambertMaterial({ color: 0xff5a1f, flatShading: true });
-    this.body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.9, 4, 10), jacket);
-    this.body.position.y = 0.32 + 0.45 + 0.05;
-    this.body.castShadow = true;
-
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.2, 10, 8),
-      new THREE.MeshLambertMaterial({ color: 0x1f2a44, flatShading: true }),
-    );
-    head.position.set(0, 0.62, 0.12); // goggles side faces forward (+z)
-    this.body.add(head);
-
-    const skiMat = new THREE.MeshLambertMaterial({ color: 0x1b9cff });
-    for (const x of [-0.16, 0.16]) {
-      const ski = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 1.75), skiMat);
-      ski.position.set(x, 0.02, 0.1);
-      this.lean.add(ski);
-    }
-    this.lean.add(this.body);
-    this.root.add(this.lean);
+    this.root.add(this.spin);
+    this.root.scale.setScalar(SKIER_POSE.scale);
     scene.add(this.root);
-
     this.shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.7, 20).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x23406b, transparent: true, opacity: 0.22, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: LOOK.hemiGround, transparent: true, opacity: 0.35, depthWrite: false }),
     );
     scene.add(this.shadow);
+    new GLTFLoader().load(MODEL_URL, (gltf) => this.setup(gltf.scene, gltf.animations), undefined, (e) => console.error('skier model', e));
+  }
+
+  private setup(model: THREE.Object3D, clips: THREE.AnimationClip[]): void {
+    const meshes: THREE.Mesh[] = [];
+    model.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+    });
+    for (const m of meshes) {
+      const src = m.material as THREE.MeshStandardMaterial;
+      let mat = this.materials.get(src.name);
+      if (!mat) {
+        mat = toon(0xffffff);
+        mat.color.copy(src.color);
+        mat.name = src.name;
+        this.materials.set(src.name, mat);
+      }
+      m.material = mat;
+      m.castShadow = true;
+      m.add(new THREE.Mesh(outlineGeometry(m.geometry), outlineMaterial(LOOK.outlineThin)));
+    }
+    this.materials.get('pole_shaft')?.color.set(SKIER_POSE.poleShaftColor);
+    // Bones are the non-mesh nodes under the armature.
+    const rig = model.getObjectByName('skidle_rig') ?? model;
+    rig.traverse((o) => {
+      if (o !== rig && !(o as THREE.Mesh).isMesh && o.parent && !(o.parent as THREE.Mesh).isMesh) this.bones.push(o);
+    });
+    // Each clip is a single pose: take the first key of every bone track.
+    for (const clip of clips) {
+      if (!(POSES as readonly string[]).includes(clip.name)) continue;
+      const pose: Pose = new Map();
+      for (const b of this.bones) pose.set(b.name, { p: b.position.clone(), q: b.quaternion.clone() });
+      for (const t of clip.tracks) {
+        const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(t.name);
+        const bp = pose.get(nodeName);
+        if (!bp) continue;
+        if (propertyName === 'position') bp.p.fromArray(t.values, 0);
+        if (propertyName === 'quaternion') bp.q.fromArray(t.values, 0);
+      }
+      if (clip.name === 'Air') {
+        const pelvis = pose.get('pelvis');
+        if (pelvis) pelvis.p.y -= AIR_LIFT;
+      }
+      this.poses.set(clip.name as PoseName, pose);
+    }
+    this.spin.add(model);
+    this.handL = this.bones.find((b) => b.name === 'hand_L') ?? null;
+    this.handR = this.bones.find((b) => b.name === 'hand_R') ?? null;
+  }
+
+  /** Blend the bones: start from Ski, then lean towards each active pose by its weight. */
+  private applyPose(): void {
+    const base = this.poses.get('Ski');
+    if (!base) return;
+    const w = this.w;
+    // Holding carve without steering = Brake (snowplow). Turning leans into Carve_L/R when
+    // upright (part way for a plain turn, fully when carving) and into Tuck_L/R when tucked,
+    // past the authored pose if tuckTurnLean > 1 (slerp/lerp extrapolate).
+    const upright = (1 - w.tuck) * (SKIER_POSE.steerLean + (1 - SKIER_POSE.steerLean) * w.brake);
+    const tucked = w.tuck * SKIER_POSE.tuckTurnLean;
+    const layers: [PoseName, number][] = [
+      ['Tuck', w.tuck],
+      ['Brake', w.brake],
+      ['Carve_L', w.left * upright], ['Carve_R', w.right * upright],
+      ['Tuck_L', w.left * tucked], ['Tuck_R', w.right * tucked],
+      ['Air', w.air], ['Crash', w.crash],
+    ];
+    for (const b of this.bones) {
+      const s = base.get(b.name);
+      if (!s) continue;
+      b.position.copy(s.p);
+      b.quaternion.copy(s.q);
+      for (const [name, wt] of layers) {
+        if (wt < 1e-3) continue;
+        const t = this.poses.get(name)?.get(b.name);
+        if (!t) continue;
+        b.position.lerp(t.p, wt);
+        b.quaternion.slerp(t.q, wt);
+      }
+    }
+    this.splayPoles(w.tuck, w.right * w.tuck, w.left * w.tuck);
+  }
+
+  /**
+   * Swing both poles outward (rotating the hands, poles pivot at the grip) so they clear the
+   * body in a tuck, plus extra on the outside pole of a tucked turn (it otherwise swings in
+   * across the body). turnL/turnR: weight of the extra for the left/right pole. The rotation is
+   * built in the skier's body space (+z forward, +x = skier's left, +y up) and converted into
+   * each hand's parent space.
+   */
+  private splayPoles(weight: number, turnL: number, turnR: number): void {
+    if (weight < 1e-3) return;
+    this.spin.updateMatrixWorld(true);
+    const bodyQ = this.spin.getWorldQuaternion(this.tq1);
+    const bodyInv = this.tq2.copy(bodyQ).invert();
+    const rad = THREE.MathUtils.degToRad;
+    for (const [hand, side, turn] of [[this.handL, 1, turnL], [this.handR, -1, turnR]] as const) {
+      if (!hand?.parent) continue;
+      const yaw = rad(SKIER_POSE.poleSplayYaw) * weight + rad(SKIER_POSE.poleTurnSplayYaw) * turn;
+      const roll = rad(SKIER_POSE.poleSplayRoll) * weight + rad(SKIER_POSE.poleTurnSplayRoll) * turn;
+      // Tail behind the skier moves outward: left pole yaws −, right +; tilt: left +, right −.
+      this.tq3.setFromAxisAngle(UP, -side * yaw).multiply(this.tq4.setFromAxisAngle(FORWARD, side * roll));
+      const parentQ = hand.parent.getWorldQuaternion(this.tq4);
+      // local = parent⁻¹ · body · rot · body⁻¹ · parent
+      const local = this.tq5.copy(parentQ).invert().multiply(bodyQ).multiply(this.tq3).multiply(bodyInv).multiply(parentQ);
+      hand.quaternion.premultiply(local);
+    }
   }
 
   /**
    * groundY: snow height under the skier (for the shadow). tumble: 0…1 progress of a crash
-   * tumble (0 = upright). airborne: tilts the body back a little in the air.
+   * tumble (0 = upright). steer: −1…1, positive = turning right.
    */
   update(
     x: number, y: number, z: number, groundY: number, heading: number, steer: number, speed: number,
     tuck: boolean, carve: boolean, airborne: boolean, tumble: number, blink: boolean,
   ): void {
+    const now = performance.now();
+    const dt = Math.min((now - this.last) / 1000, 0.1);
+    this.last = now;
     this.root.position.set(x, y, z);
     this.root.rotation.y = heading;
+
+    // Target weights from the skiing state.
     const speedT = Math.min(speed / VISUAL.leanFullSpeed, 1);
-    if (tumble > 0) {
+    const crashing = tumble > 0;
+    // Turn amount 0 … 1: how hard you steer, building with speed; much less in the air.
+    const lowT = SKIER_POSE.turnLowSpeed;
+    const turnAmt = Math.min(1, Math.abs(steer) * (lowT + (1 - lowT) * speedT) * (airborne ? 0.3 : 1));
+    const bankDeg = carve ? SKIER_POSE.bankCarve : tuck ? SKIER_POSE.bankTuck : SKIER_POSE.bankPlain;
+    const target = {
+      tuck: tuck && !crashing ? 1 : 0,
+      brake: carve && !crashing && !airborne ? 1 : 0,
+      left: crashing || steer >= 0 ? 0 : turnAmt,
+      right: crashing || steer <= 0 ? 0 : turnAmt,
+      air: airborne && !crashing ? 1 : 0,
+      crash: crashing ? 1 : 0,
+      // Whole-body tilt into the turn (positive = lean right), building with speed.
+      bank: crashing || airborne ? 0 : Math.sign(steer) * Math.abs(steer) * speedT * bankDeg * (Math.PI / 180),
+    };
+    const k = 1 - Math.exp(-dt * SKIER_POSE.blendRate);
+    for (const key of ['tuck', 'brake', 'left', 'right', 'air', 'crash', 'bank'] as const) this.w[key] += (target[key] - this.w[key]) * k;
+    this.applyPose();
+
+    if (crashing) {
       // Cartoon cartwheel: two full rolls while sliding.
-      this.lean.rotation.z = tumble * Math.PI * 4;
-      this.lean.position.y = Math.sin(tumble * Math.PI) * 0.6;
-      this.body.rotation.x = 0;
-      this.body.scale.y = 1;
+      this.spin.rotation.z = tumble * Math.PI * 4;
+      this.spin.position.y = Math.sin(tumble * Math.PI) * 0.6;
     } else {
-      this.lean.position.y = 0;
-      this.lean.rotation.z = steer * VISUAL.maxLean * (0.35 + 0.65 * speedT) * (carve ? 1.3 : 1) * (airborne ? 0.3 : 1);
-      this.body.scale.y = tuck ? 0.72 : 1;
-      this.body.rotation.x = airborne ? -0.25 : tuck ? 0.45 : carve ? -0.15 : 0.08;
+      this.spin.rotation.z = this.w.bank * BANK_SIGN; // tilt onto the edges, pivoting at the feet
+      this.spin.position.y = 0;
     }
     this.root.visible = !blink;
     const h = Math.max(0, y - groundY);

@@ -4,7 +4,7 @@
 // "easy"/"hard" pairs are blended by the day's difficulty (0 … 1).
 
 export const GEN = {
-  version: 9, // 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
+  version: 10, // 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
 
   // Day settings by weekday (0 = Sunday … 6 = Saturday). seconds = target run length.
   weekdays: [
@@ -51,8 +51,8 @@ export const GEN = {
     valleyCurve: 0.004, // off-piste rises by k × distance² beyond the piste edge
     valleyHalfWidth: 65, // distance from the route where steep walls start
     wallSteepness: 0.05,
-    mogulHeight: 0.55, // bump height in mogul fields (m, ±)
-    mogulSpacing: 5.5, // metres between moguls
+    mogulHeight: 0.8, // mogul bump height (m); the snow between them stays flat
+    mogulSpacing: 7.5, // metres between mogul crests (across and down the hill); lanes run between them
     ridgeShoulder: 1.5, // on a ridge the edge starts this close to the piste (m)
     chuteWall: 0.06, // a chute's walls rise this much steeper (× distance²) right past the piste
   },

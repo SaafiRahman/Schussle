@@ -6,6 +6,34 @@ updated: 2026-12-10
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-10: Moguls become separate bumps with lanes (generator 10)
+- **Decision:** a new terrain setting `mogulShape: 'bumps'` keeps only the raised half of the old sine grid, squared, so bumps fade into flat snow: crests 7.5 m apart, 0.8 m tall. Old track files have no `mogulShape` and keep the egg-crate. Dec 10–20 regenerated; Dec 7–9 untouched. Mesh cells in mogul fields are split 3×3, with crack-free edges against plain cells, and each bump gets light/dark vertex shading by sun direction (`LOOK.mogulShade`).
+- **Options:** only widen the old spacing (still no flat lanes, every spot a bump or dip); random scattered bumps (harder to keep deterministic and readable); a finer mesh everywhere (too many triangles for phones).
+- **Why:** user: moguls blend in (look flat until you hit them) and there are too many to swerve between. The 2.5 m mesh also flattened 5.5 m bumps.
+
+## 2026-12-10: Pole shaft recoloured light silver
+- **Decision:** the pole shaft is light silver (`SKIER_POSE.poleShaftColor`, set in code over the GLB colour) instead of dark navy.
+- **Options:** move the inside pole outward in Tuck_L/R in Blender and re-export; rotate the hand bone in code during tucked turns.
+- **Why:** the user saw the yellow basket "always on top" of the body. A depth test showed it wasn't a rendering bug: in Tuck_L/R the inside pole really crosses in front of the leg, and the navy shaft vanished against the navy pants, leaving a floating ring. The user picked the colour fix.
+
+## 2026-12-10: Sounds are generated in code (Web Audio), personal best per track version
+- Sounds: filtered noise and oscillators via Web Audio, no sound files and no new dependency (fast load). Options: CC0 sound files (bigger download, can swap in later).
+- Camera shake only on real jumps (≥ 0.3 s air): measured mogul hops land as hard as small jumps and would shake constantly.
+- Personal best key = date + seed + reroll, so a rerolled track starts a fresh best.
+
+## 2026-12-10: Trees and rocks = designer props kit, picked by scenario in the renderer
+- Use the 10 tree + 6 rock types from the props kit (`art/props/`), generated in code (`src/render/props.ts`) rather than loaded as GLBs: smaller download, every seed available, one baked instanced mesh per variant.
+- The look is chosen **only in the renderer**, from the obstacle's position and terrain zone. Track files and the sim are unchanged, so old tracks and replays stay valid and the generator version didn't change. Options: add a `variant` field to the track JSON (would need a generator version bump); pick at random per load (not the same for everyone).
+
+## 2026-12-10: Milestone 3 ground rules
+- **Countdown:** full 3-2-1 only on the first run; restarts go straight to a quick GO (keeps restart < 0.5 s). Options: fast countdown every time; no countdown.
+- **Splits and personal best in M3:** save the personal best and best splits locally now, green/red split colours now. (User: "easy enough to just do them here.") M4 adds replays and ghosts on top.
+- **Mobile:** portrait first. Touch: hold left/right half to steer, **drag down to carve, drag up to tuck** (replaces "both halves = tuck" from the brief).
+- **Art direction: A · Pop Alpine** (bold primaries, deep blue sky, Mario Kart sunny). Four mocks were built at `/mocks.html`; user: the other three are "completely horrendous… not even real colors". Mock A was washed out (lights far too bright, white snow lost all shape) and the HUD was unreadable on snow: fixed in the real build (lighting levels in `src/render/look.ts`, outlined HUD text).
+- **Skier = Claude Design "Classic" pill skier** (2026-12-10): built from the handoff in `art/skier/`, exported to `public/models/skier/`. Modular cosmetics: every part rigidly parented to one of 12 bones; variants are separate GLBs. Jacket arm splay is applied at runtime on the shoulder bones. No ski poles.
+- **Skier and trees: made in Blender** (user, later the same day), exported as glTF; no ski poles. Rocks stay code-built for now.
+- **Defaults agreed (no objection):** low-poly skier/trees/rocks built in code (no asset downloads, modular skier for future cosmetics); inverted-hull outlines; sounds synthesized with Web Audio; mobile performance caps.
+
 ## 2026-12-10 (later): Middle gravity, little mogul hops
 - **Decision:** gravity 20 (between the old 16 and 26). Moguls: take-off speed capped at 2.2 m/s and 4× gravity while airborne over them → many short hops, soft landings, no boost. Camera height/look point smoothed (0.12 s).
 - **Options:** grip that keeps you on the snow (tried: all-or-nothing, either 0 hops or 1.5–4 m launches).

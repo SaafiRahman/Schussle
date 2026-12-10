@@ -12,6 +12,9 @@ export class ChaseCamera {
   private smoothY = 0; // skier height, smoothed
   private lookY = 0; // look-at height, smoothed
   private readonly target = new THREE.Vector3();
+  private readonly base = new THREE.Vector3(); // camera position before shake
+  private trauma = 0; // 0 … 1, decays; shake offset grows with trauma²
+  private shakeTime = 0;
 
   private readonly world: World;
 
@@ -27,10 +30,24 @@ export class ChaseCamera {
     this.smoothY = y;
     this.computeTarget(x, y, z, 0);
     this.lookY = this.look.y;
+    this.base.copy(this.target);
     this.camera.position.copy(this.target);
-    this.camera.fov = CAMERA.fovMin;
+    this.trauma = 0;
+    this.camera.fov = CAMERA.fovMin * this.fovMul();
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(this.look);
+  }
+
+  /** Add camera shake (landings, crashes). amount 0 … 1, adds up to a max of 1. */
+  shake(amount: number): void {
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  /** Portrait screens get a wider vertical field of view so the sides of the piste stay in view. */
+  private fovMul(): number {
+    const a = this.camera.aspect;
+    if (a >= 1) return 1;
+    return 1 + (CAMERA.portraitFovMul - 1) * Math.min(1, (1 - a) / 0.45);
   }
 
   update(dt: number, x: number, y: number, z: number, vx: number, vz: number, heading: number): void {
@@ -56,14 +73,24 @@ export class ChaseCamera {
     this.lookY += (this.look.y - this.lookY) * kv;
     this.look.y = this.lookY;
     const kp = 1 - Math.exp(-dt / CAMERA.posLag);
-    this.camera.position.lerp(this.target, kp);
-    const ground = this.world.height(this.camera.position.x, this.camera.position.z) + 1.2;
-    if (this.camera.position.y < ground) this.camera.position.y = ground;
+    this.base.lerp(this.target, kp);
+    const ground = this.world.height(this.base.x, this.base.z) + 1.2;
+    if (this.base.y < ground) this.base.y = ground;
+    // Shake: smooth wobble (sums of sines) scaled by trauma², decaying over time.
+    this.shakeTime += dt;
+    this.trauma = Math.max(0, this.trauma - dt * CAMERA.shakeDecay);
+    const amp = CAMERA.shakeMax * this.trauma * this.trauma;
+    const st = this.shakeTime * CAMERA.shakeFreq;
+    const ox = amp * (Math.sin(st * 1.0) + 0.5 * Math.sin(st * 2.3 + 1.7));
+    const oy = amp * (Math.sin(st * 1.3 + 0.4) + 0.5 * Math.sin(st * 2.9 + 2.2));
+    const oz = amp * (Math.sin(st * 0.9 + 2.5) + 0.5 * Math.sin(st * 2.1 + 0.3));
+    this.camera.position.set(this.base.x + ox, this.base.y + oy, this.base.z + oz);
 
     const t = Math.min(speed / CAMERA.speedForMax, 1);
-    const fov = CAMERA.fovMin + (CAMERA.fovMax - CAMERA.fovMin) * t;
+    const fov = Math.min(CAMERA.fovCap, (CAMERA.fovMin + (CAMERA.fovMax - CAMERA.fovMin) * t) * this.fovMul());
     this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-dt / CAMERA.fovLag));
     this.camera.updateProjectionMatrix();
+    this.look.y += oy * 0.5; // tilt with the shake too, so it reads as a jolt not a slide
     this.camera.lookAt(this.look);
   }
 

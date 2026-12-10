@@ -1,5 +1,6 @@
 // Keyboard + touch → the sim's per-tick input bitmask.
 import { INPUT } from './sim/skier.ts';
+import { TOUCH } from './config.ts';
 
 const LEFT_KEYS = ['KeyA', 'ArrowLeft'];
 const RIGHT_KEYS = ['KeyD', 'ArrowRight'];
@@ -9,7 +10,7 @@ const GAME_KEYS = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...TUCK_KEYS, ...CARVE_K
 
 export class Input {
   private readonly keys = new Set<string>();
-  private readonly touches = new Map<number, 'L' | 'R'>();
+  private readonly touches = new Map<number, { x: number; y0: number; y: number }>();
 
   constructor(onRestart: () => void) {
     window.addEventListener('keydown', (e) => {
@@ -29,17 +30,29 @@ export class Input {
       this.touches.clear();
     });
 
+    // Touch: each finger steers by the half of the screen it's on; dragging it up from where it
+    // landed tucks, dragging it down carves. The restart button, admin picker and settings are left alone.
     const onTouch = (e: TouchEvent) => {
-      if (e.target instanceof Element && e.target.closest('#admin')) return; // let the admin picker work
-      e.preventDefault();
-      this.touches.clear();
-      for (const t of Array.from(e.touches)) {
-        this.touches.set(t.identifier, t.clientX < window.innerWidth / 2 ? 'L' : 'R');
+      const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest('#admin, #settings, #settings-button')) return; // UI handles its own touches
+      if (el?.closest('#restart')) {
+        if (e.type === 'touchstart') onRestart();
+        e.preventDefault();
+        return;
       }
+      e.preventDefault();
+      const live = new Set<number>();
+      for (const t of Array.from(e.touches)) {
+        live.add(t.identifier);
+        const prev = this.touches.get(t.identifier);
+        this.touches.set(t.identifier, { x: t.clientX, y0: prev ? prev.y0 : t.clientY, y: t.clientY });
+      }
+      for (const id of Array.from(this.touches.keys())) if (!live.has(id)) this.touches.delete(id);
     };
     for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) {
       window.addEventListener(type, onTouch, { passive: false });
     }
+    document.getElementById('restart')?.addEventListener('click', () => onRestart());
   }
 
   mask(): number {
@@ -50,16 +63,13 @@ export class Input {
     if (any(TUCK_KEYS)) m |= INPUT.TUCK;
     if (any(CARVE_KEYS)) m |= INPUT.CARVE;
 
-    // Mobile: left half = left, right half = right, both = tuck.
-    let tl = false;
-    let tr = false;
-    for (const side of this.touches.values()) {
-      if (side === 'L') tl = true;
-      else tr = true;
+    // Touch: halves steer (both halves = straight), drag up = tuck, drag down = carve.
+    const drag = TOUCH.dragThreshold * window.innerHeight;
+    for (const t of this.touches.values()) {
+      m |= t.x < window.innerWidth / 2 ? INPUT.LEFT : INPUT.RIGHT;
+      if (t.y - t.y0 > drag) m |= INPUT.CARVE;
+      else if (t.y0 - t.y > drag) m |= INPUT.TUCK;
     }
-    if (tl && tr) m |= INPUT.TUCK;
-    else if (tl) m |= INPUT.LEFT;
-    else if (tr) m |= INPUT.RIGHT;
     return m;
   }
 }

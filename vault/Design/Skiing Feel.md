@@ -13,7 +13,8 @@ updated: 2026-12-10
 | Hold W or ↑ | **Tuck**: more acceleration and top speed, steering ~30%. |
 | Hold S or Space | **Carve/brake**: tight turn in the steering direction, bleeds speed, big spray. |
 | R | Instant restart (< 0.5 s, no menu). |
-| Mobile | Hold left half = left, right half = right, both = tuck. |
+| Mobile | Each finger steers by its half of the screen (both halves = straight). Drag a finger up from where it landed = tuck, down = carve. ↻ button restarts. (Decided 2026-12-10, replaces "both halves = tuck".) |
+| M | Mute sound (remembered). |
 
 ## Movement model
 - **Slope gives speed:** accel = gravity × steepness × alignment of heading with the fall line. Across the slope = less accel; pointing uphill slows you. Steering is speed control.
@@ -36,6 +37,8 @@ updated: 2026-12-10
 | Tree/rock crash | Cartoon tumble, ~1 s lost, pop up facing downhill |
 
 ## Game feel
+Built 2026-12-10 (awaiting playtest): snow spray from the ski tails to the outside of the turn (carve, skid, steering, powder; bursts on landings/crashes); camera shake on real jump landings (≥ 0.3 s air, impact ≥ 5 m/s) and crashes; procedural wind + ski hiss + one-shot sounds; 3-2-1-GO on the first run only (restarts flash GO); personal best saved locally with green/red split gaps; portrait layout with wider FOV.
+
 HUD speedometer (speed, acceleration, normal/tuck top-speed marks, peak). Camera pulls back and widens FOV with speed, follows with slight lag; snow spray on carve/skid; small shake on hard landings; wind and carving sounds scale with speed; 3-2-1 countdown; live timer; split checkpoints (1 on short days, 2–3 on long), green if ahead of PB, red if behind.
 
 ## Falling off (2026-12-08)

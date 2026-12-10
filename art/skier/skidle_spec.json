@@ -1,0 +1,1676 @@
+{
+ "name": "Skidle skier \u2014 modular cosmetic rig",
+ "version": 2,
+ "units": "metres",
+ "axes": "Blender: Z up, character faces -Y, +X = character left. Origin on snow centred under skis. Rest pose.",
+ "primitive_conventions": {
+  "sphere": "UV sphere, radius r",
+  "pill": "capsule along local Z: radius r, TOTAL length len (caps included)",
+  "cone": "rounded cone along local Z, centred on origin: bottom radius rb (at -Z), top radius rt (at +Z), height h, edges rounded with radius bevel",
+  "torus": "torus in local XY plane (axis local Z): major radius R, minor radius r",
+  "ski": "flattened rounded-end pill, length len along local Y (tip toward -Y), width w, thickness t; centreline bent up quadratically over the front tipLen by tipRise and over the rear tailLen by tailRise; superellipse cross-section (exponent 0.6)",
+  "transform": "apply scale (local X,Y,Z), then rotation_euler (XYZ, degrees), then location"
+ },
+ "total_height_m": 1.744,
+ "joints": [
+  {
+   "name": "pelvis",
+   "parent": null,
+   "head": [
+    0,
+    0,
+    0.84
+   ]
+  },
+  {
+   "name": "neck",
+   "parent": "pelvis",
+   "head": [
+    0,
+    0,
+    1.44
+   ]
+  },
+  {
+   "name": "shoulder_L",
+   "parent": "pelvis",
+   "head": [
+    0.2,
+    0,
+    1.31
+   ]
+  },
+  {
+   "name": "elbow_L",
+   "parent": "shoulder_L",
+   "head": [
+    0.243,
+    0,
+    1.074
+   ]
+  },
+  {
+   "name": "hip_L",
+   "parent": "pelvis",
+   "head": [
+    0.095,
+    0,
+    0.84
+   ]
+  },
+  {
+   "name": "knee_L",
+   "parent": "hip_L",
+   "head": [
+    0.095,
+    -0.005,
+    0.48
+   ]
+  },
+  {
+   "name": "ankle_L",
+   "parent": "knee_L",
+   "head": [
+    0.095,
+    0,
+    0.12
+   ]
+  },
+  {
+   "name": "shoulder_R",
+   "parent": "pelvis",
+   "head": [
+    -0.2,
+    0,
+    1.31
+   ]
+  },
+  {
+   "name": "elbow_R",
+   "parent": "shoulder_R",
+   "head": [
+    -0.243,
+    0,
+    1.074
+   ]
+  },
+  {
+   "name": "hip_R",
+   "parent": "pelvis",
+   "head": [
+    -0.095,
+    0,
+    0.84
+   ]
+  },
+  {
+   "name": "knee_R",
+   "parent": "hip_R",
+   "head": [
+    -0.095,
+    -0.005,
+    0.48
+   ]
+  },
+  {
+   "name": "ankle_R",
+   "parent": "knee_R",
+   "head": [
+    -0.095,
+    0,
+    0.12
+   ]
+  }
+ ],
+ "attach": "every mesh is rigidly parented to one joint; _L/_R suffix selects side",
+ "attach_map": {
+  "head": "neck",
+  "helmet": "neck",
+  "goggles": "neck",
+  "jacket": {
+   "jacket_body": "pelvis",
+   "sleeve_upper": "shoulder",
+   "sleeve_lower": "elbow"
+  },
+  "mittens": "elbow",
+  "pants": {
+   "thigh": "hip",
+   "shin": "knee",
+   "shin_flare": "knee"
+  },
+  "boots": "ankle",
+  "skis": "ankle"
+ },
+ "defaults": {
+  "classic": {
+   "jacket": "classic",
+   "helmet": "dome",
+   "goggles": "wrap",
+   "pants": "slim",
+   "skis": "classic",
+   "female": false,
+   "colors": {}
+  },
+  "bell": {
+   "jacket": "bell",
+   "helmet": "dome",
+   "goggles": "wrap",
+   "pants": "slim",
+   "skis": "classic",
+   "female": false,
+   "colors": {}
+  }
+ },
+ "default_colors": {
+  "jacket": "#4F8BFF",
+  "pants": "#1B2A5C",
+  "helmet": "#FFD21F",
+  "helmet_accent": "#FFFFFF",
+  "boot": "#FFD21F",
+  "ski": "#FFD21F",
+  "goggles_frame": "#1FD1FF",
+  "goggles_lens": "#14203D",
+  "goggles_strap": "#14203D",
+  "mittens": "#1B2A5C",
+  "skin": "#F2B98F",
+  "hair": "#7A3E22"
+ },
+ "outline": {
+  "color": "#14203D",
+  "note": "inverted hull on every mesh, constant screen thickness in-engine"
+ },
+ "toon": {
+  "steps": 3,
+  "levels": [
+   0.37,
+   0.65,
+   1
+  ]
+ },
+ "jacket_arm_splay_deg": {
+  "classic": 10.3,
+  "bell": 40.1,
+  "arrow": 11.5
+ },
+ "slot_rules": {
+  "helmet": {
+   "joint": "neck",
+   "max_shapes": 3,
+   "rule": "covers head from goggle band up; within 0.26 m of head centre; never enters goggle band"
+  },
+  "goggles": {
+   "joint": "neck",
+   "max_shapes": 4,
+   "rule": "eye-height band; front face 0.18\u20130.21 m from head centre; always includes full strap ring"
+  },
+  "jacket": {
+   "joint": "pelvis, shoulders, elbows",
+   "max_shapes": 5,
+   "rule": "hides pelvis + neck base; sleeve radius <= 0.08; defines arm splay; sets body type"
+  },
+  "pants": {
+   "joint": "hips, knees",
+   "max_shapes": 4,
+   "rule": "thigh r <= 0.10; shin may flare to 0.15 at ankle; pivots covered at full tuck"
+  },
+  "mittens": {
+   "joint": "elbows",
+   "max_shapes": 2,
+   "rule": "ball <= 0.08 at wrist point 0.25 below elbow"
+  },
+  "boots": {
+   "joint": "ankles",
+   "max_shapes": 2,
+   "rule": "sole on ski top z=0.032; length <= 0.36; r <= 0.095"
+  },
+  "skis": {
+   "joint": "ankles",
+   "max_shapes": 2,
+   "rule": "base on z=0; binding 0.03 ahead of ankle; length 1.3\u20131.7; width <= 0.15; tip rise <= 0.15"
+  },
+  "trail": {
+   "joint": "scene",
+   "rule": "scene effect, not modelled; starts 0.6 m behind boots; <= 0.3 m high; tapers over ~9 m"
+  }
+ },
+ "slots": {
+  "head": {
+   "male": [
+    {
+     "name": "head",
+     "part": "skin",
+     "color": "#F2B98F",
+     "type": "sphere",
+     "dims": {
+      "r": 0.145
+     },
+     "location": [
+      0,
+      0,
+      1.56
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   ],
+   "female": [
+    {
+     "name": "head",
+     "part": "skin",
+     "color": "#F2B98F",
+     "type": "sphere",
+     "dims": {
+      "r": 0.145
+     },
+     "location": [
+      0,
+      0,
+      1.56
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.9,
+      0.95,
+      1.1
+     ]
+    },
+    {
+     "name": "ponytail",
+     "part": "hair",
+     "color": "#7A3E22",
+     "type": "pill",
+     "dims": {
+      "r": 0.046,
+      "len": 0.23
+     },
+     "location": [
+      0,
+      0.148,
+      1.5
+     ],
+     "rotation_euler_xyz_deg": [
+      31.5,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   ]
+  },
+  "jacket": {
+   "classic": [
+    {
+     "name": "sleeve_lower_L",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.058,
+      "len": 0.27
+     },
+     "location": [
+      0.261,
+      0,
+      0.975
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      -10.3,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "sleeve_upper_L",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.066,
+      "len": 0.3
+     },
+     "location": [
+      0.218,
+      0,
+      1.212
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      -10.3,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "sleeve_lower_R",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.058,
+      "len": 0.27
+     },
+     "location": [
+      -0.261,
+      0,
+      0.975
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      10.3,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "sleeve_upper_R",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.066,
+      "len": 0.3
+     },
+     "location": [
+      -0.218,
+      0,
+      1.212
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      10.3,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "jacket_body",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.19,
+      "len": 0.62
+     },
+     "location": [
+      0,
+      0,
+      1.11
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1.05,
+      0.8,
+      1
+     ]
+    }
+   ],
+   "bell": [
+    {
+     "name": "sleeve_lower_L",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.06,
+      "len": 0.27
+     },
+     "location": [
+      0.2608,
+      0.0,
+      0.9755
+     ],
+     "rotation_euler_xyz_deg": [
+      0.0,
+      -10.3,
+      0.0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "sleeve_upper_L",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.066,
+      "len": 0.3
+     },
+     "location": [
+      0.2173,
+      0.0,
+      1.2114
+     ],
+     "rotation_euler_xyz_deg": [
+      0.0,
+      -10.3,
+      0.0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "sleeve_lower_R",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.06,
+      "len": 0.27
+     },
+     "location": [
+      -0.2608,
+      0.0,
+      0.9755
+     ],
+     "rotation_euler_xyz_deg": [
+      0.0,
+      10.3,
+      0.0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "sleeve_upper_R",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.066,
+      "len": 0.3
+     },
+     "location": [
+      -0.2173,
+      0.0,
+      1.2114
+     ],
+     "rotation_euler_xyz_deg": [
+      0.0,
+      10.3,
+      0.0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "jacket_body",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "cone",
+     "dims": {
+      "rb": 0.34,
+      "rt": 0.11,
+      "h": 0.68,
+      "bevel": 0.08
+     },
+     "location": [
+      0,
+      0,
+      1.14
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      0.85,
+      1
+     ]
+    }
+   ],
+   "arrow": [
+    {
+     "name": "sleeve_lower_L",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.054,
+      "len": 0.27
+     },
+     "location": [
+      0.261,
+      0.0,
+      0.9756
+     ],
+     "rotation_euler_xyz_deg": [
+      0.0,
+      -10.3,
+      0.0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "sleeve_upper_L",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.078,
+      "len": 0.3
+     },
+     "location": [
+      0.2179,
+      0.0,
+      1.2116
+     ],
+     "rotation_euler_xyz_deg": [
+      0.0,
+      -10.3,
+      0.0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "sleeve_lower_R",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.054,
+      "len": 0.27
+     },
+     "location": [
+      -0.261,
+      0.0,
+      0.9756
+     ],
+     "rotation_euler_xyz_deg": [
+      0.0,
+      10.3,
+      0.0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "sleeve_upper_R",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "pill",
+     "dims": {
+      "r": 0.078,
+      "len": 0.3
+     },
+     "location": [
+      -0.2179,
+      0.0,
+      1.2116
+     ],
+     "rotation_euler_xyz_deg": [
+      0.0,
+      10.3,
+      0.0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "jacket_body",
+     "part": "jacket",
+     "color": "#4F8BFF",
+     "type": "cone",
+     "dims": {
+      "rb": 0.085,
+      "rt": 0.29,
+      "h": 0.56,
+      "bevel": 0.11
+     },
+     "location": [
+      0,
+      0,
+      1.14
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      0.74,
+      1
+     ]
+    }
+   ]
+  },
+  "helmet": {
+   "dome": [
+    {
+     "name": "helmet",
+     "part": "helmet",
+     "color": "#FFD21F",
+     "type": "sphere",
+     "dims": {
+      "r": 0.164
+     },
+     "location": [
+      0,
+      0.02,
+      1.6
+     ],
+     "rotation_euler_xyz_deg": [
+      -24.1,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1.04,
+      0.84
+     ]
+    }
+   ],
+   "beanie": [
+    {
+     "name": "helmet",
+     "part": "helmet",
+     "color": "#FFD21F",
+     "type": "sphere",
+     "dims": {
+      "r": 0.156
+     },
+     "location": [
+      0,
+      0.015,
+      1.605
+     ],
+     "rotation_euler_xyz_deg": [
+      -17.2,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1.02,
+      1.02
+     ]
+    },
+    {
+     "name": "helmet_pompom",
+     "part": "helmet_accent",
+     "color": "#FFFFFF",
+     "type": "sphere",
+     "dims": {
+      "r": 0.062
+     },
+     "location": [
+      0,
+      0.06,
+      1.77
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   ],
+   "cone": [
+    {
+     "name": "helmet",
+     "part": "helmet",
+     "color": "#FFD21F",
+     "type": "cone",
+     "dims": {
+      "rb": 0.17,
+      "rt": 0,
+      "h": 0.27,
+      "bevel": 0.05
+     },
+     "location": [
+      0,
+      0.057,
+      1.692
+     ],
+     "rotation_euler_xyz_deg": [
+      -19.5,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "helmet_pompom",
+     "part": "helmet_accent",
+     "color": "#FFFFFF",
+     "type": "sphere",
+     "dims": {
+      "r": 0.062
+     },
+     "location": [
+      0,
+      0.099,
+      1.81
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   ],
+   "viking": [
+    {
+     "name": "helmet",
+     "part": "helmet",
+     "color": "#FFD21F",
+     "type": "sphere",
+     "dims": {
+      "r": 0.164
+     },
+     "location": [
+      0,
+      0.02,
+      1.6
+     ],
+     "rotation_euler_xyz_deg": [
+      -24.1,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1.04,
+      0.84
+     ]
+    },
+    {
+     "name": "helmet_horn_L",
+     "part": "helmet_accent",
+     "color": "#FFFFFF",
+     "type": "cone",
+     "dims": {
+      "rb": 0.045,
+      "rt": 0,
+      "h": 0.17,
+      "bevel": 0.015
+     },
+     "location": [
+      0.17,
+      0.02,
+      1.68
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      43,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "helmet_horn_R",
+     "part": "helmet_accent",
+     "color": "#FFFFFF",
+     "type": "cone",
+     "dims": {
+      "rb": 0.045,
+      "rt": 0,
+      "h": 0.17,
+      "bevel": 0.015
+     },
+     "location": [
+      -0.17,
+      0.02,
+      1.68
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      -43,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   ]
+  },
+  "goggles": {
+   "wrap": [
+    {
+     "name": "goggles_frame",
+     "part": "goggles_frame",
+     "color": "#1FD1FF",
+     "type": "torus",
+     "dims": {
+      "R": 0.116,
+      "r": 0.038
+     },
+     "location": [
+      0,
+      -0.044,
+      1.548
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1.4
+     ]
+    },
+    {
+     "name": "goggles_lens",
+     "part": "goggles_lens",
+     "color": "#14203D",
+     "type": "torus",
+     "dims": {
+      "R": 0.116,
+      "r": 0.022
+     },
+     "location": [
+      0,
+      -0.065,
+      1.548
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1.2
+     ]
+    },
+    {
+     "name": "goggles_strap",
+     "part": "goggles_strap",
+     "color": "#14203D",
+     "type": "torus",
+     "dims": {
+      "R": 0.17,
+      "r": 0.013
+     },
+     "location": [
+      0,
+      0.012,
+      1.548
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1.5
+     ]
+    }
+   ],
+   "visor": [
+    {
+     "name": "goggles_frame",
+     "part": "goggles_frame",
+     "color": "#1FD1FF",
+     "type": "torus",
+     "dims": {
+      "R": 0.116,
+      "r": 0.03
+     },
+     "location": [
+      0,
+      -0.04,
+      1.548
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      2
+     ]
+    },
+    {
+     "name": "goggles_lens",
+     "part": "goggles_lens",
+     "color": "#14203D",
+     "type": "sphere",
+     "dims": {
+      "r": 0.13
+     },
+     "location": [
+      0,
+      -0.07,
+      1.548
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1.2,
+      0.78,
+      0.42
+     ]
+    },
+    {
+     "name": "goggles_strap",
+     "part": "goggles_strap",
+     "color": "#14203D",
+     "type": "torus",
+     "dims": {
+      "R": 0.17,
+      "r": 0.013
+     },
+     "location": [
+      0,
+      0.012,
+      1.548
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1.5
+     ]
+    }
+   ],
+   "round": [
+    {
+     "name": "goggles_frame_L",
+     "part": "goggles_frame",
+     "color": "#1FD1FF",
+     "type": "torus",
+     "dims": {
+      "R": 0.048,
+      "r": 0.017
+     },
+     "location": [
+      0.056,
+      -0.135,
+      1.548
+     ],
+     "rotation_euler_xyz_deg": [
+      90,
+      -18.3,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "goggles_frame_R",
+     "part": "goggles_frame",
+     "color": "#1FD1FF",
+     "type": "torus",
+     "dims": {
+      "R": 0.048,
+      "r": 0.017
+     },
+     "location": [
+      -0.056,
+      -0.135,
+      1.548
+     ],
+     "rotation_euler_xyz_deg": [
+      90,
+      18.3,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "goggles_lens",
+     "part": "goggles_lens",
+     "color": "#14203D",
+     "type": "sphere",
+     "dims": {
+      "r": 0.125
+     },
+     "location": [
+      0,
+      -0.062,
+      1.548
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      0.62,
+      0.46
+     ]
+    },
+    {
+     "name": "goggles_strap",
+     "part": "goggles_strap",
+     "color": "#14203D",
+     "type": "torus",
+     "dims": {
+      "R": 0.17,
+      "r": 0.013
+     },
+     "location": [
+      0,
+      0.012,
+      1.548
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1.5
+     ]
+    }
+   ]
+  },
+  "pants": {
+   "slim": [
+    {
+     "name": "shin_L",
+     "part": "pants",
+     "color": "#1B2A5C",
+     "type": "pill",
+     "dims": {
+      "r": 0.068,
+      "len": 0.4
+     },
+     "location": [
+      0.095,
+      -0.003,
+      0.31
+     ],
+     "rotation_euler_xyz_deg": [
+      0.8,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "thigh_L",
+     "part": "pants",
+     "color": "#1B2A5C",
+     "type": "pill",
+     "dims": {
+      "r": 0.076,
+      "len": 0.42
+     },
+     "location": [
+      0.095,
+      -0.002,
+      0.68
+     ],
+     "rotation_euler_xyz_deg": [
+      -0.8,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "shin_R",
+     "part": "pants",
+     "color": "#1B2A5C",
+     "type": "pill",
+     "dims": {
+      "r": 0.068,
+      "len": 0.4
+     },
+     "location": [
+      -0.095,
+      -0.003,
+      0.31
+     ],
+     "rotation_euler_xyz_deg": [
+      0.8,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "thigh_R",
+     "part": "pants",
+     "color": "#1B2A5C",
+     "type": "pill",
+     "dims": {
+      "r": 0.076,
+      "len": 0.42
+     },
+     "location": [
+      -0.095,
+      -0.002,
+      0.68
+     ],
+     "rotation_euler_xyz_deg": [
+      -0.8,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   ],
+   "baggy": [
+    {
+     "name": "shin_L",
+     "part": "pants",
+     "color": "#1B2A5C",
+     "type": "cone",
+     "dims": {
+      "rb": 0.145,
+      "rt": 0.095,
+      "h": 0.36,
+      "bevel": 0.04
+     },
+     "location": [
+      0.095,
+      -0.002,
+      0.28
+     ],
+     "rotation_euler_xyz_deg": [
+      0.8,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "thigh_L",
+     "part": "pants",
+     "color": "#1B2A5C",
+     "type": "pill",
+     "dims": {
+      "r": 0.1,
+      "len": 0.44
+     },
+     "location": [
+      0.095,
+      -0.002,
+      0.68
+     ],
+     "rotation_euler_xyz_deg": [
+      -0.8,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "shin_R",
+     "part": "pants",
+     "color": "#1B2A5C",
+     "type": "cone",
+     "dims": {
+      "rb": 0.145,
+      "rt": 0.095,
+      "h": 0.36,
+      "bevel": 0.04
+     },
+     "location": [
+      -0.095,
+      -0.002,
+      0.28
+     ],
+     "rotation_euler_xyz_deg": [
+      0.8,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "thigh_R",
+     "part": "pants",
+     "color": "#1B2A5C",
+     "type": "pill",
+     "dims": {
+      "r": 0.1,
+      "len": 0.44
+     },
+     "location": [
+      -0.095,
+      -0.002,
+      0.68
+     ],
+     "rotation_euler_xyz_deg": [
+      -0.8,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   ]
+  },
+  "skis": {
+   "classic": [
+    {
+     "name": "ski_L",
+     "part": "ski_L",
+     "color": "#FFD21F",
+     "type": "ski",
+     "dims": {
+      "len": 1.55,
+      "w": 0.105,
+      "t": 0.032,
+      "tipLen": 0.3,
+      "tipRise": 0.1,
+      "tailLen": 0.12,
+      "tailRise": 0.03
+     },
+     "location": [
+      0.095,
+      -0.03,
+      0.016
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "ski_R",
+     "part": "ski_R",
+     "color": "#FFD21F",
+     "type": "ski",
+     "dims": {
+      "len": 1.55,
+      "w": 0.105,
+      "t": 0.032,
+      "tipLen": 0.3,
+      "tipRise": 0.1,
+      "tailLen": 0.12,
+      "tailRise": 0.03
+     },
+     "location": [
+      -0.095,
+      -0.03,
+      0.016
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   ],
+   "twin": [
+    {
+     "name": "ski_L",
+     "part": "ski_L",
+     "color": "#FFD21F",
+     "type": "ski",
+     "dims": {
+      "len": 1.45,
+      "w": 0.105,
+      "t": 0.032,
+      "tipLen": 0.26,
+      "tipRise": 0.09,
+      "tailLen": 0.24,
+      "tailRise": 0.08
+     },
+     "location": [
+      0.095,
+      -0.03,
+      0.016
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "ski_R",
+     "part": "ski_R",
+     "color": "#FFD21F",
+     "type": "ski",
+     "dims": {
+      "len": 1.45,
+      "w": 0.105,
+      "t": 0.032,
+      "tipLen": 0.26,
+      "tipRise": 0.09,
+      "tailLen": 0.24,
+      "tailRise": 0.08
+     },
+     "location": [
+      -0.095,
+      -0.03,
+      0.016
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   ],
+   "powder": [
+    {
+     "name": "ski_L",
+     "part": "ski_L",
+     "color": "#FFD21F",
+     "type": "ski",
+     "dims": {
+      "len": 1.35,
+      "w": 0.15,
+      "t": 0.036,
+      "tipLen": 0.34,
+      "tipRise": 0.14,
+      "tailLen": 0.12,
+      "tailRise": 0.03
+     },
+     "location": [
+      0.095,
+      -0.03,
+      0.018
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "ski_R",
+     "part": "ski_R",
+     "color": "#FFD21F",
+     "type": "ski",
+     "dims": {
+      "len": 1.35,
+      "w": 0.15,
+      "t": 0.036,
+      "tipLen": 0.34,
+      "tipRise": 0.14,
+      "tailLen": 0.12,
+      "tailRise": 0.03
+     },
+     "location": [
+      -0.095,
+      -0.03,
+      0.018
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   ]
+  },
+  "mittens": {
+   "mitts": [
+    {
+     "name": "mitten_L",
+     "part": "mittens",
+     "color": "#1B2A5C",
+     "type": "sphere",
+     "dims": {
+      "r": 0.072
+     },
+     "location": [
+      0.288,
+      0,
+      0.828
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      -10.3,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "mitten_R",
+     "part": "mittens",
+     "color": "#1B2A5C",
+     "type": "sphere",
+     "dims": {
+      "r": 0.072
+     },
+     "location": [
+      -0.288,
+      0,
+      0.828
+     ],
+     "rotation_euler_xyz_deg": [
+      0,
+      10.3,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   ]
+  },
+  "boots": {
+   "boots": [
+    {
+     "name": "boot_L",
+     "part": "boot_L",
+     "color": "#FFD21F",
+     "type": "pill",
+     "dims": {
+      "r": 0.088,
+      "len": 0.32
+     },
+     "location": [
+      0.095,
+      -0.05,
+      0.12
+     ],
+     "rotation_euler_xyz_deg": [
+      90,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "boot_R",
+     "part": "boot_R",
+     "color": "#FFD21F",
+     "type": "pill",
+     "dims": {
+      "r": 0.088,
+      "len": 0.32
+     },
+     "location": [
+      -0.095,
+      -0.05,
+      0.12
+     ],
+     "rotation_euler_xyz_deg": [
+      90,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   ]
+  }
+ },
+ "jacket_arm_splay_note": "Sleeves of every jacket are modelled on the shared 10.3 deg arm line; the jacket's splay is applied by rotating the shoulder bones by (splay - 10.3) in Rest/Ski, so elbows and mittens stay attached."
+}

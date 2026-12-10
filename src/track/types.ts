@@ -48,6 +48,7 @@ export interface TerrainParams {
   dropDepth: number; // how far the ground falls past the edge (m)
   mogulHeight: number; // bump height in mogul fields (m)
   mogulSpacing: number; // distance between moguls (m)
+  mogulShape?: 'bumps'; // 'bumps' (generator 10+): separate bumps with flat lanes between. Missing = old egg-crate (bumps and dips everywhere)
   ridgeShoulder: number; // off-piste width before the edge on a ridge (m)
   chuteWall: number; // extra wall rise per metre beyond the piste in a chute
 }

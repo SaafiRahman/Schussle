@@ -87,13 +87,99 @@ export const CAMERA = {
   fovLag: 0.35, // how slowly the FOV follows speed (seconds)
   lookAhead: 6, // metres ahead of the skier the camera looks at
   lookHeight: 0.8, // height above the skier the camera looks at
+  portraitFovMul: 1.3, // on a tall phone screen the field of view is this much wider (sides of the piste stay visible)
+  fovCap: 100, // never wider than this (degrees)
+  shakeMax: 0.35, // metres of camera wobble at full shake
+  shakeDecay: 1.8, // shake fades by this much per second (1 = full shake lasts ~0.55 s)
+  shakeFreq: 28, // how fast the camera wobbles
+  landShakeMinAir: 0.3, // seconds in the air before a landing can shake/thump (skips mogul hops)
+  landShakeMin: 5, // landing impact (m/s, downward into the slope) below which there's no shake (big jumps land at ~9–10)
+  landShakeFull: 14, // impact that gives a full-strength shake
+  crashShake: 0.75, // shake when you hit a tree or rock
 };
 
 export const VISUAL = {
-  maxLean: 0.55, // radians the skier leans into a full-lock turn at speed
-  leanFullSpeed: 26, // speed (m/s) at which the lean reaches maxLean
+  leanFullSpeed: 26, // speed (m/s) at which steering leans the skier fully into the carve pose
   decorTreeDensity: 1 / 90, // scenery-only trees per m² beyond the valley walls
+  decorSpacing: 7, // metres between chances of edge decoration (saplings, buried pines, scree)
+  decorChance: 0.45, // chance per side per step that a decoration is placed
   poleSpacing: 25, // metres between piste-edge marker poles
+};
+
+export const SPRAY = {
+  maxBits: 1200, // most snow bits alive at once
+  color: 0xe8f0fa, // snow colour (a touch bluer than the slope so it reads against it)
+  minSpeed: 3, // m/s: no spray below this
+  fullSpeed: 30, // m/s where speed-scaled spray is at full strength
+  carveRate: 220, // bits per second at full carve and full speed
+  skidRate: 200, // bits per second when skidding hard
+  turnRate: 110, // bits per second from plain steering at full speed (was 35: user wanted more spray in turns)
+  turnMinSpeed: 0.35, // share of the turn spray you still get at low speed (0 = none until full speed)
+  turnKick: 3, // extra sideways throw (m/s) of snow from plain steering at full speed
+  powderRate: 22, // bits per second while gliding through powder
+  inherit: 0.55, // share of the skier's velocity the snow keeps
+  gravity: 14, // m/s² on snow bits
+  drag: 2.2, // air drag on snow bits (per second)
+  life: [0.4, 0.9], // seconds each bit lives [min, max]
+  size: [0.07, 0.19], // bit radius (m) [min, max]
+  burstBits: 70, // bits in a full-strength landing or crash burst
+  iceMul: 0, // spray on ice, as a share of normal (0 = none: ice doesn't throw snow; landing bursts too)
+};
+
+export const TRACKS = {
+  maxPieces: 6000, // track pieces kept per ski; the oldest are reused after that (6000 × spacing ≈ 2 km)
+  spacing: 0.35, // metres travelled between track pieces (lower = smoother curves)
+  color: 0xcbd8ea, // multiplied onto the snow: lower/bluer = darker grooves (0xffffff = invisible)
+  width: 0.09, // width (m) of each ski groove when just gliding
+  skiGap: 0.26, // distance (m) between the two grooves
+  smearWidth: 0.9, // total width (m) of the smeared band at full carve or skid
+  carveSmear: 0.7, // how far a full carve smears the tracks (0 … 1; skidding smears fully)
+  slideFull: 5, // sideways slide (m/s) that gives a full smear
+  lift: 0.02, // metres above the snow (stops flicker)
+  // On ice the skis only scratch the surface: thin, faint white lines drawn over the ice.
+  iceColor: 0xffffff, // scratch colour on ice
+  iceOpacity: 0.35, // how visible the ice scratches are (0 … 1)
+  iceWidth: 0.04, // width (m) of each scratch
+  iceSmearWidth: 0.35, // total width (m) when carving or skidding on ice
+};
+
+export const COUNTDOWN = {
+  step: 0.6, // seconds per number of the 3-2-1 (first run only; restarts just flash GO)
+  goTime: 0.6, // seconds the GO! stays on screen
+};
+
+export const AUDIO = {
+  master: 0.7, // overall volume at 100 % on the settings slider (M mutes)
+  defaultVolume: 0.5, // starting position of the settings volume slider (0 … 1) until the player changes it
+  fullSpeed: 40, // m/s where wind and hiss are at full volume
+  wind: 0.35, // wind volume at full speed
+  hiss: 0.22, // ski hiss volume when carving at speed
+  land: 0.9, // landing thump volume at landFull
+  landFull: 12, // landing impact (m/s) for a full thump
+  crash: 0.9, // crash thump volume
+  gate: 0.12, // gate and split blip volume
+  missed: 0.08, // missed gate buzz volume
+  beep: 0.16, // countdown and finish beeps
+};
+
+export const TOUCH = {
+  dragThreshold: 0.06, // drag this share of the screen height up (tuck) or down (carve) from where the finger landed
+};
+
+export const SKIER_POSE = {
+  scale: 1.0, // size of the skier model (1 = 1.74 m to the helmet top)
+  poleShaftColor: 0xb8c4d2, // pole shaft colour (light silver: the dark one hid against the pants, so only the yellow ring showed)
+  poleSplayYaw: 9, // degrees the poles swing outward (seen from above) when tucked, so they clear the body
+  poleSplayRoll: 4, // degrees the poles tilt outward (seen from behind) when tucked
+  poleTurnSplayYaw: 10, // extra outward swing of the pole on the outside of a tucked turn (left pole when turning right)
+  poleTurnSplayRoll: 6, // extra outward tilt of that pole
+  blendRate: 12, // how fast the body moves between poses (higher = snappier)
+  steerLean: 0.8, // how far a plain turn leans towards the carve pose (holding carve = full carve; was 0.35)
+  tuckTurnLean: 1.25, // how far a tucked turn goes into the Tuck_L/R pose (>1 exaggerates past the authored pose)
+  turnLowSpeed: 0.5, // share of the turn lean you already get when slow (the rest builds up to VISUAL.leanFullSpeed)
+  bankPlain: 10, // degrees the whole skier tilts into a plain turn at full lean
+  bankTuck: 15, // degrees the whole skier tilts into a tucked turn
+  bankCarve: 4, // degrees of extra tilt in a carve (the carve pose already leans a lot)
 };
 
 export const HUD = {
