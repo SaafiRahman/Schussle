@@ -4,7 +4,7 @@ updated: 2026-12-10
 ---
 # Schussle
 
-**Status (2026-12-10):** Milestones 1–5 done. Game renamed **Schussle** (GitHub `SaafiRahman/Schussle`; local folder still `skidle`). Everything committed in `9cb1110` (rename, M5 leaderboard, name rules, weather, `design/current-ui/README.md`); screenshots and zip in `design/` left uncommitted on purpose. Not pushed. **Waiting on:** Claude Design output for the UI redesign + main menu + customization. **Then:** M7 deploy (before M6, so real runs exist), M6 overlay video. Handoff: end of [[2026-12-10]].
+**Status (2026-12-10):** Milestones 1–5 done. Full UI redesign built (Claude Design turns 9–11, desktop + phone, all screens incl. Customize with free cosmetics) + mountain names, launch/tree/gap physics fixes, natural background mountains and cliffs, new gates/splits/start/finish arches; all **uncommitted**, waiting on the user's playtest. Remaining designs (phone, leaderboard, customize…) come when the user has credits. **Then:** M7 deploy, M6 overlay video. Handoff: end of [[2026-12-10]].
 
 A daily downhill ski speedrun game in the browser. One new mountain per day, the same for everyone, with a global leaderboard and a daily TikTok overlay video of the top runs.
 

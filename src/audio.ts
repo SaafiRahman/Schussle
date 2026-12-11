@@ -17,6 +17,8 @@ export interface SoundState {
 export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  private ambienceBus!: GainNode; // wind and ski hiss
+  private effectsBus!: GainNode; // beeps, gates, crashes, landings
   private noise!: AudioBuffer;
   private windGain!: GainNode;
   private weatherWind = 0; // wind you hear standing still on snowy days (it gusts)
@@ -24,14 +26,17 @@ export class Sound {
   private hissGain!: GainNode;
   private hissFilter!: BiquadFilterNode;
   muted = false;
-  volume: number = AUDIO.defaultVolume; // player's volume setting, 0 … 1
+  volume: number = AUDIO.defaultVolume; // effects volume setting, 0 … 1 (beeps, gates, crashes)
+  ambience: number = AUDIO.defaultVolume; // ambience volume setting, 0 … 1 (wind, ski hiss)
   onChange: (() => void) | null = null; // called when mute or volume changes (settings panel refresh)
 
   constructor() {
     try {
       this.muted = localStorage.getItem('skidle.muted') === '1';
       const v = parseFloat(localStorage.getItem('skidle.volume') ?? '');
-      if (v >= 0 && v <= 1) this.volume = v;
+      if (v >= 0 && v <= 1) this.volume = this.ambience = v;
+      const a = parseFloat(localStorage.getItem('skidle.ambience') ?? '');
+      if (a >= 0 && a <= 1) this.ambience = a;
     } catch {
       /* storage blocked: default to sound on */
     }
@@ -54,10 +59,17 @@ export class Sound {
     this.applyGain();
   }
 
-  /** Volume setting 0 … 1 (scales everything). */
+  /** Effects volume 0 … 1. */
   setVolume(v: number): void {
     this.volume = Math.min(1, Math.max(0, v));
     this.save('skidle.volume', String(this.volume));
+    this.applyGain();
+  }
+
+  /** Ambience volume 0 … 1 (wind and ski hiss). */
+  setAmbience(v: number): void {
+    this.ambience = Math.min(1, Math.max(0, v));
+    this.save('skidle.ambience', String(this.ambience));
     this.applyGain();
   }
 
@@ -67,11 +79,16 @@ export class Sound {
   }
 
   private gain(): number {
-    return this.muted ? 0 : AUDIO.master * this.volume;
+    return this.muted ? 0 : AUDIO.master;
   }
 
   private applyGain(): void {
-    if (this.ctx) this.master.gain.setTargetAtTime(this.gain(), this.ctx.currentTime, 0.05);
+    if (this.ctx) {
+      const t = this.ctx.currentTime;
+      this.master.gain.setTargetAtTime(this.gain(), t, 0.05);
+      this.effectsBus.gain.setTargetAtTime(this.volume, t, 0.05);
+      this.ambienceBus.gain.setTargetAtTime(this.ambience, t, 0.05);
+    }
     this.onChange?.();
   }
 
@@ -95,6 +112,12 @@ export class Sound {
     this.master = ctx.createGain();
     this.master.gain.value = this.gain();
     this.master.connect(ctx.destination);
+    this.effectsBus = ctx.createGain();
+    this.effectsBus.gain.value = this.volume;
+    this.effectsBus.connect(this.master);
+    this.ambienceBus = ctx.createGain();
+    this.ambienceBus.gain.value = this.ambience;
+    this.ambienceBus.connect(this.master);
 
     // Two seconds of white noise, looped: the raw material for wind, hiss and thumps.
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -105,7 +128,7 @@ export class Sound {
       const src = ctx.createBufferSource();
       src.buffer = this.noise;
       src.loop = true;
-      src.connect(filter).connect(gain).connect(this.master);
+      src.connect(filter).connect(gain).connect(this.ambienceBus);
       src.start();
     };
     this.windFilter = ctx.createBiquadFilter();
@@ -194,7 +217,7 @@ export class Sound {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(vol, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.master);
+    o.connect(g).connect(this.effectsBus);
     o.start(t);
     o.stop(t + dur + 0.02);
   }
@@ -212,7 +235,7 @@ export class Sound {
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(this.master);
+    src.connect(f).connect(g).connect(this.effectsBus);
     src.start(t, Math.random());
     src.stop(t + dur + 0.02);
   }

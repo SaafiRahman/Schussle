@@ -193,3 +193,43 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-10: Weather is visual + fresh snow, never handling
 - **Decision:** new weather: snowing, blizzard, fog, night, in combinations (e.g. snow + fog, blizzard + night). Weather changes what you see (falling snow, sky, light, view distance; blizzard ~10–115 m) and, on snowy days, the generator adds **powder patches** on one side of the piste (a groomed lane stays open). The skier's handling never changes. Weather comes from the date only (rerolls keep it) and uses its own random stream, so courses are identical to generator 11. Sunday chaos picks one heavy combination.
 - **Options:** weather changing handling directly (more slide, slower, wind push): rejected, it makes players relearn the feel every few days. Wind gusts kept as a possible later Sunday twist.
+
+## 2026-12-10: UI direction "Sunny dock"; mountain names; menu first
+- **Decision:** UI follows Claude Design 9a–9d (light glass dock, Sofia Sans, no dark panels). The game opens on a menu (9a, not 9b); SKI IT runs a 3-2-1, restarts stay instant. Every day gets a mountain name from the date (`src/track/names.ts`), stored in the track file; "Day N" from `UI.dayOne`. Coins pill left out (no coins yet); Customize shown disabled.
+- **Options:** 9b menu with a top-3 card (user chose 9a); names stored only in code (chose the file too, so the replay page and old tracks agree).
+
+## 2026-12-10: Ground can't launch you faster than its slope
+- **Decision:** the upward speed you get from the ground (and from landing) is capped by the slope at your speed (`AIR.maxClimbSlope`, `AIR.climbSlack`). Fixes sky-high launches off kicker back faces, drop edges, steep walls and the fence.
+- **Options:** crash on hitting a step (more punishing, more code); smoothing the kicker/drop shapes (changes tracks). The cap leaves normal runs identical (bot times unchanged on every track).
+
+## 2026-12-10: Cone tree hitboxes; falls judged by height in the air
+- **Decision:** trees collide as cones (narrowing to the top) measured from the tree's base, not 6 m cylinders. In the air you fall off a cliff only once you're 3 m below the nearest piste, so a jump that clears a gap counts.
+- **Options:** per-model tree heights (the sim doesn't know the drawn model; would need the generator to pick tree types); a fixed "no fall while airborne" (would let you hover over the void until landing far below).
+
+## 2026-12-10: Scenery beyond reach is render-only
+- **Decision:** the background (mountains past the fence, the cliff face below the fall line, the valley and far ranges) is drawn from a render-only height function; wherever the skier can go, the drawn ground is exactly the sim's. Walls in reach keep their shape but are coloured as rock bands.
+- **Options:** changing the sim's off-piste terrain (would change tracks and replays); a painted skybox backdrop (flat, doesn't match the course).
+
+## 2026-12-10: Course furniture style
+- **Decision:** arches over gates (numbered banner, padded pylons), lit split totems, a named start arch and a dark checkered finish arch with chase lights. Inspired by racing-game checkpoints but in the Pop Alpine palette (gate red/blue, ink navy, sun yellow), with no copied shapes or branding.
+- **Why:** the old flags and plain red finish posts didn't read from a distance or feel like a race; banners also show progress (gate number) in the world.
+
+## 2026-12-10: Run lengths raised (generator v13)
+- **Decision:** players should take ~25–30 s on the easiest day and ~40–50 s on Saturday. Weekday bot targets raised to 36–56 s (players are ~20–25 % faster than the bot). Future days (Dec 11–20) regenerated; past days and today left unchanged so their times and replays stay valid.
+- **Why:** the user found the short days under 20 s, too short.
+
+## 2026-12-10: Gates and splits drawn as holograms
+- **Decision:** anything you ski through (slalom gates, splits) is a see-through projection from a small solid emitter; things beside the piste (start/finish arches, trees, rocks) stay solid.
+- **Why:** gates were never colliders, but solid posts looked like they'd crash you. The see-through look tells players they can go straight through.
+
+## 2026-12-10: Full "Sunny dock" UI built (turns 10–11)
+- **Decision:** every screen from the handoff except Customize. Watch replay plays the run you just finished (not your best); the leaderboard gets "Race #1's ghost" via a new `top_run` SQL function; two volume sliders are Ambience (wind, hiss) and Effects, since the game has no music. Touch hints say "drag up = tuck" (the real control), not the mockup's "both = tuck".
+- **Why:** the user asked to implement the finished redesign; Customize needs the economy, which the brief keeps out of scope.
+
+## 2026-12-10: Customize screen built, free for now
+- **Decision:** cosmetics are wearable now, all free; coins, prices, locks and cases stay out until asked. Trail styles are colour patterns on the existing grooves (no particles).
+- **Why:** user asked for the Customize screen from the redesign; the brief keeps the economy out of scope.
+
+## 2026-12-10: Mountains are rock with snow; bobble hat dropped
+- **Decision:** everything beyond the skiable snow (scenery and the rising valley walls) is coloured as rock with snow on ledges and tops; the bobble hat is removed from cosmetics.
+- **Why:** user feedback: the mountains read as white snow slopes, and the bobble hat looked bald and duplicated the beanie.

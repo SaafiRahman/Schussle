@@ -1,0 +1,84 @@
+// Card pictures for the Customize screen: each part model rendered once, in its colour, on a small
+// off-screen canvas (one extra WebGL context, freed when the queue is empty). Render-only.
+import * as THREE from 'three';
+import { fixPart, loadPart } from './skierView.ts';
+import { LOOK, toon } from './look.ts';
+
+const W = 220;
+const H = 130;
+const cache = new Map<string, Promise<string>>();
+let renderer: THREE.WebGLRenderer | null = null;
+let pending = 0;
+
+/** A data URL picture of part `cat.item`, painted `colour` on `materials` (null = as modelled). */
+export function partThumb(cat: string, item: string, materials: string[], colour: number | null): Promise<string> {
+  const key = `${cat}.${item}.${colour ?? 'x'}`;
+  let p = cache.get(key);
+  if (!p) {
+    p = draw(cat, item, materials, colour);
+    cache.set(key, p);
+  }
+  return p;
+}
+
+async function draw(cat: string, item: string, materials: string[], colour: number | null): Promise<string> {
+  pending++;
+  try {
+    const file = await loadPart(cat, item);
+    file.updateMatrixWorld(true);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(LOOK.hemiSky, LOOK.hemiGround, 2.2));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    sun.position.set(2, 3, 4);
+    scene.add(sun);
+    const group = new THREE.Group();
+    file.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const src = m.material as THREE.MeshStandardMaterial;
+      const mat = toon(colour !== null && materials.includes(src.name) ? colour : src.color.getHex());
+      const copy = new THREE.Mesh(m.geometry, mat);
+      copy.name = m.name;
+      copy.position.copy(m.position);
+      copy.quaternion.copy(m.quaternion);
+      copy.scale.copy(m.scale);
+      fixPart(copy);
+      copy.updateMatrix();
+      if (m.parent) copy.applyMatrix4(m.parent.matrixWorld);
+      group.add(copy);
+    });
+    // Mirror pairs (skis, boots) only come as the left one in a part file's bone list sometimes:
+    // frame whatever is there. Face the camera at a three-quarter angle.
+    group.rotation.y = cat === 'skis' ? -0.9 : cat === 'boots' ? 0.5 : 0.45;
+    scene.add(group);
+    const box = new THREE.Box3().setFromObject(group);
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const cam = new THREE.PerspectiveCamera(28, W / H, 0.01, 100);
+    const dist = sphere.radius / Math.sin(THREE.MathUtils.degToRad(28 / 2)) * 0.82;
+    const tilt = cat === 'skis' ? 0.75 : 0.25;
+    cam.position.set(sphere.center.x, sphere.center.y + dist * Math.sin(tilt), sphere.center.z + dist * Math.cos(tilt));
+    cam.lookAt(sphere.center);
+    if (!renderer) {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      renderer.setPixelRatio(1);
+      renderer.setSize(W, H, false);
+      renderer.setClearColor(0x000000, 0);
+    }
+    renderer.render(scene, cam);
+    const url = renderer.domElement.toDataURL('image/png');
+    group.traverse((o) => ((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose());
+    return url;
+  } finally {
+    pending--;
+    if (pending === 0) {
+      // Free the extra context when nothing else is queued (phones allow only a few).
+      setTimeout(() => {
+        if (pending === 0 && renderer) {
+          renderer.dispose();
+          renderer.forceContextLoss();
+          renderer = null;
+        }
+      }, 500);
+    }
+  }
+}

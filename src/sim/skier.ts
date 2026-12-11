@@ -181,14 +181,16 @@ export function step(s: SkierState, input: number, world: World): void {
   const prevZ = s.z;
   s.x += s.vx * DT;
   s.z += s.vz * DT;
-  verticalStep(s, world, speedOf(s));
+  verticalStep(s, world, speedOf(s), prevX, prevZ);
 
   if (s.falling > 0) {
     s.falling--;
     if (s.falling === 0) respawn(s, world);
     return; // nothing is judged while falling
   }
-  if (world.beyondEdge(s.x, s.z) > CRASH.fallMargin) {
+  // Past a cliff edge = falling off. In the air you're only falling once you've sunk below the
+  // nearest piste (minus airFallDepth), so a jump across a gap that clears it isn't reset.
+  if (world.beyondEdge(s.x, s.z) > CRASH.fallMargin && (!s.airborne || s.y < pisteLevel(s, world) - CRASH.airFallDepth)) {
     s.falling = Math.round(CRASH.fallTime * SIM.tickRate);
     s.falls++;
     s.tumble = 0;
@@ -218,6 +220,13 @@ export function step(s: SkierState, input: number, world: World): void {
   }
 
   judgeLines(s, world, prevX, prevZ);
+}
+
+const pisteHit = newHit();
+/** Height of the course centre nearest to the skier (the level a jump across a gap must hold). */
+function pisteLevel(s: SkierState, world: World): number {
+  const near = world.nearRoute(s.x, s.z, pisteHit);
+  return world.height(near.x, near.z);
 }
 
 /** On the snow: slope push, drag, friction, grip and skids. */
@@ -311,7 +320,7 @@ function tumbleStep(s: SkierState, speed: number): void {
 }
 
 /** Ground following, take-off and landing. */
-function verticalStep(s: SkierState, world: World, speed: number): void {
+function verticalStep(s: SkierState, world: World, speed: number, prevX: number, prevZ: number): void {
   const ground = world.height(s.x, s.z);
   if (!s.airborne) {
     // Leave the ground only if it falls away faster than gravity would pull us down. Over
@@ -328,7 +337,22 @@ function verticalStep(s: SkierState, world: World, speed: number): void {
       s.airTicks = 0;
       return;
     }
-    s.vy = (ground - s.y) / DT;
+    // Following the ground: vertical speed is how fast the ground rose under us this tick. A
+    // sudden step (a kicker's back face, a drop's edge, a steep valley wall, being pushed back
+    // by the fence) would turn into a huge upward speed and fling you into the sky on the next
+    // take-off. So it can't be more than the slope under you gives at your speed (capped at
+    // AIR.maxClimbSlope), plus a little slack. Steps are still climbed, just without the launch.
+    // The slope is taken at both ends of this tick's move (the steeper one), so smooth bumps
+    // and ramps are never cut short; only steps steeper than any slope around them are.
+    let vyGround = (ground - s.y) / DT;
+    if (vyGround > AIR.climbSlack) {
+      world.gradient(s.x, s.z, grad);
+      let climb = grad.x * s.vx + grad.z * s.vz; // dh/dt from the slope along the direction of travel
+      world.gradient(prevX, prevZ, grad);
+      climb = Math.max(climb, grad.x * s.vx + grad.z * s.vz);
+      vyGround = Math.min(vyGround, clamp(climb, 0, speed * AIR.maxClimbSlope) + AIR.climbSlack);
+    }
+    s.vy = vyGround;
     s.y = ground;
     return;
   }
@@ -352,20 +376,33 @@ function verticalStep(s: SkierState, world: World, speed: number): void {
   const k = !mogul && air >= AIR.boostMinAir ? 1 + Math.min(AIR.maxBoost, AIR.landBoost + AIR.boostPerAirSecond * (air - AIR.boostMinAir)) : 1;
   s.vx *= k;
   s.vz *= k;
-  s.vy = groundDrop * -speed * k;
+  // Same cap as on the ground: landing on a steep wall mustn't bounce you up its slope.
+  s.vy = Math.min(groundDrop * -speed * k, speed * k * AIR.maxClimbSlope);
   s.landGain = speed * (k - 1);
   s.boostTicks = k > 1 ? Math.round(AIR.boostCarry * SIM.tickRate) : 0;
 }
 
 function checkCollisions(s: SkierState, world: World): void {
-  const groundY = world.height(s.x, s.z);
   let hit: { x: number; z: number; r: number } | null = null;
   world.forNearbyObstacles(s.x, s.z, (o) => {
     if (hit) return;
     const dx = s.x - o.x;
     const dz = s.z - o.z;
-    const rr = o.r + CRASH.skierRadius;
-    if (dx * dx + dz * dz < rr * rr && s.y - groundY < o.h) hit = o;
+    let rr = o.r + CRASH.skierRadius;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= rr * rr) return;
+    // Height of your skis above the obstacle's own base (not the snow under you, which can be
+    // far lower over a drop or higher on a slope).
+    const above = s.y - world.height(o.x, o.z);
+    if (above >= o.h) return; // cleared it
+    if (o.kind === 'tree' && above > 0) {
+      // Trees are cones: the hitbox narrows towards the top, so you can skim past a tree in the air.
+      const top = o.h * CRASH.treeHitHeight;
+      if (above >= top) return;
+      rr = o.r * (1 - above / top) + CRASH.skierRadius * (1 - (CRASH.treeTipShrink * above) / top);
+      if (d2 >= rr * rr) return;
+    }
+    hit = o;
   });
   if (!hit) return;
   const o: { x: number; z: number; r: number } = hit;

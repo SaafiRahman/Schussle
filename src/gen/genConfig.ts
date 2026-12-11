@@ -4,17 +4,18 @@
 // "easy"/"hard" pairs are blended by the day's difficulty (0 … 1).
 
 export const GEN = {
-  version: 12, // 12: weather (snow, blizzard, fog, night, combined) + powder patches on snowy days; courses unchanged. 11: every gate is mandatory (no penalties): one per ~5 s, none beside shortcuts, a gate before each split and after each rejoin. 10: 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
+  version: 13, // 13: longer runs on the easy days (bot targets 36–56 s, so players land ~25–45 s), splits re-banded. 12: weather (snow, blizzard, fog, night, combined) + powder patches on snowy days; courses unchanged. 11: every gate is mandatory (no penalties): one per ~5 s, none beside shortcuts, a gate before each split and after each rejoin. 10: 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
 
   // Day settings by weekday (0 = Sunday … 6 = Saturday). seconds = target run length.
   weekdays: [
-    { difficulty: 0.6, seconds: 36, twist: 'chaos' }, // Sunday: chaos day (heavy weather, extra ice)
-    { difficulty: 0.1, seconds: 26, twist: 'none' }, // Monday: easiest
-    { difficulty: 0.25, seconds: 30, twist: 'none' },
-    { difficulty: 0.4, seconds: 34, twist: 'none' },
-    { difficulty: 0.55, seconds: 38, twist: 'none' },
-    { difficulty: 0.7, seconds: 42, twist: 'none' },
-    { difficulty: 0.9, seconds: 54, twist: 'none' }, // Saturday: the long, hard run
+    // seconds are bot times: a good player with shortcuts finishes ~20–25 % faster.
+    { difficulty: 0.6, seconds: 44, twist: 'chaos' }, // Sunday: chaos day (heavy weather, extra ice)
+    { difficulty: 0.1, seconds: 36, twist: 'none' }, // Monday: easiest
+    { difficulty: 0.25, seconds: 38, twist: 'none' },
+    { difficulty: 0.4, seconds: 41, twist: 'none' },
+    { difficulty: 0.55, seconds: 44, twist: 'none' },
+    { difficulty: 0.7, seconds: 48, twist: 'none' },
+    { difficulty: 0.9, seconds: 56, twist: 'none' }, // Saturday: the long, hard run
   ],
   secondsJitter: 3, // ± random seconds added to the weekday's target length
   expectedSpeed: 25, // m/s first guess of average speed, to turn seconds into metres (bot corrects it)
@@ -174,15 +175,15 @@ export const GEN = {
   },
 
   splits: {
-    twoAbove: 34, // target seconds above which there are 2 splits (else 1)
-    threeAbove: 48, // and 3 above this
+    twoAbove: 40, // target seconds above which there are 2 splits (else 1)
+    threeAbove: 52, // and 3 above this
   },
 
   bot: {
     maxRerolls: 30, // attempts before giving up on a date
     clearPasses: 4, // times the bot skis each line removing obstacles it hits (keeps a clean line open)
-    minSeconds: 20, // bot time must land in [minSeconds, maxSeconds]
-    maxSeconds: 60,
+    minSeconds: 30, // bot time must land in [minSeconds, maxSeconds]
+    maxSeconds: 64,
     tolerance: [0.9, 1.1], // and within this factor of the day's target seconds
     shortcutMinSave: 0.5, // each shortcut must be clean for the bot and save at least this many seconds
     repairRounds: 3, // times a missed gate may be moved towards the bot's line before rerolling

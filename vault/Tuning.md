@@ -123,3 +123,24 @@ _No playtest feedback yet._
 - 2026-12-10: user (racing the ghost): jumps hinder or give no clear advantage. Measured on a test slope, time saved per jump [kicker 0.9 / kicker 1.6 / cliff 2.4]: old boost 0.03/−0.02/−0.03 s. Swept: bigger boost only (0.12+0.3/s, max 0.4) → 0.25/0.20/0.08; carry 1.5 s @0.4 with the old boost → 0.25/0.20/0.20; **chosen: landBoost 0.08, boostPerAirSecond 0.2, maxBoost 0.3, boostCarry 1.5 s, boostDragMul 0.4 → 0.37/0.32/0.27 s** (tucked, 90 km/h). Stronger option if needed: carry 2 s @0.3 → ≈ 0.5 s.
 - 2026-12-10: gate overhaul (generator 11, see [[Decisions]]): `GEN.gates.spacingSeconds` 1.1 → 5, `minGapSeconds` 2.5, `shortcutGateBefore` 25 m, `shortcutGateAfter` 20 m; `RACE.missedGatePenalty` removed; `CRASH.missedGateBack` 8 m. Dec 7–20 regenerated: 4–9 gates per run (Mon 14th only 4 over 26 s). Awaiting the user's verdict; 4 s spacing would give ≈ 5–12.
 - 2026-12-10: user wanted gates more forgiving than they look → `GATES.grace` 0.75 m (sim counts you through up to 0.75 m outside each pole; drawn gate unchanged). Generator/bot still judge strictly, so tracks didn't need regenerating.
+
+## Launch cap (2026-12-10)
+- `AIR.maxClimbSlope` 0.5 (kicker lips are at most 0.31), `AIR.climbSlack` 1.5 m/s. Lower them if odd hops remain; raising maxClimbSlope above ~1 brings the wall launches back.
+
+## Collisions and falls (2026-12-10)
+- `CRASH.treeHitHeight` 1 (cone as tall as the 6 m obstacle height), `CRASH.treeTipShrink` 0.6, `CRASH.airFallDepth` 3 m. Lower airFallDepth (e.g. 2) if falls feel slow to reset.
+
+## Background mountains (2026-12-10, starting values)
+- `SCENERY`: peakHeight 170 m, peakRamp 320 m, rangeRise 0.12, wallEase 10 m, crags 14 m, cliffRun 34 m, valleyBelowDrop 110 m, cell 10 m (raise for phones if needed), reach 650 m, rock 0x6f7fa3. First try (peaks 330 m, rise 0.35) gave pale walls filling the sky.
+
+## Gates and arches (2026-12-10, starting values)
+- Gate banner bottom 4.6 m above the snow (the chase camera passes about 1–2 m above the gate's snow, so no clipping); arrow at 7.6 m; light bar pulse 1.6/s.
+- Finish arch 9 m, start arch 10 m (at 7 m its beam showed as a dark strip at the top of the starting view).
+
+## Run length (2026-12-10)
+- v12 targets (Mon 26 … Sat 54 s bot) gave sub-20 s player runs on Mondays. v13: Sun 44, Mon 36, Tue 38, Wed 41, Thu 44, Fri 48, Sat 56 (bot s), jitter ±3. Rule of thumb: player time ≈ fastest bot shortcut time × 0.9.
+
+## 2026-12-10: Customize preview framing
+- User: on desktop the skier was small and off to the side. Now the camera frames the skier in the centre of the empty area between the category list and the card, filling `COSMETICS.previewFill` (0.78) of its height; distance follows the screen size.
+- 2026-12-10: user saw skis half in the snow on the Customize preview. Skier now lies along the slope (`slopeTilt 1`); set lower for a more upright body.
+- 2026-12-10: user: side mountains looked like plain snow slopes. Now rock with snow ledges: `snowSlope 0.74`, `snowLine 28`, `snowCap 120`, rock `0x6f7591` / dark `0x4b4f66` / light `0x8b91aa`.

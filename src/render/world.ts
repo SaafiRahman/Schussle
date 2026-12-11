@@ -2,13 +2,14 @@
 // shortcut signs, split lines, start and finish. Render-only, no gameplay effect.
 import { isClear, weatherOf } from '../track/weather.ts';
 import * as THREE from 'three';
-import { VISUAL } from '../config.ts';
-import type { Gate, Jump, Line } from '../track/types.ts';
-import { valueNoise } from '../sim/math.ts';
+import { SCENERY, VISUAL } from '../config.ts';
+import type { Jump } from '../track/types.ts';
+import { smoothstep, valueNoise } from '../sim/math.ts';
 import { newHit, polyAt, polyLength, type World } from '../sim/world.ts';
-import { GATE_PASSED } from '../sim/skier.ts';
-import { LOOK, outlineMaterial, outlined, toon } from './look.ts';
+import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
 import { bakeProp, buildRock, buildTree, type BakedProp, type RockKind, type TreeKind } from './props.ts';
+import { buildMountains, mountainColour, scenery } from './mountains.ts';
+import { buildFinish, buildGate, buildGateMarker, buildSplit, buildStart, updateHolograms } from './gates.ts';
 
 const STEP = 2.5; // terrain mesh resolution (m)
 const SUB = 3; // mogul-field cells are split SUB × SUB (2.5 m → 0.83 m)
@@ -36,16 +37,15 @@ export function buildWorld(scene: THREE.Scene, world: World): WorldView {
   const t = world.track;
   scene.add(buildTerrain(world));
   scene.add(buildValleyFloor(world));
+  scene.add(buildMountains(world, HALF_EXTENT));
   scene.add(buildObstacles(world));
   scene.add(buildPistePoles(world));
   for (const j of t.jumps) scene.add(j.kind === 'drop' ? buildCliffFace(world, j) : buildKicker(world, j));
   scene.add(buildShortcutSigns(world));
-  scene.add(buildLine(world, t.start, 0x2e7bff, 0.6));
-  for (const cp of t.checkpoints) scene.add(buildLine(world, cp, 0x7fd3ff, 0.35));
-  scene.add(buildLine(world, t.finish, 0xff3b3b, 0.6));
-  scene.add(buildArch(world, t.finish, 0xff3b3b, 0xffd21f));
-  scene.add(buildArch(world, t.start, 0x2e7bff, null, 3)); // no banner: it would block the start view
-  const gates = t.gates.map((g) => buildGate(world, g));
+  t.checkpoints.forEach((cp, i) => scene.add(buildSplit(world, cp, i)));
+  const arches = [buildStart(world, t.start, t.name), buildFinish(world, t.finish)];
+  for (const a of arches) scene.add(a.group);
+  const gates = t.gates.map((g, i) => buildGate(world, g, i + 1, t.gates.length));
   for (const g of gates) scene.add(g.group);
   let last: number[] = [];
   let lastNext = -1;
@@ -60,6 +60,9 @@ export function buildWorld(scene: THREE.Scene, world: World): WorldView {
       }
       last = results.slice();
       lastNext = next;
+      updateHolograms(now, scene.fog instanceof THREE.Fog ? scene.fog : null);
+      for (const gv of gates) gv.tick(now);
+      for (const a of arches) a.tick(now);
       const g = t.gates[next];
       marker.group.visible = g !== undefined;
       if (g) {
@@ -124,6 +127,8 @@ function terrainGrid(world: World): TerrainGrid {
       }
     }
   }
+  const sc = scenery(world); // the sim's heights where you can ski, scenery beyond
+  const hb = (x: number, z: number) => sc.height(x, z);
   const cellIs = (a: Uint8Array, ix: number, iz: number) => ix >= 0 && iz >= 0 && ix < nx && iz < nz && a[iz * nx + ix] === 1;
   const plain = (ix: number, iz: number) => cellIs(keep, ix, iz) && !cellIs(fine, ix, iz);
   const f = STEP / SUB;
@@ -134,19 +139,19 @@ function terrainGrid(world: World): TerrainGrid {
     const iz = Math.floor(fz / SUB);
     const onX = fx % SUB === 0; // on a coarse line of constant x
     const onZ = fz % SUB === 0; // on a coarse line of constant z
-    if (onX && onZ) return world.heightBase(x, z);
+    if (onX && onZ) return hb(x, z);
     // On an edge shared with a plain cell: follow that cell's straight edge.
     if (onX && (plain(ix - 1, iz) || plain(ix, iz))) {
       const t = (fz % SUB) / SUB;
       const za = z0 + iz * STEP;
-      return world.heightBase(x, za) * (1 - t) + world.heightBase(x, za + STEP) * t;
+      return hb(x, za) * (1 - t) + hb(x, za + STEP) * t;
     }
     if (onZ && (plain(ix, iz - 1) || plain(ix, iz))) {
       const t = (fx % SUB) / SUB;
       const xa = x0 + ix * STEP;
-      return world.heightBase(xa, z) * (1 - t) + world.heightBase(xa + STEP, z) * t;
+      return hb(xa, z) * (1 - t) + hb(xa + STEP, z) * t;
     }
-    return world.heightBase(x, z);
+    return hb(x, z);
   };
   const grid = { x0, z0, nx, nz, keep, fine, heightAt };
   grids.set(world, grid);
@@ -184,6 +189,16 @@ export function terrainSurface(world: World): (x: number, z: number) => number {
 /** Terrain grid over the course area; only cells within HALF_EXTENT of the route are built. */
 function buildTerrain(world: World): THREE.Mesh {
   const g = terrainGrid(world);
+  const sc = scenery(world);
+  const mountainRock = new THREE.Color(SCENERY.rock);
+  const mountainSnow = new THREE.Color(SCENERY.snow);
+  const wildC = new THREE.Color();
+  const wildOf: number[] = [];
+  const offPiste: number[] = [];
+  const pisteOf: number[] = [];
+  const distOf: number[] = [];
+  const HW = world.track.terrain.pisteHalfWidth;
+  const rockDark = new THREE.Color(SCENERY.rock).offsetHSL(0, 0, -0.08);
   const { x0, z0, nx, nz, keep, fine } = g;
   const f = STEP / SUB;
   const fw = nx * SUB + 1; // fine-grid points per row
@@ -201,6 +216,11 @@ function buildTerrain(world: World): THREE.Mesh {
     const z = z0 + fz * f;
     const id = pos.length / 3;
     vid.set(k, id);
+    const wild = sc.wild(x, z);
+    wildOf.push(wild); // scenery share: coloured by slope once the normals are known
+    pisteOf.push(sc.last.piste);
+    distOf.push(sc.last.d);
+    offPiste.push(smoothstep(world.track.terrain.pisteHalfWidth + 4, world.track.terrain.pisteHalfWidth + 12, sc.last.d));
     pos.push(x, g.heightAt(fx, fz), z);
     const past = world.beyondEdge(x, z);
     if (past > 1) c.copy(COLORS.rock).offsetHSL(0, 0, Math.min(0.08, past * 0.004) - 0.04 * valueNoise(x, z, 4, 79));
@@ -244,6 +264,33 @@ function buildTerrain(world: World): THREE.Mesh {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
+  // Scenery (beyond the fence or over the cliff): rock on steep faces, snow on gentle ones.
+  const nrm = geo.attributes.normal as THREE.BufferAttribute;
+  const colA = geo.attributes.color as THREE.BufferAttribute;
+  // Steep off-piste ground (the valley walls too) shows rock in horizontal bands, with snow
+  // holding on the ledges, instead of one smooth white or grey sheet.
+  for (let i = 0; i < wildOf.length; i++) {
+    const wild = wildOf[i];
+    const off = Math.max(wild, offPiste[i]);
+    if (off <= 0.02) continue;
+    const x = pos[i * 3];
+    const y = pos[i * 3 + 1];
+    const z = pos[i * 3 + 2];
+    c.setRGB(colA.getX(i), colA.getY(i), colA.getZ(i));
+    // Off-piste within reach: snow, with rock bands only on really steep faces.
+    const steep = 1 - smoothstep(0.62, 0.8, nrm.getY(i) + (valueNoise(x, z, 60, 501) - 0.5) * 0.15);
+    if (steep > 0) {
+      const strata = valueNoise(x * 0.35 + z * 0.35, y, 2.6, 504); // layered rock
+      wildC.copy(mountainRock).lerp(rockDark, strata > 0.6 ? 1 : 0).lerp(mountainSnow, strata < 0.18 ? 0.8 : 0);
+      c.lerp(wildC, steep * off);
+    }
+    // Mountain: the scenery beyond the fence, and the valley walls that rise well above the piste
+    // away from it. Rock, with snow only where it settles; the skiable snow near the run stays.
+    const wall = smoothstep(HW + 12, HW + 28, distOf[i]) * smoothstep(3, 12, y - pisteOf[i]);
+    const mountain = Math.max(smoothstep(0, 0.6, wild), wall);
+    if (mountain > 0.01) c.lerp(mountainColour(x, y, z, nrm.getY(i), pisteOf[i], wildC), mountain);
+    colA.setXYZ(i, c.r, c.g, c.b);
+  }
   const mesh = new THREE.Mesh(geo, toon(0xffffff, { vertexColors: true }));
   mesh.receiveShadow = true;
   return mesh;
@@ -257,7 +304,7 @@ function buildValleyFloor(world: World): THREE.Mesh {
   const size = 4000;
   const geo = new THREE.PlaneGeometry(size, size, 40, 40).rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
-  const depth = (t.terrain.dropDepth ?? 60) + 90;
+  const depth = (t.terrain.dropDepth ?? 60) + 260; // under the background mountains; only seen far away
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) + mid.x;
     const z = pos.getZ(i) + zMid;
@@ -363,12 +410,20 @@ function buildObstacles(world: World): THREE.Group {
   const hit = newHit();
   const len = polyLength(t.route);
   const wintry = !isClear(weatherOf(t)); // snowy, foggy and night days lean on the snowier trees
+  const sc = scenery(world);
 
   for (const o of t.obstacles) {
     const r1 = hash(o.x, o.z, 1);
     const r2 = hash(o.x, o.z, 2);
     const rot = hash(o.x, o.z, 3) * Math.PI * 2;
-    const ground = world.height(o.x, o.z);
+    const ground = sc.height(o.x, o.z); // the drawn ground (same as the sim's where you can reach)
+    if (sc.last.wild > 0.5) {
+      // Out of reach in the scenery: skip anything that would sit on a steep rock face.
+      const e = 2;
+      const gx = (sc.height(o.x + e, o.z) - sc.height(o.x - e, o.z)) / (2 * e);
+      const gz = (sc.height(o.x, o.z + e) - sc.height(o.x, o.z - e)) / (2 * e);
+      if (gx * gx + gz * gz > 0.8) continue;
+    }
     const near = world.nearRoute(o.x, o.z, hit);
     const s = near.s;
     const zone = world.zones.at(s);
@@ -460,159 +515,127 @@ function buildPistePoles(world: World): THREE.InstancedMesh {
 }
 
 /** A chunky downward arrow that floats over the next gate. */
-function buildGateMarker(): { group: THREE.Group; setColor: (c: THREE.ColorRepresentation) => void } {
-  const group = new THREE.Group();
-  const mat = toon(LOOK.gateMarker);
-  const head = outlined(new THREE.ConeGeometry(0.75, 1.1, 4).rotateX(Math.PI).translate(0, 0.55, 0), mat, LOOK.outlineThin);
-  const shaft = outlined(new THREE.BoxGeometry(0.45, 0.9, 0.45).translate(0, 1.5, 0), mat, LOOK.outlineThin);
-  group.add(head, shaft);
-  return { group, setColor: (c) => mat.color.set(c) };
-}
-
-function buildGate(world: World, gate: Gate): { group: THREE.Group; setState: (r: number, next: boolean) => void } {
-  const group = new THREE.Group();
-  const base = gate.color === 'red' ? COLORS.red : COLORS.blue;
-  const flagMat = toon(base, { side: THREE.DoubleSide });
-  const poleMat = flagMat;
-  const poleGeo = new THREE.CylinderGeometry(0.08, 0.08, 2.6, 6).translate(0, 1.3, 0);
-  const flagGeo = new THREE.PlaneGeometry(1.2, 0.95);
-  const ax = gate.dz; // across the course
-  const az = -gate.dx;
-  const heading = Math.atan2(gate.dx, gate.dz);
-  const pole = (side: number) => ({ x: gate.x + (ax * side * gate.width) / 2, z: gate.z + (az * side * gate.width) / 2 });
-  const flags: THREE.Mesh[] = [];
-  for (const side of [-1, 1]) {
-    const { x, z } = pole(side);
-    const y = world.height(x, z);
-    const p = outlined(poleGeo, poleMat, LOOK.outlineThin);
-    p.position.set(x, y, z);
-    const flag = new THREE.Mesh(flagGeo, flagMat);
-    flags.push(flag);
-    flag.position.set(x - side * 0.62 * ax, y + 2.05, z - side * 0.62 * az);
-    flag.rotation.y = heading;
-    group.add(p, flag);
-  }
-  // A faint line on the snow between the poles.
-  const lineMat = new THREE.MeshBasicMaterial({ color: base, transparent: true, opacity: 0.35, depthWrite: false });
-  const a = pole(-1);
-  const b = pole(1);
-  group.add(buildStrip(world, a.x, a.z, b.x, b.z, gate.dx, gate.dz, 0.12, lineMat));
-  // (Old tracks only) gates that a shortcut let you skip got orange pole caps.
-  if (gate.shortcut !== undefined) {
-    const capMat = toon(COLORS.shortcut);
-    for (const side of [-1, 1]) {
-      const { x, z } = pole(side);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), capMat);
-      cap.position.set(x, world.height(x, z) + 2.65, z);
-      group.add(cap);
-    }
-  }
-  return {
-    group,
-    setState(r, next) {
-      const color = r === GATE_PASSED ? COLORS.passed : base;
-      flagMat.color.set(color);
-      lineMat.color.set(color);
-      // The next gate stands out: bigger flags and a solid line between the poles.
-      for (const f of flags) f.scale.setScalar(next ? VISUAL.nextGateFlagScale : 1);
-      lineMat.opacity = next ? 0.8 : 0.35;
-    },
-  };
-}
-
-/** A thin strip from (ax, az) to (bx, bz) that follows the snow, `depth` deep along (fx, fz). */
-function buildStrip(
-  world: World, ax: number, az: number, bx: number, bz: number, fx: number, fz: number, depth: number, mat: THREE.Material,
-): THREE.Mesh {
-  const len = Math.hypot(bx - ax, bz - az);
-  const segs = Math.max(2, Math.ceil(len / 1.5));
-  const pos: number[] = [];
-  const idx: number[] = [];
-  for (let i = 0; i <= segs; i++) {
-    const x = ax + ((bx - ax) * i) / segs;
-    const z = az + ((bz - az) * i) / segs;
-    const x0 = x - fx * depth;
-    const z0 = z - fz * depth;
-    const x1 = x + fx * depth;
-    const z1 = z + fz * depth;
-    pos.push(x0, world.height(x0, z0) + 0.05, z0, x1, world.height(x1, z1) + 0.05, z1);
-    if (i < segs) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  return new THREE.Mesh(geo, mat);
-}
-
-function buildLine(world: World, l: Line, color: number, depth: number): THREE.Mesh {
-  const w = world.track.terrain.pisteHalfWidth;
-  const ax = l.dz;
-  const az = -l.dx;
-  return buildStrip(world, l.x - ax * w, l.z - az * w, l.x + ax * w, l.z + az * w, l.dx, l.dz, depth,
-    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
-}
-
-function buildArch(world: World, l: Line, postColor: number, bannerColor: number | null, postH = 7): THREE.Group {
-  const g = new THREE.Group();
-  const w = world.track.terrain.pisteHalfWidth;
-  const ax = l.dz;
-  const az = -l.dx;
-  const heading = Math.atan2(l.dx, l.dz);
-  const mat = toon(postColor);
-  let top = -Infinity;
-  for (const side of [-1, 1]) {
-    const x = l.x + ax * side * w;
-    const z = l.z + az * side * w;
-    const y = world.height(x, z);
-    const post = outlined(new THREE.BoxGeometry(0.8, postH, 0.8), mat);
-    post.position.set(x, y + postH / 2, z);
-    post.rotation.y = heading;
-    g.add(post);
-    top = Math.max(top, y + postH);
-  }
-  if (bannerColor === null) return g;
-  const banner = outlined(new THREE.BoxGeometry(2 * w + 0.8, 1.4, 0.4), toon(bannerColor));
-  banner.position.set(l.x, top, l.z);
-  banner.rotation.y = heading;
-  g.add(banner);
-  return g;
-}
-
 /** World position of a jump-local point: u along the direction of travel, v across. */
 const jumpPoint = (j: Jump, u: number, v: number) => ({ x: j.x + j.dx * u + j.dz * v, z: j.z + j.dz * u - j.dx * v });
 
 /** Kicker: the ramp surface at fine resolution (orange lip) plus its front face. */
+/**
+ * Kicker: a built snow ramp. Groomed top with faint corduroy, solid shaded side walls down to the
+ * slope, blue paint lines along both edges, an orange-and-white striped lip, and a marker pole with
+ * a pennant at each lip corner so you can see it coming. Looks only (the sim has its own shape).
+ */
 function buildKicker(world: World, j: Jump): THREE.Group {
   const g = new THREE.Group();
-  const nv = 12;
-  const nu = Math.max(6, Math.ceil(j.length / 0.5));
+  const nv = 14;
+  const nu = Math.max(8, Math.ceil(j.length / 0.4));
+  const lipLen = Math.min(0.85, j.length * 0.12); // striped band at the top
   const pos: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
-  const snow = new THREE.Color(0xf4f8ff);
-  const lip = new THREE.Color(0xff8a1f);
-  for (let iu = 0; iu <= nu; iu++) {
-    const u = -j.length + (j.length * iu) / nu;
-    for (let iv = 0; iv <= nv; iv++) {
-      const p = jumpPoint(j, u, -j.width / 2 + (j.width * iv) / nv);
-      pos.push(p.x, world.height(p.x, p.z) + 0.03, p.z);
-      const c = iu >= nu - 1 ? lip : snow;
-      col.push(c.r, c.g, c.b);
+  const snow = new THREE.Color(0xf6f9ff);
+  const cord = new THREE.Color(0xe6eefb); // corduroy stripes
+  const wall = new THREE.Color(0xeef4fd);
+  const wallLow = new THREE.Color(0xdbe6f5);
+  const paint = new THREE.Color(0x1e7bff);
+  const orange = new THREE.Color(0xff7a1a);
+  const white = new THREE.Color(0xffffff);
+  const top = (u: number, v: number) => {
+    const p = jumpPoint(j, u, v);
+    return { x: p.x, y: world.height(p.x, p.z) + 0.03, z: p.z };
+  };
+  const quad = (a: number, b: number, c: number, d: number) => idx.push(a, b, c, b, d, c);
+  const vert = (x: number, y: number, z: number, c: THREE.Color) => {
+    pos.push(x, y, z);
+    col.push(c.r, c.g, c.b);
+    return pos.length / 3 - 1;
+  };
+
+  // Top: cells laid out on the edges of every stripe (corduroy, paint lines, lip stripes) so
+  // each one is crisp. Colour per cell from its centre.
+  const W = j.width / 2;
+  const vs = new Set<number>([-W, W]);
+  for (let v = -W; v < W; v += 0.45) vs.add(+v.toFixed(3)); // corduroy
+  for (let v = -W; v < W; v += 1.1) vs.add(+v.toFixed(3)); // lip stripes
+  for (const e of [0.18, 0.36]) {
+    vs.add(-W + e);
+    vs.add(W - e);
+  }
+  const vList = [...vs].filter((v) => v >= -W && v <= W).sort((a, b) => a - b);
+  const uList: number[] = [];
+  for (let iu = 0; iu <= nu; iu++) uList.push(-j.length + (j.length * iu) / nu);
+  uList.push(-lipLen);
+  uList.sort((a, b) => a - b);
+  const cellColour = (u: number, v: number): THREE.Color => {
+    const fromEdge = W - Math.abs(v);
+    if (u > -lipLen) return Math.floor((v + W) / 1.1) % 2 === 0 ? orange : white;
+    if (fromEdge > 0.18 && fromEdge < 0.36) return paint;
+    return Math.floor((v + W) / 0.45) % 2 === 0 ? snow : cord;
+  };
+  for (let a = 0; a < uList.length - 1; a++) {
+    const u0 = uList[a];
+    const u1 = uList[a + 1];
+    if (u1 - u0 < 1e-4) continue;
+    for (let b = 0; b < vList.length - 1; b++) {
+      const v0 = vList[b];
+      const v1 = vList[b + 1];
+      if (v1 - v0 < 1e-4) continue;
+      const c = cellColour((u0 + u1) / 2, (v0 + v1) / 2);
+      const p = [top(u0, v0), top(u0, v1), top(u1, v0), top(u1, v1)];
+      const n = p.map((q) => vert(q.x, q.y, q.z, c));
+      quad(n[0], n[1], n[2], n[3]);
     }
   }
-  for (let iu = 0; iu < nu; iu++) {
-    for (let iv = 0; iv < nv; iv++) {
-      const a = iu * (nv + 1) + iv;
-      idx.push(a, a + 1, a + nv + 1, a + 1, a + nv + 2, a + nv + 1);
+
+  // Side walls, from the top edge down to the slope underneath (darker towards the bottom).
+  for (const side of [0, nv]) {
+    const v = -j.width / 2 + (j.width * side) / nv;
+    for (let iu = 0; iu < nu; iu++) {
+      const u0 = -j.length + (j.length * iu) / nu;
+      const u1 = u0 + j.length / nu;
+      const a = top(u0, v);
+      const b = top(u1, v);
+      const pa = jumpPoint(j, u0, v);
+      const pb = jumpPoint(j, u1, v);
+      const ga = world.heightBase(pa.x, pa.z) - 0.05;
+      const gb = world.heightBase(pb.x, pb.z) - 0.05;
+      const n = [vert(a.x, a.y, a.z, wall), vert(b.x, b.y, b.z, wall), vert(pa.x, Math.min(ga, a.y), pa.z, wallLow), vert(pb.x, Math.min(gb, b.y), pb.z, wallLow)];
+      if (side === 0) quad(n[0], n[2], n[1], n[3]);
+      else quad(n[0], n[1], n[2], n[3]);
     }
   }
+
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
-  geo.computeVertexNormals();
-  g.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide })));
-  g.add(buildFace(j, 0xcfdcef, (p) => world.height(p.x - j.dx * 0.01, p.z - j.dz * 0.01), (p) => world.heightBase(p.x + j.dx * 0.01, p.z + j.dz * 0.01)));
+  const flat = geo.toNonIndexed();
+  flat.computeVertexNormals();
+  const mesh = new THREE.Mesh(flat, toon(0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
+  mesh.receiveShadow = true;
+  g.add(mesh);
+  // The face under the lip, where you take off: snow, a shade darker.
+  g.add(buildFace(j, 0xe3ecf8, (p) => world.height(p.x - j.dx * 0.01, p.z - j.dz * 0.01), (p) => world.heightBase(p.x + j.dx * 0.01, p.z + j.dz * 0.01), true));
+
+  // Marker poles with pennants at both lip corners.
+  const poleMat = toon(0xff7a1a);
+  const flagMat = toon(0xffc21a, { side: THREE.DoubleSide });
+  const poleGeo = new THREE.CylinderGeometry(0.05, 0.06, 1.9, 6);
+  const flagGeo = new THREE.BufferGeometry();
+  flagGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, -0.42, 0, 0.62, -0.21, 0], 3));
+  flagGeo.computeVertexNormals();
+  for (const v of [-j.width / 2 - 0.25, j.width / 2 + 0.25]) {
+    const p = jumpPoint(j, -0.15, v);
+    const y = world.heightBase(p.x, p.z);
+    const pole = new THREE.Mesh(poleGeo, poleMat);
+    pole.position.set(p.x, y + 0.95, p.z);
+    pole.castShadow = true;
+    pole.add(new THREE.Mesh(outlineGeometry(poleGeo), outlineMaterial(LOOK.outlineThin)));
+    const flag = new THREE.Mesh(flagGeo, flagMat);
+    flag.position.set(0, 0.92, 0);
+    flag.rotation.y = Math.atan2(-j.dx, -j.dz) + Math.PI / 2; // streams back up the slope
+    pole.add(flag);
+    g.add(pole);
+  }
   return g;
 }
 
@@ -622,7 +645,7 @@ function buildCliffFace(world: World, j: Jump): THREE.Mesh {
 }
 
 function buildFace(
-  j: Jump, color: number, top: (p: { x: number; z: number }) => number, bottom: (p: { x: number; z: number }) => number,
+  j: Jump, color: number, top: (p: { x: number; z: number }) => number, bottom: (p: { x: number; z: number }) => number, toonShaded = false,
 ): THREE.Mesh {
   const segs = 12;
   const pos: number[] = [];
@@ -637,7 +660,7 @@ function buildFace(
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, flatShading: true }));
+  return new THREE.Mesh(geo, toonShaded ? toon(color, { side: THREE.DoubleSide }) : new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, flatShading: true }));
 }
 
 /**

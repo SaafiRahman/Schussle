@@ -1,61 +1,80 @@
-// Settings button (gear, top right) and its panel: volume slider, mute, ghost on/off.
+// Settings screen controls (10j / 11k): ambience and effects volume, mute, ghost on/off,
+// speedometer style. Opening and closing the screen is main.ts's job.
 import type { Sound } from './audio.ts';
+import { AUDIO } from './config.ts';
+import type { SpeedoMode } from './speedometer.ts';
 
 export interface SettingsOptions {
   ghost: boolean; // ghost shown at start
   onGhost: (on: boolean) => void;
+  speedo: SpeedoMode;
+  onSpeedo: (mode: SpeedoMode) => void;
 }
 
-export function setupSettings(sound: Sound, opts: SettingsOptions): void {
-  const button = document.getElementById('settings-button')!;
-  const panel = document.getElementById('settings') as HTMLDivElement;
-  const slider = document.getElementById('volume') as HTMLInputElement;
-  const value = document.getElementById('volume-value')!;
-  const mute = document.getElementById('mute') as HTMLButtonElement;
+export interface SettingsUI {
+  /** Back to the defaults (sound 50 %, unmuted, ghost on, compact speedometer). */
+  reset(): void;
+}
 
+export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const section = $('settings');
+  const ambience = $<HTMLInputElement>('vol-ambience');
+  const effects = $<HTMLInputElement>('vol-effects');
+  const mute = $<HTMLInputElement>('mute-toggle');
+  const ghost = $<HTMLInputElement>('ghost-toggle');
+  const seg = $('speedo-mode');
+
+  const showSlider = (el: HTMLInputElement, v: number) => {
+    const pct = Math.round(v * 100);
+    el.value = String(pct);
+    el.style.setProperty('--fill', `${pct}%`);
+    $(`${el.id}-v`).textContent = String(pct);
+  };
   const refresh = () => {
-    const pct = Math.round(sound.volume * 100);
-    slider.value = String(pct);
-    slider.style.setProperty('--fill', `${pct}%`);
-    value.textContent = sound.muted ? 'Muted' : `${pct}%`;
-    mute.textContent = sound.muted ? 'Unmute' : 'Mute';
-    panel.classList.toggle('muted', sound.muted);
+    showSlider(ambience, sound.ambience);
+    showSlider(effects, sound.volume);
+    mute.checked = sound.muted;
+    section.classList.toggle('muted', sound.muted);
   };
   sound.onChange = refresh;
   refresh();
 
-  const setOpen = (open: boolean) => {
-    panel.hidden = !open;
-    button.classList.toggle('open', open);
-    button.blur(); // keep Space/arrow keys for skiing
-  };
-  button.addEventListener('click', () => setOpen(panel.hidden !== false));
-  document.getElementById('settings-close')!.addEventListener('click', () => setOpen(false));
-  // Clicking anywhere outside the panel closes it.
-  window.addEventListener('pointerdown', (e) => {
-    const el = e.target instanceof Element ? e.target : null;
-    if (!panel.hidden && !el?.closest('#settings, #settings-button')) setOpen(false);
+  ambience.addEventListener('input', () => {
+    if (sound.muted) sound.setMuted(false); // moving a slider means "I want sound"
+    sound.setAmbience(Number(ambience.value) / 100);
   });
-  window.addEventListener('keydown', (e) => {
-    if (e.code === 'Escape') setOpen(false);
+  effects.addEventListener('input', () => {
+    if (sound.muted) sound.setMuted(false);
+    sound.setVolume(Number(effects.value) / 100);
+  });
+  effects.addEventListener('change', () => sound.preview());
+  for (const el of [ambience, effects, mute, ghost]) el.addEventListener('change', () => el.blur()); // keep keys for the game
+  mute.addEventListener('change', () => sound.setMuted(mute.checked));
+
+  ghost.checked = opts.ghost;
+  ghost.addEventListener('change', () => opts.onGhost(ghost.checked));
+
+  const showSeg = (mode: SpeedoMode) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === mode));
+  showSeg(opts.speedo);
+  seg.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest('button');
+    if (!b) return;
+    const mode = b.dataset.v as SpeedoMode;
+    showSeg(mode);
+    opts.onSpeedo(mode);
+    b.blur();
   });
 
-  slider.addEventListener('input', () => {
-    if (sound.muted) sound.setMuted(false); // moving the slider means "I want sound"
-    sound.setVolume(Number(slider.value) / 100);
-  });
-  slider.addEventListener('change', () => {
-    sound.preview();
-    slider.blur();
-  });
-  const ghostToggle = document.getElementById('ghost-toggle') as HTMLInputElement;
-  ghostToggle.checked = opts.ghost;
-  ghostToggle.addEventListener('change', () => {
-    opts.onGhost(ghostToggle.checked);
-    ghostToggle.blur();
-  });
-  mute.addEventListener('click', () => {
-    sound.toggleMute();
-    mute.blur();
-  });
+  return {
+    reset() {
+      sound.setMuted(false);
+      sound.setAmbience(AUDIO.defaultVolume);
+      sound.setVolume(AUDIO.defaultVolume);
+      ghost.checked = true;
+      opts.onGhost(true);
+      showSeg('compact');
+      opts.onSpeedo('compact');
+    },
+  };
 }

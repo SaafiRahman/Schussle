@@ -2,64 +2,250 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Schussle</title>
     <link rel="icon" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:ital,wght@0,800;1,800;1,900&family=Sofia+Sans:wght@600;700;800&display=swap" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <canvas id="game"></canvas>
-    <div id="hud">
-      <div id="timer">0.00</div>
-      <div id="best"></div>
-      <div id="gap" hidden></div>
-      <div id="replay" hidden></div>
-      <div id="countdown" hidden></div>
-      <button id="restart" aria-label="Restart">↻</button>
-      <button id="respawn" aria-label="Back to last gate">⚑</button>
-      <button id="board-button" aria-label="Leaderboard">🏆</button>
-      <div id="board" hidden>
-        <div class="board-head"><span>Today's leaderboard</span><button id="board-close" aria-label="Close">×</button></div>
-        <div id="board-sub"></div>
-        <ol id="board-list"></ol>
-        <div id="board-you"></div>
-      </div>
-      <button id="settings-button" aria-label="Settings">
-        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
-      </button>
-      <div id="settings" hidden>
-        <div class="settings-head">Settings<button id="settings-close" aria-label="Close">×</button></div>
-        <label class="settings-row" for="volume">
-          <span>Volume</span><span id="volume-value"></span>
-        </label>
-        <input id="volume" type="range" min="0" max="100" step="1" />
-        <button id="mute" type="button"></button>
-        <label class="settings-toggle"><input id="ghost-toggle" type="checkbox" /><span>Show ghost of my best run</span></label>
-      </div>
-      <div id="day"></div>
-      <div id="gates"></div>
-      <div id="flash" hidden></div>
-      <div id="void" hidden></div>
-      <div id="split" hidden></div>
-      <div id="landing" hidden></div>
+    <!-- Screens (data-mode): menu, race, finish, board, pause, settings. The race screen also has
+         data-countdown, data-void and data-replay states. -->
+    <div id="hud" data-mode="menu">
+      <div id="fade-left"></div>
+      <div id="fade-top"></div>
+      <div id="blur"></div>
+
+      <!-- Main menu (9a / 11a) -->
+      <section id="menu">
+        <div class="top-row">
+          <span class="logo">SCHUSSLE</span>
+          <button id="menu-name" class="pill" type="button" hidden></button>
+        </div>
+        <div class="title-block">
+          <div class="meta"><span id="menu-day" class="eyebrow"></span><span id="menu-diff" class="diff"></span></div>
+          <h1 id="menu-mountain" class="mountain"></h1>
+          <div id="menu-info" class="info"></div>
+        </div>
+        <div class="dock glass">
+          <div class="dock-stats">
+            <div class="stat"><span>Your best</span><b id="menu-best">–</b></div>
+            <div class="stat" id="menu-rank-stat" hidden><span>Today</span><b id="menu-rank"></b></div>
+          </div>
+          <button id="menu-cta" class="cta" type="button"><span>SKI IT</span><kbd class="keys">Space</kbd></button>
+          <div class="dock-actions">
+            <button id="menu-board" type="button">Leaderboard <small class="keys">L</small></button>
+            <i></i>
+            <button id="customize" type="button">Customize <small class="keys">C</small></button>
+            <i></i>
+            <button id="menu-settings" class="gear" type="button" aria-label="Settings"></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Racing HUD (9c, 10a–10c, 10g / 11b–11d) -->
+      <section id="race">
+        <div id="race-left">
+          <span id="race-name"></span>
+          <div id="gates"></div>
+        </div>
+        <div id="race-center">
+          <div id="timer">0.00</div>
+          <div id="gapline" hidden><span id="gap"></span><span id="gap-ref"></span></div>
+          <div id="gates-phone"></div>
+          <div id="split" class="toast" hidden></div>
+          <div id="popup" class="toast" hidden></div>
+          <div id="void-banner" hidden></div>
+          <div id="void-note" class="touch-only" hidden>Tap ⌫ to go back · run won't count</div>
+          <button id="void-back" class="glass" type="button" hidden><kbd>⌫</kbd><span></span></button>
+          <div id="flash" class="toast" hidden></div>
+        </div>
+        <div id="race-right">
+          <button id="restart" class="keypill" type="button" aria-label="Restart"><kbd>R</kbd><span>Restart</span></button>
+          <button id="respawn" class="keypill" type="button" aria-label="Back to last gate"><kbd>⌫</kbd><span>Last gate</span></button>
+          <button id="pause-button" class="round" type="button" aria-label="Pause"><i></i><i></i></button>
+        </div>
+        <!-- Countdown (10a / 11b) -->
+        <div id="countdown" hidden>
+          <div id="cd-name"></div>
+          <div id="cd-num"></div>
+          <div id="cd-dots"><i></i><i></i><i></i></div>
+          <div id="cd-ghost" class="pill" hidden></div>
+        </div>
+        <div id="cd-hint" class="pill keys-only" hidden><kbd>W</kbd>Hold tuck through GO for a faster start</div>
+        <div id="cd-steer" class="touch-only" hidden><span>◀ hold to steer</span><b class="pill">Drag up = tuck</b><span>hold to steer ▶</span></div>
+        <div id="landing" hidden></div>
+        <div id="speedo"></div>
+        <div id="hint" class="glass"></div>
+        <!-- Replay (10g) -->
+        <div id="replay-tag"><span class="pill rec"><i></i>REPLAY</span><span id="replay-who"></span></div>
+        <button id="replay-exit" class="keypill" type="button"><kbd class="keys">Esc</kbd><span>Exit replay</span></button>
+        <div id="replay-bar" class="glass">
+          <button id="replay-play" type="button" aria-label="Play or pause"></button>
+          <div id="replay-track"><div id="replay-fill"></div><div id="replay-ticks"></div><div id="replay-knob"></div></div>
+          <span id="replay-time"></span>
+          <div id="replay-speed" class="seg"><button data-v="0.5" type="button">½×</button><button data-v="1" type="button">1×</button><button data-v="2" type="button">2×</button></div>
+        </div>
+      </section>
+
+      <!-- Finish (9d, 10d–10f / 11e–11h) -->
+      <section id="finish">
+        <div class="title-block">
+          <div id="finish-label" class="eyebrow"></div>
+          <div id="finish-time" class="bigtime"></div>
+          <div id="finish-badges" class="badges"></div>
+          <div id="finish-note" class="info"></div>
+        </div>
+        <div id="finish-card" class="card side">
+          <div class="card-head">SPLITS</div>
+          <div id="finish-splits"></div>
+          <div id="finish-foot"></div>
+        </div>
+        <form id="name-card" class="card side" hidden>
+          <div class="card-head">PUT YOUR NAME ON THE BOARD</div>
+          <div class="name-box"><input id="name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" /><span id="name-count">0/16</span></div>
+          <div class="name-help"><span>3–16 characters</span></div>
+          <div id="name-err"></div>
+          <div class="name-sub">No account. Saved on this device; change it any time from the leaderboard.</div>
+        </form>
+        <div class="dock glass">
+          <button id="finish-cta" class="cta" type="button"><span id="finish-cta-label">SKI AGAIN</span><kbd id="finish-cta-key" class="keys">Space</kbd></button>
+          <div class="dock-actions">
+            <button id="finish-anon" type="button" hidden>Stay anonymous</button>
+            <i id="finish-anon-sep" hidden></i>
+            <button id="finish-watch" type="button">▶ <span id="finish-watch-label">Watch replay</span> <small class="keys">W</small></button>
+            <i id="finish-watch-sep"></i>
+            <button id="finish-board" type="button">Leaderboard <small class="keys">L</small></button>
+            <i id="finish-board-sep"></i>
+            <button id="finish-menu" type="button">Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Leaderboard (10h / 11i) -->
+      <section id="board">
+        <button class="back round" type="button" aria-label="Back">←</button>
+        <div class="top-row"><span class="logo">SCHUSSLE</span></div>
+        <div class="title-block">
+          <div id="board-day" class="eyebrow"></div>
+          <h1 id="board-mountain" class="mountain"></h1>
+          <div class="board-stats">
+            <div><span>Skiers today</span><b id="board-total">–</b></div>
+            <div><span id="board-closes-label">Board closes in</span><b id="board-closes">–</b></div>
+          </div>
+          <div id="board-stats-phone" class="info"></div>
+        </div>
+        <div id="board-card" class="card">
+          <div class="board-row board-head"><span class="rank">#</span><span class="name">SKIER</span><span class="gap">GAP</span><span class="time">TIME</span></div>
+          <ol id="board-list"></ol>
+          <div id="board-foot"><span id="board-count"></span><span class="keys">↑↓ scroll</span></div>
+        </div>
+        <form id="board-name" class="card" hidden>
+          <div class="card-head">YOUR NAME ON THE BOARD</div>
+          <div class="name-box"><input id="board-name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" /><span id="board-name-count">0/16</span></div>
+          <div class="name-help"><span>3–16 characters · Enter to save · Esc to cancel</span></div>
+          <div id="board-name-err"></div>
+          <div class="name-sub">No account. Saved on this device.</div>
+        </form>
+        <div class="dock glass">
+          <button id="board-ghost" class="cta" type="button"><span>RACE #1's GHOST</span><kbd class="keys">G</kbd></button>
+          <div class="dock-actions">
+            <button id="board-rename" type="button">Change name</button>
+            <i class="keys-only"></i>
+            <button class="back keys-only" type="button">Back <small>Esc</small></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause (10i / 11j) -->
+      <section id="pause">
+        <div class="title-block">
+          <div id="pause-label" class="eyebrow"></div>
+          <h1 class="mountain">Paused</h1>
+          <div class="pause-time"><span id="pause-time"></span><span id="pause-gap" class="badge" hidden></span></div>
+        </div>
+        <div class="dock glass">
+          <button id="pause-resume" class="cta" type="button"><span>RESUME</span><kbd class="keys">Esc</kbd></button>
+          <div class="dock-actions list">
+            <button id="pause-restart" type="button"><span class="keys-only">Restart</span><span class="touch-only">Restart run</span> <small class="keys">R</small></button>
+            <i></i>
+            <button id="pause-respawn" type="button"><span class="keys-only">Last gate</span><span class="touch-only">Back to last gate</span> <small class="keys">⌫</small></button>
+            <i></i>
+            <button id="pause-menu" type="button">Quit to menu</button>
+            <i></i>
+            <button id="pause-settings" class="gear" type="button" aria-label="Settings"><span class="touch-only">Settings</span></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings (10j / 11k) -->
+      <section id="custom">
+        <button class="back round" type="button" aria-label="Back">←</button>
+        <div class="top-row"><span class="logo">SCHUSSLE</span></div>
+        <nav id="custom-cats" class="custom-cats"></nav>
+        <div id="custom-preview">
+          <span class="drag-hint">Drag to turn</span>
+          <div id="custom-trail" class="trail-bar"></div>
+          <span id="custom-trail-label"></span>
+        </div>
+        <div id="custom-card" class="card">
+          <div class="custom-head"><h2 id="custom-title"></h2><span id="custom-count"></span></div>
+          <div id="custom-items" class="custom-items"></div>
+          <div id="custom-colours" class="custom-colours"><span>Colour</span><div id="custom-swatches"></div></div>
+        </div>
+        <div class="dock glass">
+          <button id="custom-cta" class="cta" type="button"><span>SKI IT</span><kbd class="keys">Space</kbd></button>
+          <div class="dock-actions"><button id="custom-random" type="button">Randomize <small class="keys">X</small></button><i class="keys-only"></i><button class="back keys-only" type="button">Back <small>Esc</small></button></div>
+        </div>
+      </section>
+
+      <section id="settings">
+        <button class="back round" type="button" aria-label="Back">←</button>
+        <div class="top-row"><span class="logo">SCHUSSLE</span></div>
+        <div class="title-block"><h1 class="mountain">Settings</h1></div>
+        <div class="settings-cards">
+          <div class="card settings-card">
+            <div class="card-head">SOUND</div>
+            <label class="set-row"><span>Ambience</span><input id="vol-ambience" class="slider" type="range" min="0" max="100" step="1" /><b id="vol-ambience-v"></b></label>
+            <label class="set-row"><span>Effects</span><input id="vol-effects" class="slider" type="range" min="0" max="100" step="1" /><b id="vol-effects-v"></b></label>
+            <label class="set-row"><span><span>Mute everything<small class="keys inline">M</small></span></span><input id="mute-toggle" class="switch" type="checkbox" /></label>
+            <div class="card-head sep">RACE</div>
+            <label class="set-row"><span>Ghost<small class="sub">Race your best run</small></span><input id="ghost-toggle" class="switch" type="checkbox" /></label>
+            <div class="set-row"><span>Speedometer</span>
+              <div id="speedo-mode" class="seg"><button data-v="off" type="button">Off</button><button data-v="compact" type="button">Compact</button><button data-v="detailed" type="button">Detailed</button></div>
+            </div>
+            <div class="touch-only touch-list">
+              <div class="card-head sep">TOUCH</div>
+              <div><b>Hold left / right</b><span>Steer</span></div>
+              <div><b>Drag up</b><span>Tuck</span></div>
+              <div><b>Drag down</b><span>Carve</span></div>
+              <div><b>⌫ top-left</b><span>Back to last gate</span></div>
+            </div>
+          </div>
+          <div class="card controls-card keys-only">
+            <div class="card-head">CONTROLS</div>
+            <div class="ctl"><kbd>← →</kbd><span>Steer</span></div>
+            <div class="ctl"><kbd>↑</kbd><span>Tuck</span></div>
+            <div class="ctl"><kbd>↓</kbd><span>Carve</span></div>
+            <div class="ctl"><kbd>Space</kbd><span>Start / ski again</span></div>
+            <div class="ctl"><kbd>R</kbd><span>Restart</span></div>
+            <div class="ctl"><kbd>⌫</kbd><span>Back to last gate</span></div>
+            <div class="ctl"><kbd>G</kbd><span>Race #1's ghost</span></div>
+            <div class="ctl"><kbd>L</kbd><span>Leaderboard</span></div>
+            <div class="ctl"><kbd>Esc</kbd><span>Pause</span></div>
+          </div>
+        </div>
+        <div class="dock glass">
+          <button id="settings-done" class="cta" type="button"><span>DONE</span><kbd class="keys">Esc</kbd></button>
+          <div class="dock-actions"><button id="settings-reset" type="button">Reset to defaults</button></div>
+        </div>
+      </section>
+
       <div id="error" hidden></div>
-      <div id="speedo"></div>
       <div id="debug"></div>
-      <div id="hint">
-        <b class="keys">Press any control to start</b>
-        <b class="touch">Touch to start</b><br />
-        <span class="keys">A/D or ←/→ steer · W/↑ tuck · S/Space carve · Backspace back to last gate · R restart · M mute</span>
-        <span class="touch">Hold left or right to steer<br />Drag up to tuck · drag down to carve</span><br />
-        Every jump gives a speed boost
-      </div>
-      <div id="finish" hidden>
-        <div class="label">FINISH</div>
-        <div id="finish-time"></div>
-        <div id="finish-detail"></div>
-        <div id="post"></div>
-        <button id="watch-best" class="hud-button" type="button" hidden>▶ Watch best run</button>
-        <div class="small"><span class="keys">R to restart · P to watch your best · L leaderboard</span><span class="touch">Tap ↻ to restart</span></div>
-      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

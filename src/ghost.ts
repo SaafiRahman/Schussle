@@ -42,7 +42,7 @@ export class Ghost {
     this.world = world;
     this.state = createState(world);
     this.prev = createState(world);
-    this.view = new SkierView(scene, { ghost: true });
+    this.view = new SkierView(scene, { ghost: true, height: (x, z) => world.height(x, z) });
     this.view.setOpacity(0);
     this.trail = new SkiTracks(scene, world, GHOST_TRACKS);
   }

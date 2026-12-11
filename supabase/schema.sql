@@ -178,11 +178,21 @@ language sql stable security definer set search_path = public as $$
   )
 $$;
 
+-- The day's fastest run with its inputs, so players can race its ghost ("Race #1's ghost").
+create or replace function public.top_run(p_day date, p_track text) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('name', p.name, 'time', ru.time, 'inputs', ru.inputs)
+  from runs ru join profiles p on p.id = ru.user_id
+  where ru.day = p_day and ru.track = p_track
+  order by ru.time, ru.achieved_at
+  limit 1
+$$;
+
 -- ---------------------------------------------------------------------------------------------
 -- Who may call what
 -- ---------------------------------------------------------------------------------------------
 revoke execute on function public.today_et(), public.fold_name(text), public.is_bad_name(text), public.standing(date, text) from public, anon, authenticated;
 revoke execute on function public.my_name(), public.set_name(text), public.submit_run(date, text, double precision, int, jsonb),
-  public.board(date, text, int) from public, anon;
+  public.board(date, text, int), public.top_run(date, text) from public, anon;
 grant execute on function public.my_name(), public.set_name(text), public.submit_run(date, text, double precision, int, jsonb),
-  public.board(date, text, int) to authenticated;
+  public.board(date, text, int), public.top_run(date, text) to authenticated;

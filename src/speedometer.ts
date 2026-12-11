@@ -1,11 +1,13 @@
-// HUD speedometer: current speed, a bar with the normal and tuck top-speed marks,
-// smoothed acceleration and the peak speed of this run. Render-only.
+// HUD speedometer: speed in km/h over a thin bar with the normal and tuck top-speed marks.
+// "Detailed" adds smoothed acceleration and this run's peak speed. Render-only.
 import { HUD } from './config.ts';
 import { topSpeed } from './sim/skier.ts';
 
 const KMH = 3.6;
+export type SpeedoMode = 'off' | 'compact' | 'detailed';
 
 export class Speedometer {
+  private readonly root: HTMLElement;
   private readonly value: HTMLElement;
   private readonly fill: HTMLElement;
   private readonly accelEl: HTMLElement;
@@ -14,21 +16,25 @@ export class Speedometer {
   private peak = 0;
 
   constructor(root: HTMLElement) {
-    const normal = topSpeed(false) * KMH;
-    const tuck = topSpeed(true) * KMH;
+    this.root = root;
     const pct = (kmh: number) => `${Math.min((kmh / HUD.speedBarMax) * 100, 100)}%`;
     root.innerHTML = `
       <div class="speedo-row"><span class="speedo-value">0</span><span class="speedo-unit">km/h</span></div>
       <div class="speedo-bar">
         <div class="speedo-fill"></div>
-        <div class="speedo-mark" style="left:${pct(normal)}"><span>max ${Math.round(normal)}</span></div>
-        <div class="speedo-mark tuck" style="left:${pct(tuck)}"><span>tuck ${Math.round(tuck)}</span></div>
+        <div class="speedo-mark" style="left:${pct(topSpeed(false) * KMH)}" title="top speed"></div>
+        <div class="speedo-mark tuck" style="left:${pct(topSpeed(true) * KMH)}" title="tucked top speed"></div>
       </div>
-      <div class="speedo-row small"><span class="speedo-accel">±0 km/h/s</span><span class="speedo-peak">peak 0</span></div>`;
+      <div class="speedo-more"><span class="speedo-accel">±0 km/h/s</span><span class="speedo-peak">peak 0</span></div>`;
     this.value = root.querySelector('.speedo-value')!;
     this.fill = root.querySelector('.speedo-fill')!;
     this.accelEl = root.querySelector('.speedo-accel')!;
     this.peakEl = root.querySelector('.speedo-peak')!;
+  }
+
+  setMode(mode: SpeedoMode): void {
+    this.root.classList.toggle('off', mode === 'off');
+    this.root.classList.toggle('detailed', mode === 'detailed');
   }
 
   reset(): void {
@@ -42,7 +48,7 @@ export class Speedometer {
     this.accel += (raw - this.accel) * (1 - Math.exp(-dt / HUD.accelSmoothing));
   }
 
-  /** Call once per frame. `tuck` highlights the bar while tucking. */
+  /** Call once per frame. `tuck` colours the bar while tucking. */
   update(speed: number, tuck: boolean): void {
     const kmh = speed * KMH;
     if (kmh > this.peak) this.peak = kmh;

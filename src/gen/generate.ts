@@ -5,6 +5,7 @@
 // The route is built from sections (straights, sweepers, S-curves, hairpins) as a 2D
 // polyline sampled by arc length. Shortcuts are straight lines cutting corners.
 import { GEN } from './genConfig.ts';
+import { mountainName } from '../track/names.ts';
 import { CAUTION_LEVELS, planLine, runBot, runBotClean } from './bot.ts';
 import type { PowderPatch, Weather, CornerKind, EdgeSection, Gate, IceZone, Jump, Line, Obstacle, Polyline, Section, Shortcut, ShortcutKind, TerrainZone, Track, Twist, ZoneKind } from '../track/types.ts';
 import { atan2, cos, hashString, mulberry32, sin } from '../sim/math.ts';
@@ -484,6 +485,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     format: 2,
     generatorVersion: GEN.version,
     date,
+    name: mountainName(date),
     seed,
     reroll,
     settings: { weekday, difficulty: diff, targetSeconds, twist, weather },

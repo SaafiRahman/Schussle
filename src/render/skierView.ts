@@ -7,8 +7,37 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GHOST, SKIER_POSE, VISUAL } from '../config.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
+import { GEAR_CATEGORIES, type Loadout } from '../cosmetics.ts';
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/skier/skidle_rig.glb`;
+const partUrl = (cat: string, item: string) => `${import.meta.env.BASE_URL}models/skier/${cat}.${item}.glb`;
+const partFiles = new Map<string, Promise<THREE.Object3D>>(); // part file → its scene (shared by every skier)
+/**
+ * Small fixes to part models that don't sit right (by the start of the part's name; three.js drops
+ * the dots). offset (m, in the bone's space) moves every piece of the item; scale resizes the named piece.
+ */
+const PART_FIX: { prefix: string; offset: [number, number, number]; scale?: { piece: string; s: [number, number, number] } }[] = [];
+/** Apply PART_FIX to a part mesh (positioned in its bone's space). */
+export function fixPart(m: THREE.Object3D): void {
+  for (const f of PART_FIX) {
+    if (!m.name.startsWith(f.prefix)) continue;
+    m.position.x += f.offset[0];
+    m.position.y += f.offset[1];
+    m.position.z += f.offset[2];
+    if (f.scale && m.name === f.scale.piece) m.scale.multiply(new THREE.Vector3(...f.scale.s));
+  }
+}
+
+/** A cosmetic part file (helmet.viking.glb …), loaded once. */
+export function loadPart(cat: string, item: string): Promise<THREE.Object3D> {
+  const url = partUrl(cat, item);
+  let p = partFiles.get(url);
+  if (!p) {
+    p = new GLTFLoader().loadAsync(url).then((g) => g.scene);
+    partFiles.set(url, p);
+  }
+  return p;
+}
 const POSES = ['Ski', 'Tuck', 'Tuck_L', 'Tuck_R', 'Brake', 'Carve_L', 'Carve_R', 'Air', 'Crash'] as const;
 type PoseName = (typeof POSES)[number];
 type BonePose = { p: THREE.Vector3; q: THREE.Quaternion };
@@ -26,6 +55,11 @@ export class SkierView {
   private poses = new Map<PoseName, Pose>();
   /** Part materials by name (jacket, helmet, ski_L…), for recolouring cosmetics later. */
   readonly materials = new Map<string, THREE.MeshToonMaterial>();
+  private readonly original = new Map<string, number>(); // modelled colour of each material
+  private readonly parts = new Map<string, THREE.Mesh[]>(); // worn part meshes by category (helmet …)
+  private readonly wearing = new Map<string, string>(); // category → item worn
+  private loadout: Loadout | null = null; // wanted outfit (applied once the model has loaded)
+  private ready = false;
   // Eased blend weights.
   private w = { tuck: 0, brake: 0, left: 0, right: 0, air: 0, crash: 0, bank: 0 };
   private last = performance.now();
@@ -38,12 +72,18 @@ export class SkierView {
   private readonly tq5 = new THREE.Quaternion();
 
   private readonly ghost: boolean;
+  private readonly height: ((x: number, z: number) => number) | null;
+  private pitch = 0; // tilt to the slope under the skis (radians, eased)
+  private roll = 0;
   private ghostMat: THREE.MeshToonMaterial | null = null;
   private ghostOpacity = 0; // ghost only: last requested opacity (applied when the model arrives)
 
   /** ghost: see-through, one colour, no outline or shadow (the ghost of your best run). */
-  constructor(scene: THREE.Scene, opts: { ghost?: boolean } = {}) {
+  /** height: the snow surface, so the skis can lie along the slope instead of cutting into it. */
+  constructor(scene: THREE.Scene, opts: { ghost?: boolean; height?: (x: number, z: number) => number } = {}) {
     this.ghost = opts.ghost ?? false;
+    this.height = opts.height ?? null;
+    this.root.rotation.order = 'YXZ'; // heading, then tilt along the skis, then across
     this.root.add(this.spin);
     this.root.scale.setScalar(SKIER_POSE.scale);
     scene.add(this.root);
@@ -72,21 +112,85 @@ export class SkierView {
       this.setOpacity(this.ghostOpacity); // it may have been hidden before the model loaded
       return;
     }
-    for (const m of meshes) {
-      const src = m.material as THREE.MeshStandardMaterial;
-      let mat = this.materials.get(src.name);
-      if (!mat) {
-        mat = toon(0xffffff);
-        mat.color.copy(src.color);
-        mat.name = src.name;
-        this.materials.set(src.name, mat);
-      }
-      m.material = mat;
-      m.castShadow = true;
-      m.add(new THREE.Mesh(outlineGeometry(m.geometry), outlineMaterial(LOOK.outlineThin)));
-    }
+    for (const m of meshes) this.dress(m);
     this.materials.get('pole_shaft')?.color.set(SKIER_POSE.poleShaftColor);
     this.setupBones(model, clips);
+    // Parts are named category.item.piece (helmet.dome.helmet), but three.js strips the dots when
+    // loading (helmetdomehelmet), so match the start of the name against the known items.
+    for (const m of meshes) {
+      for (const c of GEAR_CATEGORIES) {
+        const item = c.items.find((i) => m.name.startsWith(c.id + i.id));
+        if (!item) continue;
+        if (!this.parts.has(c.id)) this.parts.set(c.id, []);
+        this.parts.get(c.id)!.push(m);
+        this.wearing.set(c.id, item.id);
+        break;
+      }
+    }
+    this.ready = true;
+    if (this.loadout) this.wear(this.loadout);
+  }
+
+  /** Toon material (shared per material name, so cosmetics can recolour it), shadow, outline. */
+  private dress(m: THREE.Mesh): void {
+    const src = m.material as THREE.MeshStandardMaterial;
+    let mat = this.materials.get(src.name);
+    if (!mat) {
+      mat = toon(0xffffff);
+      mat.color.copy(src.color);
+      mat.name = src.name;
+      this.materials.set(src.name, mat);
+      this.original.set(src.name, src.color.getHex());
+    }
+    m.material = mat;
+    m.castShadow = true;
+    m.add(new THREE.Mesh(outlineGeometry(m.geometry), outlineMaterial(LOOK.outlineThin)));
+  }
+
+  /** Put on an outfit: swaps part models (loaded on demand) and paints the colours. */
+  wear(loadout: Loadout): void {
+    this.loadout = structuredClone(loadout);
+    if (!this.ready || this.ghost) return;
+    for (const c of GEAR_CATEGORIES) {
+      const slot = loadout[c.id];
+      for (const name of c.materials) {
+        const mat = this.materials.get(name);
+        const orig = this.original.get(name);
+        if (mat && orig !== undefined) mat.color.setHex(slot.colour ?? orig);
+      }
+      if (this.wearing.get(c.id) !== slot.item) void this.swap(c.id, slot.item);
+    }
+  }
+
+  private async swap(cat: string, item: string): Promise<void> {
+    this.wearing.set(cat, item);
+    let file: THREE.Object3D;
+    try {
+      file = await loadPart(cat, item);
+    } catch (e) {
+      console.error(`skier part ${cat}.${item}`, e);
+      return;
+    }
+    if (this.wearing.get(cat) !== item) return; // changed again while loading
+    for (const m of this.parts.get(cat) ?? []) m.removeFromParent();
+    const fresh: THREE.Mesh[] = [];
+    file.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !o.parent) return;
+      const bone = this.bones.find((b) => b.name === o.parent!.name);
+      if (!bone) return;
+      const copy = new THREE.Mesh(m.geometry, m.material);
+      copy.name = m.name;
+      copy.position.copy(m.position);
+      copy.quaternion.copy(m.quaternion);
+      copy.scale.copy(m.scale);
+      fixPart(copy);
+      this.dress(copy);
+      bone.add(copy);
+      fresh.push(copy);
+    });
+    this.parts.set(cat, fresh);
+    if (this.loadout) this.wear(this.loadout); // paint any new materials (hair, pompom …)
   }
 
   /** Ghost only: 0 hides it. */
@@ -198,6 +302,20 @@ export class SkierView {
     this.last = now;
     this.root.position.set(x, y, z);
     this.root.rotation.y = heading;
+    // Lie along the slope: sample the snow ahead/behind and to each side of the feet. In the air,
+    // keep the last tilt (the landing eases it to the new slope).
+    if (this.height && !airborne) {
+      const d = SKIER_POSE.slopeSample;
+      const fx = Math.sin(heading) * d;
+      const fz = Math.cos(heading) * d;
+      const pitch = Math.atan2(this.height(x - fx, z - fz) - this.height(x + fx, z + fz), 2 * d);
+      const roll = Math.atan2(this.height(x + fz, z - fx) - this.height(x - fz, z + fx), 2 * d);
+      const ks = 1 - Math.exp(-dt * SKIER_POSE.slopeRate);
+      this.pitch += (pitch * SKIER_POSE.slopeTilt - this.pitch) * ks;
+      this.roll += (roll * SKIER_POSE.slopeTilt - this.roll) * ks;
+    }
+    this.root.rotation.x = tumble > 0 ? 0 : this.pitch;
+    this.root.rotation.z = tumble > 0 ? 0 : this.roll;
 
     // Target weights from the skiing state.
     const speedT = Math.min(speed / VISUAL.leanFullSpeed, 1);
@@ -231,6 +349,7 @@ export class SkierView {
     this.root.visible = !blink;
     const h = Math.max(0, y - groundY);
     this.shadow.position.set(x, groundY + 0.03, z);
+    this.shadow.rotation.set(this.pitch, heading, this.roll, 'YXZ');
     this.shadow.scale.setScalar(1 / (1 + h * 0.3));
   }
 }

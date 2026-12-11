@@ -13,6 +13,11 @@ export class Input {
   private readonly touches = new Map<number, { x: number; y0: number; y: number }>();
   private respawn = false; // 'back to last gate' pressed: sent with the next tick only
 
+  /** 'Back to last gate' from a button (sent with the next tick). */
+  requestRespawn(): void {
+    this.respawn = true;
+  }
+
   constructor(onRestart: () => void) {
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea')) return; // typing a name
@@ -38,10 +43,9 @@ export class Input {
     });
 
     // Touch: each finger steers by the half of the screen it's on; dragging it up from where it
-    // landed tucks, dragging it down carves. The restart button, admin picker and settings are left alone.
+    // landed tucks, dragging it down carves. Buttons, panels and the dock are left alone.
     const onTouch = (e: TouchEvent) => {
       const el = e.target instanceof Element ? e.target : null;
-      if (el?.closest('#admin, #settings, #settings-button, .hud-button, #board, #board-button, #post')) return; // UI handles its own touches
       if (el?.closest('#respawn')) {
         if (e.type === 'touchstart') this.respawn = true;
         e.preventDefault();
@@ -52,6 +56,7 @@ export class Input {
         e.preventDefault();
         return;
       }
+      if (el?.closest('button, input, select, form, #admin, .card, .dock, #replay-bar')) return; // UI handles its own touches
       e.preventDefault();
       const live = new Set<number>();
       for (const t of Array.from(e.touches)) {

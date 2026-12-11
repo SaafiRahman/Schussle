@@ -28,7 +28,7 @@ updated: 2026-12-10
 ## Target numbers
 | Thing | Target |
 |---|---|
-| Run length | 20–60 s depending on the day |
+| Run length | ~25–30 s (Monday) to ~45 s (Saturday) for a good player |
 | Time to full speed | ~3 s |
 | 90° turn at cruise | ~0.6 s |
 | Tuck top speed | ~30% faster |

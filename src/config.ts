@@ -58,6 +58,8 @@ export const AIR = {
   boostMinAir: 0.3, // seconds in the air needed for any boost (no boosts off small bumps)
   boostCarry: 1.5, // seconds the boost carries after landing: drag is reduced, fading back to normal
   boostDragMul: 0.4, // drag multiplier right after a boosted landing (1 = no carry, lower = boost lasts longer)
+  maxClimbSlope: 0.5, // steepest slope (rise per metre) that can launch you upward; steeper steps and walls give no launch (kicker lips are ≤ 0.31)
+  climbSlack: 1.5, // m/s of extra upward speed allowed over what the slope gives (bumps, rounding)
 };
 
 export const GATES = {
@@ -71,6 +73,9 @@ export const CRASH = {
   tumbleDecel: 12, // m/s² slowdown while tumbling
   fenceMargin: 15, // metres past the valley walls where an invisible fence stops you
   fallMargin: 2.5, // metres past a cliff edge where you're committed to falling off
+  airFallDepth: 3, // in the air over a drop you only fall once you're this far below the nearest piste (lets jumps clear gaps)
+  treeHitHeight: 1, // tree hitbox is a cone this × the tree height tall (1 = obstacle height, 6 m)
+  treeTipShrink: 0.6, // how much of the skier's own radius is dropped near the tree top (0 = none, 1 = all)
   fallTime: 0.9, // seconds of falling before you respawn (the timer keeps running)
   respawnSpeed: 6, // m/s you set off with after respawning at the last gate (falls, or 'back to last gate')
 };
@@ -105,10 +110,42 @@ export const VISUAL = {
   decorSpacing: 7, // metres between chances of edge decoration (saplings, buried pines, scree)
   decorChance: 0.45, // chance per side per step that a decoration is placed
   poleSpacing: 25, // metres between piste-edge marker poles
-  gateMarkerHeight: 4.5, // metres above the snow the arrow over the next gate floats
+  gateMarkerHeight: 7.6, // metres above the snow the arrow over the next gate floats (above the banner)
+  gateBannerHeight: 4.6, // metres above the snow to the bottom of a gate's banner (keep clear of the camera, ~4+)
+  gatePulseSpeed: 1.6, // pulses per second of the next gate's hologram
+  holoOpacity: 0.85, // gate hologram strength (0…1): lower = more see-through
+  holoPassedOpacity: 0.3, // strength of a gate's hologram after you've passed it
+  holoFlashTime: 0.5, // seconds a gate flashes bright as you pass through it
+  finishHeight: 9, // height of the finish arch (m)
+  startHeight: 10, // height of the start arch (m): high enough to stay out of the starting view
+  archChaseSpeed: 0.9, // runs per second of the light chase under the finish banner
   gateMarkerScale: 1.8, // size of that arrow (1 = 1.6 m tall)
   gateMarkerBobSpeed: 0.8, // bobs per second of that arrow
-  nextGateFlagScale: 1.5, // the next gate's flags are drawn this much bigger
+};
+
+export const SCENERY = {
+  // The mountains beyond where you can ski (render-only; the course is never changed).
+  reach: 650, // metres from the route the background mountains reach
+  cell: 10, // metres per facet of the background mountains (smaller = finer, slower)
+  blend: 22, // metres past the fence over which the valley wall turns into mountains
+  wallEase: 10, // metres over which the steep wall eases into the range's slope
+  rangeRise: 0.12, // metres of rise per metre outward, under the peaks
+  peakHeight: 170, // metres: height of the tallest ridges and peaks
+  peakRamp: 320, // metres outward over which the peaks grow to full height
+  peakSize: 260, // metres between the big peaks
+  valleyBelowDrop: 110, // the valley floor lies this far below the bottom of a cliff drop's sim profile
+  cliffRun: 34, // metres outward the cliff face takes to reach the valley floor
+  crags: 14, // metres of crag bumps on the cliff face
+  valleyWidth: 230, // metres past a cliff edge before the far range starts rising
+  snowSlope: 0.74, // mountain faces flatter than this (normal's y) can hold snow; steeper ones are bare rock
+  snowLine: 28, // metres above the piste where snow starts covering the gentle faces (below: mostly rock)
+  snowCap: 120, // metres above the piste where the tops are snow-capped
+  forestBelow: 60, // metres below the piste where valley-floor forest starts (cliff sides)
+  rock: 0x6f7591, // mountain rock
+  rockDark: 0x4b4f66, // darker rock bands
+  rockLight: 0x8b91aa, // lighter rock bands
+  snow: 0xf4f8ff, // mountain snow
+  forest: 0x2d6e58, // valley-floor forest seen from above
 };
 
 export const SPRAY = {
@@ -167,7 +204,7 @@ export const COUNTDOWN = {
 
 export const AUDIO = {
   master: 0.7, // overall volume at 100 % on the settings slider (M mutes)
-  defaultVolume: 0.5, // starting position of the settings volume slider (0 … 1) until the player changes it
+  defaultVolume: 0.5, // starting position of the ambience and effects sliders (0 … 1) until the player changes them
   fullSpeed: 40, // m/s where wind and hiss are at full volume
   wind: 0.35, // wind volume at full speed
   snowWind: 0.05, // background wind on snowy days (gusting)
@@ -187,6 +224,9 @@ export const TOUCH = {
 
 export const SKIER_POSE = {
   scale: 1.0, // size of the skier model (1 = 1.74 m to the helmet top)
+  slopeTilt: 1, // how much the skier tilts to lie along the slope (1 = skis flat on the snow, 0 = always upright)
+  slopeSample: 0.6, // metres ahead/behind and to each side of the feet where the slope is measured
+  slopeRate: 14, // how fast the tilt follows the slope (higher = snappier)
   poleShaftColor: 0xb8c4d2, // pole shaft colour (light silver: the dark one hid against the pants, so only the yellow ring showed)
   poleSplayYaw: 9, // degrees the poles swing outward (seen from above) when tucked, so they clear the body
   poleSplayRoll: 4, // degrees the poles tilt outward (seen from behind) when tucked
@@ -204,4 +244,26 @@ export const SKIER_POSE = {
 export const HUD = {
   speedBarMax: 180, // km/h at the right end of the speedometer bar
   accelSmoothing: 0.25, // seconds of smoothing on the acceleration readout (lower = twitchier)
+};
+
+export const UI = {
+  dayOne: '2026-12-07', // the date shown as "Day 1" on the menu (move it to launch day if you like)
+  difficultyLabels: ['EASY', 'MEDIUM', 'TRICKY', 'HARD', 'EXPERT'], // one per pip (difficulty 0…1 split into 5)
+  splitToastTime: 2.5, // seconds the split pop-up stays
+  popupTime: 1.4, // seconds the jump boost / shortcut pop-up stays
+};
+
+// Customize screen and cosmetics (looks only: never touch the simulation).
+export const COSMETICS = {
+  previewFill: 0.78, // how much of the preview area's height the skier fills (camera distance follows)
+  previewSkierHeight: 1.9, // height (m) framed as "the skier", incl. skis and poles
+  previewHeight: 1.6, // camera height above the snow (m)
+  previewLookHeight: 0.9, // point on the skier the camera looks at (m above the snow)
+  previewFov: 34, // field of view on the Customize screen (degrees)
+  previewStartAngle: 0.55, // starting angle round the skier (radians; 0 = looking at the skier's face)
+  dragSpeed: 0.012, // radians the preview turns per pixel dragged
+  trailTint: 0.8, // strength of coloured trails (0 = plain grooves, 1 = full colour)
+  rainbowLength: 9, // metres for one full cycle of the Rainbow trail
+  stripeLength: 1.5, // metres per stripe on the Candy trail
+  fadeLength: 14, // metres for one colour-to-white-and-back cycle of the Pulse trail
 };

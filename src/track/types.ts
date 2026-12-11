@@ -145,6 +145,7 @@ export interface Track {
   format: 2;
   generatorVersion: number;
   date: string; // YYYY-MM-DD
+  name?: string; // the mountain's name, from the date (track/names.ts); older files: derived on load
   seed: number;
   reroll: number; // which attempt produced this file (bot validation / manual rerolls)
   settings: {

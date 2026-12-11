@@ -51,6 +51,7 @@ export class ChaseCamera {
   }
 
   update(dt: number, x: number, y: number, z: number, vx: number, vz: number, heading: number): void {
+    dt = Math.max(0, dt); // never backwards (a negative dt grew the shake instead of fading it)
     const speed = Math.hypot(vx, vz);
     // Follow the velocity when moving, the skis when nearly stopped.
     const w = Math.min(speed / 5, 1);

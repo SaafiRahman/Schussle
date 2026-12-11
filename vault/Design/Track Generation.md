@@ -9,7 +9,7 @@ updated: 2026-12-10
 Daily reset time: undecided, see [[Open Questions]].
 
 ## Steps
-1. **Day settings** from the date seed: length (20–60 s), difficulty, snow conditions, optional twist (fog, night).
+1. **Day settings** from the date seed: length (players ~25–45 s; bot targets 36–56 s by weekday, see [[Decisions]] 2026-12-10), difficulty, snow conditions, optional twist (fog, night).
 2. **Main route:** winding spline down the mountain; tighter bends on harder days.
 3. **Terrain:** base slope + rolling noise; smooth a corridor around the route so it's always skiable.
 4. **Gates (all mandatory, in order):** alternating left/right, ~5 s of skiing apart (never closer than 2.5 s), close to the line (2–4.5 m off it by difficulty). No gates beside a shortcut: one 25 m before it splits off and one 20 m after it rejoins. 4–9 gates per run (generator 11).

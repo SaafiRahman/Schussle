@@ -74,6 +74,11 @@ export function fetchBoard(day: string, track: string): Promise<Board | null> {
   return rpc<Board>('board', { p_day: day, p_track: track, p_limit: 100 });
 }
 
+/** The day's fastest run with its inputs (run-length encoded), or null. Needs top_run in schema.sql. */
+export function topRun(day: string, track: string): Promise<{ name: string; time: number; inputs: number[] } | null> {
+  return rpc('top_run', { p_day: day, p_track: track });
+}
+
 /** The game's date: days change at midnight US Eastern, the same moment worldwide. */
 export function gameDate(now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);

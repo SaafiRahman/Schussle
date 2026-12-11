@@ -42,62 +42,62 @@
   },
   "2026-12-11": {
    "difficulty": 0.7,
-   "targetSeconds": 39.3,
-   "botTime": 38.394,
+   "targetSeconds": 45.3,
+   "botTime": 44.316,
    "twist": "none"
   },
   "2026-12-12": {
    "difficulty": 0.9,
-   "targetSeconds": 51.8,
-   "botTime": 48.678,
+   "targetSeconds": 56.8,
+   "botTime": 56.332,
    "twist": "none"
   },
   "2026-12-13": {
    "difficulty": 0.6,
-   "targetSeconds": 37.9,
-   "botTime": 37.553,
+   "targetSeconds": 45.9,
+   "botTime": 41.856,
    "twist": "snow + night"
   },
   "2026-12-14": {
    "difficulty": 0.1,
-   "targetSeconds": 28.2,
-   "botTime": 26.429,
+   "targetSeconds": 35.5,
+   "botTime": 34.483,
    "twist": "snow"
   },
   "2026-12-15": {
    "difficulty": 0.25,
-   "targetSeconds": 29.9,
-   "botTime": 29.252,
+   "targetSeconds": 39,
+   "botTime": 37.432,
    "twist": "snow"
   },
   "2026-12-16": {
    "difficulty": 0.4,
-   "targetSeconds": 32.4,
-   "botTime": 32.652,
+   "targetSeconds": 39.4,
+   "botTime": 36.467,
    "twist": "none"
   },
   "2026-12-17": {
    "difficulty": 0.55,
-   "targetSeconds": 38.2,
-   "botTime": 36.934,
+   "targetSeconds": 44.2,
+   "botTime": 41.44,
    "twist": "none"
   },
   "2026-12-18": {
    "difficulty": 0.7,
-   "targetSeconds": 44.9,
-   "botTime": 42.03,
+   "targetSeconds": 50.9,
+   "botTime": 46.444,
    "twist": "none"
   },
   "2026-12-19": {
    "difficulty": 0.9,
-   "targetSeconds": 55.3,
-   "botTime": 52.643,
+   "targetSeconds": 57.3,
+   "botTime": 58.403,
    "twist": "none"
   },
   "2026-12-20": {
    "difficulty": 0.6,
-   "targetSeconds": 36.4,
-   "botTime": 34.644,
+   "targetSeconds": 44.4,
+   "botTime": 46.423,
    "twist": "snow + fog"
   }
  }

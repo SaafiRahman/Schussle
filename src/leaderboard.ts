@@ -1,37 +1,84 @@
-// Leaderboard UI: the 🏆 panel (top 100 + you), picking a display name, and posting your best.
-// Your best for the day is posted once it's saved; if that fails (offline, no name yet) it's
-// posted again later. Everything here is optional: the game plays the same offline.
+// Leaderboard: data (your name, posting your best, standings, the day's #1 run) and the
+// leaderboard screen (10h / 11i) with its rename form. Your best is posted once it's saved; if
+// that fails (offline, no name yet) it's posted again later. Everything here is optional: the
+// game plays the same offline.
 import { saveBest, type Best } from './best.ts';
 import { NAME_ERRORS, nameProblem, tidyName } from './net/names.ts';
 import * as online from './net/online.ts';
 import { decodeRLE } from './sim/replay.ts';
 import type { Track } from './track/types.ts';
+import { UI } from './config.ts';
+import { dayNumber } from './track/names.ts';
+
+export interface TopRun {
+  name: string;
+  time: number;
+  inputs: number[]; // run-length encoded
+}
 
 export interface LeaderboardUI {
-  /** A valid run just finished (and the best was saved if it was one): post/show your standing. */
-  finished(): void;
+  /** True while this track is today's mountain (only today's board takes runs). */
+  live(): boolean;
+  /** Your display name ('' = none yet, null = offline). */
+  name(): Promise<string | null>;
+  /** Save a name: null if saved, else the reason it wasn't. */
+  saveName(raw: string): Promise<string | null>;
+  /** Post your saved best if it isn't yet; your standing (null if offline / not posted). */
+  postBest(): Promise<online.Standing | null>;
+  /** Your standing today (null if offline or not on the board). Remembers the last rank. */
+  standing(): Promise<online.Standing | null>;
+  /** Your rank the last time it was looked up (before this run), or null. */
+  readonly lastRank: number | null;
+  board(): Promise<online.Board | null>;
+  topRun(): Promise<TopRun | null>;
+  /** Fill the leaderboard screen (call when it opens). */
+  render(): Promise<void>;
+  /** Rename form on the leaderboard screen. */
+  openRename(): void;
+  closeRename(): boolean; // true if it was open
 }
 
 const fmt = (t: number) => t.toFixed(2);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const hms = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
+};
 
 /** True while typing in a text field (game keys must not fire then). */
 export const typing = (e: Event): boolean => !!(e.target as HTMLElement | null)?.closest?.('input, textarea');
 
-export function setupLeaderboard(track: Track, getBest: () => Best | null): LeaderboardUI {
+/** Live character counter for a name box. */
+export function nameCounter(input: HTMLInputElement, count: HTMLElement): void {
+  const show = () => (count.textContent = `${[...input.value].length}/16`);
+  input.addEventListener('input', show);
+  show();
+}
+
+export function setupLeaderboard(track: Track, mountain: string, getBest: () => Best | null): LeaderboardUI {
   const day = track.date;
   const trackKey = `${track.seed}.${track.reroll}.${track.generatorVersion}`;
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const el = {
-    button: document.getElementById('board-button')!,
-    panel: document.getElementById('board')!,
-    close: document.getElementById('board-close')!,
-    sub: document.getElementById('board-sub')!,
-    list: document.getElementById('board-list')!,
-    you: document.getElementById('board-you')!,
-    post: document.getElementById('post')!,
+    day: $('board-day'),
+    mountain: $('board-mountain'),
+    total: $('board-total'),
+    closes: $('board-closes'),
+    closesLabel: $('board-closes-label'),
+    phone: $('board-stats-phone'),
+    card: $('board-card'),
+    list: $('board-list'),
+    count: $('board-count'),
+    rename: $<HTMLFormElement>('board-name'),
+    renameInput: $<HTMLInputElement>('board-name-input'),
+    renameErr: $('board-name-err'),
+    renameButton: $('board-rename'),
+    ghost: $('board-ghost'),
   };
   let name: string | null | undefined; // undefined = not asked yet, null = offline, '' = none picked
-  let finishToken = 0;
+  let lastRank: number | null = null;
+  let total: number | null = null;
 
   // Only today's mountain is on the leaderboard (with 15 minutes of grace after midnight).
   const live = () => day === online.gameDate() || day === online.gameDate(new Date(Date.now() - 15 * 60 * 1000));
@@ -41,34 +88,16 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null): Lead
     return name;
   }
 
-  /** A name box in `host`; calls done() once a name is saved. */
-  function nameForm(host: HTMLElement, prompt: string, done: () => void): void {
-    host.innerHTML = `<div>${prompt}</div><form class="name-form"><input maxlength="16" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" /><button type="submit">Save</button></form><div class="name-err"></div>`;
-    const form = host.querySelector('form')!;
-    const input = host.querySelector('input')!;
-    const err = host.querySelector<HTMLElement>('.name-err')!;
-    if (name) input.value = name;
-    if (matchMedia('(pointer: fine)').matches) input.focus();
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const n = tidyName(input.value);
-      const problem = nameProblem(n);
-      if (problem) {
-        err.textContent = problem;
-        return;
-      }
-      err.textContent = 'Saving…';
-      const res = await online.setName(n);
-      if (res !== 'ok') {
-        err.textContent = NAME_ERRORS[res] ?? NAME_ERRORS.offline;
-        return;
-      }
-      name = n;
-      done();
-    });
+  async function saveName(raw: string): Promise<string | null> {
+    const n = tidyName(raw);
+    const problem = nameProblem(n);
+    if (problem) return problem;
+    const res = await online.setName(n);
+    if (res !== 'ok') return NAME_ERRORS[res] ?? NAME_ERRORS.offline;
+    name = n;
+    return null;
   }
 
-  /** Post your saved best if it isn't yet; returns your standing (null if offline / not posted). */
   async function postBest(): Promise<online.Standing | null> {
     const best = getBest();
     if (best?.inputs && !best.posted) {
@@ -82,88 +111,78 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null): Lead
     return (await online.fetchBoard(day, trackKey))?.me ?? null;
   }
 
-  /** The finish screen line: your rank, or a name box, or why you're not on the board. */
-  async function showStanding(token: number): Promise<void> {
-    const host = el.post;
-    if (!live()) {
-      host.innerHTML = '<span class="small">Past day: not on the leaderboard</span>';
-      return;
-    }
-    host.textContent = '…';
-    const n = await getName();
-    if (token !== finishToken) return;
-    if (n === null) {
-      host.innerHTML = '<span class="small">Leaderboard offline: your best is posted later</span>';
-      return;
-    }
-    if (n === '') {
-      nameForm(host, "Pick a name to post your best to today's leaderboard", () => void showStanding(token));
-      return;
-    }
-    const st = await postBest();
-    if (token !== finishToken) return;
-    if (!st || st.rank === null) {
-      host.innerHTML = '<span class="small">Leaderboard offline: your best is posted later</span>';
-      return;
-    }
-    host.innerHTML = `Today: <span class="rank">#${st.rank}</span> of ${st.total} · <button class="link" type="button">leaderboard</button>`;
-    host.querySelector('button')!.addEventListener('click', () => void open());
+  // --- The screen.
+  function closesText(): void {
+    const ms = online.msToReset();
+    el.closes.textContent = live() ? hms(ms) : 'closed';
+    el.closesLabel.textContent = live() ? 'Board closes in' : 'Board';
+    const t = total === null ? '' : `${total} skier${total === 1 ? '' : 's'} · `;
+    el.phone.textContent = `${t}${live() ? `closes in ${hms(ms)}` : 'a past day'}`;
   }
+  setInterval(() => {
+    if (document.getElementById('hud')?.dataset.mode === 'board') closesText();
+  }, 1000);
 
-  // --- The panel.
-  function resetText(): string {
-    const m = Math.max(0, Math.round(online.msToReset() / 60000));
-    return `new mountain in ${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
-  }
-
-  async function open(): Promise<void> {
-    el.panel.hidden = false;
-    el.sub.textContent = `${day} · ${live() ? resetText() : 'a past day'}`;
-    el.list.innerHTML = '<li class="msg"><span class="msg">Loading…</span></li>';
-    el.you.textContent = '';
+  async function render(): Promise<void> {
+    closeRename();
+    el.day.textContent = `${live() ? 'TODAY' : 'PAST DAY'} · DAY ${dayNumber(track.date, UI.dayOne)}`;
+    el.mountain.textContent = mountain;
+    closesText();
+    el.list.innerHTML = '<li class="msg">Loading…</li>';
+    el.count.textContent = '';
     const [board, n] = await Promise.all([online.fetchBoard(day, trackKey), getName()]);
-    if (el.panel.hidden) return;
+    el.renameButton.textContent = n ? 'Change name' : 'Pick a name';
+    el.renameButton.hidden = n === null;
     if (!board) {
-      el.list.innerHTML = `<li class="msg"><span class="msg">Couldn't reach the leaderboard</span></li>`;
+      el.list.innerHTML = `<li class="msg">Couldn't reach the leaderboard. Your best is posted when it's back.</li>`;
+      el.total.textContent = '–';
+      el.ghost.hidden = true;
       return;
     }
-    const total = board.me.total;
-    el.sub.textContent = `${day} · ${total} skier${total === 1 ? '' : 's'} · ${live() ? resetText() : 'a past day'}`;
-    el.list.innerHTML = board.rows.length
-      ? board.rows.map((r) => `<li class="${r.me ? 'me' : ''}"><span class="rank">${r.rank}</span><span class="name">${esc(r.name)}</span><span>${fmt(r.time)}</span></li>`).join('')
-      : '<li class="msg"><span class="msg">No runs yet today. Be the first!</span></li>';
+    total = board.me.total;
+    el.total.textContent = String(total);
+    closesText();
+    const first = board.rows[0]?.time;
+    const row = (r: { rank: number; name: string; time: number; me: boolean }) =>
+      `<li class="board-row${r.me ? ' me' : ''}"><span class="rank">${r.rank}</span><span class="name">${esc(r.name)}${r.me ? '<small>YOU</small>' : ''}</span>` +
+      `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${fmt(r.time)}</span></li>`;
+    let html = board.rows.map(row).join('');
     const me = board.me;
-    const meRow = me.rank !== null && me.time !== null && !board.rows.some((r) => r.me)
-      ? `<div class="row"><span>${me.rank}</span><span>${esc(n ?? 'You')}</span><span>${fmt(me.time)}</span></div>`
-      : '';
-    if (n) {
-      el.you.innerHTML = `${meRow}Playing as <b>${esc(n)}</b> · <button type="button">change</button>`;
-      el.you.querySelector('button')!.addEventListener('click', () => nameForm(el.you, 'Change your name', () => void open()));
-    } else if (n === '') {
-      el.you.innerHTML = `${meRow}Finish a run to get on the board · <button type="button">pick a name</button>`;
-      el.you.querySelector('button')!.addEventListener('click', () => nameForm(el.you, 'Pick your name', () => {
-        void open();
-        void postBest(); // a best saved before you had a name
-      }));
-    }
+    if (me.rank !== null && me.time !== null && !board.rows.some((r) => r.me)) html += row({ rank: me.rank, name: n || 'You', time: me.time, me: true });
+    el.list.innerHTML = html || '<li class="msg">No runs yet today. Be the first!</li>';
+    el.count.textContent = board.rows.length ? `Showing 1–${board.rows.length} of ${total} · top 100 kept` : '';
+    el.ghost.hidden = board.rows.length === 0 || (board.rows[0].me && board.rows.length === 1);
+    el.list.querySelector('.me')?.scrollIntoView({ block: 'nearest' });
   }
 
-  const close = () => (el.panel.hidden = true);
-  const toggle = () => (el.panel.hidden ? void open() : close());
-  el.button.addEventListener('click', toggle);
-  el.close.addEventListener('click', close);
-  window.addEventListener('keydown', (e) => {
-    if (typing(e)) {
-      if (e.code === 'Escape') (e.target as HTMLElement).blur();
+  function openRename(): void {
+    el.card.hidden = true;
+    el.rename.hidden = false;
+    el.renameErr.textContent = '';
+    el.renameInput.value = name || '';
+    el.renameInput.dispatchEvent(new Event('input'));
+    el.renameInput.focus();
+  }
+  function closeRename(): boolean {
+    if (el.rename.hidden) return false;
+    el.rename.hidden = true;
+    el.card.hidden = false;
+    el.renameInput.blur();
+    return true;
+  }
+  nameCounter(el.renameInput, $('board-name-count'));
+  el.rename.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    el.renameErr.textContent = 'Saving…';
+    const err = await saveName(el.renameInput.value);
+    if (err) {
+      el.renameErr.textContent = err;
       return;
     }
-    if (e.code === 'KeyL' && !e.repeat) toggle();
-    if (e.code === 'Escape') close();
+    void postBest(); // a best saved before you had a name
+    void render();
   });
-  window.addEventListener('pointerdown', (e) => {
-    const t = e.target as HTMLElement;
-    if (!el.panel.hidden && !t.closest('#board, #board-button, #post')) close();
-  });
+  el.renameButton.addEventListener('click', () => (el.rename.hidden ? openRename() : closeRename()));
 
   // In the background once the game is running: sign in, and post a best that didn't get posted.
   setTimeout(async () => {
@@ -173,8 +192,26 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null): Lead
   }, 1500);
 
   return {
-    finished() {
-      void showStanding(++finishToken);
+    live,
+    name: getName,
+    saveName,
+    postBest,
+    async standing() {
+      if (!live() || !getBest()) return null;
+      const st = (await online.fetchBoard(day, trackKey))?.me ?? null;
+      if (st && st.rank !== null) {
+        lastRank = st.rank;
+        return st;
+      }
+      return null;
     },
+    get lastRank() {
+      return lastRank;
+    },
+    board: () => online.fetchBoard(day, trackKey),
+    topRun: () => online.topRun(day, trackKey),
+    render,
+    openRename,
+    closeRename,
   };
 }

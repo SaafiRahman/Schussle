@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GHOST, TRACKS } from '../config.ts';
 import type { World } from '../sim/world.ts';
+import type { Paint } from '../cosmetics.ts';
 import { terrainSurface } from './world.ts';
 
 export interface TrackInput {
@@ -37,6 +38,14 @@ export class SkiTracks {
   private readonly mesh: THREE.Mesh;
   private readonly pos: Float32Array;
   private readonly attr: THREE.BufferAttribute;
+  private readonly col: Float32Array; // per-vertex colour (trail cosmetics)
+  private readonly colAttr: THREE.BufferAttribute;
+  private paint: Paint | null = null;
+  private readonly base: number[];
+  private dist = 0; // metres of track laid (where along a paint pattern we are)
+  private lastDist = 0;
+  private readonly ca = [0, 0, 0];
+  private readonly cb = [0, 0, 0];
   private readonly surface: (x: number, z: number) => number;
   private next = 0; // next quad slot
   private used = 0; // quads drawn
@@ -61,13 +70,19 @@ export class SkiTracks {
     const geo = new THREE.BufferGeometry();
     this.attr = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', this.attr);
+    this.col = new Float32Array(quads * 4 * 3);
+    this.colAttr = new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('color', this.colAttr);
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.setDrawRange(0, 0);
     // Grooves: multiply blending darkens whatever snow is underneath, so they look right in sun
     // and in shadow, on groomed snow and on powder. Scratches: faint light lines over the ice.
     const groove = style.kind === 'groove';
+    const c = new THREE.Color(groove ? TRACKS.color : style.color ?? TRACKS.iceColor);
+    this.base = [c.r, c.g, c.b];
     const mat = new THREE.MeshBasicMaterial({
-      color: groove ? TRACKS.color : style.color ?? TRACKS.iceColor,
+      color: 0xffffff,
+      vertexColors: true, // the colour lives per vertex, so trail cosmetics can vary it along the track
       blending: groove ? THREE.MultiplyBlending : THREE.NormalBlending,
       premultipliedAlpha: groove,
       opacity: groove ? 1 : style.opacity ?? TRACKS.iceOpacity,
@@ -82,6 +97,11 @@ export class SkiTracks {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
     scene.add(this.mesh);
+  }
+
+  /** Trail cosmetic: colour along the track (null = the plain look). Applies to new track only. */
+  setPaint(paint: Paint | null): void {
+    this.paint = paint;
   }
 
   setVisible(v: boolean): void {
@@ -105,6 +125,8 @@ export class SkiTracks {
     if (this.last && moved > TRACKS.spacing * 8) this.last = null; // respawn / teleport: don't bridge
     this.lastX = k.x;
     this.lastZ = k.z;
+    this.lastDist = this.dist;
+    if (this.last) this.dist += moved;
 
     // Groove width grows with carving and sideways slide; past `merge` the two skis become one smear.
     const smear = Math.min(1, Math.max(k.carve * TRACKS.carveSmear, Math.abs(k.slide) / TRACKS.slideFull));
@@ -145,6 +167,23 @@ export class SkiTracks {
     p[o + 3] = a.rx; p[o + 4] = a.ry; p[o + 5] = a.rz;
     p[o + 6] = b.lx; p[o + 7] = b.ly; p[o + 8] = b.lz;
     p[o + 9] = b.rx; p[o + 10] = b.ry; p[o + 11] = b.rz;
+    const ca = this.ca;
+    const cb = this.cb;
+    if (this.paint) {
+      this.paint(this.lastDist, ca);
+      this.paint(this.dist, cb);
+    } else {
+      ca[0] = cb[0] = this.base[0];
+      ca[1] = cb[1] = this.base[1];
+      ca[2] = cb[2] = this.base[2];
+    }
+    const c = this.col;
+    for (let v = 0; v < 4; v++) {
+      const from = v < 2 ? ca : cb;
+      c[o + v * 3] = from[0];
+      c[o + v * 3 + 1] = from[1];
+      c[o + v * 3 + 2] = from[2];
+    }
     this.dirtyFrom = Math.min(this.dirtyFrom, o);
     this.dirtyTo = Math.max(this.dirtyTo, o + 12);
     this.next = (q + 1) % (TRACKS.maxPieces * 2);
@@ -157,6 +196,9 @@ export class SkiTracks {
     this.attr.clearUpdateRanges();
     this.attr.addUpdateRange(this.dirtyFrom, this.dirtyTo - this.dirtyFrom);
     this.attr.needsUpdate = true;
+    this.colAttr.clearUpdateRanges();
+    this.colAttr.addUpdateRange(this.dirtyFrom, this.dirtyTo - this.dirtyFrom);
+    this.colAttr.needsUpdate = true;
     this.mesh.geometry.setDrawRange(0, this.used * 6);
     this.dirtyFrom = Infinity;
     this.dirtyTo = -1;
