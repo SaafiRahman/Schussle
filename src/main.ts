@@ -1,16 +1,20 @@
 // Game loop: loads today's track, runs the fixed 60 Hz simulation, renders interpolated between ticks.
 import * as THREE from 'three';
-import { CAMERA, COUNTDOWN, CRASH, GHOST, SIM, SPRAY } from './config.ts';
+import { AUDIO, CAMERA, COUNTDOWN, CRASH, GHOST, SIM, SPRAY } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
-import type { Track } from './track/types.ts';
+import type { Track, Weather } from './track/types.ts';
 import { buildWorld } from './render/world.ts';
 import { SkierView } from './render/skierView.ts';
 import { ChaseCamera } from './render/chaseCamera.ts';
 import { Input } from './input.ts';
 import { Speedometer } from './speedometer.ts';
 import { adminEnabled, setupAdmin } from './admin.ts';
+import { setupLeaderboard, typing } from './leaderboard.ts';
+import { Snowfall, weatherLook } from './render/weather.ts';
+import { weatherLabel, weatherOf } from './track/weather.ts';
+import { gameDate } from './net/online.ts';
 import { LOOK, skyTexture } from './render/look.ts';
 import { SnowSpray } from './render/snowSpray.ts';
 import { ICE_TRACKS, SkiTracks } from './render/skiTracks.ts';
@@ -38,18 +42,26 @@ const hud = {
   error: document.getElementById('error')!,
   gap: document.getElementById('gap')!,
   void: document.getElementById('void')!,
+  post: document.getElementById('post')!,
   respawn: document.getElementById('respawn')!,
   replay: document.getElementById('replay')!,
   watchBest: document.getElementById('watch-best')!,
   finishLabel: document.querySelector('#finish .label')!,
 };
 
-/** Today's date (local time until the daily reset time is decided), or ?date=YYYY-MM-DD. */
+/** Today's mountain (days change at midnight US Eastern, worldwide), or ?date=YYYY-MM-DD. */
 function wantedDate(): string {
   const q = new URLSearchParams(location.search).get('date');
   if (q && /^\d{4}-\d{2}-\d{2}$/.test(q)) return q;
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return gameDate();
+}
+
+/** Dev only: ?weather=blizzard,fog,night previews any weather (looks only; the course keeps its own snow). */
+function previewWeather(): Weather | null {
+  const q = adminEnabled() ? new URLSearchParams(location.search).get('weather') : null;
+  if (q === null) return null;
+  const p = q.split(',');
+  return { snowfall: p.includes('blizzard') ? 'blizzard' : p.includes('snow') ? 'snow' : 'none', fog: p.includes('fog'), night: p.includes('night') };
 }
 
 async function loadTrack(): Promise<Track> {
@@ -68,8 +80,8 @@ const fmt = (t: number): string => t.toFixed(2);
 
 async function main(): Promise<void> {
   const track = await loadTrack();
-  const twist = track.settings.twist !== 'none' ? ` · ${track.settings.twist}` : '';
-  hud.day.textContent = `${WEEKDAYS[track.settings.weekday]} ${track.date}${twist}`;
+  const conditions = weatherLabel(weatherOf(track));
+  hud.day.textContent = `${WEEKDAYS[track.settings.weekday]} ${track.date}${conditions ? ` · ${conditions}` : ''}`;
   start(createWorld(track));
   void setupAdmin(track.date);
 }
@@ -83,14 +95,14 @@ function start(world: World): void {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  const night = track.settings.twist === 'night';
-  const fog = track.settings.twist === 'fog';
-  const skyCols = night ? LOOK.night.sky : fog ? LOOK.fog.sky : LOOK.sky;
-  const fogRange = night ? LOOK.night.fogRange : fog ? LOOK.fog.fogRange : LOOK.fogRange;
-  scene.background = skyTexture(skyCols);
-  scene.fog = new THREE.Fog(new THREE.Color(skyCols[2]), fogRange[0], fogRange[1]);
-  scene.add(new THREE.HemisphereLight(LOOK.hemiSky, LOOK.hemiGround, night ? LOOK.night.hemiIntensity : LOOK.hemiIntensity));
-  const sun = new THREE.DirectionalLight(night ? LOOK.night.sun : LOOK.sun, night ? LOOK.night.sunIntensity : LOOK.sunIntensity);
+  // The day's weather: sky, fog and light (combinations allowed), and falling snow.
+  const weather = previewWeather() ?? weatherOf(track);
+  const night = weather.night;
+  const wl = weatherLook(weather);
+  scene.background = skyTexture(wl.sky);
+  scene.fog = new THREE.Fog(new THREE.Color(wl.sky[2]), wl.fogRange[0], wl.fogRange[1]);
+  scene.add(new THREE.HemisphereLight(LOOK.hemiSky, LOOK.hemiGround, wl.hemiIntensity));
+  const sun = new THREE.DirectionalLight(wl.sun, wl.sunIntensity);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 1, far: 200 });
@@ -99,6 +111,7 @@ function start(world: World): void {
   const lamp = new THREE.SpotLight(0xfff1c4, night ? 60 : 0, 70, 0.6, 0.5, 1.2);
   scene.add(lamp, lamp.target);
 
+  const snowfall = weather.snowfall === 'none' ? null : new Snowfall(scene, weather.snowfall, night, matchMedia('(pointer: coarse)').matches);
   const worldView = buildWorld(scene, world);
   const skierView = new SkierView(scene);
   const cam = new ChaseCamera(window.innerWidth / window.innerHeight, world);
@@ -107,7 +120,9 @@ function start(world: World): void {
   const skiTracks = new SkiTracks(scene, world);
   const iceTracks = new SkiTracks(scene, world, ICE_TRACKS); // thin scratches on ice instead of grooves
   const sound = new Sound();
+  sound.setWeatherWind(weather.snowfall === 'blizzard' ? AUDIO.blizzardWind : weather.snowfall === 'snow' ? AUDIO.snowWind : 0);
   let best: Best | null = loadBest(track);
+  const leaderboard = setupLeaderboard(track, () => best);
   // Ghost of your best run. Its inputs are replayed once on load to check they still reproduce
   // the saved time (they won't if the physics were tuned since); if not, no ghost.
   const ghost = new Ghost(scene, world);
@@ -249,7 +264,7 @@ function start(world: World): void {
   }
   hud.watchBest.addEventListener('click', () => watchBest());
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyP' || e.repeat || hud.finish.hidden) return;
+    if (e.code !== 'KeyP' || e.repeat || hud.finish.hidden || typing(e)) return;
     if (bestInputs) watchBest();
     else {
       hud.flash.textContent = 'No replay saved yet: finish a run first';
@@ -466,12 +481,14 @@ function start(world: World): void {
     hud.hint.hidden = state.started || now < countdownEnd || !hud.countdown.hidden || replay !== null;
     if (state.finished && hud.finish.hidden) showFinish();
 
+    snowfall?.update(cam.camera, frameDt);
     renderer.render(scene, cam.camera);
     requestAnimationFrame(frame);
   }
 
   function showFinish(): void {
     hud.finish.hidden = false;
+    hud.post.innerHTML = '';
     hud.gap.hidden = true;
     hud.finishLabel.textContent = replay ? 'REPLAY' : state.voided ? 'VOID' : 'FINISH';
     hud.finishTime.classList.toggle('penalty', state.voided);
@@ -526,6 +543,7 @@ function start(world: World): void {
     showBest();
     hud.finishDetail.innerHTML = lines.join('<br />');
     hud.watchBest.hidden = bestInputs === null;
+    if (startAt === 0) leaderboard.finished();
   }
 
   requestAnimationFrame(frame);

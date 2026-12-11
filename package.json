@@ -1,5 +1,5 @@
 {
-  "name": "skidle",
+  "name": "schussle",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -11,6 +11,7 @@
     "check": "node --experimental-strip-types --no-warnings scripts/check-determinism.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "three": "^0.187.0"
   },
   "devDependencies": {

@@ -1,6 +1,6 @@
-# Skidle — Daily Ski Speedrun Game — Project Brief
+# Schussle — Daily Ski Speedrun Game — Project Brief
 
-> Name: **Skidle**. This file is the starting brief and the rules for working on the project. Read it fully before doing anything.
+> Name: **Schussle** (renamed from Skidle on 2026-12-10; internal file names, model names and localStorage keys still say `skidle`). This file is the starting brief and the rules for working on the project. Read it fully before doing anything.
 > **The Obsidian vault in `vault/` is the source of truth** for all project information (design, decisions, progress, tuning). See the "Obsidian vault" section. If this file and the vault ever disagree, the vault wins.
 
 ## What we're building
@@ -149,7 +149,7 @@ Create the vault and move the design from this file into it, one note per topic 
 vault/
   Home.md                  ← index linking to everything, current status at the top
   Design/
-    Concept.md             ← what Skidle is, the TikTok overlay hook, principles
+    Concept.md             ← what Schussle is, the TikTok overlay hook, principles
     Skiing Feel.md         ← controls, movement model, target numbers, game feel
     Track Generation.md    ← generator steps, bot validation, weekday difficulty
     Determinism.md         ← fixed timestep, input recording, math rules

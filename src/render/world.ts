@@ -1,5 +1,6 @@
 // Scenery built from the track: terrain mesh, trees and rocks, gates, jumps, cliffs,
 // shortcut signs, split lines, start and finish. Render-only, no gameplay effect.
+import { isClear, weatherOf } from '../track/weather.ts';
 import * as THREE from 'three';
 import { VISUAL } from '../config.ts';
 import type { Gate, Jump, Line } from '../track/types.ts';
@@ -361,7 +362,7 @@ function buildObstacles(world: World): THREE.Group {
   const batch = new PropBatch();
   const hit = newHit();
   const len = polyLength(t.route);
-  const wintry = t.settings.twist !== 'none'; // fog and night days lean on the snowier trees
+  const wintry = !isClear(weatherOf(t)); // snowy, foggy and night days lean on the snowier trees
 
   for (const o of t.obstacles) {
     const r1 = hash(o.x, o.z, 1);

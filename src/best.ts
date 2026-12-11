@@ -4,12 +4,14 @@
 import type { Track } from './track/types.ts';
 
 export interface Best {
-  time: number; // finish time incl. penalties (s)
-  splits: number[]; // split times of that run (s, incl. penalties so far)
+  time: number; // finish time (s)
+  splits: number[]; // split times of that run (s)
   inputs?: number[]; // the run's per-tick inputs, run-length encoded (sim/replay.ts); missing = no replay
+  posted?: boolean; // accepted by the online leaderboard (if not, it's posted again later)
 }
 
 // Keyed by date + seed + reroll, so a rerolled track starts fresh.
+// Storage keys keep the game's old name (Skidle) so saved bests and settings survive the rename.
 const key = (t: Track) => `skidle.best.${t.date}.${t.seed}.${t.reroll}`;
 
 export function loadBest(track: Track): Best | null {

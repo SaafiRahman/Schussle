@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Skidle</title>
+    <title>Schussle</title>
     <link rel="icon" href="/favicon.svg" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -17,6 +17,13 @@
       <div id="countdown" hidden></div>
       <button id="restart" aria-label="Restart">↻</button>
       <button id="respawn" aria-label="Back to last gate">⚑</button>
+      <button id="board-button" aria-label="Leaderboard">🏆</button>
+      <div id="board" hidden>
+        <div class="board-head"><span>Today's leaderboard</span><button id="board-close" aria-label="Close">×</button></div>
+        <div id="board-sub"></div>
+        <ol id="board-list"></ol>
+        <div id="board-you"></div>
+      </div>
       <button id="settings-button" aria-label="Settings">
         <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
       </button>
@@ -49,8 +56,9 @@
         <div class="label">FINISH</div>
         <div id="finish-time"></div>
         <div id="finish-detail"></div>
+        <div id="post"></div>
         <button id="watch-best" class="hud-button" type="button" hidden>▶ Watch best run</button>
-        <div class="small"><span class="keys">R to restart · P to watch your best</span><span class="touch">Tap ↻ to restart</span></div>
+        <div class="small"><span class="keys">R to restart · P to watch your best · L leaderboard</span><span class="touch">Tap ↻ to restart</span></div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

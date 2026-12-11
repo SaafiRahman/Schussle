@@ -15,6 +15,7 @@ export class Input {
 
   constructor(onRestart: () => void) {
     window.addEventListener('keydown', (e) => {
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea')) return; // typing a name
       if (e.code === 'KeyR') {
         if (!e.repeat) onRestart();
         e.preventDefault();
@@ -40,7 +41,7 @@ export class Input {
     // landed tucks, dragging it down carves. The restart button, admin picker and settings are left alone.
     const onTouch = (e: TouchEvent) => {
       const el = e.target instanceof Element ? e.target : null;
-      if (el?.closest('#admin, #settings, #settings-button, .hud-button')) return; // UI handles its own touches
+      if (el?.closest('#admin, #settings, #settings-button, .hud-button, #board, #board-button, #post')) return; // UI handles its own touches
       if (el?.closest('#respawn')) {
         if (e.type === 'touchstart') this.respawn = true;
         e.preventDefault();

@@ -1,4 +1,4 @@
-// All tunable numbers for Skidle. Units: metres, seconds, radians unless noted.
+// All tunable numbers for Schussle. Units: metres, seconds, radians unless noted.
 // Tuning history lives in vault/Tuning.md. Track generator numbers live in src/gen/genConfig.ts.
 
 export const SIM = {
@@ -170,6 +170,8 @@ export const AUDIO = {
   defaultVolume: 0.5, // starting position of the settings volume slider (0 … 1) until the player changes it
   fullSpeed: 40, // m/s where wind and hiss are at full volume
   wind: 0.35, // wind volume at full speed
+  snowWind: 0.05, // background wind on snowy days (gusting)
+  blizzardWind: 0.2, // and in a blizzard
   hiss: 0.22, // ski hiss volume when carving at speed
   land: 0.9, // landing thump volume at landFull
   landFull: 12, // landing impact (m/s) for a full thump

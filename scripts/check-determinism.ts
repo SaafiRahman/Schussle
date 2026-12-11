@@ -47,7 +47,7 @@ function testWorld(jumps: Jump[] = []): World {
 }
 
 // --- 1. Replay of a bot run on a real generated track.
-const date = '2026-12-12'; // a Saturday: long and hard
+const date = process.argv[2] ?? '2026-12-12'; // default: a Saturday, long and hard (pass a date to check another day)
 const { track } = generateValidated(date);
 const world = createWorld(track);
 const bot = runBot(world, 120);

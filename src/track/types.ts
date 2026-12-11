@@ -9,7 +9,25 @@
 // vector is (dz, -dx); a positive across offset is the +x side when heading straight down.
 
 export type SnowKind = 'groomed' | 'powder' | 'ice';
-export type Twist = 'none' | 'fog' | 'night';
+export type Twist = 'none' | 'fog' | 'night'; // old single twist (generator ≤ 11); see Weather
+
+// The day's weather (generator 12+). Snowfall and fog change what you can see; snowy days also
+// get powder patches on the piste (`Track.powder`). Handling is never changed by weather.
+export type Snowfall = 'none' | 'snow' | 'blizzard';
+export interface Weather {
+  snowfall: Snowfall;
+  fog: boolean;
+  night: boolean;
+}
+
+/** Fresh snow on the piste: powder on one side from `from` (fraction of the half width, signed
+ * towards `side`) out to the edge, between arc positions s0 and s1. A groomed lane stays open. */
+export interface PowderPatch {
+  s0: number;
+  s1: number;
+  side: 1 | -1; // which side of the piste (sign of the across offset)
+  from: number; // e.g. 0.3 = powder from 30 % of the half width out; -0.2 = just past the centre
+}
 export type ShortcutKind = 'trees' | 'gully' | 'cliff';
 export type CornerKind = 'straight' | 'sweeper' | 'scurve' | 'hairpin';
 /** Terrain types for stretches of the course (everything else is the normal groomed piste). */
@@ -133,7 +151,8 @@ export interface Track {
     weekday: number; // 0 = Sunday … 6 = Saturday
     difficulty: number; // 0 (easy) … 1 (hard)
     targetSeconds: number;
-    twist: Twist;
+    twist: Twist; // kept for old readers: 'fog' / 'night' / 'none'
+    weather?: Weather; // generator 12+; older files: derived from twist (track/weather.ts)
   };
   terrain: TerrainParams;
   route: Polyline; // runs from above the start to past the finish
@@ -147,6 +166,7 @@ export interface Track {
   shortcuts: Shortcut[];
   obstacles: Obstacle[];
   ice: IceZone[];
+  powder?: PowderPatch[]; // fresh snow on the piste (snowy days, generator 12+)
   checkpoints: Line[]; // split lines, in order
   edges: EdgeSection[]; // cliffside sections, contiguous, covering the whole route
   zones: TerrainZone[]; // terrain types, sorted, not overlapping

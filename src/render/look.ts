@@ -39,6 +39,15 @@ export const LOOK = {
   // Twist days.
   night: { sky: ['#050a2a', '#14205a', '#2c3c86'] as [string, string, string], fogRange: [60, 260] as [number, number], sun: 0xbcd0ff, sunIntensity: 0.8, hemiIntensity: 0.75 },
   fog: { sky: ['#b9c6d8', '#cfd8e4', '#dfe6ee'] as [string, string, string], fogRange: [20, 140] as [number, number] },
+  // Weather (combined in render/weather.ts: night sets the colours, the thickest sets the view distance).
+  snowing: { sky: ['#7f9cc2', '#a9bfda', '#d6e1ee'] as [string, string, string], fogRange: [70, 380] as [number, number], sunIntensity: 1.15, hemiIntensity: 1.25 },
+  blizzard: { sky: ['#8a98aa', '#aab6c4', '#c9d2dc'] as [string, string, string], fogRange: [10, 115] as [number, number], sunIntensity: 0.65, hemiIntensity: 1.3 },
+  snowfall: {
+    // Falling snow around the camera. box = [width/depth, height] in metres.
+    snow: { count: 3500, box: [70, 34] as [number, number], size: 0.16, opacity: 0.9, fall: 2.2, wind: 1.5, sway: 0.6, gust: 0.4 },
+    blizzard: { count: 9000, box: [44, 24] as [number, number], size: 0.12, opacity: 0.85, fall: 4.5, wind: 14, sway: 1.2, gust: 0.5 },
+    phoneShare: 0.55, // phones draw this share of the flakes
+  },
 };
 
 let gradient: THREE.DataTexture | null = null;

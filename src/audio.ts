@@ -19,6 +19,7 @@ export class Sound {
   private master!: GainNode;
   private noise!: AudioBuffer;
   private windGain!: GainNode;
+  private weatherWind = 0; // wind you hear standing still on snowy days (it gusts)
   private windFilter!: BiquadFilterNode;
   private hissGain!: GainNode;
   private hissFilter!: BiquadFilterNode;
@@ -39,7 +40,7 @@ export class Sound {
     window.addEventListener('touchstart', unlock);
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyM' && !e.repeat) this.toggleMute();
+      if (e.code === 'KeyM' && !e.repeat && !(e.target as HTMLElement | null)?.closest?.('input, textarea')) this.toggleMute();
     });
   }
 
@@ -121,6 +122,11 @@ export class Sound {
     loop(this.hissFilter, this.hissGain);
   }
 
+  /** Weather wind level (0 = calm), heard even standing still. */
+  setWeatherWind(level: number): void {
+    this.weatherWind = level;
+  }
+
   /** Every frame: wind and ski hiss follow the skiing. */
   update(s: SoundState): void {
     const ctx = this.ctx;
@@ -128,7 +134,8 @@ export class Sound {
     const t = ctx.currentTime;
     const v = s.running ? Math.min(1, s.speed / AUDIO.fullSpeed) : 0;
     // Wind: rises with speed², brighter and louder in a tuck and in the air.
-    const wind = AUDIO.wind * v * v * (s.tuck ? 1.25 : 1) * (s.grounded ? 1 : 1.3);
+    const gust = 0.75 + 0.25 * Math.sin(t * 0.7) * Math.sin(t * 1.9 + 1);
+    const wind = Math.max(AUDIO.wind * v * v * (s.tuck ? 1.25 : 1) * (s.grounded ? 1 : 1.3), this.weatherWind * gust);
     this.windGain.gain.setTargetAtTime(wind, t, 0.15);
     this.windFilter.frequency.setTargetAtTime(250 + 1100 * v + (s.grounded ? 0 : 300), t, 0.2);
     // Ski hiss: a quiet glide sound, much louder when carving, turning hard or skidding.

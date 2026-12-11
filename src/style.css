@@ -123,3 +123,37 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #5fb4ff; tou
   #finish-time { font-size: 56px; }
   #finish-detail { font-size: 15px; }
 }
+
+/* Leaderboard: 🏆 button left of the gear, a panel under it, and name entry on the finish screen. */
+#board-button { position: absolute; top: 52px; right: 70px; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 32, 61, 0.5); font-size: 22px; line-height: 48px; pointer-events: auto; cursor: pointer; }
+#board-button:hover { background: rgba(20, 32, 61, 0.7); }
+#board { position: absolute; top: 110px; right: 14px; width: 300px; max-height: calc(100% - 130px); display: flex; flex-direction: column; padding: 14px 16px 12px; border-radius: 16px; background: rgba(20, 40, 80, 0.88); pointer-events: auto; text-shadow: none; font-weight: 800; touch-action: auto; z-index: 5; }
+#board[hidden] { display: none; }
+#board .board-head { display: flex; align-items: center; justify-content: space-between; font-size: 18px; }
+#board-close { width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+#board-sub { font-size: 13px; font-weight: 700; opacity: 0.8; margin: 2px 0 8px; }
+#board-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; font-size: 15px; font-variant-numeric: tabular-nums; }
+#board-list li, #board-you .row { display: grid; grid-template-columns: 36px 1fr auto; gap: 6px; padding: 4px 6px; border-radius: 8px; }
+#board-list li:nth-child(1) .rank { color: #ffd21f; }
+#board-list li:nth-child(2) .rank { color: #d9e2ec; }
+#board-list li:nth-child(3) .rank { color: #e8a06a; }
+#board-list li.me, #board-you .row { background: rgba(143, 216, 255, 0.25); }
+#board-list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#board-list li.msg { display: block; }
+#board-list .msg { display: block; opacity: 0.8; font-weight: 700; padding: 8px 0; }
+#board-you { margin-top: 8px; font-size: 14px; font-weight: 700; }
+#board-you .row { font-size: 15px; font-weight: 800; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+#board-you button, #post .link { border: 0; background: none; color: #8fd8ff; font: inherit; font-weight: 800; padding: 0; cursor: pointer; text-decoration: underline; }
+#post { font-size: 18px; font-weight: 800; margin: -4px 0 8px; pointer-events: auto; }
+#post .rank { color: #ffd21f; }
+.name-form { display: flex; gap: 6px; justify-content: center; margin: 6px 0 2px; }
+.name-form input { width: 170px; padding: 8px 10px; border: 0; border-radius: 10px; font: inherit; font-size: 16px; font-weight: 800; color: #14203d; }
+.name-form button { padding: 8px 14px; border: 0; border-radius: 10px; background: #7dffa0; color: #14203d; font: inherit; font-size: 16px; font-weight: 900; cursor: pointer; }
+.name-err { color: #ff8a7a; font-size: 14px; min-height: 18px; }
+@media (pointer: coarse) {
+  #board-button { right: 182px; }
+}
+@media (max-aspect-ratio: 1/1) {
+  #board-button { top: 44px; right: 178px; }
+  #board { top: 100px; right: 10px; left: 10px; width: auto; }
+}

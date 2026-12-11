@@ -1,4 +1,4 @@
-// Trees and rocks: a TypeScript port of the "Skidle trees & rocks kit" generator
+// Trees and rocks: a TypeScript port of the "Skidle trees & rocks kit" (the game's old name; now Schussle) generator
 // (art/props/source/props.js). buildTree/buildRock make one seeded variant as a group of
 // faceted parts; bakeProp flattens it into one vertex-coloured geometry (for an instanced toon
 // mesh) plus one outline geometry, so a whole forest is a handful of draw calls. Render-only:

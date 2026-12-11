@@ -48,3 +48,9 @@ See [[Decisions]]. Two stages, user playtests between them.
 - **Stage A, foundation + corners:** route stored as a 2D polyline sampled by arc length (still always heading downhill: headings within about ±80° of the fall line, so even hairpins turn *through* the fall line). Gates, splits, finish and shortcut decision lines become oriented segments judged by crossing. Terrain shaped around the polyline (nearest-point queries via a grid); traverses are benched into the hillside (uphill bank, downhill drop). Generator builds the route from sections: straights, long sweepers, S-curves/chicanes, hairpins.
 - **Stage B, terrain types:** forest trail, mogul field, open bowl, narrow chute as per-section properties (width, obstacles, bumps, walls).
 
+
+## Weather (generator 12)
+- Per day from the date alone (`pickWeather`, `GEN.weather`): snow 30 % (blizzard share 0–40 % by difficulty), fog 12 %, night 7 %, combinable. Sunday chaos: blizzard / snow+fog / snow+night / blizzard+night / fog+night.
+- Snowy days: `track.powder` patches (snow 1–3, blizzard 3–5; 40–90 m; powder from −0.2…0.35 of the half width out to one edge). Own random stream: the course is identical to a clear day.
+- Old files: `settings.twist` still written (fog/night) and read via `src/track/weather.ts`.
+- Looks: `LOOK.snowing`, `LOOK.blizzard`, `LOOK.snowfall` (flake counts, phones draw 55 %); `AUDIO.snowWind` / `blizzardWind`. Dev preview: `?weather=blizzard,fog,night`.

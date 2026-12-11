@@ -6,5 +6,6 @@ updated: 2026-12-10
 
 When answered, move to [[Decisions]].
 
-- **Daily reset time:** midnight Pacific or midnight UTC? (one fixed time worldwide; affects [[Track Generation]] and the leaderboard day). User 2026-12-08: decide later. Until then the game uses the player's local date.
 - **Hosting:** Vercel, Netlify or Cloudflare Pages? (Milestone 7)
+- **Launch prep (not decided):** privacy policy and how to handle under-13 players (COPPA); moderation tool for names; server-side replay checks of top runs. Raised 2026-12-10.
+- **UI redesign:** waiting for the user's Claude Design output (main menu, customization, restyled HUD/finish/leaderboard). 2026-12-10.

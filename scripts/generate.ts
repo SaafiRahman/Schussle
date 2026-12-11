@@ -5,6 +5,7 @@
 //   npm run gen -- --days 7             today + the next 6 days (preview the week)
 //   npm run gen -- --force              overwrite existing files (normally kept as they are)
 //   npm run gen -- --reroll             make a fresh attempt for the given day(s) (implies --force)
+import { weatherLabel, weatherOf } from '../src/track/weather.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { generateValidated } from '../src/gen/generate.ts';
 import type { Track } from '../src/track/types.ts';
@@ -56,7 +57,7 @@ for (let k = 0; k < days; k++) {
   console.log(
     `${date} ${DAYS[s.weekday]}  diff ${s.difficulty.toFixed(2)}  target ${s.targetSeconds}s  bot ${track.bot.time.toFixed(2)}s  ` +
       `${Math.round(track.finishS - track.startS)}m  ${track.gates.length} gates  ${track.jumps.length} jumps  shortcuts ${kinds}  ` +
-      `${track.obstacles.length} obstacles  ice ${track.ice.length}  twist ${s.twist}  (${attempts} attempt${attempts > 1 ? 's' : ''})`,
+      `${track.obstacles.length} obstacles  ice ${track.ice.length}  weather ${weatherLabel(weatherOf(track)) || 'clear'}${track.powder?.length ? ` (${track.powder.length} powder)` : ''}  (${attempts} attempt${attempts > 1 ? 's' : ''})`,
   );
   console.log(`    corners: ${cornerText}`);
   console.log(`    terrain: ${track.zones.map((z) => `${z.kind} ${Math.round(z.s1 - z.s0)} m`).join(', ') || 'none'}`);
@@ -70,6 +71,6 @@ for (let k = -400; k <= 400; k++) {
   const file = `${DIR}/${date}.json`;
   if (!existsSync(file)) continue;
   const t = JSON.parse(readFileSync(file, 'utf8')) as Track;
-  index[date] = { difficulty: t.settings.difficulty, targetSeconds: t.settings.targetSeconds, botTime: t.bot.time, twist: t.settings.twist };
+  index[date] = { difficulty: t.settings.difficulty, targetSeconds: t.settings.targetSeconds, botTime: t.bot.time, twist: weatherLabel(weatherOf(t)) || 'none' };
 }
 writeFileSync(`${DIR}/index.json`, JSON.stringify({ dates: Object.keys(index).sort(), tracks: index }, null, 1));

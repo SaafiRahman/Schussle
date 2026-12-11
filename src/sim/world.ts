@@ -433,6 +433,7 @@ export function createWorld(track: Track): World {
     jumpHeight(track.jumps, x, z, out);
   };
 
+  const powder = track.powder ?? [];
   const snowAt = (x: number, z: number): SnowKind => {
     const c = corridor(x, z);
     if (c.d > HW) return 'powder';
@@ -441,6 +442,10 @@ export function createWorld(track: Track): World {
       // Tree run: a packed line down the middle, powder towards the trees.
       if (sc.kind === 'trees') return Math.abs(c.e) <= sc.halfWidth * 0.5 ? 'groomed' : 'powder';
       return 'groomed';
+    }
+    // Fresh snow (snowy days): powder on one side of the piste, a groomed lane left open.
+    for (const p of powder) {
+      if (c.s >= p.s0 && c.s <= p.s1 && c.e * p.side >= p.from * (hasZones ? zones.halfWidth(c.s) : HW)) return 'powder';
     }
     for (const ice of track.ice) if (c.s >= ice.s0 && c.s <= ice.s1) return 'ice';
     return 'groomed';

@@ -6,7 +6,7 @@
 // polyline sampled by arc length. Shortcuts are straight lines cutting corners.
 import { GEN } from './genConfig.ts';
 import { CAUTION_LEVELS, planLine, runBot, runBotClean } from './bot.ts';
-import type { CornerKind, EdgeSection, Gate, IceZone, Jump, Line, Obstacle, Polyline, Section, Shortcut, ShortcutKind, TerrainZone, Track, Twist, ZoneKind } from '../track/types.ts';
+import type { PowderPatch, Weather, CornerKind, EdgeSection, Gate, IceZone, Jump, Line, Obstacle, Polyline, Section, Shortcut, ShortcutKind, TerrainZone, Track, Twist, ZoneKind } from '../track/types.ts';
 import { atan2, cos, hashString, mulberry32, sin } from '../sim/math.ts';
 import { ZONE_BLEND, createWorld, newHit, polyAt, polyLength } from '../sim/world.ts';
 
@@ -144,6 +144,16 @@ function lineAt(path: Polyline, s: number, half: number): Line {
   return { x: r2(p.x), z: r2(p.z), dx: r4(p.dx), dz: r4(p.dz), half };
 }
 
+/** The day's weather, from the date alone (the same whatever reroll is picked). */
+function pickWeather(date: string, diff: number, chaos: boolean): Weather {
+  const W = GEN.weather;
+  const r = mulberry32(hashString(`${date}:weather`));
+  if (chaos) return { ...W.chaos[Math.floor(r() * W.chaos.length) % W.chaos.length] };
+  const snow = r() < W.snowChance;
+  const blizzard = snow && r() < W.blizzardChance[0] + (W.blizzardChance[1] - W.blizzardChance[0]) * diff;
+  return { snowfall: blizzard ? 'blizzard' : snow ? 'snow' : 'none', fog: r() < W.fogChance, night: r() < W.nightChance };
+}
+
 export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track {
   const seed = hashString(date);
   const rand = mulberry32(seed ^ Math.imul(reroll + 1, 0x9e3779b1));
@@ -153,7 +163,9 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
   const diff = day.difficulty;
   const byDiff = (pair: number[]) => pair[0] + (pair[1] - pair[0]) * diff;
   const chaos = day.twist === 'chaos';
-  const twist: Twist = chaos ? (rand() < 0.5 ? 'fog' : 'night') : 'none';
+  if (chaos) rand(); // (generator ≤ 11 drew the chaos twist here; kept so courses stay the same)
+  const weather = pickWeather(date, diff, chaos);
+  const twist: Twist = weather.night ? 'night' : weather.fog || weather.snowfall === 'blizzard' ? 'fog' : 'none'; // for old readers
   const targetSeconds = Math.round((day.seconds + between(-1, 1) * GEN.secondsJitter) * 10) / 10;
   const courseLength = targetSeconds * GEN.expectedSpeed * lengthScale;
 
@@ -391,6 +403,24 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     ice.push({ s0, s1: s0 + len });
   }
 
+  // --- Fresh snow on snowy days: powder patches on one side of the piste. Their own random
+  // stream, so the course itself is the same as on a clear day.
+  const powder: PowderPatch[] = [];
+  if (weather.snowfall !== 'none') {
+    const P = GEN.weather.powder;
+    const prand = mulberry32((seed ^ 0x2c1b3c6d) ^ Math.imul(reroll + 1, 0x85ebca6b));
+    const pick = (a: number, b: number) => a + (b - a) * prand();
+    const [lo, hi] = P.count[weather.snowfall];
+    const n = Math.round(pick(lo, hi));
+    for (let k = 0; k < n * 4 && powder.length < n; k++) {
+      const len = Math.round(pick(P.length[0], P.length[1]));
+      const s0 = Math.round(pick(startS + P.clearStart, finishS - P.clearStart - len));
+      if (powder.some((p) => s0 < p.s1 + 20 && s0 + len > p.s0 - 20)) continue; // keep patches apart
+      powder.push({ s0, s1: s0 + len, side: prand() < 0.5 ? -1 : 1, from: Math.round(pick(P.from[0], P.from[1]) * 100) / 100 });
+    }
+    powder.sort((a, b) => a.s0 - b.s0);
+  }
+
   // --- Split lines.
   const lineHalf = HW + 12;
   const splitCount = targetSeconds > GEN.splits.threeAbove ? 3 : targetSeconds > GEN.splits.twoAbove ? 2 : 1;
@@ -456,7 +486,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     date,
     seed,
     reroll,
-    settings: { weekday, difficulty: diff, targetSeconds, twist },
+    settings: { weekday, difficulty: diff, targetSeconds, twist, weather },
     terrain: {
       seed: seed & 0x7fffffff,
       grade: r2(byDiff(T.grade) * 1000) / 1000,
@@ -489,6 +519,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     shortcuts,
     obstacles: [],
     ice,
+    powder,
     checkpoints,
     edges: walled,
     zones,

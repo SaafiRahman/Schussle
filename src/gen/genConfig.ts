@@ -4,11 +4,11 @@
 // "easy"/"hard" pairs are blended by the day's difficulty (0 … 1).
 
 export const GEN = {
-  version: 11, // 11: every gate is mandatory (no penalties): one per ~5 s, none beside shortcuts, a gate before each split and after each rejoin. 10: 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
+  version: 12, // 12: weather (snow, blizzard, fog, night, combined) + powder patches on snowy days; courses unchanged. 11: every gate is mandatory (no penalties): one per ~5 s, none beside shortcuts, a gate before each split and after each rejoin. 10: 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
 
   // Day settings by weekday (0 = Sunday … 6 = Saturday). seconds = target run length.
   weekdays: [
-    { difficulty: 0.6, seconds: 36, twist: 'chaos' }, // Sunday: chaos day (fog, extra ice)
+    { difficulty: 0.6, seconds: 36, twist: 'chaos' }, // Sunday: chaos day (heavy weather, extra ice)
     { difficulty: 0.1, seconds: 26, twist: 'none' }, // Monday: easiest
     { difficulty: 0.25, seconds: 30, twist: 'none' },
     { difficulty: 0.4, seconds: 34, twist: 'none' },
@@ -142,6 +142,29 @@ export const GEN = {
     shoulder: [14, 5], // [easy, hard] metres of off-piste snow between the piste and the edge
     dropDepth: 70, // how far the ground falls past the edge (m)
     startSafe: 60, // the first metres after the start always have exactly one drop
+  },
+
+  // Weather, picked from the date only (rerolls keep it). Snowfall and fog change what you can
+  // see; snowy days also get powder patches on the piste. Handling is never changed.
+  weather: {
+    snowChance: 0.3, // chance of snowfall on a normal day
+    blizzardChance: [0, 0.4], // [easy, hard] chance that a snowy day is a blizzard
+    fogChance: 0.12, // chance of fog (can come with snow)
+    nightChance: 0.07, // chance of a night run (can come with anything)
+    // Sunday chaos: one of these, equally likely.
+    chaos: [
+      { snowfall: 'blizzard', fog: false, night: false },
+      { snowfall: 'snow', fog: true, night: false },
+      { snowfall: 'snow', fog: false, night: true },
+      { snowfall: 'blizzard', fog: false, night: true },
+      { snowfall: 'none', fog: true, night: true },
+    ] as const,
+    powder: {
+      count: { snow: [1, 3], blizzard: [3, 5] }, // patches on the piste [min, max]
+      length: [40, 90], // metres along the route
+      from: [-0.2, 0.35], // where powder starts across the piste (fraction of half width; groomed lane on the other side)
+      clearStart: 60, // none this close to the start or finish
+    },
   },
 
   ice: {

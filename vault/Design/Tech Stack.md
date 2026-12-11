@@ -6,7 +6,10 @@ updated: 2026-12-08
 
 - **Three.js** + **TypeScript** + **Vite**
 - **Custom movement physics** (no physics engine): skier moves over a heightmap with our own math. See [[Determinism]].
-- **Supabase** for leaderboard and run storage (Milestone 5, not before).
+- **Supabase** for leaderboard and run storage. Project `Schussle` (URL `https://cfjevgajijccnodwqbqf.supabase.co`, publishable key in `src/net/online.ts`; both public by design). `@supabase/supabase-js` is lazy-loaded (own ~57 KB gz chunk) after the game starts. Database: `supabase/schema.sql` (paste into the SQL editor; safe to re-run).
+  - Anonymous sign-in on first visit; tables `profiles` (name, unique case-insensitive) and `runs` (best per player per day+track, with RLE inputs). RLS on and no direct table access: only the functions `my_name`, `set_name`, `submit_run`, `board` (security definer) for signed-in users.
+  - Server rules: name trimmed/squeezed/NFC-normalized, 3–16 chars of English + accented Latin letters, digits, space, `_ . -`, at least 2 letters/digits; word filter (`is_bad_name`, same lists as `src/net/names.ts`) after removing accents (`fold_name`); unique ignoring case and accents; runs only for today's Eastern date (+15 min grace), 5–900 s, ticks must match the time, keeps the faster run.
+  - Runs are keyed by `track` = `seed.reroll.generatorVersion`, so a regenerated mountain gets a fresh board.
 - Static site deploy (Vercel, Netlify or Cloudflare Pages).
 - Free CC0 low-poly assets to start (Kenney, Quaternius). Toon look via `MeshToonMaterial` + outlines.
 

@@ -175,3 +175,21 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-10: Missed gate voids the run; Backspace = back to last gate
 - **Decision:** missing a gate no longer teleports you (user: it felt wrong). The run is marked void with a banner; you can keep skiing, but the finish shows VOID and isn't saved. New control **Backspace** (touch: ⚑ button) puts you just past the last gate passed, any time, clock running; it clears the void. It's a recorded input bit (`INPUT.RESPAWN`) so replays reproduce it. The next gate stands out (1.5× flags, solid line, bobbing yellow arrow, red when void).
 - **Options:** auto send-back (previous version, rejected by the user); respawn at split checkpoints (too far apart with 1–3 per run, so gates act as the checkpoints).
+
+## 2026-12-10: Daily reset at midnight Eastern; display names filtered
+- **Decision:** the day rolls over at midnight US Eastern time (America/New_York, follows daylight saving: 05:00 UTC in winter, 04:00 UTC in summer). Everyone worldwide plays the same track until then. Display names go through a basic offensive-word filter.
+- **Options:** midnight Pacific, midnight UTC (user chose Eastern). Until now the game used the player's local date.
+
+## 2026-12-10: Accounts: anonymous first, optional sign-up later
+- **Decision:** no forced sign-up. On first visit the game quietly creates a Supabase **anonymous account**; the player only picks a display name. Runs (and later cosmetics/coins) belong to that account. When the shop arrives, a "Save your progress" button upgrades the same account to email/Google so nothing is lost; real-money purchases will require that upgraded account.
+- **Options:** forced sign-up (hurts the tap-from-TikTok-and-play hook); random device ID only (would need a migration once accounts exist, and gives the database no real identity to check). Downside accepted: until upgraded, clearing browser data or switching device loses progress.
+
+## 2026-12-10: Renamed Skidle → Schussle
+- **Decision:** the game is now called **Schussle** (from "schuss", skiing straight downhill fast). Changed: page title, package name, CLAUDE.md, vault. Kept on purpose: localStorage keys (`skidle.*`, so saved bests/ghosts/settings survive), model and file names (`skidle_rig.glb`, art scripts), the debug global `window.skidle`, and the local repo folder. The user renamed the GitHub repo to `SaafiRahman/Schussle` the same day; the local remote now points there.
+
+## 2026-12-10: Leaderboard design (Milestone 5)
+- **Decision:** players are asked for a name only after their first valid finish (not before playing). Only your best per day is stored (with its inputs, for replays and the overlay video); a best is posted when set and retried later if offline. The board shows the top 100 plus your own row; the finish screen shows "Today: #N of M". Ties go to whoever set the time first. Supabase's library is lazy-loaded so the first run isn't slowed. No server-side replay verification yet (out of weekend scope).
+
+## 2026-12-10: Weather is visual + fresh snow, never handling
+- **Decision:** new weather: snowing, blizzard, fog, night, in combinations (e.g. snow + fog, blizzard + night). Weather changes what you see (falling snow, sky, light, view distance; blizzard ~10–115 m) and, on snowy days, the generator adds **powder patches** on one side of the piste (a groomed lane stays open). The skier's handling never changes. Weather comes from the date only (rerolls keep it) and uses its own random stream, so courses are identical to generator 11. Sunday chaos picks one heavy combination.
+- **Options:** weather changing handling directly (more slide, slower, wind push): rejected, it makes players relearn the feel every few days. Wind gusts kept as a possible later Sunday twist.
