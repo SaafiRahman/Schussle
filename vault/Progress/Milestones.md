@@ -16,4 +16,4 @@ Build in order, one per session if possible. Stop at the end of each, summarize,
 | 6 | **Overlay video page**: `/replay` loads a date's top N, simulates all at once, colored trails at 1080×1920, winner glows, top 3 named, crash graveyard; record via `captureStream()` + `MediaRecorder` or Playwright. | todo |
 | 7 | **Deploy**. | todo |
 
-Session logs: [[2026-12-08]] (M1 and M2), [[2026-12-10]] (playtest 2 fixes).
+Session logs: [[2026-12-08]] (M1 and M2), [[2026-12-10]] (M2 to M5, UI redesign, customize; committed and pushed 607eefa).

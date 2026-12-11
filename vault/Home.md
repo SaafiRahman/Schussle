@@ -4,7 +4,7 @@ updated: 2026-12-10
 ---
 # Schussle
 
-**Status (2026-12-10):** Milestones 1–5 done. Full UI redesign built (Claude Design turns 9–11, desktop + phone, all screens incl. Customize with free cosmetics) + mountain names, launch/tree/gap physics fixes, natural background mountains and cliffs, new gates/splits/start/finish arches; all **uncommitted**, waiting on the user's playtest. Remaining designs (phone, leaderboard, customize…) come when the user has credits. **Then:** M7 deploy, M6 overlay video. Handoff: end of [[2026-12-10]].
+**Status (2026-12-10, end of day):** Milestones 1–5 done. Full UI redesign built (every screen incl. Customize with free cosmetics), holographic gates, snow kickers, rocky mountains, longer runs (generator v13), camera-at-load fix. **Committed and pushed** (607eefa). Open: user to re-check the camera at GO; run `top_run` SQL in Supabase. **Next:** M7 deploy, then M6 overlay video. Handoff: end of [[2026-12-10]].
 
 A daily downhill ski speedrun game in the browser. One new mountain per day, the same for everyone, with a global leaderboard and a daily TikTok overlay video of the top runs.
 
