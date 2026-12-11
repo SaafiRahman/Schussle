@@ -110,7 +110,6 @@ export const VISUAL = {
   decorSpacing: 7, // metres between chances of edge decoration (saplings, buried pines, scree)
   decorChance: 0.45, // chance per side per step that a decoration is placed
   poleSpacing: 25, // metres between piste-edge marker poles
-  gateMarkerHeight: 7.6, // metres above the snow the arrow over the next gate floats (above the banner)
   gateBannerHeight: 4.6, // metres above the snow to the bottom of a gate's banner (keep clear of the camera, ~4+)
   gatePulseSpeed: 1.6, // pulses per second of the next gate's hologram
   holoOpacity: 0.85, // gate hologram strength (0…1): lower = more see-through
@@ -119,8 +118,11 @@ export const VISUAL = {
   finishHeight: 9, // height of the finish arch (m)
   startHeight: 10, // height of the start arch (m): high enough to stay out of the starting view
   archChaseSpeed: 0.9, // runs per second of the light chase under the finish banner
-  gateMarkerScale: 1.8, // size of that arrow (1 = 1.6 m tall)
-  gateMarkerBobSpeed: 0.8, // bobs per second of that arrow
+  beamHeight: 260, // metres the hologram shaft over the next gate reaches up out of its banner
+  beamRadius: 0.25, // radius (m) of that shaft up close
+  beamWiden: 0.005, // how much wider it gets per metre away from the camera (keeps it visible far off)
+  beamBase: 0.3, // how solid the shaft's middle looks (its edges always glow)
+  beamFogScale: 3, // the shaft fades into fog this many times further away than the rest of the gate
 };
 
 export const SCENERY = {

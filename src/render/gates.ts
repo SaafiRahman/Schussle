@@ -144,9 +144,16 @@ const HOLO_VERT = /* glsl */ `
   varying float vY;
   varying vec2 vUv;
   varying float vDepth;
+  uniform float uWiden;
   void main() {
     vUv = uv;
-    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vec3 p = position;
+    if (uWiden > 0.0) {
+      // Beam: wider the further away it is, so it never thins to a hairline.
+      vec3 axis = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+      p.xz *= 1.0 + distance(cameraPosition, axis) * uWiden;
+    }
+    vec4 wp = modelMatrix * vec4(p, 1.0);
     vY = wp.y;
     vec4 mv = viewMatrix * wp;
     vN = normalize(normalMatrix * normal);
@@ -164,6 +171,8 @@ const HOLO_FRAG = /* glsl */ `
   uniform sampler2D uMap;
   uniform float uUseMap;
   uniform vec2 uFog;
+  uniform float uFogScale;
+  uniform vec2 uFadeY;
   varying vec3 vN;
   varying vec3 vV;
   varying float vY;
@@ -184,8 +193,9 @@ const HOLO_FRAG = /* glsl */ `
       col = mix(uColor, mix(t.rgb, vec3(1.0), 0.15), ink);
       a = mix(0.3 * scan, 0.95, ink) + 0.25 * sweep;
     }
-    float fog = 1.0 - smoothstep(uFog.x, uFog.y, vDepth);
-    gl_FragColor = vec4(col * uGlow, clamp(a * flick, 0.0, 1.0) * uOpacity * fog);
+    float fog = 1.0 - smoothstep(uFog.x * uFogScale, uFog.y * uFogScale, vDepth);
+    float fadeY = 1.0 - smoothstep(uFadeY.x, uFadeY.y, vY);
+    gl_FragColor = vec4(col * uGlow, clamp(a * flick, 0.0, 1.0) * uOpacity * fog * fadeY);
   }`;
 
 /** The shared clock and fog range for every hologram (set once per frame). */
@@ -203,6 +213,9 @@ function holoMaterial(color: number, map: THREE.Texture | null = null, base = 0.
       uUseMap: { value: map ? 1 : 0 },
       uTime: holoShared.uTime,
       uFog: holoShared.uFog,
+      uFogScale: { value: 1 },
+      uFadeY: { value: new THREE.Vector2(1e6, 2e6) }, // world heights over which it fades out (beam only)
+      uWiden: { value: 0 },
     },
     vertexShader: HOLO_VERT,
     fragmentShader: HOLO_FRAG,
@@ -316,6 +329,26 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
   holo.push(panel);
   for (const m of holo) m.renderOrder = 2;
 
+  // Next gate only: the hologram carries on up out of the banner as a tall shaft of light, so you
+  // can see where to go from far away (and through fog).
+  const shaftMat = holoMaterial(base, null, VISUAL.beamBase);
+  shaftMat.uniforms.uWiden.value = VISUAL.beamWiden;
+  shaftMat.uniforms.uFogScale.value = VISUAL.beamFogScale;
+  shaftMat.uniforms.uFadeY.value.set(top + VISUAL.beamHeight * 0.35, top + VISUAL.beamHeight);
+  const shaft = new THREE.Group();
+  shaft.position.set(gate.x, top, gate.z);
+  shaft.rotation.y = heading;
+  const r = VISUAL.beamRadius;
+  // A flared collar where it leaves the banner, then the shaft itself.
+  shaft.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r * 2.8, 1.2, 8, 1, true).translate(0, 0.6, 0), shaftMat));
+  shaft.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, VISUAL.beamHeight, 8, 1, true).translate(0, VISUAL.beamHeight / 2 + 1.2, 0), shaftMat));
+  shaft.children.forEach((m) => {
+    m.renderOrder = 2;
+    m.frustumCulled = false; // the shader widens it with distance
+  });
+  shaft.visible = false;
+  group.add(shaft);
+
   // Dashed line on the snow between the emitters.
   const lineMat = groundMaterial('dash', css(base), 1.2);
   group.add(buildStrip(world, a.x, a.z, b.x, b.z, gate.dx, gate.dz, 0.14, lineMat));
@@ -330,7 +363,7 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
     }
   }
 
-  const mats = [postMat, beamMat, panelMat];
+  const mats = [postMat, beamMat, panelMat, shaftMat];
   let passed = false;
   let isNext = false;
   let passedAt = -1;
@@ -345,6 +378,7 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
       const wasPassed = passed;
       passed = r === GATE_PASSED;
       isNext = next;
+      shaft.visible = next && !passed;
       if (passed && !wasPassed) passedAt = -2; // start the flash on the next tick
       setColor(passed ? LOOK.passed : base);
       panelMat.uniforms.uMap.value = passed ? texPassed : texNum;
@@ -373,16 +407,6 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
       }
     },
   };
-}
-
-/** The yellow arrow that floats over the next gate. */
-export function buildGateMarker(): { group: THREE.Group; setColor: (c: THREE.ColorRepresentation) => void } {
-  const group = new THREE.Group();
-  const mat = toon(LOOK.gateMarker);
-  const head = outlined(new THREE.ConeGeometry(0.75, 1.1, 4).rotateX(Math.PI).translate(0, 0.55, 0), mat, LOOK.outlineThin);
-  const shaft = outlined(new THREE.BoxGeometry(0.45, 0.9, 0.45).translate(0, 1.5, 0), mat, LOOK.outlineThin);
-  group.add(head, shaft);
-  return { group, setColor: (c) => mat.color.set(c) };
 }
 
 // ───────────────────────────── start, splits, finish ─────────────────────────────

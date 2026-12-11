@@ -9,7 +9,7 @@ import { newHit, polyAt, polyLength, type World } from '../sim/world.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
 import { bakeProp, buildRock, buildTree, type BakedProp, type RockKind, type TreeKind } from './props.ts';
 import { buildMountains, mountainColour, scenery } from './mountains.ts';
-import { buildFinish, buildGate, buildGateMarker, buildSplit, buildStart, updateHolograms } from './gates.ts';
+import { buildFinish, buildGate, buildSplit, buildStart, updateHolograms } from './gates.ts';
 
 const STEP = 2.5; // terrain mesh resolution (m)
 const SUB = 3; // mogul-field cells are split SUB × SUB (2.5 m → 0.83 m)
@@ -49,12 +49,8 @@ export function buildWorld(scene: THREE.Scene, world: World): WorldView {
   for (const g of gates) scene.add(g.group);
   let last: number[] = [];
   let lastNext = -1;
-  // Marker over the next gate: a bobbing arrow pointing down at its middle.
-  const marker = buildGateMarker();
-  marker.group.scale.setScalar(VISUAL.gateMarkerScale);
-  scene.add(marker.group);
   return {
-    updateGates(results, next, voided, now) {
+    updateGates(results, next, _voided, now) {
       for (let i = 0; i < gates.length; i++) {
         if (results[i] !== last[i] || (i === next) !== (i === lastNext)) gates[i].setState(results[i], i === next);
       }
@@ -63,14 +59,6 @@ export function buildWorld(scene: THREE.Scene, world: World): WorldView {
       updateHolograms(now, scene.fog instanceof THREE.Fog ? scene.fog : null);
       for (const gv of gates) gv.tick(now);
       for (const a of arches) a.tick(now);
-      const g = t.gates[next];
-      marker.group.visible = g !== undefined;
-      if (g) {
-        const bob = Math.sin(now / 1000 * VISUAL.gateMarkerBobSpeed * Math.PI * 2) * 0.25;
-        marker.group.position.set(g.x, world.height(g.x, g.z) + VISUAL.gateMarkerHeight + bob, g.z);
-        marker.group.rotation.y = now / 1000 * 1.5;
-        marker.setColor(voided ? COLORS.red : LOOK.gateMarker);
-      }
     },
   };
 }

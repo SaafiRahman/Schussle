@@ -21,7 +21,7 @@ export const LOOK = {
   snow: { groomed: 0xffffff, powder: 0xeaf1ff, ice: 0x9fe6ff },
   rockFace: 0x56668a, // cliff faces in the terrain
   patch: 0.05, // how much darker the soft snow patches are (0…1)
-  gateMarker: 0xffd21f, // arrow over the next gate (turns red when the run is void)
+  gateMarker: 0xffd21f, // light beam over the next gate (turns red when the run is void)
   mogulShade: 1.8, // how strongly mogul bumps are shaded light/dark by which way they face the sun
   valley: 0xcfe0ff, // the hazy slope far below the cliffs
   // Objects.
