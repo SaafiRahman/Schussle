@@ -43,3 +43,5 @@ HUD speedometer (speed, acceleration, normal/tuck top-speed marks, peak). Camera
 
 ## Falling off (2026-12-08)
 More than 2.5 m past a cliff edge = you fall: about 1 s, then respawn just past the last gate you reached, pointing along the line at 6 m/s. The timer keeps running. Numbers: `CRASH.fallMargin`, `fallTime`, `respawnSpeed`. Missed gate: +1.5 s (`RACE.missedGatePenalty`).
+
+**Player camera settings (2026-12-12):** distance, height, field of view and shake can be adjusted a little in Settings (`CAMERA.adjust`). Physics are the same for everyone.

@@ -4,7 +4,7 @@ updated: 2026-12-12
 ---
 # Schussle
 
-**Status (2026-12-12):** Milestones 1–5 done. Pre-launch features A–G all built (ghost skins, medals, coins, cases-only shop, 30 titles with mid-run unlocks and coins, profile page; all SQL live in Supabase, pushed by `npm run db`). Fixed cliff-gap resets. Committed and pushed. Skins brief is with the design agent. Server-run replay fixed; tracks through 2027-01-31; SQL pushed by `npm run db`. All committed and pushed. **Next:** new skins are live, 59 prizes in the globe pool ([[Skins Integration]]); globe finishes are done and live in Supabase ([[Cosmetics and Economy]]); M7 deploy, M6 overlay video. Handoff: [[2026-12-11]].
+**Status (2026-12-12):** Milestones 1–5 done. Pre-launch features A–G all built (ghost skins, medals, coins, cases-only shop, 30 titles with mid-run unlocks and coins, profile page; all SQL live in Supabase, pushed by `npm run db`). Fixed cliff-gap resets. Committed and pushed. Skins brief is with the design agent. Server-run replay fixed; tracks through 2027-01-31; SQL pushed by `npm run db`. All committed and pushed. **Next:** new skins are live, 59 prizes in the globe pool ([[Skins Integration]]); globe finishes are done and live in Supabase ([[Cosmetics and Economy]]); **M7 done: live at https://schussle.com**; friends are testing. Added from their feedback: camera settings, title badges, name tags, the next skier's ghost. M6 overlay video is next. Handoff: [[2026-12-11]].
 
 A daily downhill ski speedrun game in the browser. One new mountain per day, the same for everyone, with a global leaderboard and a daily TikTok overlay video of the top runs.
 
@@ -18,7 +18,7 @@ A daily downhill ski speedrun game in the browser. One new mountain per day, the
 
 ## Progress
 - [[Milestones]]: the 7 milestones and their status
-- Devlog: [[2026-12-08]], [[2026-12-10]], [[2026-12-11]]
+- Devlog: [[2026-12-08]], [[2026-12-10]], [[2026-12-11]], [[2026-12-12]]
 
 ## Logs
 - [[Decisions]]: dated decision log

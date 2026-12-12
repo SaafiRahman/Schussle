@@ -301,3 +301,16 @@ Dated log: decision, options considered, why. Newest first.
 - **Options:** a finish repaints the main colour (built first) / a finish only on the secondary parts (chosen).
 - **Decision:** the main colour always stays the player's; the finish replaces the trim colours. Colour and finish are picked separately.
 - **Why:** user: "It should be like a flare, like a little accent, not replacing the full color of it."
+
+## 2026-12-12: Vercel, at schussle.com
+- **Options:** Vercel / Netlify / Cloudflare Pages (no traffic cap).
+- **Decision:** Vercel, deploying from GitHub. Domain **schussle.com** bought at Spaceship (cheaper), keeping Spaceship's nameservers with Vercel's A and CNAME records.
+- **Watch:** free plan has 100 GB a month (very roughly 150,000 first visits) and may not allow selling things; move to Pro before that.
+
+## 2026-12-12: Titles have rarities, and replays show who it is
+- **Decision:** titles use the cosmetics' tiers: 8 common, 9 rare, 8 epic, 5 legendary (Unstoppable, Golden Touch, Champion, Dynasty, Collector). The tier only sets the look. Name and title float over the skier in replays and over #1's ghost.
+- **Why:** user: "titles should be cooler, especially the rarer ones"; tiers were set by how hard the title is to earn.
+
+## 2026-12-12: Two ghosts: your best and the next skier up
+- **Decision:** every run shows your own best and the skier directly ahead of you on the leaderboard, picked automatically; each can be switched off.
+- **Why:** user's idea: there's always a reachable next target, not only yourself or #1.
