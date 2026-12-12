@@ -10,3 +10,11 @@ vault/.obsidian/cache
 # Blender backup files
 *.blend1
 *.blend2
+.shots/
+
+# Skins brief: copies of files tracked elsewhere (art/skier, art/blender, public/models); the zip bundles them
+art/skins_brief/current_models/
+art/skins_brief/references/
+art/skins_brief/skidle_skier.blend
+art/skins_brief/skidle_spec.json
+art/skins_brief/build_skidle.py

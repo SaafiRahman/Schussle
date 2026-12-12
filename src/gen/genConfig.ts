@@ -189,4 +189,14 @@ export const GEN = {
     repairRounds: 3, // times a missed gate may be moved towards the bot's line before rerolling
     repairShare: 0.5, // how far (share of the gap) a missed gate moves towards where the bot crossed
   },
+
+  // Medal times, from the bot. Gold = the bot's time on its fastest line (main route with every
+  // shortcut it can ski cleanly), plus a share of what the shortcuts save, so gold doesn't demand
+  // nailing every shortcut. No shortcuts: gold = the bot's time. Silver and bronze are steps above gold.
+  medals: {
+    shortcutAllowance: 0.35, // share of the shortcuts' total saving added back onto gold
+    silver: 1.12, // × gold
+    bronze: 1.3, // × gold
+    round: 0.1, // medal times are rounded up to this (s)
+  },
 };

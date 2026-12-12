@@ -8,6 +8,7 @@ export const SIM = {
 export const SKI = {
   downhillAccel: 15, // m/s² of push when pointing straight down a slope of refGrade
   refGrade: 0.3, // slope (drop per metre) at which downhillAccel applies; steeper pushes more
+  maxPushGrade: 1.2, // steepest slope (rise per metre) that can push you; cliff faces are far steeper (the bot never skis above ~1.03)
   drag: 0.014, // air drag coefficient (decel = drag × speed²); sets normal top speed ≈ 32 m/s
   tuckAccelMul: 1.1, // tuck multiplies downhill push by this
   tuckDragMul: 0.65, // tuck multiplies drag by this (≈30% higher top speed)
@@ -60,6 +61,7 @@ export const AIR = {
   boostDragMul: 0.4, // drag multiplier right after a boosted landing (1 = no carry, lower = boost lasts longer)
   maxClimbSlope: 0.5, // steepest slope (rise per metre) that can launch you upward; steeper steps and walls give no launch (kicker lips are ≤ 0.31)
   climbSlack: 1.5, // m/s of extra upward speed allowed over what the slope gives (bumps, rounding)
+  maxNaturalLaunch: 4, // m/s: most upward speed you can leave the snow with anywhere but a kicker (natural rollers hop you ≤ ~1.2); stops wall and cliff-side launches
 };
 
 export const GATES = {
@@ -73,6 +75,8 @@ export const CRASH = {
   tumbleDecel: 12, // m/s² slowdown while tumbling
   fenceMargin: 15, // metres past the valley walls where an invisible fence stops you
   fallMargin: 2.5, // metres past a cliff edge where you're committed to falling off
+  dropDepth: 4, // past an edge, the ground must be this far below the nearest piste to count as falling off (m)
+  maxAirLook: 2, // seconds of flight projected ahead to see where you'd land when over a drop
   airFallDepth: 3, // in the air over a drop you only fall once you're this far below the nearest piste (lets jumps clear gaps)
   treeHitHeight: 1, // tree hitbox is a cone this × the tree height tall (1 = obstacle height, 6 m)
   treeTipShrink: 0.6, // how much of the skier's own radius is dropped near the tree top (0 = none, 1 = all)
@@ -81,6 +85,10 @@ export const CRASH = {
 };
 
 export const CAMERA = {
+  // Shots: the camera glides between screens (menu close-up, chase, Customize, Profile).
+  glideTime: 1.0, // seconds for the camera to glide from one shot to the next (Ski it waits for it before the 3-2-1)
+  menuAngle: 0.45, // menu close-up: angle round the skier (radians; 0 = straight at their face)
+  menuFill: 0.85, // menu close-up: share of the empty area's height the skier fills
   vertLag: 0.12, // seconds: camera height and look point follow the skier's height this smoothly (hides bump jitter)
   distMin: 6.5, // distance behind the skier at standstill
   distMax: 9.5, // distance behind at speedForMax
@@ -190,6 +198,7 @@ export const TRACKS = {
 export const GHOST = {
   color: 0x2f9dff, // tint of the see-through ghost skier and its line (strong blue: pale tints vanish against snow)
   opacity: 0.55, // how solid the ghost looks (0 … 1)
+  skinTint: 0.2, // how far a ghost's outfit colours are pulled towards the ghost blue (0 = its own colours, 1 = all blue)
   fadeNear: 1.5, // metres: closer than this to you, the ghost is at its faintest
   fadeFar: 5, // metres: further than this, the ghost is at full opacity
   closeOpacity: 0.25, // share of its opacity the ghost keeps when right on top of you
@@ -197,6 +206,28 @@ export const GHOST = {
   trailWidth: 0.1, // width (m) of the ghost's line on the snow
   trailOpacity: 0.55, // how visible the ghost's line is (0 … 1)
   gapEvery: 0.1, // seconds between live gap readout updates (steadier to read than every frame)
+};
+
+export const MEDAL_REVEAL = {
+  slamTime: 620, // ms for the medal to spin in and slam down
+  holdTime: 1700, // ms it stays at the centre after landing before flying to its slot (any key skips)
+  flyTime: 450, // ms to fly into the medal row
+  skipGrace: 700, // ms after the finish before Space/Enter/Esc can skip it (racing keys never do)
+  sparks: 18, // sparks bursting out on impact
+  sparkReach: 230, // px the sparks fly
+  timeScale: 1, // slows the whole reveal down (e.g. 10) to check it frame by frame
+};
+
+/** Coins flying into the counter when rewards are paid (ms / px). */
+export const COIN_FX = {
+  chipGap: 500, // between reward chips popping in
+  coinGap: 55, // between coins leaving one chip
+  flyTime: 1050, // one coin's whole trip (pop out, hang, swoop)
+  burst: 46, // how far coins pop out of the chip
+  arc: 90, // how high the swoop curves above the straight line
+  coinsPer: 10, // one flying coin per this many coins…
+  minCoins: 3, // …but at least this many per reward
+  maxCoins: 10, // …and at most this many
 };
 
 export const COUNTDOWN = {
@@ -250,12 +281,29 @@ export const HUD = {
 
 export const UI = {
   dayOne: '2026-12-07', // the date shown as "Day 1" on the menu (move it to launch day if you like)
-  difficultyLabels: ['EASY', 'MEDIUM', 'TRICKY', 'HARD', 'EXPERT'], // one per pip (difficulty 0…1 split into 5)
+  // Difficulty badge: one level per pip. Mon–Sat: the day's difficulty (0…1) split into the first 5;
+  // Sunday is always the 6th, CHAOS. Colour per level, green (easy) to red (expert), chaos purple.
+  boardCloseTime: 0.28, // seconds the leaderboard takes to slide out when closed
+  difficultyLabels: ['EASY', 'MEDIUM', 'TRICKY', 'HARD', 'EXPERT', 'CHAOS'],
+  difficultyColours: ['#1fae55', '#7cbf2a', '#e2a400', '#f2760a', '#e2332b', '#9b2fd0'],
   splitToastTime: 2.5, // seconds the split pop-up stays
   popupTime: 1.4, // seconds the jump boost / shortcut pop-up stays
 };
 
 // Customize screen and cosmetics (looks only: never touch the simulation).
+/** Cases: the only way to get skins (coins only, never real money). Every item except the starter
+ * outfit is in the pool. Colours are always free. After changing these, run npm run shop:sql and
+ * paste supabase/shop.sql into Supabase so the server rolls the same way. */
+export const CASES = {
+  price: 150, // coins per case
+  odds: { common: 60, rare: 30, epic: 9, legendary: 1 }, // relative weights (a rarity with no items yet is skipped)
+  refund: { common: 30, rare: 60, epic: 120, legendary: 300 }, // coins back for a duplicate
+  pity: 10, // epic or better guaranteed at least once every this many cases
+  shakeTime: 1500, // ms the snow globe shakes before it first cracks
+  crackGap: 600, // ms between cracks, and from the last crack to the burst
+  cracks: 3, // cracks before the globe bursts
+};
+
 export const COSMETICS = {
   previewFill: 0.78, // how much of the preview area's height the skier fills (camera distance follows)
   previewSkierHeight: 1.9, // height (m) framed as "the skier", incl. skis and poles

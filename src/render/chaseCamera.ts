@@ -15,6 +15,7 @@ export class ChaseCamera {
   private readonly base = new THREE.Vector3(); // camera position before shake
   private trauma = 0; // 0 … 1, decays; shake offset grows with trauma²
   private shakeTime = 0;
+  private fovNow = CAMERA.fovMin;
 
   private readonly world: World;
 
@@ -33,9 +34,18 @@ export class ChaseCamera {
     this.base.copy(this.target);
     this.camera.position.copy(this.target);
     this.trauma = 0;
-    this.camera.fov = CAMERA.fovMin * this.fovMul();
+    this.fovNow = CAMERA.fovMin * this.fovMul();
+    this.camera.fov = this.fovNow;
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(this.look);
+  }
+
+  /** Where the camera looks (world space), and its field of view, after the last update. */
+  get lookPoint(): THREE.Vector3 {
+    return this.look;
+  }
+  get fov(): number {
+    return this.fovNow;
   }
 
   /** Add camera shake (landings, crashes). amount 0 … 1, adds up to a max of 1. */
@@ -89,7 +99,8 @@ export class ChaseCamera {
 
     const t = Math.min(speed / CAMERA.speedForMax, 1);
     const fov = Math.min(CAMERA.fovCap, (CAMERA.fovMin + (CAMERA.fovMax - CAMERA.fovMin) * t) * this.fovMul());
-    this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-dt / CAMERA.fovLag));
+    this.fovNow += (fov - this.fovNow) * (1 - Math.exp(-dt / CAMERA.fovLag));
+    this.camera.fov = this.fovNow;
     this.camera.updateProjectionMatrix();
     this.look.y += oy * 0.5; // tilt with the shake too, so it reads as a jolt not a slide
     this.camera.lookAt(this.look);

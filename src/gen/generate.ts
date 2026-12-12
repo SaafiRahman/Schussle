@@ -7,6 +7,7 @@
 import { GEN } from './genConfig.ts';
 import { mountainName } from '../track/names.ts';
 import { CAUTION_LEVELS, planLine, runBot, runBotClean } from './bot.ts';
+import { medalTimes } from './medals.ts';
 import type { PowderPatch, Weather, CornerKind, EdgeSection, Gate, IceZone, Jump, Line, Obstacle, Polyline, Section, Shortcut, ShortcutKind, TerrainZone, Track, Twist, ZoneKind } from '../track/types.ts';
 import { atan2, cos, hashString, mulberry32, sin } from '../sim/math.ts';
 import { ZONE_BLEND, createWorld, newHit, polyAt, polyLength } from '../sim/world.ts';
@@ -749,9 +750,11 @@ export function generateValidated(date: string, firstReroll = 0): Validation {
         // Every shortcut must be skiable cleanly and actually save time.
         const notes: string[] = [];
         let shortcutsOk = true;
+        const saves: number[] = [];
         track.shortcuts.forEach((sc, i) => {
           const r = runBotClean(createWorld(track), B.maxSeconds * 2, i);
           const save = res.time - r.time;
+          saves.push(save);
           const clean = r.clean;
           if (!clean || save < B.shortcutMinSave) shortcutsOk = false;
           const how = !r.finished ? 'bot did not finish' : !clean ? `bot crashed ${r.state.crashes}×, fell ${r.state.falls}×, missed ${r.state.missed}` : `saves ${save.toFixed(2)} s`;
@@ -762,6 +765,7 @@ export function generateValidated(date: string, firstReroll = 0): Validation {
           break;
         }
         track.bot = { time: Math.round(res.time * 1000) / 1000, gates: track.gates.length };
+        track.medals = medalTimes(res.time, saves);
         log.push(...notes);
         return { track, attempts: reroll - firstReroll + 1, log };
       }

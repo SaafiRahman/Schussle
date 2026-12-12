@@ -163,10 +163,21 @@ export function crossLine(l: Line, x0: number, z0: number, x1: number, z1: numbe
 class PathIndex {
   private readonly cells = new Map<number, number[]>();
   readonly p: Polyline;
+  // Cell range that holds any samples: rings outside it are empty and skipped.
+  private minCx = Infinity;
+  private maxCx = -Infinity;
+  private minCz = Infinity;
+  private maxCz = -Infinity;
   constructor(p: Polyline) {
     this.p = p;
     for (let i = 0; i < p.x.length; i++) {
-      const k = this.key(Math.floor(p.x[i] / PATH_CELL), Math.floor(p.z[i] / PATH_CELL));
+      const cx = Math.floor(p.x[i] / PATH_CELL);
+      const cz = Math.floor(p.z[i] / PATH_CELL);
+      this.minCx = Math.min(this.minCx, cx);
+      this.maxCx = Math.max(this.maxCx, cx);
+      this.minCz = Math.min(this.minCz, cz);
+      this.maxCz = Math.max(this.maxCz, cz);
+      const k = this.key(cx, cz);
       let list = this.cells.get(k);
       if (!list) this.cells.set(k, (list = []));
       list.push(i);
@@ -181,24 +192,35 @@ class PathIndex {
     const p = this.p;
     const cx = Math.floor(x / PATH_CELL);
     const cz = Math.floor(z / PATH_CELL);
-    const maxRing = Math.ceil(maxDist / PATH_CELL) + 1;
+    // Rings closer than the sample area, or past its far side, hold nothing.
+    const firstRing = Math.max(0, this.minCx - cx, cx - this.maxCx, this.minCz - cz, cz - this.maxCz);
+    const maxRing = Math.min(Math.ceil(maxDist / PATH_CELL) + 1, Math.max(cx - this.minCx, this.maxCx - cx, cz - this.minCz, this.maxCz - cz));
     let best = -1;
     let bestD2 = maxDist * maxDist;
-    for (let r = 0; r <= maxRing; r++) {
-      for (let i = -r; i <= r; i++) {
-        for (let j = -r; j <= r; j++) {
-          if (Math.abs(i) !== r && Math.abs(j) !== r) continue; // ring only
-          const list = this.cells.get(this.key(cx + i, cz + j));
-          if (!list) continue;
-          for (const k of list) {
-            const ddx = p.x[k] - x;
-            const ddz = p.z[k] - z;
-            const d2 = ddx * ddx + ddz * ddz;
-            if (d2 < bestD2 || (d2 === bestD2 && k < best)) {
-              bestD2 = d2;
-              best = k;
-            }
-          }
+    const visit = (i: number, j: number) => {
+      const list = this.cells.get(this.key(cx + i, cz + j));
+      if (!list) return;
+      for (const k of list) {
+        const ddx = p.x[k] - x;
+        const ddz = p.z[k] - z;
+        const d2 = ddx * ddx + ddz * ddz;
+        if (d2 < bestD2 || (d2 === bestD2 && k < best)) {
+          bestD2 = d2;
+          best = k;
+        }
+      }
+    };
+    for (let r = firstRing; r <= maxRing; r++) {
+      // Only the cells on ring r (walking the whole square made far lookups cost r³).
+      if (r === 0) visit(0, 0);
+      else {
+        for (let i = -r; i <= r; i++) {
+          visit(i, -r);
+          visit(i, r);
+        }
+        for (let j = -r + 1; j < r; j++) {
+          visit(-r, j);
+          visit(r, j);
         }
       }
       // Anything in a further ring is at least r × cell away.

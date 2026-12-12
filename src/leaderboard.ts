@@ -5,15 +5,16 @@
 import { saveBest, type Best } from './best.ts';
 import { NAME_ERRORS, nameProblem, tidyName } from './net/names.ts';
 import * as online from './net/online.ts';
+import { titleName } from './titles.ts';
 import { decodeRLE } from './sim/replay.ts';
 import type { Track } from './track/types.ts';
-import { UI } from './config.ts';
-import { dayNumber } from './track/names.ts';
+import { medalDot, medalFor, medalsOf } from './medals.ts';
 
 export interface TopRun {
   name: string;
   time: number;
   inputs: number[]; // run-length encoded
+  loadout?: unknown; // what they wore (untrusted: pass through cleanLoadout)
 }
 
 export interface LeaderboardUI {
@@ -56,7 +57,10 @@ export function nameCounter(input: HTMLInputElement, count: HTMLElement): void {
   show();
 }
 
-export function setupLeaderboard(track: Track, mountain: string, getBest: () => Best | null): LeaderboardUI {
+/** onCoins: the server paid rewards and/or told us the balance (after posting a run, or when the game opens). */
+export function setupLeaderboard(track: Track, mountain: string, getBest: () => Best | null,
+  onCoins: (rewards: online.Reward[], coins: number | null | undefined) => void = () => {}): LeaderboardUI {
+  const medals = medalsOf(track);
   const day = track.date;
   const trackKey = `${track.seed}.${track.reroll}.${track.generatorVersion}`;
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -101,10 +105,11 @@ export function setupLeaderboard(track: Track, mountain: string, getBest: () => 
   async function postBest(): Promise<online.Standing | null> {
     const best = getBest();
     if (best?.inputs && !best.posted) {
-      const st = await online.submitRun(day, trackKey, best.time, decodeRLE(best.inputs).length, best.inputs);
+      const st = await online.submitRun(day, trackKey, best.time, decodeRLE(best.inputs).length, best.inputs, best.loadout, medals);
       if (st) {
         best.posted = true;
         saveBest(track, best);
+        onCoins(st.rewards ?? [], st.coins);
       }
       return st;
     }
@@ -125,7 +130,7 @@ export function setupLeaderboard(track: Track, mountain: string, getBest: () => 
 
   async function render(): Promise<void> {
     closeRename();
-    el.day.textContent = `${live() ? 'TODAY' : 'PAST DAY'} · DAY ${dayNumber(track.date, UI.dayOne)}`;
+    // (The day line and difficulty badge are copied from the menu's heading, so it doesn't change.)
     el.mountain.textContent = mountain;
     closesText();
     el.list.innerHTML = '<li class="msg">Loading…</li>';
@@ -143,9 +148,9 @@ export function setupLeaderboard(track: Track, mountain: string, getBest: () => 
     el.total.textContent = String(total);
     closesText();
     const first = board.rows[0]?.time;
-    const row = (r: { rank: number; name: string; time: number; me: boolean }) =>
-      `<li class="board-row${r.me ? ' me' : ''}"><span class="rank">${r.rank}</span><span class="name">${esc(r.name)}${r.me ? '<small>YOU</small>' : ''}</span>` +
-      `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${fmt(r.time)}</span></li>`;
+    const row = (r: { rank: number; name: string; title?: string | null; time: number; me: boolean }) =>
+      `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name">${esc(r.name)}${titleName(r.title) ? `<span class="title-tag">${esc(titleName(r.title)!)}</span>` : ''}${r.me ? '<small>YOU</small>' : ''}</span>` +
+      `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}</span></li>`;
     let html = board.rows.map(row).join('');
     const me = board.me;
     if (me.rank !== null && me.time !== null && !board.rows.some((r) => r.me)) html += row({ rank: me.rank, name: n || 'You', time: me.time, me: true });
@@ -188,7 +193,10 @@ export function setupLeaderboard(track: Track, mountain: string, getBest: () => 
   setTimeout(async () => {
     online.warmUp();
     const best = getBest();
-    if (live() && best?.inputs && !best.posted && (await getName())) void postBest();
+    if (live() && best?.inputs && !best.posted && (await getName())) await postBest();
+    // Coins: the balance, and podium rewards for days that have closed since you last played.
+    const settled = await online.settleRewards();
+    if (settled) onCoins(settled.rewards ?? [], settled.coins);
   }, 1500);
 
   return {

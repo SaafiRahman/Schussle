@@ -1,6 +1,6 @@
 // Cosmetics: what the skier wears and how their trail looks. Looks only: nothing here ever reaches
-// the simulation. Every item is free to wear for now (coins and unlocks come later); the data keeps
-// a rarity per item so the shop can slot in without changing the screen.
+// the simulation. Everyone has the starter outfit; every other item only comes from cases (CASES in
+// config.ts; the server keeps the same pool and odds, see scripts/shop-sql.ts).
 import { COSMETICS, TRACKS } from './config.ts';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
@@ -78,6 +78,27 @@ export const CATEGORIES: Category[] = [
 ];
 export const GEAR_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'trail');
 
+/** The shop's name for an item: category.item (e.g. helmet.viking). */
+export const itemKey = (cat: CategoryId, item: string) => `${cat}.${item}`;
+/** Starter items everyone has: the first style in each category, and every head (it's you, not a skin). */
+export function isStarter(cat: CategoryId, item: string): boolean {
+  return cat === 'head' || CATEGORIES.find((c) => c.id === cat)?.items[0].id === item;
+}
+/** True if you have this item (a starter, or one of `owned`, item keys). */
+export function isOwned(cat: CategoryId, item: string, owned: ReadonlySet<string>): boolean {
+  return isStarter(cat, item) || owned.has(itemKey(cat, item));
+}
+export interface PoolItem { cat: Category; item: Item; key: string }
+/** Everything a case can give. */
+export const CASE_POOL: PoolItem[] = CATEGORIES.flatMap((c) => c.items.filter((i) => !isStarter(c.id, i.id)).map((i) => ({ cat: c, item: i, key: itemKey(c.id, i.id) })));
+/** Your loadout with anything you don't own swapped for that category's default. */
+export function ownedOnly(l: Loadout, owned: ReadonlySet<string>): Loadout {
+  const d = defaultLoadout();
+  const out = { ...l };
+  for (const c of CATEGORIES) if (!isOwned(c.id, l[c.id].item, owned)) out[c.id] = { item: d[c.id].item, colour: l[c.id].colour };
+  return out;
+}
+
 export interface Slot { item: string; colour: number | null }
 export type Loadout = Record<CategoryId, Slot>;
 
@@ -88,19 +109,28 @@ export function defaultLoadout(): Loadout {
   return l;
 }
 
-const KEY = 'skidle.loadout';
-export function loadLoadout(): Loadout {
+/** A loadout from untrusted data (storage, another player's run): unknown items and colours
+ * fall back to the defaults. Null if it isn't a loadout at all. */
+export function cleanLoadout(data: unknown): Loadout | null {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const saved = data as Partial<Record<string, Partial<Slot>>>;
   const l = defaultLoadout();
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Loadout>;
-    for (const c of CATEGORIES) {
-      const s = saved[c.id];
-      if (s && c.items.some((i) => i.id === s.item)) l[c.id] = { item: s.item, colour: c.colours.includes(s.colour) ? s.colour : l[c.id].colour };
-    }
-  } catch {
-    /* no storage or bad data: defaults */
+  for (const c of CATEGORIES) {
+    const s = saved[c.id];
+    if (!s || typeof s !== 'object' || !c.items.some((i) => i.id === s.item)) continue;
+    const colour = s.colour === null || typeof s.colour === 'number' ? s.colour : undefined;
+    l[c.id] = { item: s.item!, colour: colour !== undefined && c.colours.includes(colour) ? colour : l[c.id].colour };
   }
   return l;
+}
+
+const KEY = 'skidle.loadout';
+export function loadLoadout(): Loadout {
+  try {
+    return cleanLoadout(JSON.parse(localStorage.getItem(KEY) ?? '{}')) ?? defaultLoadout();
+  } catch {
+    return defaultLoadout(); /* no storage or bad data */
+  }
 }
 export function saveLoadout(l: Loadout): void {
   try {
@@ -110,13 +140,13 @@ export function saveLoadout(l: Loadout): void {
   }
 }
 
-/** A random outfit and trail (the Randomize button). Render-side, so Math.random is fine. */
-export function randomLoadout(): Loadout {
+/** A random outfit and trail from what you own (the Randomize button). Render-side, so Math.random is fine. */
+export function randomLoadout(owned: ReadonlySet<string>): Loadout {
   const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
   const l = {} as Loadout;
   for (const c of CATEGORIES) {
     const colours = c.colours.filter((x) => x !== null);
-    l[c.id] = { item: pick(c.items).id, colour: c.id === 'head' && Math.random() < 0.5 ? null : pick(colours) };
+    l[c.id] = { item: pick(c.items.filter((i) => isOwned(c.id, i.id, owned))).id, colour: c.id === 'head' && Math.random() < 0.5 ? null : pick(colours) };
   }
   return l;
 }
@@ -150,6 +180,21 @@ export function trailPaint(slot: Slot): Paint {
     default:
       return (_d, out) => mix(plain, plain, 0, out);
   }
+}
+
+/**
+ * A trail on a ghost's line. Ghost lines are drawn as see-through colour over the snow, not
+ * multiplied into it, so the pale multiply colours are pushed back to full strength. Classic
+ * (no trail cosmetic) gives null: the ghost's own blue.
+ */
+export function ghostTrailPaint(slot: Slot): Paint | null {
+  if (slot.item === 'classic') return null;
+  const p = trailPaint(slot);
+  const k = 1 / COSMETICS.trailTint;
+  return (d, out) => {
+    p(d, out);
+    for (let i = 0; i < 3; i++) out[i] = Math.max(0, Math.min(1, 1 - (1 - out[i]) * k));
+  };
 }
 
 /** Fully saturated hue (0…1) to rgb. */

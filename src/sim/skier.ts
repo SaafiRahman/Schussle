@@ -188,13 +188,22 @@ export function step(s: SkierState, input: number, world: World): void {
     if (s.falling === 0) respawn(s, world);
     return; // nothing is judged while falling
   }
-  // Past a cliff edge = falling off. In the air you're only falling once you've sunk below the
-  // nearest piste (minus airFallDepth), so a jump across a gap that clears it isn't reset.
-  if (world.beyondEdge(s.x, s.z) > CRASH.fallMargin && (!s.airborne || s.y < pisteLevel(s, world) - CRASH.airFallDepth)) {
-    s.falling = Math.round(CRASH.fallTime * SIM.tickRate);
-    s.falls++;
-    s.tumble = 0;
-    return;
+  // Past a cliff edge = falling off, but only over a real hole: ground more than dropDepth below the
+  // nearest piste. (Behind some edges the valley wall rises again: landing there isn't a fall.)
+  // In the air: once you've sunk below the nearest piste (minus airFallDepth), your flight is
+  // projected ahead, and you only fall if you'd land in a hole (or not within maxAirLook). So a
+  // jump across a gap, or across the inside of a bend onto the next part of the course, isn't reset.
+  if (world.beyondEdge(s.x, s.z) > CRASH.fallMargin) {
+    const piste = pisteLevel(s, world);
+    const off = s.airborne
+      ? s.y < piste - CRASH.airFallDepth && landsInHole(s, world)
+      : world.height(s.x, s.z) < piste - CRASH.dropDepth;
+    if (off) {
+      s.falling = Math.round(CRASH.fallTime * SIM.tickRate);
+      s.falls++;
+      s.tumble = 0;
+      return;
+    }
   }
 
   if (s.tumble > 0) {
@@ -224,6 +233,28 @@ export function step(s: SkierState, input: number, world: World): void {
 
 const pisteHit = newHit();
 /** Height of the course centre nearest to the skier (the level a jump across a gap must hold). */
+/** Off the mountain at (x, z): past an edge, over ground well below the nearest piste. */
+function isHole(x: number, z: number, world: World): boolean {
+  if (world.beyondEdge(x, z) <= CRASH.fallMargin) return false;
+  const near = world.nearRoute(x, z, pisteHit);
+  return world.height(x, z) < world.height(near.x, near.z) - CRASH.dropDepth;
+}
+
+/** Follows your flight (no air drag, so it's exact unless you steer) to where you'd land: true if
+ * that's a hole, or you wouldn't land within CRASH.maxAirLook seconds. */
+function landsInHole(s: SkierState, world: World): boolean {
+  let x = s.x, z = s.z, y = s.y, vy = s.vy;
+  const n = Math.round(CRASH.maxAirLook * SIM.tickRate);
+  for (let k = 0; k < n; k++) {
+    x += s.vx * DT;
+    z += s.vz * DT;
+    vy -= AIR.gravity * DT;
+    y += vy * DT;
+    if (y <= world.height(x, z)) return isHole(x, z, world);
+  }
+  return true;
+}
+
 function pisteLevel(s: SkierState, world: World): number {
   const near = world.nearRoute(s.x, s.z, pisteHit);
   return world.height(near.x, near.z);
@@ -255,9 +286,11 @@ function groundStep(s: SkierState, speed: number, world: World): void {
   let vs = s.vx * nx + s.vz * nz;
   const snow = SNOW[world.snowAt(s.x, s.z)];
 
-  // Slope pushes along the skis by how aligned they are with the fall line.
+  // Slope pushes along the skis by how aligned they are with the fall line. Capped at
+  // SKI.maxPushGrade: at a cliff lip the slope under you is the cliff face (dozens of times
+  // steeper than any piste), which would add 100+ m/s in one tick and catapult you.
   world.gradient(s.x, s.z, grad);
-  const along = -(grad.x * dx + grad.z * dz);
+  const along = clamp(-(grad.x * dx + grad.z * dz), -SKI.maxPushGrade, SKI.maxPushGrade);
   let push = (SKI.downhillAccel * along) / SKI.refGrade;
   if (s.tuck && push * (vf !== 0 ? vf : 1) > 0) push *= SKI.tuckAccelMul; // tuck helps whichever way you're going
   vf += push * DT;
@@ -326,8 +359,12 @@ function verticalStep(s: SkierState, world: World, speed: number, prevX: number,
     // Leave the ground only if it falls away faster than gravity would pull us down. Over
     // bumps the legs soak up part of the upward speed (kickers keep their full launch).
     // In mogul fields the take-off speed is capped: a little hop off each crest.
+    // Off anything but a kicker, the launch is capped at AIR.maxNaturalLaunch: cresting a steep
+    // wall or landing on rising ground beside a cliff mustn't throw you into the sky.
     const m = world.moguls(s.x, s.z);
-    let vy = s.vy > 0 && AIR.absorb > 0 && !world.onKicker(s.x, s.z) ? Math.max(0, s.vy - AIR.absorb) : s.vy;
+    const kicker = world.onKicker(s.x, s.z);
+    let vy = s.vy > 0 && AIR.absorb > 0 && !kicker ? Math.max(0, s.vy - AIR.absorb) : s.vy;
+    if (!kicker) vy = Math.min(vy, AIR.maxNaturalLaunch);
     if (m > 0.5) vy = Math.min(vy, AIR.mogulHop);
     const ballistic = s.y + vy * DT - 0.5 * AIR.gravity * DT * DT;
     if (s.tumble === 0 && ground < ballistic - AIR.stickGap) {
@@ -376,8 +413,8 @@ function verticalStep(s: SkierState, world: World, speed: number, prevX: number,
   const k = !mogul && air >= AIR.boostMinAir ? 1 + Math.min(AIR.maxBoost, AIR.landBoost + AIR.boostPerAirSecond * (air - AIR.boostMinAir)) : 1;
   s.vx *= k;
   s.vz *= k;
-  // Same cap as on the ground: landing on a steep wall mustn't bounce you up its slope.
-  s.vy = Math.min(groundDrop * -speed * k, speed * k * AIR.maxClimbSlope);
+  // Landing on rising ground (a wall) mustn't bounce you back up: you keep at most a small hop.
+  s.vy = Math.min(groundDrop * -speed * k, AIR.maxNaturalLaunch);
   s.landGain = speed * (k - 1);
   s.boostTicks = k > 1 ? Math.round(AIR.boostCarry * SIM.tickRate) : 0;
 }

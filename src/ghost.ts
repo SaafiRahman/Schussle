@@ -6,6 +6,7 @@ import { CRASH, GHOST, SIM } from './config.ts';
 import { DT, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { newHit, type World } from './sim/world.ts';
 import { SkierView } from './render/skierView.ts';
+import { defaultLoadout, ghostTrailPaint, type Loadout } from './cosmetics.ts';
 import { GHOST_TRACKS, SkiTracks } from './render/skiTracks.ts';
 
 /** Replay inputs from the start. Returns the final state (finished = it reached the finish). */
@@ -52,8 +53,12 @@ export class Ghost {
     return this.inputs.length > 0;
   }
 
-  /** Load the inputs of a (verified) run; takes effect from the next reset. */
-  load(inputs: number[]): void {
+  /** Load the inputs of a (verified) run and what its skier wore (null = unknown: plain blue
+   * ghost); takes effect from the next reset. */
+  load(inputs: number[], loadout: Loadout | null = null): void {
+    this.view.wear(loadout ?? defaultLoadout());
+    this.view.setTint(loadout ? GHOST.skinTint : 1);
+    this.trail.setPaint(loadout ? ghostTrailPaint(loadout.trail) : null);
     const world = this.world;
     this.inputs = inputs;
     // Run it once up front to build the progress → time table for the gap readout.

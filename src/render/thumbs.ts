@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { fixPart, loadPart } from './skierView.ts';
 import { LOOK, toon } from './look.ts';
 
-const W = 220;
-const H = 130;
+const W = 440; // twice the card size: the prize shows them big
+const H = 260;
 const cache = new Map<string, Promise<string>>();
 let renderer: THREE.WebGLRenderer | null = null;
 let pending = 0;

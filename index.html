@@ -18,17 +18,24 @@
       <div id="fade-left"></div>
       <div id="fade-top"></div>
       <div id="blur"></div>
+      <!-- Top right on the menu and finish screens: coins, and your name (menu only) -->
+      <div id="corner">
+        <span id="coins" class="pill coin-pill" title="Coins" hidden><i class="coin" aria-hidden="true"></i><b id="coins-n">0</b></span>
+        <button id="menu-name" class="profile-chip glass" type="button" title="Your profile (P)" hidden></button>
+      </div>
 
       <!-- Main menu (9a / 11a) -->
       <section id="menu">
+        <div id="menu-stage"></div>
         <div class="top-row">
           <span class="logo">SCHUSSLE</span>
-          <button id="menu-name" class="pill" type="button" hidden></button>
         </div>
         <div class="title-block">
           <div class="meta"><span id="menu-day" class="eyebrow"></span><span id="menu-diff" class="diff"></span></div>
           <h1 id="menu-mountain" class="mountain"></h1>
           <div id="menu-info" class="info"></div>
+          <div id="menu-medals" class="medals"></div>
+          <div id="menu-rewards" class="rewards"></div>
         </div>
         <div class="dock glass">
           <div class="dock-stats">
@@ -62,6 +69,7 @@
           <div id="void-note" class="touch-only" hidden>Tap ⌫ to go back · run won't count</div>
           <button id="void-back" class="glass" type="button" hidden><kbd>⌫</kbd><span></span></button>
           <div id="flash" class="toast" hidden></div>
+          <div id="title-toast" class="toast" hidden></div>
         </div>
         <div id="race-right">
           <button id="restart" class="keypill" type="button" aria-label="Restart"><kbd>R</kbd><span>Restart</span></button>
@@ -97,7 +105,9 @@
           <div id="finish-label" class="eyebrow"></div>
           <div id="finish-time" class="bigtime"></div>
           <div id="finish-badges" class="badges"></div>
+          <div id="finish-medals" class="medals"></div>
           <div id="finish-note" class="info"></div>
+          <div id="finish-rewards" class="rewards"></div>
         </div>
         <div id="finish-card" class="card side">
           <div class="card-head">SPLITS</div>
@@ -130,7 +140,7 @@
         <button class="back round" type="button" aria-label="Back">←</button>
         <div class="top-row"><span class="logo">SCHUSSLE</span></div>
         <div class="title-block">
-          <div id="board-day" class="eyebrow"></div>
+          <div class="meta"><span id="board-day" class="eyebrow"></span><span id="board-diff" class="diff"></span></div>
           <h1 id="board-mountain" class="mountain"></h1>
           <div class="board-stats">
             <div><span>Skiers today</span><b id="board-total">–</b></div>
@@ -195,10 +205,53 @@
           <div class="custom-head"><h2 id="custom-title"></h2><span id="custom-count"></span></div>
           <div id="custom-items" class="custom-items"></div>
           <div id="custom-colours" class="custom-colours"><span>Colour</span><div id="custom-swatches"></div></div>
+          <div id="custom-buy" class="custom-buy" hidden></div>
         </div>
         <div class="dock glass">
           <button id="custom-cta" class="cta" type="button"><span>SKI IT</span><kbd class="keys">Space</kbd></button>
-          <div class="dock-actions"><button id="custom-random" type="button">Randomize <small class="keys">X</small></button><i class="keys-only"></i><button class="back keys-only" type="button">Back <small>Esc</small></button></div>
+          <div class="dock-actions"><button id="custom-cases" type="button" class="cases-btn">Snow globes <small class="keys">O</small></button><i></i><button id="custom-random" type="button">Randomize <small class="keys">X</small></button><i class="keys-only"></i><button class="back keys-only" type="button">Back <small>Esc</small></button></div>
+        </div>
+      </section>
+
+      <!-- Cases: the shop (every skin comes from a case bought with coins) -->
+      <section id="cases">
+        <button class="back round" type="button" aria-label="Back">←</button>
+        <div class="top-row"><span class="logo">SCHUSSLE</span></div>
+        <div class="title-block cases-title">
+          <span class="eyebrow">Shop</span>
+          <h1 class="mountain">Snow Globes</h1>
+          <div id="cases-note" class="info"></div>
+        </div>
+        <div id="globe" class="globe" aria-hidden="true"><canvas id="globe-canvas"></canvas><div class="globe-flash"></div></div>
+        <div id="cases-card" class="card">
+          <div class="custom-head"><h2>What's inside</h2><span id="cases-count"></span></div>
+          <div id="cases-odds" class="cases-odds"></div>
+          <div id="cases-pool" class="cases-pool"></div>
+        </div>
+        <div class="dock glass">
+          <div class="dock-stats"><div class="stat"><span>Pity</span><b id="cases-pity"></b></div></div>
+          <button id="cases-open" class="cta" type="button"></button>
+          <div class="dock-actions"><button class="back" type="button">Back <small class="keys">Esc</small></button></div>
+        </div>
+        <div id="case-prize" class="case-prize" hidden></div>
+      </section>
+
+      <section id="profile">
+        <button class="back round" type="button" aria-label="Back">←</button>
+        <div class="top-row"><span class="logo">SCHUSSLE</span></div>
+        <div class="title-block">
+          <div id="profile-eyebrow" class="eyebrow"></div>
+          <h1 id="profile-name" class="mountain"></h1>
+          <div id="profile-title"></div>
+        </div>
+        <div id="profile-preview">
+          <div id="profile-trail" class="trail-bar"></div>
+          <span id="profile-trail-label"></span>
+        </div>
+        <div id="profile-card" class="card"></div>
+        <div class="dock glass">
+          <button id="profile-cta" class="cta" type="button"><span>CUSTOMIZE</span><kbd class="keys">C</kbd></button>
+          <div class="dock-actions"><button class="back" type="button">Back <small class="keys">Esc</small></button></div>
         </div>
       </section>
 

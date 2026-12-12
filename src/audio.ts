@@ -205,6 +205,54 @@ export class Sound {
     notes.forEach((f, i) => this.tone(f, 0.22, AUDIO.beep, 'triangle', undefined, i * 0.11));
   }
 
+  /** A coin landing in the counter: a bright two-note ping, a semitone higher each time (i). */
+  coin(i: number): void {
+    const k = 2 ** (Math.min(i, 14) / 12);
+    this.tone(1318 * k, 0.06, AUDIO.beep * 0.32, 'square');
+    this.tone(1976 * k, 0.22, AUDIO.beep * 0.32, 'square', undefined, 0.055);
+  }
+
+  /** A purchase: a register-style ka-ching (thump, then a bright rising pair). */
+  purchase(): void {
+    this.thump(AUDIO.beep * 0.9, 1400, 0.08);
+    [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, i === 3 ? 0.45 : 0.12, AUDIO.beep * 0.4, 'square', undefined, 0.06 + i * 0.07));
+  }
+
+  /** The case reel passing a tile: a short wooden click. */
+  reelTick(): void {
+    this.tone(1800, 0.025, AUDIO.beep * 0.22, 'square');
+    this.thump(AUDIO.beep * 0.25, 2400, 0.02);
+  }
+
+  /** Glass cracking (i = 0, 1, 2…: louder and sharper each time). */
+  crack(i: number): void {
+    const k = 1 + i * 0.35;
+    this.thump(AUDIO.beep * 1.1 * k, 2600, 0.07);
+    this.tone(3600 - i * 350, 0.07, AUDIO.beep * 0.2 * k, 'square', 900);
+    this.tone(5400, 0.14, AUDIO.beep * 0.1, 'sine', undefined, 0.02);
+  }
+
+  /** Glass bursting: a crash, then a shower of tinkles. */
+  shatter(): void {
+    this.thump(AUDIO.beep * 2.2, 1500, 0.35);
+    this.thump(AUDIO.beep * 1.2, 5200, 0.16);
+    for (let i = 0; i < 12; i++) this.tone(2600 + Math.random() * 3600, 0.09, AUDIO.beep * 0.11, 'sine', undefined, 0.03 + Math.random() * 0.55);
+  }
+
+  /** A reward chip popping in. */
+  rewardPop(i: number): void {
+    this.tone(660 * 2 ** (Math.min(i, 6) * 2 / 12), 0.12, AUDIO.beep * 0.45, 'triangle', undefined);
+  }
+
+  /** Medal reveal impact: a metal clang, then a rising chime (grander for better medals). */
+  medal(kind: 'gold' | 'silver' | 'bronze'): void {
+    this.thump(AUDIO.beep * 1.6, 900, 0.25);
+    this.tone(2093, 0.5, AUDIO.beep * 0.5, 'triangle');
+    this.tone(3136, 0.35, AUDIO.beep * 0.25, 'sine');
+    const notes = kind === 'gold' ? [784, 988, 1175, 1568, 1976] : kind === 'silver' ? [659, 831, 988, 1318] : [523, 659, 784, 1046];
+    notes.forEach((f, i) => this.tone(f, i === notes.length - 1 ? 0.7 : 0.2, AUDIO.beep, 'triangle', undefined, 0.12 + i * 0.09));
+  }
+
   private tone(freq: number, dur: number, vol: number, type: OscillatorType, slideTo?: number, delay = 0): void {
     const ctx = this.ctx;
     if (!ctx) return;

@@ -1,0 +1,71 @@
+{
+  "_readme": "Template for new_skins.json. One entry per new item in 'items' (gear) and 'trails'. Shapes use exactly the format of skidle_spec.json, plus 'joint'. Coordinates: metres, Blender axes (Z up, skier faces -Y, +X = skier's left), rest pose, world space. Delete the examples and this note.",
+  "items": [
+    {
+      "slot": "helmet",
+      "id": "crown",
+      "name": "Crown",
+      "rarity": "legendary",
+      "description": "A chunky gold crown band with three jewel spheres; reads clearly from behind.",
+      "set": "Golden",
+      "shapes": [
+        {
+          "name": "helmet",
+          "joint": "neck",
+          "part": "helmet",
+          "color": "#FFD21F",
+          "type": "sphere",
+          "dims": { "r": 0.164 },
+          "location": [0, 0.02, 1.6],
+          "rotation_euler_xyz_deg": [-24.1, 0, 0],
+          "scale": [1, 1.04, 0.84]
+        },
+        {
+          "name": "crown_band",
+          "joint": "neck",
+          "part": "helmet_crown_gold",
+          "color": "#F2B705",
+          "type": "torus",
+          "dims": { "R": 0.15, "r": 0.03 },
+          "location": [0, 0.02, 1.7],
+          "rotation_euler_xyz_deg": [0, 0, 0],
+          "scale": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "slot": "jacket",
+      "id": "puffer",
+      "name": "Puffer",
+      "rarity": "common",
+      "description": "Rounder, wider body for a puffy look.",
+      "arm_splay_deg": 18,
+      "shapes": [
+        { "name": "jacket_body", "joint": "pelvis", "part": "jacket", "color": "#4F8BFF", "type": "pill", "dims": { "r": 0.22, "len": 0.62 }, "location": [0, 0, 1.11], "rotation_euler_xyz_deg": [0, 0, 0], "scale": [1.05, 0.85, 1] },
+        { "name": "sleeve_upper_L", "joint": "shoulder_L", "part": "jacket", "color": "#4F8BFF", "type": "pill", "dims": { "r": 0.075, "len": 0.3 }, "location": [0.218, 0, 1.212], "rotation_euler_xyz_deg": [0, -10.3, 0], "scale": [1, 1, 1] },
+        { "name": "sleeve_upper_R", "joint": "shoulder_R", "part": "jacket", "color": "#4F8BFF", "type": "pill", "dims": { "r": 0.075, "len": 0.3 }, "location": [-0.218, 0, 1.212], "rotation_euler_xyz_deg": [0, 10.3, 0], "scale": [1, 1, 1] },
+        { "name": "sleeve_lower_L", "joint": "elbow_L", "part": "jacket", "color": "#4F8BFF", "type": "pill", "dims": { "r": 0.062, "len": 0.27 }, "location": [0.261, 0, 0.975], "rotation_euler_xyz_deg": [0, -10.3, 0], "scale": [1, 1, 1] },
+        { "name": "sleeve_lower_R", "joint": "elbow_R", "part": "jacket", "color": "#4F8BFF", "type": "pill", "dims": { "r": 0.062, "len": 0.27 }, "location": [-0.261, 0, 0.975], "rotation_euler_xyz_deg": [0, 10.3, 0], "scale": [1, 1, 1] }
+      ]
+    }
+  ],
+  "trails": [
+    {
+      "id": "dash",
+      "name": "Dash",
+      "rarity": "rare",
+      "recolourable": true,
+      "rule": "C = the player's chosen swatch. Repeating every 5 m: 2 m C, 1 m plain groove, 1.5 m C darkened 35 %, 0.5 m plain groove.",
+      "needs_effect": false
+    },
+    {
+      "id": "aurora",
+      "name": "Aurora",
+      "rarity": "legendary",
+      "recolourable": false,
+      "rule": "Hue drifts slowly green -> teal -> violet over 20 m.",
+      "needs_effect": true,
+      "effect": "Faint glowing ribbon floating 0.2 m above the grooves, shimmering; fades out over ~9 m behind the skier."
+    }
+  ]
+}

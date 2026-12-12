@@ -7,8 +7,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 const SUPABASE_URL = 'https://cfjevgajijccnodwqbqf.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_fO3VYOLwLA7ok7ldZBuhsQ_F3TcB1FN';
 
-export type Standing = { rank: number | null; time: number | null; total: number };
-export type BoardRow = { rank: number; name: string; time: number; me: boolean };
+export type Standing = { rank: number | null; time: number | null; total: number; rewards?: Reward[]; coins?: number | null };
+/** A coin reward the server paid (see coin_amount in schema.sql). */
+export type Reward = { reason: string; amount: number; days?: number; day?: string; rank?: number; of?: number; title?: string };
+export type BoardRow = { rank: number; name: string; title?: string | null; time: number; me: boolean };
 export type Board = { rows: BoardRow[]; me: Standing };
 
 let clientP: Promise<SupabaseClient | null> | null = null;
@@ -65,17 +67,94 @@ export async function setName(name: string): Promise<string> {
   return (await rpc<string>('set_name', { p_name: name })) ?? 'offline';
 }
 
-/** Post a run (the server keeps it only if it beats your best for the day). */
-export function submitRun(day: string, track: string, time: number, ticks: number, inputs: number[]): Promise<Standing | null> {
-  return rpc<Standing>('submit_run', { p_day: day, p_track: track, p_time: time, p_ticks: ticks, p_inputs: inputs });
+/** Post a run with what the skier wore and the day's medal times (the server keeps the run only
+ * if it beats your best for the day, and pays its coins). */
+export async function submitRun(day: string, track: string, time: number, ticks: number, inputs: number[], loadout: unknown, medals: unknown): Promise<Standing | null> {
+  const args = { p_day: day, p_track: track, p_time: time, p_ticks: ticks, p_inputs: inputs };
+  return (await rpc<Standing>('submit_run', { ...args, p_loadout: loadout ?? null, p_medals: medals ?? null }))
+    // An older database (schema.sql not re-run yet): post the run with less.
+    ?? (await rpc<Standing>('submit_run', { ...args, p_loadout: loadout ?? null }))
+    ?? rpc<Standing>('submit_run', args);
+}
+
+/** Your coins (null if offline or you haven't picked a name). */
+export function myCoins(): Promise<number | null> {
+  return rpc<number | null>('my_coins');
+}
+
+/** The case items you own (item keys, e.g. helmet.viking) and your pity count. Null if offline. */
+export function myShop(): Promise<{ items: string[]; pity: number | null } | null> {
+  return rpc('my_shop');
+}
+
+/** Open a case (the server rolls and pays). error: 'coins' (not enough), 'name' (pick a name first), 'empty'. */
+export type CaseResult =
+  | { ok: true; item: string; rarity: string; duplicate: boolean; refund: number; coins: number; pity: number }
+  | { ok: false; error: string; coins: number | null };
+export function openCase(): Promise<CaseResult | null> {
+  return rpc<CaseResult>('open_case');
+}
+
+/** Your title stats, the titles you've earned (ids) and the one you show. */
+export function myTitles(): Promise<{ stats: Record<string, number>; earned: string[]; title: string | null; found?: string[] } | null> {
+  return rpc('my_titles');
+}
+
+/** Show a title (null = none). Only an earned one. */
+export function setTitle(id: string | null): Promise<{ ok: boolean; error?: string } | null> {
+  return rpc('set_title', { p_id: id });
+}
+
+export interface Profile {
+  name: string;
+  title: string | null;
+  me: boolean;
+  since: string | null; // first day skied (YYYY-MM-DD)
+  loadout: unknown; // untrusted: pass through cleanLoadout
+  stats: Record<string, number>;
+  medals: { gold: number; silver: number; bronze: number } | null;
+  earned: string[];
+}
+
+/** A skier's profile by name (null = yours): the profile, 'none' (no such skier / you have no
+ * name), 'offline', or 'outdated' (the database doesn't have profiles yet: run schema.sql). */
+export async function profile(name: string | null): Promise<Profile | 'none' | 'offline' | 'outdated'> {
+  const c = await client();
+  if (!c) return 'offline';
+  try {
+    const { data, error } = await c.rpc('profile', { p_name: name });
+    if (error) {
+      console.warn('Leaderboard profile failed:', error);
+      return error.code === 'PGRST202' || /function .*profile/i.test(error.message ?? '') ? 'outdated' : 'offline';
+    }
+    return (data as Profile | null) ?? 'none';
+  } catch (e) {
+    console.warn('Leaderboard profile failed:', e);
+    return 'offline';
+  }
+}
+
+/** Get paid for titles you've earned and haven't been paid for (each title pays once). */
+export function claimTitles(): Promise<{ rewards: Reward[]; coins: number | null } | null> {
+  return rpc('claim_titles');
+}
+
+/** Record a run's stats so far (for titles). The same run can be sent again; the highest values are kept. */
+export function logRun(run: string, day: string, track: string, stats: object): Promise<{ ok: boolean; error?: string } | null> {
+  return rpc('log_run', { p_run: run, p_day: day, p_track: track, p_stats: stats });
+}
+
+/** Collect podium / top-10 % rewards for days that have closed. */
+export function settleRewards(): Promise<{ rewards: Reward[]; coins: number | null } | null> {
+  return rpc('settle_rewards');
 }
 
 export function fetchBoard(day: string, track: string): Promise<Board | null> {
   return rpc<Board>('board', { p_day: day, p_track: track, p_limit: 100 });
 }
 
-/** The day's fastest run with its inputs (run-length encoded), or null. Needs top_run in schema.sql. */
-export function topRun(day: string, track: string): Promise<{ name: string; time: number; inputs: number[] } | null> {
+/** The day's fastest run with its inputs (run-length encoded) and outfit (untrusted), or null. Needs top_run in schema.sql. */
+export function topRun(day: string, track: string): Promise<{ name: string; title?: string | null; time: number; inputs: number[]; loadout?: unknown } | null> {
   return rpc('top_run', { p_day: day, p_track: track });
 }
 

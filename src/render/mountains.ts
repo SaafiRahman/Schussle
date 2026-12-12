@@ -11,7 +11,8 @@ const SAMPLE = 5; // metres between route samples for the distance lookup
 const EDGE_BLEND = 30; // same blend between cliff sections as the simulation
 
 interface Near {
-  d: number; // distance to the route
+  d: number; // distance to the nearest corridor, measured like the sim (zones and shortcuts count)
+  dRoute: number; // plain distance to the route (the fence uses this)
   s: number; // arc position of the nearest route point
   right: boolean; // which side of the route
   piste: number; // height of the piste centre there
@@ -68,10 +69,21 @@ export function scenery(world: World): Scenery {
     sdz[i] = hit.dz;
     sh[i] = world.heightBase(hit.x, hit.z);
   }
-  const near: Near = { d: 0, s: 0, right: false, piste: 0 };
+  const near: Near = { d: 0, s: 0, right: false, piste: 0, dRoute: 0 };
   const simHit = newHit();
+  const scHit = newHit();
+  const hasZones = (t.zones?.length ?? 0) > 0;
   const exactWithin = T.valleyHalfWidth + 60; // inside this, use the sim's exact search (it's slow far away)
+  // Each shortcut's bounding box, so the (slow) exact shortcut search only runs where it can matter.
+  const scBox = t.shortcuts.map((sc) => {
+    const xs = sc.path.x, zs = sc.path.z;
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  });
+  let lastX = NaN, lastZ = NaN; // the last point asked for (height and colour ask for the same vertex)
   const nearest = (x: number, z: number): Near => {
+    if (x === lastX && z === lastZ) return near;
+    lastX = x;
+    lastZ = z;
     // Coarse pass over every 4th sample, then refine around the best one.
     let best = 0;
     let bd = Infinity;
@@ -92,11 +104,29 @@ export function scenery(world: World): Scenery {
     const r = bd < exactWithin * exactWithin ? world.nearRoute(x, z, simHit) : null;
     if (r && r.d < 1e5) {
       best = Math.min(n - 1, Math.max(0, Math.round(r.s / SAMPLE)));
-      near.d = r.d;
+      // Distance measured like the sim's corridor: a wider or narrower piste (terrain zones) and
+      // the shortcuts count too, so the scenery never takes over ground the sim lets you ski.
+      near.d = hasZones ? r.d + HW - world.zones.halfWidth(r.s) : r.d;
+      near.dRoute = r.d;
       near.s = r.s;
       near.right = r.e > 0;
+      for (let i = 0; i < t.shortcuts.length; i++) {
+        // A shortcut whose box is already farther than the route can't be nearer.
+        const b = scBox[i];
+        const bx = Math.max(b.x0 - x, 0, x - b.x1), bz = Math.max(b.z0 - z, 0, z - b.z1);
+        const reach = near.d - HW + t.shortcuts[i].halfWidth;
+        if (reach <= 0 || bx * bx + bz * bz >= reach * reach) continue;
+        const sh = world.nearShortcut(i, x, z, scHit);
+        if (sh.d >= 1e5) continue;
+        const d = sh.d + HW - t.shortcuts[i].halfWidth;
+        if (d < near.d) {
+          near.d = d;
+          near.right = sh.e > 0;
+        }
+      }
     } else {
       near.d = Math.sqrt(bd);
+      near.dRoute = near.d;
       near.s = best * SAMPLE;
       near.right = (x - sx[best]) * sdz[best] - (z - sz[best]) * sdx[best] > 0;
     }
@@ -149,6 +179,8 @@ export function scenery(world: World): Scenery {
   };
 
   const shoulderAt = T.shoulder;
+  const simFence = T.valleyHalfWidth + CRASH.fenceMargin;
+  const reachable = (x: number, z: number, dRoute: number) => dRoute <= simFence && world.beyondEdge(x, z) <= CRASH.fallMargin;
   const blendInfo = (x: number, z: number) => {
     const nr = nearest(x, z);
     const out = nr.d - HW;
@@ -169,6 +201,12 @@ export function scenery(world: World): Scenery {
       const wallK = kw * (1 - dw);
       const dropK = kd * dw;
       if (wallK === 0 && dropK === 0) return world.heightBase(x, z);
+      // Wherever a skier can stand (inside the fence, not committed to falling off a cliff), the
+      // drawn ground is exactly the sim's: you can never ski on thin air or through rock.
+      if (reachable(x, z, nr.dRoute)) {
+        last.wild = 0;
+        return world.heightBase(x, z);
+      }
       const piste = nr.piste;
       const d = nr.d;
       const h = nr.d < T.valleyHalfWidth + 80 ? world.heightBase(x, z) : NaN; // the sim's own (only defined near the route)
@@ -190,6 +228,7 @@ export function scenery(world: World): Scenery {
       last.d = nr.d;
       last.piste = nr.piste;
       last.wild = kw * (1 - dw) + kd * dw;
+      if (last.wild > 0 && reachable(x, z, nr.dRoute)) last.wild = 0;
       return last.wild;
     },
     nearest(x, z) {

@@ -8,7 +8,11 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "gen": "node --experimental-strip-types --no-warnings scripts/generate.ts",
-    "check": "node --experimental-strip-types --no-warnings scripts/check-determinism.ts"
+    "check": "node --experimental-strip-types --no-warnings scripts/check-determinism.ts",
+    "medals": "node --experimental-strip-types --no-warnings scripts/medals.ts",
+    "check:scenery": "node --experimental-strip-types --no-warnings scripts/check-scenery.ts",
+    "shop:sql": "node --experimental-strip-types --no-warnings scripts/shop-sql.ts",
+    "medals:sql": "node --experimental-strip-types --no-warnings scripts/medals-sql.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

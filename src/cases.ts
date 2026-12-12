@@ -1,0 +1,255 @@
+// The Snow Globes screen (the shop; "case" in code and on the server): every skin comes from a globe
+// bought with coins. Shows what's inside with the odds, opens one on the server (it rolls; see
+// open_case in schema.sql), then the 3D globe moves to the centre, shakes, cracks (glowing in the
+// prize's colour for epics and up) and bursts to show what you got. Duplicates turn back into coins.
+import { CASES } from './config.ts';
+import { CASE_POOL, trailCss, type CategoryId, type PoolItem, type Rarity } from './cosmetics.ts';
+import { partThumb } from './render/thumbs.ts';
+import { COIN } from './coins.ts';
+import type { Shop } from './shop.ts';
+import type { Sound } from './audio.ts';
+import { Globe3D } from './render/globe3d.ts';
+import * as online from './net/online.ts';
+
+const $ = (id: string) => document.getElementById(id)!;
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const fmt = (n: number) => n.toLocaleString('en-US');
+const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
+/** Crack/flash colour per rarity (matches the rarity colours in style.css). */
+const RARITY_COLOUR: Record<Rarity, number> = { common: 0xdfe8f5, rare: 0x1e8fff, epic: 0x9b4fe0, legendary: 0xe0a000 };
+
+/** Chance of each rarity (only rarities that have items in the pool), 0…1. */
+export function caseOdds(): { rarity: Rarity; chance: number; count: number }[] {
+  const live = RARITIES.map((r) => ({ rarity: r, w: CASES.odds[r], count: CASE_POOL.filter((p) => p.item.rarity === r).length })).filter((x) => x.w > 0 && x.count > 0);
+  const total = live.reduce((n, x) => n + x.w, 0);
+  return live.map((x) => ({ rarity: x.rarity, chance: x.w / total, count: x.count }));
+}
+
+export interface CasesHooks {
+  shop: Shop;
+  sound: Sound;
+  balance(): number | null;
+  /** The server told us the new balance. */
+  setBalance(c: number | null): void;
+  /** Wear a new item at once ("Equip"). */
+  equip(cat: CategoryId, item: string): void;
+}
+
+export interface CasesUI {
+  open(): void;
+  /** True while a globe opens or the prize is up (keys go to it). */
+  readonly busy: boolean;
+  /** The balance changed elsewhere (redraw the button). */
+  refresh(): void;
+  /** Space/Enter: skip to the burst, or close the prize. */
+  key(code: string): boolean;
+}
+
+/** A tile picture: the gear model, or a strip for trails. */
+function tile(p: PoolItem, big = false): string {
+  const pic = p.cat.id === 'trail'
+    ? `<div class="trail-bar" style="background:${trailCss({ item: p.item.id, colour: p.item.colours ? p.cat.colours[1] ?? p.cat.colours[0] : null })}"></div>`
+    : `<img alt="" data-thumb="${p.key}" />`;
+  return `<div class="case-tile ${p.item.rarity}${big ? ' big' : ''}"><div class="pic">${pic}</div><b>${esc(p.item.name)}</b><span>${esc(p.cat.name)}</span></div>`;
+}
+function fillThumbs(root: Element): void {
+  root.querySelectorAll<HTMLImageElement>('img[data-thumb]').forEach((img) => {
+    const p = CASE_POOL.find((x) => x.key === img.dataset.thumb);
+    if (p) void partThumb(p.cat.id, p.item.id, p.cat.materials, null).then((url) => (img.src = url));
+  });
+}
+
+export function setupCases(h: CasesHooks): CasesUI {
+  const { shop, sound } = h;
+  let spinning = false;
+  let prizeUp = false;
+  let note = '';
+  // Whether you can open cases: unknown until the server answers (the balance can arrive after the
+  // screen opens), 'name' if you have no leaderboard name, 'offline' if the server can't be reached.
+  let account: 'loading' | 'ok' | 'name' | 'offline' = 'loading';
+
+  // The 3D snow globe (render/globe3d.ts): made the first time the screen opens, drawn only while it's open.
+  let globe3d: Globe3D | null = null;
+  const globe = () => (globe3d ??= new Globe3D($('globe-canvas') as HTMLCanvasElement));
+  const prize = $('case-prize');
+  const section = $('cases');
+  const globeBox = $('globe');
+
+  function render(): void {
+    const odds = caseOdds();
+    const have = CASE_POOL.filter((p) => shop.owned.has(p.key)).length;
+    $('cases-odds').innerHTML = odds.map((o) =>
+      `<div class="odds-row ${o.rarity}"><i></i><b>${o.rarity}</b><span>${o.count} ${o.count === 1 ? 'item' : 'items'}</span><em>${(o.chance * 100).toFixed(o.chance < 0.1 ? 1 : 0)}%</em></div>`).join('');
+    $('cases-count').textContent = `${have} of ${CASE_POOL.length} collected`;
+    const order = (p: PoolItem) => RARITIES.indexOf(p.item.rarity);
+    const pool = [...CASE_POOL].sort((a, b) => order(b) - order(a));
+    $('cases-pool').innerHTML = pool.map((p) => {
+      const own = shop.owned.has(p.key);
+      return `<div class="pool-item ${p.item.rarity} ${own ? 'own' : ''}" title="${esc(p.item.name)} · ${p.item.rarity}">${tile(p)}${own ? '<i class="tick">✓</i>' : ''}</div>`;
+    }).join('');
+    fillThumbs($('cases-pool'));
+    const left = Math.max(1, CASES.pity - shop.pity);
+    $('cases-pity').innerHTML = `Epic or better within <b>${left}</b> ${left === 1 ? 'globe' : 'globes'}`;
+    const bal = h.balance();
+    if (bal !== null) account = 'ok';
+    const cta = $('cases-open') as HTMLButtonElement;
+    const short = bal === null ? 0 : CASES.price - bal;
+    cta.disabled = spinning || bal === null || short > 0;
+    cta.innerHTML = bal !== null
+      ? short > 0 ? `<span>${fmt(short)} MORE COINS</span>` : `<span>SHAKE</span><kbd class="price">${COIN}${CASES.price}</kbd>`
+      : `<span>${account === 'name' ? 'PICK A NAME FIRST' : account === 'offline' ? 'OFFLINE' : 'LOADING…'}</span>`;
+    $('cases-note').textContent = note || (account === 'name' ? 'Coins live on your leaderboard name: pick one on the leaderboard.'
+      : account === 'offline' ? "Can't reach the server right now." : 'Every skin comes from a snow globe. Duplicates turn back into coins.');
+  }
+
+  async function openCase(): Promise<void> {
+    if (spinning || prizeUp) return;
+    spinning = true;
+    note = '';
+    render();
+    section.dataset.opening = ''; // the globe glides to the centre while the server rolls
+    const r = await shop.openCase();
+    if (!r || !r.ok) {
+      spinning = false;
+      delete section.dataset.opening;
+      if (r && r.coins !== undefined) h.setBalance(r.coins);
+      note = !r ? "Couldn't reach the server. Try again." : r.error === 'name' ? 'Pick a name on the leaderboard first.' : r.error === 'coins' ? 'Not enough coins.' : "The server has no snow globe contents yet (run supabase/shop.sql in Supabase).";
+      render();
+      return;
+    }
+    const won = CASE_POOL.find((p) => p.key === r.item);
+    if (!won) {
+      spinning = false;
+      delete section.dataset.opening;
+      note = 'Got an item this version of the game doesn\'t know. Refresh the page.';
+      render();
+      return;
+    }
+    h.setBalance(r.coins - r.refund); // the globe is paid; a duplicate's refund lands with the prize
+    sound.purchase();
+    // Shake (rattling), crack, crack, crack, burst; the prize card comes out of the burst.
+    const rar = won.item.rarity;
+    const colour = RARITY_COLOUR[rar];
+    globeBox.style.setProperty('--rc', `#${colour.toString(16).padStart(6, '0')}`);
+    let rattle = 0;
+    const shakeRattle = (ms: number) => {
+      rattle = window.setTimeout(() => {
+        sound.reelTick();
+        shakeRattle(Math.max(55, ms * 0.93));
+      }, ms);
+    };
+    shakeRattle(160);
+    globe().play({
+      shake: CASES.shakeTime,
+      gap: CASES.crackGap,
+      cracks: CASES.cracks,
+      colour,
+      glow: rar === 'epic' || rar === 'legendary',
+      onCrack: (i) => sound.crack(i),
+      onBurst: () => {
+        clearTimeout(rattle);
+        sound.shatter();
+        globeBox.classList.remove('flash');
+        void globeBox.offsetWidth;
+        globeBox.classList.add('flash');
+        section.dataset.revealed = ''; // the broken globe fades away; the item takes its place
+        setTimeout(() => showPrize(won, r.duplicate, r.refund, r.coins), 260);
+      },
+    });
+  }
+
+  function showPrize(won: PoolItem, dup: boolean, refund: number, coins: number): void {
+    spinning = false;
+    prizeUp = true;
+    const r = won.item.rarity;
+    sound.medal(r === 'epic' || r === 'legendary' ? 'gold' : r === 'rare' ? 'silver' : 'bronze');
+    if (dup) h.setBalance(coins);
+    const again = (h.balance() ?? 0) >= CASES.price;
+    prize.className = `case-prize ${r}`;
+    const pic = won.cat.id === 'trail'
+      ? `<div class="trail-bar" style="background:${trailCss({ item: won.item.id, colour: won.item.colours ? won.cat.colours[1] ?? won.cat.colours[0] : null })}"></div>`
+      : `<img alt="" data-thumb="${won.key}" />`;
+    prize.innerHTML = `<div class="burst"></div><div class="prize-pic">${pic}</div>` +
+      `<b class="prize-name">${esc(won.item.name)}</b><div class="prize-rarity">${r} · ${esc(won.cat.name)}</div>` +
+      (dup ? `<div class="prize-dup"><span>DUPLICATE</span><em>+<b data-refund="${refund}">0</b>${COIN} back</em></div>` : '<div class="prize-new">NEW!</div>') +
+      `<div class="prize-actions">${dup ? '' : '<button type="button" data-a="equip" class="cta-small">Equip</button>'}` +
+      `<button type="button" data-a="again" class="again" ${again ? '' : 'disabled'}>Shake another ${COIN}${CASES.price}</button>` +
+      `<button type="button" data-a="done">Done <small class="keys">Space</small></button></div>`;
+    fillThumbs(prize);
+    prize.hidden = false;
+    // A duplicate: count the refund up, a coin ping per step.
+    const n = prize.querySelector<HTMLElement>('[data-refund]');
+    if (n) {
+      const steps = 8;
+      for (let i = 1; i <= steps; i++) setTimeout(() => {
+        n.textContent = fmt(Math.round((refund * i) / steps));
+        sound.coin(i);
+      }, 450 + i * 70);
+    }
+    prize.dataset.cat = won.cat.id;
+    prize.dataset.item = won.item.id;
+    render();
+  }
+
+  /** Put the prize away; the globe is whole again (and goes back to its corner unless `again`). */
+  function closePrize(again = false): void {
+    prizeUp = false;
+    prize.hidden = true;
+    globeBox.classList.remove('flash');
+    delete section.dataset.revealed;
+    if (!again) delete section.dataset.opening;
+    globe().reset();
+    render();
+  }
+
+  $('cases-open').addEventListener('click', () => void openCase());
+  prize.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('button[data-a]');
+    if (!b || b.disabled) return;
+    if (b.dataset.a === 'equip') {
+      h.equip(prize.dataset.cat as CategoryId, prize.dataset.item!);
+      b.disabled = true;
+      b.textContent = 'Equipped';
+      return;
+    }
+    const again = b.dataset.a === 'again';
+    closePrize(again);
+    if (again) void openCase();
+  });
+  globeBox.addEventListener('pointerdown', () => spinning && globe3d?.skip());
+
+  return {
+    open(): void {
+      note = '';
+      globe().start();
+      if (h.balance() === null) account = 'loading';
+      render();
+      void shop.load().then((ok) => ok && !spinning && !prizeUp && render());
+      // Ask for the balance now rather than waiting for the game's own check after loading.
+      void online.myCoins().then(async (c) => {
+        if (c !== null) {
+          h.setBalance(c);
+          account = 'ok';
+        } else account = (await online.myName()) ? 'offline' : 'name';
+        if (!spinning && !prizeUp) render();
+      });
+    },
+    refresh(): void {
+      if (!spinning && !prizeUp) render();
+    },
+    get busy() {
+      return spinning || prizeUp;
+    },
+    key(code) {
+      if (spinning) {
+        if (code === 'Space' || code === 'Enter') globe3d?.skip();
+        return true;
+      }
+      if (prizeUp) {
+        if (code === 'Space' || code === 'Enter' || code === 'Escape') closePrize();
+        return true;
+      }
+      return false;
+    },
+  };
+}

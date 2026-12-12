@@ -2,11 +2,13 @@
 // private browsing or blocked storage just means no saved best). Includes the run's inputs, so
 // it can be replayed (ghost, watch replay).
 import type { Track } from './track/types.ts';
+import type { Loadout } from './cosmetics.ts';
 
 export interface Best {
   time: number; // finish time (s)
   splits: number[]; // split times of that run (s)
   inputs?: number[]; // the run's per-tick inputs, run-length encoded (sim/replay.ts); missing = no replay
+  loadout?: Loadout; // what the skier wore on that run (its ghost wears it too)
   posted?: boolean; // accepted by the online leaderboard (if not, it's posted again later)
 }
 

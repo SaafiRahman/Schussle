@@ -172,4 +172,12 @@ export interface Track {
   edges: EdgeSection[]; // cliffside sections, contiguous, covering the whole route
   zones: TerrainZone[]; // terrain types, sorted, not overlapping
   bot: { time: number; gates: number }; // validation result, for reference
+  medals?: Medals; // medal times (s); missing in old files: the game works them out from bot.time
+}
+
+/** Medal times (s): finish at or under one to earn it. Set from the bot's times (gen/medals.ts). */
+export interface Medals {
+  gold: number;
+  silver: number;
+  bronze: number;
 }

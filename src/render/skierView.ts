@@ -75,13 +75,15 @@ export class SkierView {
   private readonly height: ((x: number, z: number) => number) | null;
   private pitch = 0; // tilt to the slope under the skis (radians, eased)
   private roll = 0;
-  private ghostMat: THREE.MeshToonMaterial | null = null;
   private ghostOpacity = 0; // ghost only: last requested opacity (applied when the model arrives)
+  private tint = 0; // ghost only: how far every colour is pulled towards GHOST.color (0 … 1)
+  private readonly tintColor = new THREE.Color(GHOST.color);
 
-  /** ghost: see-through, one colour, no outline or shadow (the ghost of your best run). */
+  /** ghost: see-through, no outline or shadow (a replayed run); wears its run's outfit. */
   /** height: the snow surface, so the skis can lie along the slope instead of cutting into it. */
   constructor(scene: THREE.Scene, opts: { ghost?: boolean; height?: (x: number, z: number) => number } = {}) {
     this.ghost = opts.ghost ?? false;
+    if (this.ghost) this.tint = 1; // all blue until it's told what the run wore
     this.height = opts.height ?? null;
     this.root.rotation.order = 'YXZ'; // heading, then tilt along the skis, then across
     this.root.add(this.spin);
@@ -100,20 +102,7 @@ export class SkierView {
     model.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
     });
-    if (this.ghost) {
-      // One shared see-through material. depthWrite stays on so the ghost's own parts hide each
-      // other (no inside-out look); it draws after the opaque world, over the snow.
-      this.ghostMat = toon(GHOST.color, { transparent: true, opacity: GHOST.opacity });
-      for (const m of meshes) {
-        m.material = this.ghostMat;
-        m.castShadow = false;
-      }
-      this.setupBones(model, clips);
-      this.setOpacity(this.ghostOpacity); // it may have been hidden before the model loaded
-      return;
-    }
     for (const m of meshes) this.dress(m);
-    this.materials.get('pole_shaft')?.color.set(SKIER_POSE.poleShaftColor);
     this.setupBones(model, clips);
     // Parts are named category.item.piece (helmet.dome.helmet), but three.js strips the dots when
     // loading (helmetdomehelmet), so match the start of the name against the known items.
@@ -129,6 +118,8 @@ export class SkierView {
     }
     this.ready = true;
     if (this.loadout) this.wear(this.loadout);
+    else this.paint();
+    if (this.ghost) this.setOpacity(this.ghostOpacity); // it may have been hidden before the model loaded
   }
 
   /** Toon material (shared per material name, so cosmetics can recolour it), shadow, outline. */
@@ -136,13 +127,16 @@ export class SkierView {
     const src = m.material as THREE.MeshStandardMaterial;
     let mat = this.materials.get(src.name);
     if (!mat) {
-      mat = toon(0xffffff);
+      // Ghost: see-through. depthWrite stays on so the ghost's own parts hide each other (no
+      // inside-out look); it draws after the opaque world, over the snow.
+      mat = this.ghost ? toon(0xffffff, { transparent: true, opacity: this.ghostOpacity }) : toon(0xffffff);
       mat.color.copy(src.color);
       mat.name = src.name;
       this.materials.set(src.name, mat);
       this.original.set(src.name, src.color.getHex());
     }
     m.material = mat;
+    if (this.ghost) return; // no shadow, no outline
     m.castShadow = true;
     m.add(new THREE.Mesh(outlineGeometry(m.geometry), outlineMaterial(LOOK.outlineThin)));
   }
@@ -150,16 +144,30 @@ export class SkierView {
   /** Put on an outfit: swaps part models (loaded on demand) and paints the colours. */
   wear(loadout: Loadout): void {
     this.loadout = structuredClone(loadout);
-    if (!this.ready || this.ghost) return;
-    for (const c of GEAR_CATEGORIES) {
-      const slot = loadout[c.id];
-      for (const name of c.materials) {
-        const mat = this.materials.get(name);
-        const orig = this.original.get(name);
-        if (mat && orig !== undefined) mat.color.setHex(slot.colour ?? orig);
+    if (!this.ready) return;
+    for (const c of GEAR_CATEGORIES) if (this.wearing.get(c.id) !== loadout[c.id].item) void this.swap(c.id, loadout[c.id].item);
+    this.paint();
+  }
+
+  /** Ghost only: pull every colour towards the ghost blue (1 = all blue, the look of a run
+   * without a saved outfit; small = the run's own colours, still clearly a ghost). */
+  setTint(t: number): void {
+    this.tint = t;
+    if (this.ready) this.paint();
+  }
+
+  /** Colour every material: modelled colour, the outfit's colour on top, then the ghost tint. */
+  private paint(): void {
+    for (const [name, mat] of this.materials) mat.color.setHex(this.original.get(name) ?? 0xffffff);
+    if (this.loadout) {
+      for (const c of GEAR_CATEGORIES) {
+        const colour = this.loadout[c.id].colour;
+        if (colour === null) continue;
+        for (const name of c.materials) this.materials.get(name)?.color.setHex(colour);
       }
-      if (this.wearing.get(c.id) !== slot.item) void this.swap(c.id, slot.item);
     }
+    if (this.materials.has('pole_shaft')) this.materials.get('pole_shaft')!.color.set(SKIER_POSE.poleShaftColor);
+    if (this.ghost && this.tint > 0) for (const mat of this.materials.values()) mat.color.lerp(this.tintColor, this.tint);
   }
 
   private async swap(cat: string, item: string): Promise<void> {
@@ -198,7 +206,7 @@ export class SkierView {
     if (!this.ghost) return;
     this.ghostOpacity = o;
     this.root.visible = o > 0.01;
-    if (this.ghostMat) this.ghostMat.opacity = o;
+    for (const mat of this.materials.values()) mat.opacity = o;
   }
 
   private setupBones(model: THREE.Object3D, clips: THREE.AnimationClip[]): void {

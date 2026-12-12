@@ -1,0 +1,57 @@
+// What you own from cases. The server is the truth (my_shop, open_case in schema.sql); a copy is
+// kept on this device so your outfit stays on while offline or before the server answers.
+import * as online from './net/online.ts';
+
+const KEY = 'skidle.owned';
+
+export interface Shop {
+  /** Case items you own (item keys, e.g. helmet.viking). Starter items aren't in here. */
+  readonly owned: ReadonlySet<string>;
+  /** Cases opened since the last epic or better. */
+  readonly pity: number;
+  /** Ask the server what you own. True if it answered. */
+  load(): Promise<boolean>;
+  /** Open a case: null = couldn't reach the server. */
+  openCase(): Promise<online.CaseResult | null>;
+}
+
+export function setupShop(): Shop {
+  const owned = new Set<string>();
+  let pity = 0;
+  try {
+    for (const k of JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown[]) if (typeof k === 'string') owned.add(k);
+  } catch {
+    /* no storage or bad data */
+  }
+  const save = () => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify([...owned]));
+    } catch {
+      /* storage blocked */
+    }
+  };
+  return {
+    owned,
+    get pity() {
+      return pity;
+    },
+    async load() {
+      const r = await online.myShop();
+      if (!r || !Array.isArray(r.items)) return false;
+      owned.clear();
+      for (const k of r.items) if (typeof k === 'string') owned.add(k);
+      pity = r.pity ?? 0;
+      save();
+      return true;
+    },
+    async openCase() {
+      const r = await online.openCase();
+      if (r?.ok) {
+        owned.add(r.item);
+        pity = r.pity;
+        save();
+      }
+      return r;
+    },
+  };
+}

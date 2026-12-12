@@ -2,7 +2,7 @@
 // Screens (index.html, "Sunny dock" design): menu, race (with countdown, void and replay states),
 // finish, leaderboard, pause and settings.
 import * as THREE from 'three';
-import { AUDIO, CAMERA, COSMETICS, COUNTDOWN, CRASH, GHOST, SIM, SPRAY, UI } from './config.ts';
+import { AUDIO, CAMERA, COSMETICS, COUNTDOWN, CRASH, GHOST, MEDAL_REVEAL, SIM, SPRAY, UI } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -26,7 +26,16 @@ import { setupSettings } from './settings.ts';
 import { loadBest, saveBest, type Best } from './best.ts';
 import { Ghost, progressOf, simulate } from './ghost.ts';
 import { setupCustomize } from './customize.ts';
-import { trailPaint, type Loadout } from './cosmetics.ts';
+import { setupShop } from './shop.ts';
+import { setupCases } from './cases.ts';
+import { setupTitles, titleName } from './titles.ts';
+import { setupRunTitles } from './runTitles.ts';
+import { setupProfile } from './profile.ts';
+import { CameraDirector, newPose, type Pose } from './render/director.ts';
+import { cleanLoadout, trailPaint, type Loadout } from './cosmetics.ts';
+import { MEDAL_NAME, medalFor, medalRank, medalRow, medalsOf, nextMedalNote, type Medal } from './medals.ts';
+import { setupMedalReveal } from './medalReveal.ts';
+import { setupCoins, summarize } from './coins.ts';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const GEAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -152,17 +161,18 @@ function fillMenu(track: Track, mountain: string): void {
   const s = track.settings;
   $('menu-day').textContent = `DAY ${dayNumber(track.date, UI.dayOne)} · ${WEEKDAYS[s.weekday].toUpperCase()}`;
   const labels = UI.difficultyLabels;
-  const pips = Math.min(labels.length, Math.max(1, Math.floor(s.difficulty * labels.length) + 1));
-  const label = s.weekday === 0 ? 'CHAOS' // Sunday is chaos day
-    : labels[pips - 1];
-  $('menu-diff').innerHTML = `<span class="pips">${labels.map((_, i) => `<i class="${i < pips ? 'on' : ''}"></i>`).join('')}</span>${label}`;
+  const level = s.weekday === 0 ? labels.length // Sunday is chaos day: the last level
+    : Math.min(labels.length - 1, Math.max(1, Math.floor(s.difficulty * (labels.length - 1)) + 1));
+  const el = $('menu-diff');
+  el.style.setProperty('--dc', UI.difficultyColours[level - 1]);
+  el.innerHTML = `<span class="pips">${labels.map((_, i) => `<i class="${i < level ? 'on' : ''}"></i>`).join('')}</span>${labels[level - 1]}`;
   $('menu-mountain').textContent = mountain;
   $('race-name').textContent = mountain;
   hud.cdName.textContent = mountain;
   document.title = `Schussle · ${mountain}`;
 }
 
-type Mode = 'menu' | 'race' | 'finish' | 'board' | 'pause' | 'settings' | 'customize';
+type Mode = 'menu' | 'race' | 'finish' | 'board' | 'pause' | 'settings' | 'customize' | 'cases' | 'profile';
 type FinishKind = 'void' | 'practice' | 'first' | 'best' | 'slower';
 
 function start(world: World): void {
@@ -203,11 +213,27 @@ function start(world: World): void {
     skierView.wear(l);
     skiTracks.setPaint(trailPaint(l.trail));
   };
-  const customizer = setupCustomize(dressUp);
-  dressUp(customizer.loadout());
   const sound = new Sound();
+  const shop = setupShop();
+  let coinsUI: { balance: number | null; setBalance(c: number | null | undefined): void } | null = null;
+  const titles = setupTitles();
+  let hasName = false; // known once the leaderboard name loads (runs only count for titles with one)
+  const customizer = setupCustomize(dressUp, { shop, titles, openCases: () => openCases(), titleChanged: () => refreshMenu() });
+  const cases = setupCases({
+    shop,
+    sound,
+    balance: () => coinsUI?.balance ?? null,
+    setBalance: (c) => coinsUI?.setBalance(c),
+    equip: (cat, item) => customizer.wear(cat, item),
+  });
+  dressUp(customizer.loadout());
+  // Profiles: yours, or another skier's (their outfit goes on the preview skier while it's open).
+  const profileUI = setupProfile({ myLoadout: () => customizer.loadout(), wear: (l) => dressUp(l ?? customizer.loadout()) });
+  let profileFrom: Mode = 'menu';
   sound.setWeatherWind(weather.snowfall === 'blizzard' ? AUDIO.blizzardWind : weather.snowfall === 'snow' ? AUDIO.snowWind : 0);
   let best: Best | null = loadBest(track);
+  const medals = medalsOf(track);
+  const reveal = setupMedalReveal(hud.root, (k) => sound.medal(k));
   const debugOn = adminEnabled(); // AIR/TUCK/snow readout, dev only
   hud.debug.hidden = !debugOn;
   document.querySelectorAll('.gear').forEach((b) => b.insertAdjacentHTML('afterbegin', GEAR));
@@ -218,7 +244,38 @@ function start(world: World): void {
   const MOUNTAIN = mountain.toUpperCase();
   fillMenu(track, mountain);
   hud.root.classList.toggle('night', night);
-  const leaderboard = setupLeaderboard(track, mountain, () => best);
+  const coins = setupCoins(sound, () => reveal.active);
+  coinsUI = coins;
+  // What you own from the shop (the server's answer replaces this device's copy).
+  setTimeout(() => void shop.load().then((ok) => ok && customizer.sync()), 1200);
+  setTimeout(() => void titles.load().then(() => {
+    refreshMenu();
+    claimTitleCoins(); // titles earned before they paid coins, or while offline
+  }), 1300);
+  /** Get paid for newly earned titles: chips + flying coins on the finish screen or menu, else just the balance. */
+  function claimTitleCoins(): void {
+    void titles.claim().then((r) => {
+      if (!r) return;
+      if (r.rewards.length && mode === 'finish') coins.celebrate(r.rewards, r.coins, $('finish-rewards'));
+      else if (r.rewards.length && mode === 'menu') coins.celebrate(r.rewards, r.coins, $('menu-rewards'));
+      else coins.setBalance(r.coins);
+      if (mode === 'cases') cases.refresh();
+    });
+  }
+  const leaderboard = setupLeaderboard(track, mountain, () => best, (rewards, balance) => {
+    // After a run: under the result, with coins flying into the counter. When the game opens
+    // (catch-up and closed days' podiums): on the menu. Mid-race: just the new balance.
+    if (mode === 'finish') {
+      coins.celebrate(rewards, balance, $('finish-rewards'));
+      // A new title from this run? (medals, streaks …) Its coins come after the run's.
+      void titles.load().then((fresh) => {
+        if (fresh.length) claimTitleCoins();
+      });
+    }
+    else if (mode === 'menu') coins.celebrate(summarize(rewards, track.date), balance, $('menu-rewards'));
+    else coins.setBalance(balance);
+    if (mode === 'cases') cases.refresh();
+  });
 
   // --- Ghost: your best run by default, or the day's #1 (Race #1's ghost). Inputs are replayed
   // once on load to check they still reproduce the time (they won't if the physics changed).
@@ -244,7 +301,8 @@ function start(world: World): void {
     racingTop = false;
     ghost.visible = ghostPref;
     ghostLabel = bestInputs && best ? { who: 'your best', time: best.time } : null;
-    if (bestInputs) ghost.load(bestInputs);
+    // A best from before outfits were saved with runs wears today's outfit.
+    if (bestInputs) ghost.load(bestInputs, cleanLoadout(best?.loadout) ?? customizer.loadout());
     else ghost.load([]);
   }
   if (best) useBestInputs(best.inputs, best.time);
@@ -266,15 +324,28 @@ function start(world: World): void {
     },
   });
 
+  // --- Camera shots (see render/director.ts).
+  type Shot = 'menu' | 'chase' | 'custom' | 'profile';
+  let shot: Shot = 'menu';
+  const director = new CameraDirector(cam.camera);
+  const shotPose = newPose();
+  let shotX = 0, shotZ = 0;
+
   // --- Screens.
   let mode: Mode = 'menu';
   let returnTo: Mode = 'menu'; // where Back goes from the leaderboard / settings
   let finishShownAt = 0;
   function setMode(m: Mode): void {
-    if (mode === 'customize' && m !== 'customize') {
-      // Leaving the Customize preview: back to the chase camera.
-      cam.camera.clearViewOffset();
-      cam.snap(state.x, state.y, state.z, state.heading);
+    if (m !== 'finish') reveal.cancel();
+    if (mode === 'customize' && m !== 'customize') customizer.close(); // a try-on comes off
+    if (mode === 'profile' && m !== 'profile') dressUp(customizer.loadout()); // someone else's outfit comes off
+    // Each screen has a camera shot; a new one is glided to. (Leaderboard, settings and pause keep
+    // the shot behind them.)
+    const next: Shot = m === 'menu' ? 'menu' : m === 'customize' || m === 'cases' ? 'custom' : m === 'profile' ? 'profile'
+      : m === 'race' || m === 'finish' ? 'chase' : shot;
+    if (next !== shot) {
+      shot = next;
+      director.glide(CAMERA.glideTime, performance.now());
     }
     mode = m;
     hud.root.dataset.mode = m;
@@ -345,11 +416,15 @@ function start(world: World): void {
 
   function showBest(): void {
     hud.menuBest.textContent = best ? fmt(best.time) : '–';
+    $('menu-medals').innerHTML = medalRow(medals, best?.time) + nextMedalNote(medals, best?.time);
     hud.gapRef.textContent = ghostLabel ? (racingTop ? `vs #1 ${ghostLabel.who}` : `vs best ${fmt(ghostLabel.time)}`) : '';
   }
 
   // Dev/admin only: ?at=<metres> starts that far down the course (to look at one section).
   const startAt = adminEnabled() ? Number(new URLSearchParams(location.search).get('at')) || 0 : 0;
+  // Titles that unlock mid-run (airtime, speed, shortcuts …): only runs that count.
+  const runTitles = setupRunTitles(titles, track.date, `${track.seed}.${track.reroll}.${track.generatorVersion}`, sound, $('title-toast'),
+    () => leaderboard.live() && startAt === 0 && hasName && replay === null, () => claimTitleCoins());
   function startState(): SkierState {
     const s = createState(world);
     if (startAt > 0) {
@@ -387,6 +462,7 @@ function start(world: World): void {
     copyState(state, startState());
     copyState(prev, state);
     recorder.reset();
+    runTitles.begin();
     speedo.reset();
     acc = 0;
     syncSeen();
@@ -407,8 +483,10 @@ function start(world: World): void {
 
   /** SKI IT: a fresh run with the 3-2-1. */
   function startRun(): void {
+    const fromCloseUp = shot !== 'chase';
     restart();
-    countdownEnd = performance.now() + 3 * COUNTDOWN.step * 1000;
+    // From the menu / Customize: the camera swings round behind the skier first, then the 3-2-1.
+    countdownEnd = performance.now() + (fromCloseUp ? CAMERA.glideTime * 1000 : 0) + 3 * COUNTDOWN.step * 1000;
     countdownShown = -1;
     hud.cdGhost.hidden = !(ghostLabel && ghost.visible);
     if (ghostLabel) hud.cdGhost.innerHTML = `<i></i>Ghost <b>${esc(ghostLabel.who)}</b> <em>${fmt(ghostLabel.time)}</em>`;
@@ -440,8 +518,16 @@ function start(world: World): void {
       if (st) hud.menuRank.innerHTML = `#${st.rank} <small>of ${st.total}</small>`;
     });
     void leaderboard.name().then((n) => {
+      hasName = !!n;
       hud.menuName.hidden = !n;
-      if (n) hud.menuName.textContent = n;
+      if (n) {
+        const t = titleName(titles.current);
+        // Avatar: your initial on a colour picked from your name (the same every time).
+        let hash = 0;
+        for (const ch of n.toLowerCase()) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0;
+        hud.menuName.innerHTML = `<span class="avatar" style="--av:${hash % 360}">${esc([...n][0].toUpperCase())}</span>` +
+          `<span class="who"><b>${esc(n)}</b>${t ? `<small>${esc(t)}</small>` : ''}</span>`;
+      }
     });
   }
   setInterval(() => mode === 'menu' && refreshMenu(), 60_000);
@@ -450,47 +536,102 @@ function start(world: World): void {
   function openBoard(): void {
     if (mode !== 'menu' && mode !== 'finish') return;
     returnTo = mode;
+    // The heading stays exactly as on the menu: same day line and difficulty badge.
+    $('board-day').textContent = $('menu-day').textContent;
+    const diff = $('board-diff');
+    diff.innerHTML = $('menu-diff').innerHTML;
+    diff.setAttribute('style', $('menu-diff').getAttribute('style') ?? '');
     setMode('board');
     void leaderboard.render();
   }
+  // Closing slides the card out first (CSS [data-closing]), then the screen changes.
+  /** Slide this screen's panels out (CSS [data-closing]), then `then` (if still on the same screen). */
+  let leaving = false;
+  function leave(then: () => void): void {
+    if (leaving) return;
+    leaving = true;
+    const from = mode;
+    flag('closing', true);
+    setTimeout(() => {
+      leaving = false;
+      flag('closing', false);
+      if (mode === from) then();
+    }, UI.boardCloseTime * 1000);
+  }
   function closeBoard(): void {
     leaderboard.closeRename();
-    setMode(returnTo);
-    if (returnTo === 'menu') refreshMenu();
+    leave(() => {
+      setMode(returnTo);
+      if (returnTo === 'menu') refreshMenu();
+    });
   }
   // Customize: the camera circles the skier at the start (drag to turn).
   let orbit = 0;
   function openCustomize(): void {
-    if (mode !== 'menu') return;
+    if (mode !== 'menu' && mode !== 'cases') return;
     orbit = COSMETICS.previewStartAngle;
     setMode('customize');
     customizer.open();
   }
-  function previewCamera(x: number, y: number, z: number, heading: number): void {
-    const c = cam.camera;
-    // Frame the skier in the middle of the empty preview area (between the list and the card on
-    // wide screens, above them on phones), filling most of its height.
+  // Cases live inside Customize: opened from there, and Back returns there.
+  function openCases(): void {
+    if (mode !== 'customize') return;
+    leave(() => {
+      setMode('cases');
+      cases.open();
+    });
+  }
+  function closeCases(): void {
+    if (cases.busy) return;
+    leave(() => openCustomize());
+  }
+  function openProfile(name: string | null): void {
+    if (mode !== 'menu' && mode !== 'board' && mode !== 'finish') return;
+    profileFrom = mode;
+    orbit = COSMETICS.previewStartAngle;
+    setMode('profile');
+    profileUI.open(name);
+  }
+  function closeProfile(): void {
+    if (profileFrom === 'board') setMode('board');
+    else if (profileFrom === 'finish') setMode('finish');
+    else {
+      setMode('menu');
+      refreshMenu();
+    }
+  }
+  /** A close-up shot: the skier framed in the middle of an empty area of the screen (the preview
+   * area on Customize / Profile, the open space on the menu), filling `fill` of its height. */
+  const stageRects = new Map<string, DOMRect>();
+  function closeUp(out: Pose, stage: string, angle: number, fill: number, x: number, y: number, z: number, heading: number): Pose {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const r = $('custom-preview').getBoundingClientRect();
+    let r = $(stage).getBoundingClientRect();
+    if (r.height < 1) r = stageRects.get(stage) ?? new DOMRect(0, 0, w, h); // hidden (screen on top): its last place
+    else stageRects.set(stage, r);
     const tanHalf = Math.tan(THREE.MathUtils.degToRad(COSMETICS.previewFov / 2));
-    const d = COSMETICS.previewSkierHeight / (2 * tanHalf * COSMETICS.previewFill * Math.max(0.2, r.height / h));
-    const a = heading + orbit;
-    const cx = x + Math.sin(a) * d;
-    const cz = z + Math.cos(a) * d;
-    c.position.set(cx, Math.max(y + COSMETICS.previewHeight, world.height(cx, cz) + 0.6), cz);
-    c.lookAt(x, y + COSMETICS.previewLookHeight, z);
-    c.fov = COSMETICS.previewFov;
-    c.setViewOffset(w, h, w / 2 - (r.left + r.width / 2), h / 2 - (r.top + r.height / 2), w, h);
-    c.updateProjectionMatrix();
+    const d = COSMETICS.previewSkierHeight / (2 * tanHalf * fill * Math.max(0.2, r.height / h));
+    const a = heading + angle;
+    const cx = Math.sin(a) * d;
+    const cz = Math.cos(a) * d;
+    out.px = cx;
+    out.pz = cz;
+    out.py = Math.max(COSMETICS.previewHeight, world.height(x + cx, z + cz) + 0.6 - y);
+    out.lx = 0;
+    out.ly = COSMETICS.previewLookHeight;
+    out.lz = 0;
+    out.fov = COSMETICS.previewFov;
+    out.ox = (w / 2 - (r.left + r.width / 2)) / w;
+    out.oy = (h / 2 - (r.top + r.height / 2)) / h;
+    return out;
   }
   let dragX: number | null = null;
   window.addEventListener('pointerdown', (e) => {
-    if (mode !== 'customize' || (e.target instanceof Element && e.target.closest('button, .card, .dock, nav'))) return;
+    if ((mode !== 'customize' && mode !== 'profile') || (e.target instanceof Element && e.target.closest('button, .card, .dock, nav'))) return;
     dragX = e.clientX;
   });
   window.addEventListener('pointermove', (e) => {
-    if (dragX === null || mode !== 'customize') return;
+    if (dragX === null || (mode !== 'customize' && mode !== 'profile')) return;
     orbit -= (e.clientX - dragX) * COSMETICS.dragSpeed;
     dragX = e.clientX;
   });
@@ -530,7 +671,7 @@ function start(world: World): void {
     }
     racingTop = true;
     ghostLabel = { who: top.name, time: top.time };
-    ghost.load(inputs);
+    ghost.load(inputs, cleanLoadout(top.loadout));
     ghost.visible = true;
     startRun();
   }
@@ -628,7 +769,18 @@ function start(world: World): void {
   $('custom-cta').addEventListener('click', () => startRun());
   $('custom-random').addEventListener('click', () => customizer.randomize());
   document.querySelectorAll('#custom .back').forEach((b) => b.addEventListener('click', () => showMenu()));
-  hud.menuName.addEventListener('click', () => openBoard());
+  document.querySelectorAll('#cases .back').forEach((b) => b.addEventListener('click', () => closeCases()));
+  $('custom-cases').addEventListener('click', () => openCases());
+  hud.menuName.addEventListener('click', () => openProfile(null));
+  document.querySelectorAll('#profile .back').forEach((b) => b.addEventListener('click', () => closeProfile()));
+  $('profile-cta').addEventListener('click', () => {
+    setMode('menu');
+    openCustomize();
+  });
+  $('board-list').addEventListener('click', (e) => {
+    const li = (e.target as Element).closest<HTMLElement>('li[data-name]');
+    if (li) openProfile(li.dataset.name || null);
+  });
   $('pause-button').addEventListener('click', () => pause());
   hud.voidBack.addEventListener('click', () => input.requestRespawn());
   $('finish-cta').addEventListener('click', () => void finishCta());
@@ -668,6 +820,14 @@ function start(world: World): void {
       return;
     }
     if (e.repeat) return;
+    if (reveal.active) {
+      // The medal reveal swallows keys. Only a deliberate key skips it (not racing keys still being
+      // tapped after the line), and not in the first moment either.
+      const skipKey = e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape';
+      if (skipKey && performance.now() - finishShownAt > MEDAL_REVEAL.skipGrace) reveal.skip();
+      e.preventDefault();
+      return;
+    }
     const k = e.code;
     const go = k === 'Space' || k === 'Enter';
     switch (mode) {
@@ -676,12 +836,26 @@ function start(world: World): void {
         else if (k === 'KeyL') openBoard();
         else if (k === 'KeyG') void raceTopGhost();
         else if (k === 'KeyC') openCustomize();
+        else if (k === 'KeyP') openProfile(null);
+        else return;
+        break;
+      case 'profile':
+        if (k === 'Escape' || k === 'KeyP') closeProfile();
+        else if (k === 'KeyC' && profileUI.mine) {
+          setMode('menu');
+          openCustomize();
+        } else return;
+        break;
+      case 'cases':
+        if (cases.key(k)) break;
+        if (k === 'Escape' || k === 'KeyO') closeCases();
         else return;
         break;
       case 'customize':
         if (go) startRun();
         else if (k === 'Escape' || k === 'KeyC') showMenu();
         else if (k === 'KeyX') customizer.randomize();
+        else if (k === 'KeyO') openCases();
         else return;
         break;
       case 'race':
@@ -772,7 +946,12 @@ function start(world: World): void {
       const racing = state.started || mask !== 0;
       if (racing && !state.finished && !replay) recorder.push(mask);
       if (racing) ghost.tick(); // the ghost moves one tick for each of yours, from your first input
+      const wasFinished = state.finished;
       step(state, mask, world);
+      if (racing && !replay && !wasFinished) {
+        runTitles.tick(state, mask);
+        if (state.finished) runTitles.end();
+      }
       if (state.started && !state.finished) youProgress = Math.max(youProgress, progressOf(world, state));
       // Respawned (fell off, or back to the last gate): don't blend the teleport.
       if ((prev.falling > 0 && state.falling === 0) || state.respawns > prev.respawns) copyState(prev, state);
@@ -804,8 +983,18 @@ function start(world: World): void {
 
     skierView.update(x, y, z, world.height(x, z), heading, steer, speed, state.tuck, state.carve, state.airborne, tumble, blink);
     ghost.render(a, now, x, z);
-    if (mode === 'customize') previewCamera(x, y, z, heading);
-    else cam.update(frozen ? 0 : frameDt, x, y, z, state.vx, state.vz, heading);
+    // Camera: this screen's shot (gliding in from the last one). A teleport (back to the start,
+    // a respawn) cuts instead of gliding across the mountain.
+    if (Math.hypot(x - shotX, z - shotZ) > 8) director.cut();
+    shotX = x;
+    shotZ = z;
+    if (shot === 'chase') {
+      cam.update(frozen ? 0 : frameDt, x, y, z, state.vx, state.vz, heading);
+      const p = cam.camera.position, l = cam.lookPoint;
+      Object.assign(shotPose, { px: p.x - x, py: p.y - y, pz: p.z - z, lx: l.x - x, ly: l.y - y, lz: l.z - z, fov: cam.fov, ox: 0, oy: 0 });
+    } else if (shot === 'menu') closeUp(shotPose, 'menu-stage', CAMERA.menuAngle, CAMERA.menuFill, x, y, z, heading);
+    else closeUp(shotPose, shot === 'profile' ? 'profile-preview' : 'custom-preview', orbit, COSMETICS.previewFill, x, y, z, heading);
+    director.show(shotPose, x, y, z, now, window.innerWidth, window.innerHeight);
     const ground = world.height(x, z);
     skiTracks.commit();
     iceTracks.commit();
@@ -838,7 +1027,7 @@ function start(world: World): void {
     if (countdownEnd > 0) {
       const left = (countdownEnd - now) / 1000;
       const n = left > 0 ? Math.ceil(left / COUNTDOWN.step) : 0;
-      if (n !== countdownShown) {
+      if (n !== countdownShown && n <= 3) { // (nothing while the camera is still swinging round)
         countdownShown = n;
         showCountdownNumber(n);
         sound.beep(n === 0);
@@ -1071,6 +1260,7 @@ function start(world: World): void {
     const time = raceTime(state);
     const prevBest = best;
     hud.finishNote.textContent = '';
+    $('finish-rewards').innerHTML = '';
     hud.finishTime.textContent = fmt(time);
     hud.finishTime.classList.toggle('struck', state.voided);
     let badges = '';
@@ -1103,7 +1293,7 @@ function start(world: World): void {
       const ok = check.finished && raceTime(check) === time;
       if (ok) console.info(`Replay check: ${inputs.length} ticks reproduce ${time} s exactly`);
       else console.error(`Replay check FAILED: run ${time} s, replay ${check.finished ? raceTime(check) : 'did not finish'}`);
-      best = { time, splits: state.splits.slice(), inputs: ok ? encodeRLE(inputs) : undefined };
+      best = { time, splits: state.splits.slice(), inputs: ok ? encodeRLE(inputs) : undefined, loadout: customizer.loadout() };
       saveBest(track, best);
       useBestInputs(best.inputs, time);
       finishKind = prevBest ? 'best' : 'first';
@@ -1114,8 +1304,27 @@ function start(world: World): void {
       sound.finish(true);
     } else {
       finishKind = 'slower';
-      badges = badge('red', `${signed(time - prevBest.time)} VS BEST`) + badge('glass', `BEST ${fmt(prevBest.time)}`, 'best-badge');
+      badges = (time === prevBest.time ? badge('glass', 'TIES YOUR BEST') : badge('red', `${signed(time - prevBest.time)} VS BEST`)) + badge('glass', `BEST ${fmt(prevBest.time)}`, 'best-badge');
       sound.finish(false);
+    }
+    // Medals: this run's time against the day's medal times; a better medal than before gets a badge.
+    const counts = finishKind !== 'void' && finishKind !== 'practice';
+    const medal = counts ? medalFor(time, medals) : null;
+    let newMedal: Medal | null = null;
+    if ((finishKind === 'first' || finishKind === 'best') && medal && medalRank(medal) > medalRank(medalFor(prevBest?.time, medals))) {
+      newMedal = medal;
+      badges = badge(`medal-badge ${medal}`, `${MEDAL_NAME[medal].toUpperCase()} MEDAL`) + badges;
+    }
+    $('finish-medals').innerHTML = medalRow(medals, counts ? time : null) + nextMedalNote(medals, best?.time);
+    if (newMedal) {
+      const k = newMedal;
+      const under = medals[k] - time;
+      reveal.play(k, `${MEDAL_NAME[k].toUpperCase()} MEDAL`, `${fmt(time)} · ${under < 0.005 ? 'right on' : `${fmt(under)} s under`} ${MEDAL_NAME[k].toLowerCase()}`,
+        () => document.querySelector<HTMLElement>(`#finish-medals .medal.${k} i`));
+    }
+    // Another day's mountain (the day picker): nothing is posted, so no coins. Say so.
+    if (counts && !leaderboard.live()) {
+      $('finish-rewards').innerHTML = `<span class="reward off"><i class="coin" aria-hidden="true"></i><span>Practice day: coins only on today's mountain</span></span>`;
     }
     hud.finishLabel.textContent = `${MOUNTAIN} · ${finishKind === 'first' ? 'FIRST RUN' : 'FINISH'}`;
     hud.finishBadges.innerHTML = badges;

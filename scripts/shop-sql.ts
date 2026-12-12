@@ -1,0 +1,30 @@
+// Write supabase/shop.sql: the titles (src/titles.ts), and the case pool (every item but the starters, from src/cosmetics.ts), the
+// odds, refunds, price and pity (CASES in config.ts), so the server rolls what the game shows. Run
+// after adding items or changing CASES (npm run shop:sql), then paste the file into Supabase.
+import { writeFileSync } from 'node:fs';
+import { CASES } from '../src/config.ts';
+import { CASE_POOL } from '../src/cosmetics.ts';
+import { TITLES } from '../src/titles.ts';
+
+const items = CASE_POOL.map((p) => `  ('${p.key}', '${p.item.rarity}')`);
+const odds = Object.entries(CASES.odds).map(([r, w]) => `  ('${r}', ${w}, ${CASES.refund[r as keyof typeof CASES.refund]})`);
+writeFileSync('supabase/shop.sql', `-- Cases: pool, odds, price. Made by npm run shop:sql; paste into Supabase → SQL Editor.
+-- Items taken out of the pool are removed from it (players who have them keep them).
+delete from public.case_items where item not in (${CASE_POOL.map((p) => `'${p.key}'`).join(', ')});
+insert into public.case_items (item, rarity) values
+${items.join(',\n')}
+on conflict (item) do update set rarity = excluded.rarity;
+insert into public.case_odds (rarity, weight, refund) values
+${odds.join(',\n')}
+on conflict (rarity) do update set weight = excluded.weight, refund = excluded.refund;
+create or replace function public.case_price() returns int language sql immutable as $$ select ${CASES.price} $$;
+create or replace function public.case_pity() returns int language sql immutable as $$ select ${CASES.pity} $$;
+revoke execute on function public.case_price(), public.case_pity() from public, anon, authenticated;
+-- Titles (src/titles.ts). A removed title disappears from anyone showing it.
+delete from public.titles where id not in (${TITLES.map((t) => `'${t.id}'`).join(', ')});
+update public.profiles set title = null where title is not null and title not in (${TITLES.map((t) => `'${t.id}'`).join(', ')});
+insert into public.titles (id, stat, goal, coins, ord) values
+${TITLES.map((t, i) => `  ('${t.id}', '${t.stat}', ${t.goal}, ${t.coins}, ${i})`).join(',\n')}
+on conflict (id) do update set stat = excluded.stat, goal = excluded.goal, coins = excluded.coins, ord = excluded.ord;
+`);
+console.log(`supabase/shop.sql: ${CASE_POOL.length} items in the pool, ${TITLES.length} titles`);
