@@ -5,7 +5,7 @@ import * as online from './net/online.ts';
 const KEY = 'skidle.owned';
 
 export interface Shop {
-  /** Case items you own (item keys, e.g. helmet.viking). Starter items aren't in here. */
+  /** Case items you own (item keys, e.g. helmet.viking) and their finishes (helmet.viking:gold). Starter items aren't in here. */
   readonly owned: ReadonlySet<string>;
   /** Cases opened since the last epic or better. */
   readonly pity: number;
@@ -39,7 +39,7 @@ export function setupShop(): Shop {
       const r = await online.myShop();
       if (!r || !Array.isArray(r.items)) return false;
       owned.clear();
-      for (const k of r.items) if (typeof k === 'string') owned.add(k);
+      for (const k of [...r.items, ...(r.finishes ?? [])]) if (typeof k === 'string') owned.add(k);
       pity = r.pity ?? 0;
       save();
       return true;
@@ -48,6 +48,7 @@ export function setupShop(): Shop {
       const r = await online.openCase();
       if (r?.ok) {
         owned.add(r.item);
+        if (r.finish) owned.add(`${r.item}:${r.finish}`);
         pity = r.pity;
         save();
       }

@@ -296,3 +296,8 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-11: Mountain view in replays
 - **Decision:** replays get a Chase / Mountain camera switch. Mountain view looks down from high above and uphill, follows the skier slowly, and draws the run as a bold ribbon in the trail colour with a marker over the skier. It's the planned look of the overlay video (M6), built now for your own replays.
 - **Options:** a fixed camera showing the whole course (the skier is too small to follow in a landscape window); the high camera following the skier (chosen).
+
+## 2026-12-12: Finishes go on the trim, not the whole item
+- **Options:** a finish repaints the main colour (built first) / a finish only on the secondary parts (chosen).
+- **Decision:** the main colour always stays the player's; the finish replaces the trim colours. Colour and finish are picked separately.
+- **Why:** user: "It should be like a flare, like a little accent, not replacing the full color of it."

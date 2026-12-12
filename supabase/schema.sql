@@ -69,6 +69,9 @@ create table if not exists public.case_odds (
   weight int not null,              -- chance = weight / sum of weights (of rarities that have items)
   refund int not null               -- coins back for a duplicate
 );
+-- Finishes (Gold, Chrome …): special looks a globe's item can come in; each unlocks on that one item.
+alter table public.case_items add column if not exists takes_finish boolean not null default true; -- false: its colours are fixed (Rainbow)
+create table if not exists public.finishes (id text primary key);
 alter table public.profiles add column if not exists pity int not null default 0; -- cases since the last epic or better
 create table if not exists public.case_log (
   id bigint generated always as identity primary key,
@@ -78,6 +81,7 @@ create table if not exists public.case_log (
   duplicate boolean not null,
   opened_at timestamptz not null default now()
 );
+alter table public.case_log add column if not exists finish text; -- the finish it came in, if any
 -- Titles: earned by achievements (never in cases), shown next to your name. The list (which stat,
 -- what goal) is filled by supabase/shop.sql from src/titles.ts; profiles.title is the one you show.
 create table if not exists public.titles (
@@ -115,6 +119,13 @@ create table if not exists public.owned_items (
   acquired_at timestamptz not null default now(),
   primary key (user_id, item)
 );
+create table if not exists public.owned_finishes (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  item text not null,
+  finish text not null,
+  acquired_at timestamptz not null default now(),
+  primary key (user_id, item, finish)
+);
 
 -- No direct access from the browser; only through the functions below.
 alter table public.profiles enable row level security;
@@ -125,10 +136,12 @@ alter table public.case_items enable row level security;
 alter table public.case_odds enable row level security;
 alter table public.case_log enable row level security;
 alter table public.owned_items enable row level security;
+alter table public.owned_finishes enable row level security;
+alter table public.finishes enable row level security;
 alter table public.titles enable row level security;
 alter table public.run_stats enable row level security;
 revoke all on public.profiles, public.runs, public.coin_log, public.day_medals, public.case_items, public.case_odds,
-  public.case_log, public.owned_items, public.titles, public.run_stats from anon, authenticated;
+  public.case_log, public.owned_items, public.owned_finishes, public.finishes, public.titles, public.run_stats from anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- Helpers
@@ -391,9 +404,12 @@ begin
   if abs(p_ticks / 60.0 - p_time) > 1 then raise exception 'bad run'; end if;
   if jsonb_typeof(p_inputs) <> 'array' or jsonb_array_length(p_inputs) > 20000 then raise exception 'bad run'; end if;
   if p_loadout is not null and (jsonb_typeof(p_loadout) <> 'object' or length(p_loadout::text) > 2000) then p_loadout := null; end if;
-  -- Case items you don't own are dropped from the outfit (your ghost shows the default there).
+  -- Case items and finishes you don't own are dropped from the outfit (your ghost shows the default there).
   if p_loadout is not null then
-    select coalesce(jsonb_object_agg(e.k, e.v), '{}'::jsonb) into p_loadout
+    select coalesce(jsonb_object_agg(e.k, case
+      when jsonb_typeof(e.v) = 'object' and not exists (select 1 from owned_finishes f
+        where f.user_id = uid and f.item = e.k || '.' || (e.v->>'item') and f.finish = e.v->>'finish') then e.v - 'finish'
+      else e.v end), '{}'::jsonb) into p_loadout
     from jsonb_each(p_loadout) as e(k, v)
     where jsonb_typeof(e.v) <> 'object'
       or not exists (select 1 from case_items s where s.item = e.k || '.' || (e.v->>'item'))
@@ -442,10 +458,12 @@ $$;
 -- supabase/shop.sql replaces these with the values from config.ts.
 create or replace function public.case_price() returns int language sql immutable as $$ select 150 $$;
 create or replace function public.case_pity() returns int language sql immutable as $$ select 10 $$;
+create or replace function public.finish_chance() returns double precision language sql immutable as $$ select 0.1::double precision $$;
 
 -- Open a case: pays case_price(), rolls a rarity by case_odds (epic or better once pity is due),
--- then an item of that rarity. A duplicate refunds coins. Returns
--- {ok, item, rarity, duplicate, refund, coins, pity} or {ok: false, error: 'coins' | 'name' | 'empty'}.
+-- then an item of that rarity, then sometimes a finish for it (finish_chance()). A finish you don't
+-- have on that item is new even if you have the item. A duplicate refunds coins. Returns
+-- {ok, item, rarity, finish, had, duplicate, refund, coins, pity} (had: you already had the item) or {ok: false, error: 'coins' | 'name' | 'empty'}.
 create or replace function public.open_case() returns json
 language plpgsql security definer set search_path = public as $$
 declare
@@ -455,6 +473,9 @@ declare
   cost int := case_price();
   tier text;
   pick text;
+  can_finish boolean;
+  fin text;
+  had boolean;
   dup boolean;
   back int := 0;
   logid bigint;
@@ -477,20 +498,25 @@ begin
     exit when tier is not null; -- (no epic items yet: roll normally)
   end loop;
   if tier is null then return json_build_object('ok', false, 'error', 'empty', 'coins', bal); end if;
-  select item into pick from case_items where rarity = tier order by random() limit 1;
+  select item, takes_finish into pick, can_finish from case_items where rarity = tier order by random() limit 1;
+  if can_finish and random() < finish_chance() then
+    select id into fin from finishes order by random() limit 1;
+  end if;
 
-  dup := exists (select 1 from owned_items where user_id = uid and item = pick);
+  had := exists (select 1 from owned_items where user_id = uid and item = pick);
+  dup := had and (fin is null or exists (select 1 from owned_finishes where user_id = uid and item = pick and finish = fin));
   if dup then
     select refund into back from case_odds where rarity = tier;
   else
-    insert into owned_items (user_id, item, how) values (uid, pick, 'case');
+    if not had then insert into owned_items (user_id, item, how) values (uid, pick, 'case'); end if;
+    if fin is not null then insert into owned_finishes (user_id, item, finish) values (uid, pick, fin); end if;
   end if;
   update profiles set coins = coins - cost + coalesce(back, 0),
     pity = case when tier in ('epic', 'legendary') then 0 else pity + 1 end
     where id = uid returning coins, pity into bal, pit;
-  insert into case_log (user_id, item, rarity, duplicate) values (uid, pick, tier, dup) returning id into logid;
+  insert into case_log (user_id, item, rarity, duplicate, finish) values (uid, pick, tier, dup, fin) returning id into logid;
   insert into coin_log (user_id, day, reason, amount) values (uid, today_et(), 'case ' || logid, coalesce(back, 0) - cost);
-  return json_build_object('ok', true, 'item', pick, 'rarity', tier, 'duplicate', dup, 'refund', coalesce(back, 0), 'coins', bal, 'pity', pit);
+  return json_build_object('ok', true, 'item', pick, 'rarity', tier, 'finish', fin, 'had', had, 'duplicate', dup, 'refund', coalesce(back, 0), 'coins', bal, 'pity', pit);
 end
 $$;
 
@@ -499,6 +525,7 @@ create or replace function public.my_shop() returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object(
     'items', coalesce((select json_agg(item order by item) from owned_items where user_id = auth.uid()), '[]'::json),
+    'finishes', coalesce((select json_agg(item || ':' || finish order by item, finish) from owned_finishes where user_id = auth.uid()), '[]'::json),
     'pity', (select pity from profiles where id = auth.uid()))
 $$;
 
@@ -694,7 +721,7 @@ grant execute on function public.my_name(), public.set_name(text), public.submit
   public.board(date, text, int), public.top_run(date, text) to authenticated;
 revoke execute on function public.my_coins(), public.settle_rewards() from public, anon;
 grant execute on function public.my_coins(), public.settle_rewards() to authenticated;
-revoke execute on function public.case_price(), public.case_pity() from public, anon, authenticated;
+revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;
 revoke execute on function public.open_case(), public.my_shop() from public, anon;
 grant execute on function public.open_case(), public.my_shop() to authenticated;
 revoke execute on function public.title_stats(uuid), public.found_shortcuts(uuid) from public, anon, authenticated;

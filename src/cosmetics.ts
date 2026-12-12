@@ -6,6 +6,23 @@ import { COSMETICS, TRACKS } from './config.ts';
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 export type CategoryId = 'trail' | 'helmet' | 'goggles' | 'jacket' | 'pants' | 'skis' | 'poles' | 'mittens' | 'boots' | 'head';
 export interface Item { id: string; name: string; rarity: Rarity; colours?: boolean }
+/** Special looks that only come from snow globes, for the trim of one item (render/finishes.ts); the
+ * main colour stays yours. `trail`: the colours of the glints on a trail, in turn; `css`: its swatch; `glow`: the globe's light. */
+export type FinishId = 'gold' | 'chrome' | 'midnight' | 'frost' | 'neon';
+export interface Finish { id: FinishId; name: string; trail: number[]; css: string; glow: number }
+export const FINISHES: Finish[] = [
+  { id: 'gold', name: 'Gold', trail: [0xf0a400], glow: 0xffc629, css: 'linear-gradient(160deg, #fff3a8 0 22%, #ffc629 22% 48%, #a85f08 48% 56%, #e79a12 56% 76%, #ffc629 76%)' },
+  { id: 'chrome', name: 'Chrome', trail: [0x4d658a], glow: 0xdcebfa, css: 'linear-gradient(160deg, #fff 0 22%, #b9cfe6 22% 48%, #1d2a4a 48% 56%, #7089ab 56% 76%, #d5e3f2 76%)' },
+  { id: 'midnight', name: 'Midnight', trail: [0x1a1466, 0x7a3cff], glow: 0x8a5cff, css: 'radial-gradient(circle at 32% 34%, #fff6cf 0 6%, transparent 7%), radial-gradient(circle at 66% 26%, #fff6cf 0 4%, transparent 5%), radial-gradient(circle at 58% 66%, #fff6cf 0 6%, transparent 7%), linear-gradient(#3a2b9c, #080a2e)' },
+  { id: 'frost', name: 'Frost', trail: [0x19b4f0], glow: 0xa5e6fa, css: 'linear-gradient(165deg, #fff 0 34%, #a5e6fa 34% 64%, #5fbfe8 64%)' },
+  { id: 'neon', name: 'Neon', trail: [0xff1fa8, 0x12c9ff], glow: 0xff4fc0, css: 'linear-gradient(135deg, #ff1fa8 15%, #12e6ff 85%)' },
+];
+export const finishOf = (id: FinishId | null | undefined): Finish | null => FINISHES.find((f) => f.id === id) ?? null;
+/** True if an item can have finishes: everything from globes, except trails whose colours are fixed. */
+export const takesFinish = (cat: CategoryId, item: string): boolean =>
+  !isStarter(cat, item) && (cat !== 'trail' || CATEGORIES[0].items.find((i) => i.id === item)?.colours === true);
+/** What a finish on an item is called in `owned` (e.g. helmet.viking:gold). */
+export const finishKey = (cat: CategoryId, item: string, finish: FinishId) => `${itemKey(cat, item)}:${finish}`;
 export interface Category { id: CategoryId; name: string; title: string; items: Item[]; colours: (number | null)[]; materials: string[] }
 
 const GEAR = [null, 0xe0600a, 0xe5484d, 0xffc21a, 0x18b25e, 0x1e8fff, 0x7b4fe0, 0xff6fb5, 0x14213d, 0xf2f4f8];
@@ -161,11 +178,16 @@ export const CASE_POOL: PoolItem[] = CATEGORIES.flatMap((c) => c.items.filter((i
 export function ownedOnly(l: Loadout, owned: ReadonlySet<string>): Loadout {
   const d = defaultLoadout();
   const out = { ...l };
-  for (const c of CATEGORIES) if (!isOwned(c.id, l[c.id].item, owned)) out[c.id] = { item: d[c.id].item, colour: l[c.id].colour };
+  for (const c of CATEGORIES) {
+    const s = l[c.id];
+    if (!isOwned(c.id, s.item, owned)) out[c.id] = { item: d[c.id].item, colour: s.colour };
+    else if (s.finish && !owned.has(finishKey(c.id, s.item, s.finish))) out[c.id] = { item: s.item, colour: s.colour };
+  }
   return out;
 }
 
-export interface Slot { item: string; colour: number | null }
+/** finish: a special look on the trim, along with the colour. */
+export interface Slot { item: string; colour: number | null; finish?: FinishId | null }
 export type Loadout = Record<CategoryId, Slot>;
 
 /** What the skier wears out of the box (the parts built into skidle_rig.glb). */
@@ -186,6 +208,7 @@ export function cleanLoadout(data: unknown): Loadout | null {
     if (!s || typeof s !== 'object' || !c.items.some((i) => i.id === s.item)) continue;
     const colour = s.colour === null || typeof s.colour === 'number' ? s.colour : undefined;
     l[c.id] = { item: s.item!, colour: colour !== undefined && c.colours.includes(colour) ? colour : l[c.id].colour };
+    if (finishOf(s.finish) && takesFinish(c.id, s.item!)) l[c.id].finish = s.finish;
   }
   return l;
 }
@@ -212,7 +235,10 @@ export function randomLoadout(owned: ReadonlySet<string>): Loadout {
   const l = {} as Loadout;
   for (const c of CATEGORIES) {
     const colours = c.colours.filter((x) => x !== null);
-    l[c.id] = { item: pick(c.items.filter((i) => isOwned(c.id, i.id, owned))).id, colour: c.id === 'head' && Math.random() < 0.5 ? null : pick(colours) };
+    const item = pick(c.items.filter((i) => isOwned(c.id, i.id, owned))).id;
+    l[c.id] = { item, colour: c.id === 'head' && Math.random() < 0.5 ? null : pick(colours) };
+    const mine = FINISHES.filter((f) => owned.has(finishKey(c.id, item, f.id)));
+    if (mine.length && Math.random() < 0.5) l[c.id].finish = pick(mine).id;
   }
   return l;
 }
@@ -225,6 +251,7 @@ const mix = (a: number[], b: number[], t: number, out: number[]) => {
   for (let i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * t;
 };
 
+
 const lighter = (c: number[], by: number) => c.map((v) => v + (1 - v) * by);
 /** Metres before a trail's pattern repeats. */
 const TRAIL_SPAN: Record<string, number> = {
@@ -236,6 +263,20 @@ const TRAIL_SPAN: Record<string, number> = {
 export const trailEffect = (slot: Slot): 'glitter' | 'mist' | null => (slot.item === 'glitter' ? 'glitter' : slot.item === 'frostbreath' ? 'mist' : null);
 
 export function trailPaint(slot: Slot): Paint {
+  const fin = finishOf(slot.finish);
+  if (fin && takesFinish('trail', slot.item)) {
+    // A finish: your trail as it is, with a short glint of the finish every few metres.
+    const own = trailPaint({ item: slot.item, colour: slot.colour });
+    const glints = fin.trail.map((c) => rgb(c).map((v) => 1 + (v - 1) * COSMETICS.trailTint));
+    const [gap, glint] = COSMETICS.finishGlint;
+    return (d, out) => {
+      const n = Math.floor(d / gap);
+      if (d - n * gap < glint) {
+        const g = glints[((n % glints.length) + glints.length) % glints.length];
+        for (let i = 0; i < 3; i++) out[i] = g[i];
+      } else own(d, out);
+    };
+  }
   const plain = rgb(TRACKS.color);
   const white = [1, 1, 1];
   const full = rgb(slot.colour ?? TRAIL[0]);

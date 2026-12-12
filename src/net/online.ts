@@ -83,13 +83,13 @@ export function myCoins(): Promise<number | null> {
 }
 
 /** The case items you own (item keys, e.g. helmet.viking) and your pity count. Null if offline. */
-export function myShop(): Promise<{ items: string[]; pity: number | null } | null> {
+export function myShop(): Promise<{ items: string[]; finishes?: string[]; pity: number | null } | null> {
   return rpc('my_shop');
 }
 
 /** Open a case (the server rolls and pays). error: 'coins' (not enough), 'name' (pick a name first), 'empty'. */
 export type CaseResult =
-  | { ok: true; item: string; rarity: string; duplicate: boolean; refund: number; coins: number; pity: number }
+  | { ok: true; item: string; rarity: string; finish?: string | null; had?: boolean; duplicate: boolean; refund: number; coins: number; pity: number }
   | { ok: false; error: string; coins: number | null };
 export function openCase(): Promise<CaseResult | null> {
   return rpc<CaseResult>('open_case');

@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GHOST, SKIER_POSE, VISUAL } from '../config.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
-import { GEAR_CATEGORIES, type Loadout } from '../cosmetics.ts';
+import { isTrim, markBand, setFinish, type FinishTint } from './finishes.ts';
+import { GEAR_CATEGORIES, takesFinish, type FinishId, type Loadout } from '../cosmetics.ts';
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/skier/skidle_rig.glb`;
 const partUrl = (cat: string, item: string) => `${import.meta.env.BASE_URL}models/skier/${cat}.${item}.glb`;
@@ -81,6 +82,7 @@ export class SkierView {
   private ghostOpacity = 0; // ghost only: last requested opacity (applied when the model arrives)
   private tint = 0; // ghost only: how far every colour is pulled towards GHOST.color (0 … 1)
   private readonly tintColor = new THREE.Color(GHOST.color);
+  private readonly finishTint: FinishTint = { colour: this.tintColor, amount: { value: 0 } };
 
   /** ghost: see-through, no outline or shadow (a replayed run); wears its run's outfit. */
   /** height: the snow surface, so the skis can lie along the slope instead of cutting into it. */
@@ -127,6 +129,7 @@ export class SkierView {
 
   /** Toon material (shared per material name, so cosmetics can recolour it), shadow, outline. */
   private dress(m: THREE.Mesh): void {
+    markBand(m);
     const src = m.material as THREE.MeshStandardMaterial;
     let mat = this.materials.get(src.name);
     if (!mat) {
@@ -159,16 +162,25 @@ export class SkierView {
     if (this.ready) this.paint();
   }
 
-  /** Colour every material: modelled colour, the outfit's colour on top, then the ghost tint. */
+  /** Colour every material: modelled colour, the outfit's colour on top, a finish on the trim, then the ghost tint. */
   private paint(): void {
     for (const [name, mat] of this.materials) mat.color.setHex(this.original.get(name) ?? 0xffffff);
+    const finishes = new Map<string, { id: FinishId; band: boolean }>(); // by material
     if (this.loadout) {
       for (const c of GEAR_CATEGORIES) {
-        const colour = this.loadout[c.id].colour;
-        if (colour === null) continue;
-        for (const name of c.materials) this.materials.get(name)?.color.setHex(colour);
+        const { item, colour, finish } = this.loadout[c.id];
+        if (colour !== null) for (const name of c.materials) this.materials.get(name)?.color.setHex(colour);
+        if (!finish || !takesFinish(c.id, item)) continue;
+        const trim = (this.parts.get(c.id) ?? []).map((m) => (m.material as THREE.Material).name).filter((n) => isTrim(n, c.materials));
+        for (const name of trim.length ? trim : c.materials) finishes.set(name, { id: finish, band: trim.length === 0 });
       }
     }
+    for (const [name, mat] of this.materials) {
+      const f = finishes.get(name) ?? null;
+      setFinish(mat, f?.id ?? null, f?.band, this.ghost ? this.finishTint : undefined);
+      if (f && !f.band) mat.color.setHex(0xffffff); // the finish reads the plain light off it
+    }
+    this.finishTint.amount.value = this.tint;
     if (this.ghost && this.tint > 0) for (const mat of this.materials.values()) mat.color.lerp(this.tintColor, this.tint);
   }
 

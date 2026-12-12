@@ -3,7 +3,7 @@
 // them (ghosts don't), only right behind you. Render-only (never touches the simulation).
 import * as THREE from 'three';
 import { TRAIL_FX } from '../config.ts';
-import { trailEffect, type Slot } from '../cosmetics.ts';
+import { finishOf, trailEffect, type Slot } from '../cosmetics.ts';
 import type { World } from '../sim/world.ts';
 
 export interface TrailFxInput { x: number; z: number; heading: number; laying: boolean } // laying: track is being drawn
@@ -91,7 +91,7 @@ export class TrailFx {
     const kind = trailEffect(slot);
     if (kind !== this.kind) this.clear();
     this.kind = kind;
-    const colour = new THREE.Color(slot.colour ?? 0xffffff);
+    const colour = new THREE.Color(finishOf(slot.finish)?.trail[0] ?? slot.colour ?? 0xffffff);
     this.mistColour.set(TRAIL_FX.mistColour).lerp(colour, TRAIL_FX.mistTint);
     for (const k of ['glitter', 'mist'] as const) (this.rims[k].material as THREE.MeshBasicMaterial).color.copy(colour);
   }

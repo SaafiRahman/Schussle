@@ -229,7 +229,7 @@ function start(world: World): void {
     sound,
     balance: () => coinsUI?.balance ?? null,
     setBalance: (c) => coinsUI?.setBalance(c),
-    equip: (cat, item) => customizer.wear(cat, item),
+    equip: (cat, item, finish) => customizer.wear(cat, item, finish),
   });
   dressUp(customizer.loadout());
   // Profiles: yours, or another skier's (their outfit goes on the preview skier while it's open).

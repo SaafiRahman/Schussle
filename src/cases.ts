@@ -3,7 +3,7 @@
 // open_case in schema.sql), then the 3D globe moves to the centre, shakes, cracks (glowing in the
 // prize's colour for epics and up) and bursts to show what you got. Duplicates turn back into coins.
 import { CASES } from './config.ts';
-import { CASE_POOL, trailCss, type CategoryId, type PoolItem, type Rarity } from './cosmetics.ts';
+import { CASE_POOL, FINISHES, finishKey, finishOf, trailCss, type Finish, type FinishId, type CategoryId, type PoolItem, type Rarity } from './cosmetics.ts';
 import { partThumb } from './render/thumbs.ts';
 import { COIN } from './coins.ts';
 import type { Shop } from './shop.ts';
@@ -13,6 +13,7 @@ import * as online from './net/online.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 const fmt = (n: number) => n.toLocaleString('en-US');
 const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
 /** Crack/flash colour per rarity (matches the rarity colours in style.css). */
@@ -32,7 +33,7 @@ export interface CasesHooks {
   /** The server told us the new balance. */
   setBalance(c: number | null): void;
   /** Wear a new item at once ("Equip"). */
-  equip(cat: CategoryId, item: string): void;
+  equip(cat: CategoryId, item: string, finish: FinishId | null): void;
 }
 
 export interface CasesUI {
@@ -55,7 +56,7 @@ function tile(p: PoolItem, big = false): string {
 function fillThumbs(root: Element): void {
   root.querySelectorAll<HTMLImageElement>('img[data-thumb]').forEach((img) => {
     const p = CASE_POOL.find((x) => x.key === img.dataset.thumb);
-    if (p) void partThumb(p.cat.id, p.item.id, p.cat.materials, null).then((url) => (img.src = url));
+    if (p) void partThumb(p.cat.id, p.item.id, p.cat.materials, null, finishOf(img.dataset.finish as FinishId)?.id ?? null).then((url) => (img.src = url));
   });
 }
 
@@ -79,13 +80,15 @@ export function setupCases(h: CasesHooks): CasesUI {
     const odds = caseOdds();
     const have = CASE_POOL.filter((p) => shop.owned.has(p.key)).length;
     $('cases-odds').innerHTML = odds.map((o) =>
-      `<div class="odds-row ${o.rarity}"><i></i><b>${o.rarity}</b><span>${o.count} ${o.count === 1 ? 'item' : 'items'}</span><em>${(o.chance * 100).toFixed(o.chance < 0.1 ? 1 : 0)}%</em></div>`).join('');
-    $('cases-count').textContent = `${have} of ${CASE_POOL.length} collected`;
+      `<div class="odds-row ${o.rarity}"><i></i><b>${o.rarity}</b><span>${o.count} ${o.count === 1 ? 'item' : 'items'}</span><em>${(o.chance * 100).toFixed(o.chance < 0.1 ? 1 : 0)}%</em></div>`).join('') +
+      `<div class="odds-row finish"><i></i><b>Special finish</b><span class="fins">${FINISHES.map((f) => `<u title="${f.name}" style="background:${f.css}"></u>`).join('')}</span><em>${Math.round(CASES.finishChance * 100)}%</em></div>`;
+    const fins = CASE_POOL.reduce((n, p) => n + FINISHES.filter((f) => shop.owned.has(finishKey(p.cat.id, p.item.id, f.id))).length, 0);
+    $('cases-count').textContent = `${have} of ${CASE_POOL.length} collected${fins ? ` · ${fins} ${fins === 1 ? 'finish' : 'finishes'}` : ''}`;
     const order = (p: PoolItem) => RARITIES.indexOf(p.item.rarity);
     const pool = [...CASE_POOL].sort((a, b) => order(b) - order(a));
     $('cases-pool').innerHTML = pool.map((p) => {
       const own = shop.owned.has(p.key);
-      return `<div class="pool-item ${p.item.rarity} ${own ? 'own' : ''}" title="${esc(p.item.name)} · ${p.item.rarity}">${tile(p)}${own ? '<i class="tick">✓</i>' : ''}</div>`;
+      return `<div class="pool-item ${p.item.rarity} ${own ? 'own' : ''}" title="${esc(p.item.name)} · ${p.item.rarity}">${tile(p)}${own ? '<i class="tick">✓</i>' : ''}<span class="fins">${FINISHES.filter((f) => shop.owned.has(finishKey(p.cat.id, p.item.id, f.id))).map((f) => `<u title="${f.name}" style="background:${f.css}"></u>`).join('')}</span></div>`;
     }).join('');
     fillThumbs($('cases-pool'));
     const left = Math.max(1, CASES.pity - shop.pity);
@@ -129,8 +132,9 @@ export function setupCases(h: CasesHooks): CasesUI {
     sound.purchase();
     // Shake (rattling), crack, crack, crack, burst; the prize card comes out of the burst.
     const rar = won.item.rarity;
-    const colour = RARITY_COLOUR[rar];
-    globeBox.style.setProperty('--rc', `#${colour.toString(16).padStart(6, '0')}`);
+    const fin = finishOf(r.finish as FinishId | null);
+    const colour = fin?.glow ?? RARITY_COLOUR[rar]; // a finish lights the cracks in its own colour
+    globeBox.style.setProperty('--rc', hex(colour));
     let rattle = 0;
     const shakeRattle = (ms: number) => {
       rattle = window.setTimeout(() => {
@@ -144,7 +148,7 @@ export function setupCases(h: CasesHooks): CasesUI {
       gap: CASES.crackGap,
       cracks: CASES.cracks,
       colour,
-      glow: rar === 'epic' || rar === 'legendary',
+      glow: fin !== null || rar === 'epic' || rar === 'legendary',
       onCrack: (i) => sound.crack(i),
       onBurst: () => {
         clearTimeout(rattle);
@@ -153,25 +157,27 @@ export function setupCases(h: CasesHooks): CasesUI {
         void globeBox.offsetWidth;
         globeBox.classList.add('flash');
         section.dataset.revealed = ''; // the broken globe fades away; the item takes its place
-        setTimeout(() => showPrize(won, r.duplicate, r.refund, r.coins), 260);
+        setTimeout(() => showPrize(won, r.duplicate, r.refund, r.coins, fin, r.had ?? false), 260);
       },
     });
   }
 
-  function showPrize(won: PoolItem, dup: boolean, refund: number, coins: number): void {
+  function showPrize(won: PoolItem, dup: boolean, refund: number, coins: number, fin: Finish | null, had: boolean): void {
     spinning = false;
     prizeUp = true;
     const r = won.item.rarity;
-    sound.medal(r === 'epic' || r === 'legendary' ? 'gold' : r === 'rare' ? 'silver' : 'bronze');
+    sound.medal(fin || r === 'epic' || r === 'legendary' ? 'gold' : r === 'rare' ? 'silver' : 'bronze');
     if (dup) h.setBalance(coins);
     const again = (h.balance() ?? 0) >= CASES.price;
-    prize.className = `case-prize ${r}`;
+    prize.className = `case-prize ${r}${fin ? ' has-finish' : ''}`;
+    if (fin) prize.style.setProperty('--rc', hex(fin.glow)); // the glow behind it
+    else prize.style.removeProperty('--rc');
     const pic = won.cat.id === 'trail'
-      ? `<div class="trail-bar" style="background:${trailCss({ item: won.item.id, colour: won.item.colours ? won.cat.colours[1] ?? won.cat.colours[0] : null })}"></div>`
-      : `<img alt="" data-thumb="${won.key}" />`;
+      ? `<div class="trail-bar" style="background:${trailCss({ item: won.item.id, colour: won.item.colours ? won.cat.colours[1] ?? won.cat.colours[0] : null, finish: fin?.id })}"></div>`
+      : `<img alt="" data-thumb="${won.key}" data-finish="${fin?.id ?? ''}" />`;
     prize.innerHTML = `<div class="burst"></div><div class="prize-pic">${pic}</div>` +
-      `<b class="prize-name">${esc(won.item.name)}</b><div class="prize-rarity">${r} · ${esc(won.cat.name)}</div>` +
-      (dup ? `<div class="prize-dup"><span>DUPLICATE</span><em>+<b data-refund="${refund}">0</b>${COIN} back</em></div>` : '<div class="prize-new">NEW!</div>') +
+      `<b class="prize-name">${esc(fin ? `${fin.name} ${won.item.name}` : won.item.name)}</b><div class="prize-rarity">${r} · ${esc(won.cat.name)}</div>` +
+      (dup ? `<div class="prize-dup"><span>DUPLICATE</span><em>+<b data-refund="${refund}">0</b>${COIN} back</em></div>` : `<div class="prize-new">${fin ? (had ? 'NEW FINISH!' : 'NEW, WITH A FINISH!') : 'NEW!'}</div>`) +
       `<div class="prize-actions">${dup ? '' : '<button type="button" data-a="equip" class="cta-small">Equip</button>'}` +
       `<button type="button" data-a="again" class="again" ${again ? '' : 'disabled'}>Shake another ${COIN}${CASES.price}</button>` +
       `<button type="button" data-a="done">Done <small class="keys">Space</small></button></div>`;
@@ -188,6 +194,7 @@ export function setupCases(h: CasesHooks): CasesUI {
     }
     prize.dataset.cat = won.cat.id;
     prize.dataset.item = won.item.id;
+    prize.dataset.finish = fin?.id ?? '';
     render();
   }
 
@@ -207,7 +214,7 @@ export function setupCases(h: CasesHooks): CasesUI {
     const b = (e.target as Element).closest<HTMLButtonElement>('button[data-a]');
     if (!b || b.disabled) return;
     if (b.dataset.a === 'equip') {
-      h.equip(prize.dataset.cat as CategoryId, prize.dataset.item!);
+      h.equip(prize.dataset.cat as CategoryId, prize.dataset.item!, finishOf(prize.dataset.finish as FinishId)?.id ?? null);
       b.disabled = true;
       b.textContent = 'Equipped';
       return;

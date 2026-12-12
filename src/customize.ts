@@ -1,7 +1,8 @@
 // The Customize screen (10k / 11l): pick a category, wear an item, choose its colour. Items you own
 // are worn and saved at once. A locked item (it comes from cases) can be tried on: the skier in the
 // scene wears it, with a bar pointing to the Cases screen; leaving puts your own outfit back.
-import { CATEGORIES, hexCss, isOwned, loadLoadout, ownedOnly, randomLoadout, saveLoadout, trailCss, type Category, type CategoryId, type Loadout } from './cosmetics.ts';
+import { CATEGORIES, FINISHES, finishKey, finishOf, takesFinish, hexCss, isOwned, loadLoadout, ownedOnly, randomLoadout, saveLoadout, trailCss, type Category, type CategoryId, type FinishId, type Loadout, type Slot } from './cosmetics.ts';
+import { CASES } from './config.ts';
 import { partThumb } from './render/thumbs.ts';
 import type { Shop } from './shop.ts';
 import { TITLES, statLabel, statValue, titleName, type TitlesState } from './titles.ts';
@@ -19,7 +20,7 @@ export interface Customizer {
   /** Ownership changed (the server answered): take off anything you don't own. */
   sync(): void;
   /** Wear an item you own (e.g. just won from a case). */
-  wear(cat: CategoryId, item: string): void;
+  wear(cat: CategoryId, item: string, finish?: FinishId | null): void;
   randomize(): void;
 }
 
@@ -36,7 +37,7 @@ export interface ShopHooks {
 export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks): Customizer {
   const { shop } = hooks;
   let loadout = ownedOnly(loadLoadout(), shop.owned); // what you wear
-  let trying: { cat: CategoryId; item: string; colour: number | null } | null = null; // a locked item on try
+  let trying: ({ cat: CategoryId } & Slot) | null = null; // a locked item or finish on try
   let cat: Category = CATEGORIES[0];
   let titleTab = false; // the Title tab instead of a gear category
   let titleNote = '';
@@ -47,18 +48,24 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
   const swatches = $('custom-swatches');
   const buyBar = $('custom-buy');
 
-  const look = (): Loadout => (trying ? { ...loadout, [trying.cat]: { item: trying.item, colour: trying.colour } } : loadout);
+  const look = (): Loadout => (trying ? { ...loadout, [trying.cat]: { item: trying.item, colour: trying.colour, finish: trying.finish } } : loadout);
   const owns = (c: CategoryId, item: string) => isOwned(c, item, shop.owned);
+  const ownsFinish = (c: CategoryId, item: string, f: FinishId) => shop.owned.has(finishKey(c, item, f));
+  /** Wear it if it's yours, try it on if it isn't. */
+  function pick(id: CategoryId, item: string, colour: number | null, finish: FinishId | null): void {
+    if (owns(id, item) && (!finish || ownsFinish(id, item, finish))) set(id, item, colour, finish);
+    else tryOn(id, item, colour, finish);
+  }
 
-  function set(id: CategoryId, item: string, colour: number | null): void {
+  function set(id: CategoryId, item: string, colour: number | null, finish: FinishId | null = null): void {
     trying = null;
-    loadout = { ...loadout, [id]: { item, colour } };
+    loadout = { ...loadout, [id]: finish ? { item, colour, finish } : { item, colour } };
     saveLoadout(loadout);
     onChange(loadout);
     render();
   }
-  function tryOn(id: CategoryId, item: string, colour: number | null): void {
-    trying = { cat: id, item, colour };
+  function tryOn(id: CategoryId, item: string, colour: number | null, finish: FinishId | null): void {
+    trying = { cat: id, item, colour, finish };
     onChange(look());
     render();
   }
@@ -69,8 +76,11 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
       return;
     }
     const it = cat.items.find((i) => i.id === trying!.item)!;
+    const fin = finishOf(trying.finish);
     buyBar.hidden = false;
-    buyBar.innerHTML = `<div><b>${esc(it.name)}</b><span>Trying on · <span class="rarity ${it.rarity}">${it.rarity}</span> · found in snow globes</span></div>` +
+    buyBar.innerHTML = `<div><b>${esc(fin ? `${fin.name} ${it.name}` : it.name)}</b><span>Trying on · ${fin
+      ? `1 in ${Math.round(1 / CASES.finishChance)} snow globes has a finish`
+      : `<span class="rarity ${it.rarity}">${it.rarity}</span> · found in snow globes`}</span></div>` +
       `<button type="button" class="buy">Snow globes</button>`;
   }
 
@@ -90,6 +100,7 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     }).join('');
     items.classList.add('titles');
     $('custom-colours').hidden = true;
+    $('custom-finishes').hidden = true;
     buyBar.hidden = !titleNote;
     if (titleNote) buyBar.innerHTML = `<div><b>Title</b><span>${esc(titleNote)}</span></div>`;
   }
@@ -109,9 +120,9 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     items.innerHTML = cat.items.map((it) => {
       const on = it.id === slot.item;
       const own = owns(cat.id, it.id);
-      const tag = !own ? '<em class="price">🔒 In globes</em>' : `<em>${on ? 'Equipped' : 'Wear'}</em>`;
+      const tag = !own ? '<em class="price">🔒 In globes</em>' : `<em>${on ? (trying?.cat === cat.id ? 'Trying on' : 'Equipped') : 'Wear'}</em>`;
       const thumb = cat.id === 'trail'
-        ? `<div class="trail-bar" style="background:${trailCss({ item: it.id, colour: it.colours ? slot.colour : null })}"></div>`
+        ? `<div class="trail-bar" style="background:${trailCss({ item: it.id, colour: it.colours ? slot.colour : null, finish: on ? slot.finish : null })}"></div>`
         : '<img alt="" />';
       return `<button type="button" data-i="${it.id}" class="${on ? 'on' : ''} ${own ? '' : 'locked'}"><div class="thumb">${thumb}</div>` +
         `<b>${esc(it.name)}</b><span class="rarity ${it.rarity}">${it.rarity}</span>${tag}</button>`;
@@ -121,7 +132,7 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
       const c = cat;
       items.querySelectorAll('button').forEach((b) => {
         const img = b.querySelector('img')!;
-        void partThumb(c.id, b.dataset.i!, c.materials, slot.colour).then((url) => {
+        void partThumb(c.id, b.dataset.i!, c.materials, slot.colour, b.dataset.i === slot.item ? slot.finish : null).then((url) => {
           if (t === token) img.src = url;
         });
       });
@@ -132,6 +143,13 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     $('custom-colours').hidden = !coloured;
     swatches.innerHTML = cat.colours.map((h, i) =>
       `<button type="button" data-s="${i}" class="${h === null ? 'orig' : ''} ${h === slot.colour ? 'on' : ''}" style="${h === null ? '' : `background:${hexCss(h)}`}" title="${h === null ? 'Original' : ''}" aria-label="Colour ${i + 1}"></button>`).join('');
+    // Finishes: special looks for the trim from snow globes, per item. Locked ones can be tried on.
+    const fins = takesFinish(cat.id, slot.item) ? FINISHES : [];
+    $('custom-finishes').hidden = fins.length === 0;
+    $('custom-finish-swatches').innerHTML = `<button type="button" data-f="" class="none ${slot.finish ? '' : 'on'}" title="No finish" aria-label="No finish"></button>` + fins.map((f) => {
+      const own = ownsFinish(cat.id, slot.item, f.id);
+      return `<button type="button" data-f="${f.id}" class="${f.id === slot.finish ? 'on' : ''} ${own ? '' : 'locked'}" style="background:${f.css}" title="${f.name}${own ? '' : ' (from snow globes)'}" aria-label="${f.name}${own ? '' : ', locked'}"></button>`;
+    }).join('');
     renderBuy();
     items.querySelector<HTMLElement>('button.on')?.scrollIntoView({ block: 'nearest' }); // keep the picked item in view
     // Trail strip under the preview: the trail you're wearing (or trying on).
@@ -170,16 +188,22 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
       return;
     }
     const item = b.dataset.i!;
-    const colour = look()[cat.id].colour;
-    if (owns(cat.id, item)) set(cat.id, item, colour);
-    else tryOn(cat.id, item, colour);
+    const { colour, finish } = look()[cat.id];
+    // Keep the finish only if the new item has it too.
+    pick(cat.id, item, colour, finish && takesFinish(cat.id, item) && ownsFinish(cat.id, item, finish) ? finish : null);
   });
   swatches.addEventListener('click', (e) => {
     const b = (e.target as Element).closest('button');
     if (!b) return;
     const colour = cat.colours[Number(b.dataset.s)];
-    if (trying && trying.cat === cat.id) tryOn(cat.id, trying.item, colour);
-    else set(cat.id, loadout[cat.id].item, colour);
+    const { item, finish } = look()[cat.id];
+    pick(cat.id, item, colour, finish ?? null);
+  });
+  $('custom-finish-swatches').addEventListener('click', (e) => {
+    const b = (e.target as Element).closest('button');
+    if (!b) return;
+    const { item, colour } = look()[cat.id];
+    pick(cat.id, item, colour, (b.dataset.f || null) as FinishId | null);
   });
   buyBar.addEventListener('click', (e) => {
     if ((e.target as Element).closest('button.buy')) hooks.openCases();
@@ -193,8 +217,8 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
       trying = null;
       onChange(loadout);
     },
-    wear(id, item) {
-      set(id, item, loadout[id].colour);
+    wear(id, item, finish) {
+      set(id, item, loadout[id].colour, finish);
     },
     sync(): void {
       const l = ownedOnly(loadout, shop.owned);

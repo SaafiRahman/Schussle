@@ -36,6 +36,14 @@ export const LOOK = {
   missed: 0x8a8f99,
   shortcut: 0xff8a1f,
   // The skier's colours come from its model (public/models/skier), one material per part.
+  // The special finishes from snow globes (render/finishes.ts says how each one uses its four).
+  finishes: {
+    gold: [0xfff3a8, 0xffc629, 0xd98a0b, 0x7a3f06], // highlight, body, shade, dark band
+    chrome: [0xffffff, 0xb9cfe6, 0x7089ab, 0x1d2a4a],
+    midnight: [0x080a2e, 0x2a1f7a, 0x8a5cff, 0xfff6cf], // low, high, edge, stars
+    frost: [0xeafcff, 0xa5e6fa, 0x5fbfe8, 0xffffff], // edge, ice, deep ice, snow on top
+    neon: [0xff1fa8, 0x8a2bff, 0x12e6ff, 0xffffff], // the three it flows between, edge
+  } as Record<'gold' | 'chrome' | 'midnight' | 'frost' | 'neon', number[]>,
   // Twist days.
   night: { sky: ['#050a2a', '#14205a', '#2c3c86'] as [string, string, string], fogRange: [60, 260] as [number, number], sun: 0xbcd0ff, sunIntensity: 0.8, hemiIntensity: 0.75 },
   fog: { sky: ['#b9c6d8', '#cfd8e4', '#dfe6ee'] as [string, string, string], fogRange: [20, 140] as [number, number] },
@@ -68,18 +76,19 @@ export function toon(color: number, extra: THREE.MeshToonMaterialParameters = {}
   return new THREE.MeshToonMaterial({ color, gradientMap: toonGradient(), ...extra });
 }
 
-const outlines = new Map<number, THREE.MeshBasicMaterial>();
-/** Inverted hull outline: back faces pushed out along the normals (shared per width). */
-export function outlineMaterial(width = LOOK.outlineWidth): THREE.MeshBasicMaterial {
-  let m = outlines.get(width);
+const outlines = new Map<string, THREE.MeshBasicMaterial>();
+/** Inverted hull outline: back faces pushed out along the normals (shared per width and colour). */
+export function outlineMaterial(width = LOOK.outlineWidth, color: number = LOOK.outline): THREE.MeshBasicMaterial {
+  const key = `${width}/${color}`;
+  let m = outlines.get(key);
   if (m) return m;
-  m = new THREE.MeshBasicMaterial({ color: LOOK.outline, side: THREE.BackSide });
+  m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
   const w = width.toFixed(3);
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normal * ${w};`);
   };
   m.customProgramCacheKey = () => `outline-${w}`;
-  outlines.set(width, m);
+  outlines.set(key, m);
   return m;
 }
 

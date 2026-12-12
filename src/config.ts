@@ -323,6 +323,7 @@ export const CASES = {
   price: 150, // coins per case
   odds: { common: 60, rare: 30, epic: 9, legendary: 1 }, // relative weights (a rarity with no items yet is skipped)
   refund: { common: 30, rare: 60, epic: 120, legendary: 300 }, // coins back for a duplicate
+  finishChance: 0.1, // chance that a globe's item comes in a special finish (Gold, Chrome, Midnight, Frost, Neon; equally likely)
   pity: 10, // epic or better guaranteed at least once every this many cases
   shakeTime: 1500, // ms the snow globe shakes before it first cracks
   crackGap: 600, // ms between cracks, and from the last crack to the burst
@@ -347,6 +348,7 @@ export const COSMETICS = {
   toonLength: 2, // metres per shade on the Toon steps trail (light, full, dark)
   ombreLength: 16, // metres for one light-to-dark-and-back cycle of the Ombre trail
   sunsetLength: 15, // metres for one orange-pink-violet cycle of the Sunset trail
+  finishGlint: [4, 0.9], // a trail with a finish (Gold, Chrome …): metres from one glint to the next, length of a glint
   frostLength: 12, // metres for one icy-light-to-deep cycle of the Frostbreath trail
 };
 

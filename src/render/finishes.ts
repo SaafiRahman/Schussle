@@ -1,0 +1,130 @@
+// The special looks from snow globes (FINISHES in cosmetics.ts). A finish is a flare, not a repaint:
+// it goes on an item's trim (horns, brims, cuffs, rims …) and leaves the main colour to the player.
+// It's our toon material with the final colour worked out differently. Hard-edged bands rather than real reflections, so a gold helmet
+// still looks drawn. Plain materials don't change at all. Render-only.
+import * as THREE from 'three';
+import type { FinishId } from '../cosmetics.ts';
+import { LOOK } from './look.ts';
+
+/** Seconds, for the moving glints (wrapped so the numbers stay small on phones). */
+const clock = { get value() { return (performance.now() / 1000) % 600; } };
+
+// Each look sets `c` from: n (normal, facing the camera), up (0…1, how much the surface faces the sky),
+// p (position on the part, m), rim (1 at the silhouette), light (how lit: ~0.35 shade … ~1 sun).
+const COMMON = /* glsl */ `
+float fhash(vec3 q) { return fract(sin(dot(q, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+// A bright stripe that crosses the part every few seconds.
+float sweep(vec3 p, float every, float width) {
+  float d = fract((p.x * 0.6 + p.y + p.z * 0.8) * 0.45 - uTime / every);
+  return step(1.0 - width, d) + step(1.0 - width * 1.9, d) * step(d, 1.0 - width * 1.5);
+}`;
+const METAL = /* glsl */ `
+  float b = n.y * 0.85 + n.x * 0.16 + (p.x + p.y) * 0.1;
+  c = b > 0.66 ? uC[0] : b > 0.06 ? uC[1] : b > -0.04 ? uC[3] : b > -0.42 ? uC[2] : uC[1];
+  if (up > 0.965) { // flat tops (skis) would be one plain colour: streaks across them instead
+    float s = fract((p.x * 1.5 + p.y + p.z) * 1.9);
+    c = s < 0.5 ? uC[1] : s < 0.6 ? uC[0] : s < 0.66 ? uC[1] : s < 0.72 ? uC[0] : uC[2];
+  }
+  c = mix(c, uC[0], min(1.0, sweep(p, 3.2, 0.045)));
+  c *= 0.45 + 0.6 * light;`;
+const LOOKS: Record<FinishId, string> = {
+  gold: METAL,
+  chrome: METAL,
+  // Night sky: deep blue to violet, with stars that twinkle.
+  midnight: /* glsl */ `
+  c = mix(uC[0], uC[1], smoothstep(0.1, 0.9, up));
+  c = mix(c, uC[2], step(0.62, rim) * 0.85);
+  c *= 0.6 + 0.5 * light;
+  for (int i = 0; i < 2; i++) {
+    float cell = i == 0 ? 0.05 : 0.085;
+    vec3 q = p / cell + float(i) * 7.3;
+    vec3 id = floor(q);
+    float h = fhash(id);
+    vec3 at = vec3(0.3) + 0.4 * vec3(fhash(id + 1.7), fhash(id + 5.1), fhash(id + 9.4));
+    float r = length(fract(q) - at);
+    float tw = 0.65 + 0.35 * sin(uTime * (1.5 + h * 3.0) + h * 40.0);
+    c = mix(c, uC[3], step(0.45, h) * step(r, 0.27 * tw));
+  }`,
+  // Ice with fresh snow settled on everything that faces up.
+  frost: /* glsl */ `
+  float crack = fract((p.x * 1.2 + p.y * 0.8 + p.z) * 5.0); // slanted glints in the ice
+  c = mix(uC[2], uC[1], smoothstep(-0.35, -0.3, n.y + n.x * 0.35));
+  c = mix(c, uC[0], step(crack, 0.1) + step(0.2, crack) * step(crack, 0.25));
+  c = mix(c, uC[0], step(0.62, rim));
+  c *= 0.62 + 0.45 * light;
+  float wave = sin(p.x * 34.0 + 1.0) * 0.6 + sin((p.y + p.z) * 41.0) * 0.4;
+  float snow = up > 0.965 ? step(0.1, sin((p.x + p.y + p.z) * 9.0) + wave * 0.35) : step(0.83 + 0.035 * wave, up);
+  c = mix(c, uC[3] * (0.74 + 0.26 * light), snow);`,
+  // Lit from inside: ignores the light, so it glows on night days.
+  neon: /* glsl */ `
+  float t = 0.5 + 0.5 * sin((p.y + p.z + p.x * 0.5) * 5.0 + n.y * 0.8 - uTime * 2.0);
+  c = t < 0.5 ? mix(uC[0], uC[1], smoothstep(0.2, 0.5, t)) : mix(uC[1], uC[2], smoothstep(0.5, 0.8, t));
+  c *= n.y < -0.25 ? 0.72 : 1.0;
+  c = mix(c, uC[3], step(0.7, rim));`,
+};
+
+// Secondary materials that stay as they are: parts too big or too plain to count as trim.
+const NOT_TRIM = new Set(['goggles_strap']);
+/** Is this material the trim of its item (what a finish goes on)? `main`: the category's colour materials. */
+export const isTrim = (name: string, main: string[]): boolean => !main.includes(name) && !NOT_TRIM.has(name);
+
+// Items that are all one colour have no trim of their own: a finish paints a band on them instead.
+// By the start of the piece's name (no dots): below = everything under this height, ends = everything
+// farther than this from the middle of a ski (both in metres, in the piece's own space).
+const BANDS: [string, { below?: number; ends?: number }][] = [
+  ['jacketquiltsleeve_lower', { below: 0.9 }], ['jacketquiltjacket_body_collar', { below: 9 }], ['jacketquiltjacket_body', { below: 0.87 }],
+  ['jacketarrowsleeve_lower', { below: -0.085 }], ['jacketarrowjacket_body', { below: -0.2 }],
+  ['jacketbellsleeve_lower', { below: -0.085 }], ['jacketbelljacket_body', { below: -0.27 }],
+  ['pantsbaggyshin', { below: -0.1 }],
+  ['skistwin', { ends: 0.5 }], ['skispowder', { ends: 0.45 }],
+];
+/** Note on a part mesh where its painted band goes (does nothing for items with real trim). */
+export function markBand(m: THREE.Mesh): void {
+  const b = BANDS.find(([p]) => m.name.startsWith(p))?.[1];
+  if (!b || m.geometry.hasAttribute('band')) return;
+  const n = m.geometry.getAttribute('position').count;
+  const data = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) data.set(b.ends !== undefined ? [b.ends, 2] : [b.below!, 1], i * 2);
+  m.geometry.setAttribute('band', new THREE.BufferAttribute(data, 2));
+}
+
+export interface FinishTint { colour: THREE.Color; amount: { value: number } }
+
+/** Give a toon material a finish, or take it off (null). band: only on the part's painted band
+ * (markBand), the rest keeps the material's colour. Cheap when nothing changes. */
+export function setFinish(mat: THREE.MeshToonMaterial, finish: FinishId | null, band = false, ghost?: FinishTint): void {
+  const key = finish ? `finish-${finish}${band ? '-band' : ''}` : '';
+  if ((mat.userData.finish ?? '') === key) return;
+  mat.userData.finish = key;
+  mat.needsUpdate = true;
+  if (!finish) {
+    mat.onBeforeCompile = () => {};
+    mat.customProgramCacheKey = () => '';
+    return;
+  }
+  const colours = LOOK.finishes[finish].map((h) => new THREE.Color(h));
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = clock;
+    sh.uniforms.uC = { value: colours };
+    sh.uniforms.uGhost = { value: ghost?.colour ?? new THREE.Color() };
+    sh.uniforms.uGhostAmt = ghost?.amount ?? { value: 0 };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPart;\nattribute vec2 band;\nvarying vec2 vBand;\nvarying float vDown;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = position;\nvBand = band;\nvDown = -normal.y;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vPart;\nvarying vec2 vBand;\nvarying float vDown;\nuniform float uTime;\nuniform vec3 uC[4];\nuniform vec3 uGhost;\nuniform float uGhostAmt;\n${COMMON}`)
+      .replace('#include <opaque_fragment>', /* glsl */ `{
+  vec3 n = normal;
+  vec3 p = vPart;
+  float up = 0.5 + 0.5 * inverseTransformDirection(n, viewMatrix).y;
+  float rim = 1.0 - clamp(dot(n, normalize(vViewPosition)), 0.0, 1.0);
+  float light = clamp(max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) / max(0.004, max(diffuse.r, max(diffuse.g, diffuse.b))), 0.0, 1.0);
+  vec3 c;
+  ${LOOKS[finish]}
+  float on = ${band ? 'vBand.y > 1.5 ? step(vBand.x, abs(p.z)) : vBand.y > 0.5 ? step(p.y, vBand.x) * step(vDown, 0.6) : /* not the underside */ 0.0' : '1.0'};
+  outgoingLight = mix(outgoingLight, mix(c, uGhost, uGhostAmt), on);
+}
+#include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => key;
+}

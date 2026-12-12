@@ -3,23 +3,27 @@
 // after adding items or changing CASES (npm run shop:sql), then paste the file into Supabase.
 import { writeFileSync } from 'node:fs';
 import { CASES } from '../src/config.ts';
-import { CASE_POOL } from '../src/cosmetics.ts';
+import { CASE_POOL, FINISHES, takesFinish } from '../src/cosmetics.ts';
 import { TITLES } from '../src/titles.ts';
 
-const items = CASE_POOL.map((p) => `  ('${p.key}', '${p.item.rarity}')`);
+const items = CASE_POOL.map((p) => `  ('${p.key}', '${p.item.rarity}', ${takesFinish(p.cat.id, p.item.id)})`);
 const odds = Object.entries(CASES.odds).map(([r, w]) => `  ('${r}', ${w}, ${CASES.refund[r as keyof typeof CASES.refund]})`);
 writeFileSync('supabase/shop.sql', `-- Cases: pool, odds, price. Made by npm run shop:sql; pushed by npm run db (or paste into Supabase → SQL Editor).
 -- Items taken out of the pool are removed from it (players who have them keep them).
 delete from public.case_items where item not in (${CASE_POOL.map((p) => `'${p.key}'`).join(', ')});
-insert into public.case_items (item, rarity) values
+insert into public.case_items (item, rarity, takes_finish) values
 ${items.join(',\n')}
-on conflict (item) do update set rarity = excluded.rarity;
+on conflict (item) do update set rarity = excluded.rarity, takes_finish = excluded.takes_finish;
 insert into public.case_odds (rarity, weight, refund) values
 ${odds.join(',\n')}
 on conflict (rarity) do update set weight = excluded.weight, refund = excluded.refund;
+-- Finishes: a special look on an item, equally likely.
+delete from public.finishes where id not in (${FINISHES.map((f) => `'${f.id}'`).join(', ')});
+insert into public.finishes (id) values ${FINISHES.map((f) => `('${f.id}')`).join(', ')} on conflict (id) do nothing;
+create or replace function public.finish_chance() returns double precision language sql immutable as $$ select ${CASES.finishChance}::double precision $$;
 create or replace function public.case_price() returns int language sql immutable as $$ select ${CASES.price} $$;
 create or replace function public.case_pity() returns int language sql immutable as $$ select ${CASES.pity} $$;
-revoke execute on function public.case_price(), public.case_pity() from public, anon, authenticated;
+revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;
 -- Titles (src/titles.ts). A removed title disappears from anyone showing it.
 delete from public.titles where id not in (${TITLES.map((t) => `'${t.id}'`).join(', ')});
 update public.profiles set title = null where title is not null and title not in (${TITLES.map((t) => `'${t.id}'`).join(', ')});

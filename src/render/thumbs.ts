@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { fixPart, loadPart, modelled } from './skierView.ts';
 import { LOOK, toon } from './look.ts';
+import { isTrim, markBand, setFinish } from './finishes.ts';
+import type { FinishId } from '../cosmetics.ts';
 
 const W = 440; // twice the card size: the prize shows them big
 const H = 260;
@@ -10,18 +12,18 @@ const cache = new Map<string, Promise<string>>();
 let renderer: THREE.WebGLRenderer | null = null;
 let pending = 0;
 
-/** A data URL picture of part `cat.item`, painted `colour` on `materials` (null = as modelled). */
-export function partThumb(cat: string, item: string, materials: string[], colour: number | null): Promise<string> {
-  const key = `${cat}.${item}.${colour ?? 'x'}`;
+/** A data URL picture of part `cat.item`, painted `colour` on `materials` (null = as modelled), with a finish on its trim. */
+export function partThumb(cat: string, item: string, materials: string[], colour: number | null, finish: FinishId | null = null): Promise<string> {
+  const key = `${cat}.${item}.${colour ?? 'x'}.${finish ?? ''}`;
   let p = cache.get(key);
   if (!p) {
-    p = draw(cat, item, materials, colour);
+    p = draw(cat, item, materials, colour, finish);
     cache.set(key, p);
   }
   return p;
 }
 
-async function draw(cat: string, item: string, materials: string[], colour: number | null): Promise<string> {
+async function draw(cat: string, item: string, materials: string[], colour: number | null, finish: FinishId | null): Promise<string> {
   pending++;
   try {
     const file = await loadPart(cat, item);
@@ -33,12 +35,21 @@ async function draw(cat: string, item: string, materials: string[], colour: numb
     scene.add(sun);
     const group = new THREE.Group();
     const single = cat === 'mittens' || cat === 'poles'; // small or thin: show one of the pair, bigger
+    let trim = false; // has trim of its own (otherwise a finish is a painted band)
+    file.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && isTrim(((o as THREE.Mesh).material as THREE.Material).name, materials)) trim = true;
+    });
     file.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       if (single && m.name.endsWith('_R')) return;
       const src = m.material as THREE.MeshStandardMaterial;
       const mat = toon(colour !== null && materials.includes(src.name) ? colour : modelled(src));
+      if (finish && trim === isTrim(src.name, materials)) {
+        if (trim) mat.color.setHex(0xffffff);
+        markBand(m);
+        setFinish(mat, finish, !trim);
+      }
       const copy = new THREE.Mesh(m.geometry, mat);
       copy.name = m.name;
       copy.position.copy(m.position);
