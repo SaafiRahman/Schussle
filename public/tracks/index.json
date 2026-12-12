@@ -13,7 +13,49 @@
   "2026-12-17",
   "2026-12-18",
   "2026-12-19",
-  "2026-12-20"
+  "2026-12-20",
+  "2026-12-21",
+  "2026-12-22",
+  "2026-12-23",
+  "2026-12-24",
+  "2026-12-25",
+  "2026-12-26",
+  "2026-12-27",
+  "2026-12-28",
+  "2026-12-29",
+  "2026-12-30",
+  "2026-12-31",
+  "2027-01-01",
+  "2027-01-02",
+  "2027-01-03",
+  "2027-01-04",
+  "2027-01-05",
+  "2027-01-06",
+  "2027-01-07",
+  "2027-01-08",
+  "2027-01-09",
+  "2027-01-10",
+  "2027-01-11",
+  "2027-01-12",
+  "2027-01-13",
+  "2027-01-14",
+  "2027-01-15",
+  "2027-01-16",
+  "2027-01-17",
+  "2027-01-18",
+  "2027-01-19",
+  "2027-01-20",
+  "2027-01-21",
+  "2027-01-22",
+  "2027-01-23",
+  "2027-01-24",
+  "2027-01-25",
+  "2027-01-26",
+  "2027-01-27",
+  "2027-01-28",
+  "2027-01-29",
+  "2027-01-30",
+  "2027-01-31"
  ],
  "tracks": {
   "2026-12-07": {
@@ -99,6 +141,258 @@
    "targetSeconds": 44.4,
    "botTime": 46.423,
    "twist": "snow + fog"
+  },
+  "2026-12-21": {
+   "difficulty": 0.1,
+   "targetSeconds": 35.1,
+   "botTime": 32.008,
+   "twist": "fog"
+  },
+  "2026-12-22": {
+   "difficulty": 0.25,
+   "targetSeconds": 40,
+   "botTime": 37.61,
+   "twist": "none"
+  },
+  "2026-12-23": {
+   "difficulty": 0.4,
+   "targetSeconds": 41.6,
+   "botTime": 41.598,
+   "twist": "none"
+  },
+  "2026-12-24": {
+   "difficulty": 0.55,
+   "targetSeconds": 43.1,
+   "botTime": 42.037,
+   "twist": "none"
+  },
+  "2026-12-25": {
+   "difficulty": 0.7,
+   "targetSeconds": 50.3,
+   "botTime": 49.729,
+   "twist": "blizzard"
+  },
+  "2026-12-26": {
+   "difficulty": 0.9,
+   "targetSeconds": 55.2,
+   "botTime": 53.676,
+   "twist": "snow + night"
+  },
+  "2026-12-27": {
+   "difficulty": 0.6,
+   "targetSeconds": 41.2,
+   "botTime": 39.231,
+   "twist": "snow + night"
+  },
+  "2026-12-28": {
+   "difficulty": 0.1,
+   "targetSeconds": 38.7,
+   "botTime": 37.023,
+   "twist": "none"
+  },
+  "2026-12-29": {
+   "difficulty": 0.25,
+   "targetSeconds": 39,
+   "botTime": 36.461,
+   "twist": "none"
+  },
+  "2026-12-30": {
+   "difficulty": 0.4,
+   "targetSeconds": 41.4,
+   "botTime": 39.53,
+   "twist": "blizzard + night"
+  },
+  "2026-12-31": {
+   "difficulty": 0.55,
+   "targetSeconds": 42.7,
+   "botTime": 44.906,
+   "twist": "snow"
+  },
+  "2027-01-01": {
+   "difficulty": 0.7,
+   "targetSeconds": 48.9,
+   "botTime": 45.013,
+   "twist": "snow"
+  },
+  "2027-01-02": {
+   "difficulty": 0.9,
+   "targetSeconds": 55.8,
+   "botTime": 54.28,
+   "twist": "none"
+  },
+  "2027-01-03": {
+   "difficulty": 0.6,
+   "targetSeconds": 41.9,
+   "botTime": 37.922,
+   "twist": "snow + fog"
+  },
+  "2027-01-04": {
+   "difficulty": 0.1,
+   "targetSeconds": 37.3,
+   "botTime": 35.047,
+   "twist": "none"
+  },
+  "2027-01-05": {
+   "difficulty": 0.25,
+   "targetSeconds": 40.1,
+   "botTime": 41.03,
+   "twist": "none"
+  },
+  "2027-01-06": {
+   "difficulty": 0.4,
+   "targetSeconds": 39,
+   "botTime": 37.937,
+   "twist": "none"
+  },
+  "2027-01-07": {
+   "difficulty": 0.55,
+   "targetSeconds": 42.8,
+   "botTime": 40.09,
+   "twist": "snow + night"
+  },
+  "2027-01-08": {
+   "difficulty": 0.7,
+   "targetSeconds": 47.7,
+   "botTime": 44.53,
+   "twist": "none"
+  },
+  "2027-01-09": {
+   "difficulty": 0.9,
+   "targetSeconds": 57.3,
+   "botTime": 53.684,
+   "twist": "night"
+  },
+  "2027-01-10": {
+   "difficulty": 0.6,
+   "targetSeconds": 44,
+   "botTime": 40.847,
+   "twist": "fog + night"
+  },
+  "2027-01-11": {
+   "difficulty": 0.1,
+   "targetSeconds": 33.7,
+   "botTime": 31.489,
+   "twist": "none"
+  },
+  "2027-01-12": {
+   "difficulty": 0.25,
+   "targetSeconds": 35.9,
+   "botTime": 39.33,
+   "twist": "blizzard"
+  },
+  "2027-01-13": {
+   "difficulty": 0.4,
+   "targetSeconds": 38.2,
+   "botTime": 38.174,
+   "twist": "none"
+  },
+  "2027-01-14": {
+   "difficulty": 0.55,
+   "targetSeconds": 45.5,
+   "botTime": 45.512,
+   "twist": "none"
+  },
+  "2027-01-15": {
+   "difficulty": 0.7,
+   "targetSeconds": 47.6,
+   "botTime": 47.608,
+   "twist": "none"
+  },
+  "2027-01-16": {
+   "difficulty": 0.9,
+   "targetSeconds": 53,
+   "botTime": 53.407,
+   "twist": "snow"
+  },
+  "2027-01-17": {
+   "difficulty": 0.6,
+   "targetSeconds": 42.4,
+   "botTime": 41.675,
+   "twist": "fog + night"
+  },
+  "2027-01-18": {
+   "difficulty": 0.1,
+   "targetSeconds": 33.7,
+   "botTime": 31.547,
+   "twist": "none"
+  },
+  "2027-01-19": {
+   "difficulty": 0.25,
+   "targetSeconds": 37.5,
+   "botTime": 40.02,
+   "twist": "none"
+  },
+  "2027-01-20": {
+   "difficulty": 0.4,
+   "targetSeconds": 41.1,
+   "botTime": 38.236,
+   "twist": "none"
+  },
+  "2027-01-21": {
+   "difficulty": 0.55,
+   "targetSeconds": 46.4,
+   "botTime": 43.357,
+   "twist": "none"
+  },
+  "2027-01-22": {
+   "difficulty": 0.7,
+   "targetSeconds": 48.4,
+   "botTime": 48.962,
+   "twist": "blizzard"
+  },
+  "2027-01-23": {
+   "difficulty": 0.9,
+   "targetSeconds": 57.9,
+   "botTime": 55.255,
+   "twist": "none"
+  },
+  "2027-01-24": {
+   "difficulty": 0.6,
+   "targetSeconds": 41.4,
+   "botTime": 45.155,
+   "twist": "snow + night"
+  },
+  "2027-01-25": {
+   "difficulty": 0.1,
+   "targetSeconds": 35.3,
+   "botTime": 38.059,
+   "twist": "none"
+  },
+  "2027-01-26": {
+   "difficulty": 0.25,
+   "targetSeconds": 37.7,
+   "botTime": 36.866,
+   "twist": "none"
+  },
+  "2027-01-27": {
+   "difficulty": 0.4,
+   "targetSeconds": 39.7,
+   "botTime": 39.636,
+   "twist": "none"
+  },
+  "2027-01-28": {
+   "difficulty": 0.55,
+   "targetSeconds": 43.5,
+   "botTime": 44.533,
+   "twist": "blizzard"
+  },
+  "2027-01-29": {
+   "difficulty": 0.7,
+   "targetSeconds": 45.4,
+   "botTime": 43.01,
+   "twist": "none"
+  },
+  "2027-01-30": {
+   "difficulty": 0.9,
+   "targetSeconds": 58.2,
+   "botTime": 52.937,
+   "twist": "none"
+  },
+  "2027-01-31": {
+   "difficulty": 0.6,
+   "targetSeconds": 45.5,
+   "botTime": 42.789,
+   "twist": "fog + night"
   }
  }
 }
