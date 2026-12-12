@@ -3,7 +3,8 @@
 // (tap a name on the leaderboard). Made to look good in a screenshot.
 import * as online from './net/online.ts';
 import { CATEGORIES, cleanLoadout, defaultLoadout, trailCss, type Loadout } from './cosmetics.ts';
-import { TITLES, titleName } from './titles.ts';
+import { titleTag } from './titleTag.ts';
+import { TITLES } from './titles.ts';
 import { dayNumber } from './track/names.ts';
 import { UI } from './config.ts';
 
@@ -38,8 +39,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
     const n = $('profile-name');
     n.textContent = name;
     n.classList.toggle('long', [...name].length > 9);
-    const t = titleName(title);
-    $('profile-title').innerHTML = t ? `<span class="title-tag big">${esc(t)}</span>` : '';
+    $('profile-title').innerHTML = titleTag(title);
   }
 
   function trail(l: Loadout): void {
@@ -79,7 +79,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
 
     // Titles: the earned ones, and the closest one still to get.
     const earned = TITLES.filter((t) => p.earned.includes(t.id));
-    const chips = earned.map((t) => `<span class="pf-chip${t.id === p.title ? ' on' : ''}">${esc(t.name)}</span>`).join('');
+    const chips = earned.map((t) => titleTag(t)).join('');
     const next = TITLES.filter((t) => !p.earned.includes(t.id))
       .map((t) => ({ t, k: Math.min(1, (st[t.stat] ?? 0) / t.goal) }))
       .sort((a, b) => b.k - a.k || a.t.goal - b.t.goal)[0];

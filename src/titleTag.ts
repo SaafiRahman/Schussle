@@ -1,0 +1,41 @@
+// How a title is drawn everywhere (leaderboard, profile, Customize, name tag over a skier): a
+// slanted plate with a little emblem. Common and rare share a look per rarity; every epic and
+// legendary title has its own (titleTag.css), the legendary ones alive.
+import './titleTag.css';
+import { TITLES, type Title, type TitleStat } from './titles.ts';
+
+/** Emblems, 24×24, by what the title is for … */
+const STAT_ICON: Record<TitleStat, string> = {
+  days: 'M1 20 9 6l4 7 2.5-4L23 20z',
+  streak: 'M12 1c1 4 7 7 7 13a7 7 0 0 1-14 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 3-5 2-10z',
+  golds: 'M6 1h4l2 4 2-4h4l-3.6 7.6a7 7 0 1 1-4.8 0z',
+  top10: 'M12 2l9 9h-5v11H8V11H3z',
+  podiums: 'M9 4h6v17H9zM2 11h6v10H2zM16 14h6v7h-6z',
+  wins: 'M2 6l5.5 4.5L12 3l4.5 7.5L22 6l-2 14H4z',
+  epics: 'M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z',
+  skins: 'M6 3h12l5 6-11 13L1 9z',
+  runs: 'M4 2h3v20H4zM8 3h13l-3.5 5 3.5 5H8z',
+  clean: 'M12 1l9 3v7c0 6-4 10-9 12-5-2-9-6-9-12V4zM10.8 17l7-7.5-2-1.8-5 5.3-2.6-2.6L6.3 12.3z',
+  nobrake: 'M1 4h5l7 8-7 8H1l7-8zM11 4h5l7 8-7 8h-5l7-8z',
+  air: 'M1 18 12 4l11 14-11-5z',
+  airtotal: 'M22 2 2 11l6.5 3L12 21l2.5-5 5 2.5z',
+  speed: 'M14 1 3 14h7l-2 9 12-14h-8z',
+  crashes: 'M12 1l2.5 6 6-3-2.7 6L23 12l-5.2 2.5 2.7 6-6-3L12 23l-2.5-5.5-6 3 2.7-6L1 12l5.2-2-2.7-6 6 3z',
+  falls: 'M12 22l9-9h-5V2H8v11H3z',
+  shortcuts: 'M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zM17 7l-3 7-7 3 3-7z',
+};
+/** … and a few of their own. */
+const ICON: Record<string, string> = {
+  moon_landing: 'M21 14.5A9.5 9.5 0 1 1 9.5 3a7.5 7.5 0 0 0 11.5 11.5z',
+  astronaut: 'M12 0c4 3 5 7 5 11l4 4v5l-6-2H9l-6 2v-5l4-4c0-4 1-8 5-11zM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  flawless: STAT_ICON.skins,
+};
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** The title's badge as HTML ('' for no title). locked: greyed out, not earned yet. */
+export function titleTag(title: Title | string | null | undefined, locked = false): string {
+  const t = typeof title === 'object' ? title : TITLES.find((x) => x.id === title);
+  if (!t) return '';
+  return `<mark class="tt ${t.rarity} t-${t.id}${locked ? ' locked' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${ICON[t.id] ?? STAT_ICON[t.stat]}"/></svg>${esc(t.name)}</mark>`;
+}

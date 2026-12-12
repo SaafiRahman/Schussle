@@ -158,6 +158,13 @@ export function topRun(day: string, track: string): Promise<{ name: string; titl
   return rpc('top_run', { p_day: day, p_track: track });
 }
 
+export interface NextRun { rank: number; name: string; title?: string | null; time: number; inputs: number[]; loadout?: unknown }
+/** The skier just ahead of a time (null = no time yet: the last one on the board), with their inputs.
+ * run is null when nobody is ahead; null = couldn't ask. Needs next_run in schema.sql. */
+export function nextRun(day: string, track: string, time: number | null): Promise<{ run: NextRun | null } | null> {
+  return rpc('next_run', { p_day: day, p_track: track, p_time: time });
+}
+
 /** The game's date: days change at midnight US Eastern, the same moment worldwide. */
 export function gameDate(now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);

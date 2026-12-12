@@ -1,14 +1,15 @@
 // Titles: earned by achievements (never in cases), shown next to your name. This list is the source:
 // npm run shop:sql writes it into supabase/shop.sql, and the server decides who has earned what
 // (title_stats / my_titles in schema.sql). Add or tune titles here, then re-run that and paste it.
-import { CASE_POOL } from './cosmetics.ts';
+import { CASE_POOL, type Rarity } from './cosmetics.ts';
 import * as online from './net/online.ts';
 import type { RunStats } from './sim/runStats.ts';
 
 /** A stat the server counts (see title_stats in schema.sql). */
 export type TitleStat = 'days' | 'streak' | 'golds' | 'top10' | 'podiums' | 'wins' | 'epics' | 'skins'
   | 'runs' | 'clean' | 'nobrake' | 'air' | 'airtotal' | 'speed' | 'crashes' | 'falls' | 'shortcuts';
-export interface Title { id: string; name: string; coins: number; stat: TitleStat; goal: number; how: string } // coins: paid once, when earned
+/** rarity: how hard it is to earn; sets how it looks (titleTag.ts). */
+export interface Title { id: string; name: string; rarity: Rarity; coins: number; stat: TitleStat; goal: number; how: string } // coins: paid once, when earned
 
 const STAT_UNIT: Record<TitleStat, [string, string]> = {
   days: ['day skied', 'days skied'],
@@ -35,37 +36,37 @@ export const statValue = (stat: TitleStat, n: number): string => (stat === 'air'
 
 /** Easiest first within each kind. */
 export const TITLES: Title[] = [
-  { id: 'rookie', name: 'Rookie', coins: 25, stat: 'days', goal: 1, how: 'Post a run on the leaderboard' },
-  { id: 'regular', name: 'Regular', coins: 50, stat: 'days', goal: 7, how: 'Ski on 7 different days' },
-  { id: 'veteran', name: 'Veteran', coins: 150, stat: 'days', goal: 30, how: 'Ski on 30 different days' },
-  { id: 'on_a_roll', name: 'On a Roll', coins: 25, stat: 'streak', goal: 3, how: 'Ski 3 days in a row' },
-  { id: 'iron_legs', name: 'Iron Legs', coins: 75, stat: 'streak', goal: 7, how: 'Ski 7 days in a row' },
-  { id: 'unstoppable', name: 'Unstoppable', coins: 250, stat: 'streak', goal: 30, how: 'Ski 30 days in a row' },
-  { id: 'shiny', name: 'Shiny', coins: 25, stat: 'golds', goal: 1, how: 'Get a gold medal' },
-  { id: 'gold_digger', name: 'Gold Digger', coins: 75, stat: 'golds', goal: 10, how: 'Get 10 gold medals' },
-  { id: 'golden_touch', name: 'Golden Touch', coins: 250, stat: 'golds', goal: 50, how: 'Get 50 gold medals' },
-  { id: 'sharp', name: 'Sharp', coins: 50, stat: 'top10', goal: 1, how: 'Finish a day in the top 10 %' },
-  { id: 'podium_regular', name: 'Podium Regular', coins: 150, stat: 'podiums', goal: 5, how: 'Finish a day on the podium 5 times' },
-  { id: 'champion', name: 'Champion', coins: 150, stat: 'wins', goal: 1, how: 'Win a day' },
-  { id: 'dynasty', name: 'Dynasty', coins: 400, stat: 'wins', goal: 10, how: 'Win 10 days' },
-  { id: 'lucky', name: 'Lucky', coins: 25, stat: 'epics', goal: 1, how: 'Find an epic in a snow globe' },
+  { id: 'rookie', name: 'Rookie', rarity: 'common', coins: 25, stat: 'days', goal: 1, how: 'Post a run on the leaderboard' },
+  { id: 'regular', name: 'Regular', rarity: 'common', coins: 50, stat: 'days', goal: 7, how: 'Ski on 7 different days' },
+  { id: 'veteran', name: 'Veteran', rarity: 'epic', coins: 150, stat: 'days', goal: 30, how: 'Ski on 30 different days' },
+  { id: 'on_a_roll', name: 'On a Roll', rarity: 'common', coins: 25, stat: 'streak', goal: 3, how: 'Ski 3 days in a row' },
+  { id: 'iron_legs', name: 'Iron Legs', rarity: 'rare', coins: 75, stat: 'streak', goal: 7, how: 'Ski 7 days in a row' },
+  { id: 'unstoppable', name: 'Unstoppable', rarity: 'legendary', coins: 250, stat: 'streak', goal: 30, how: 'Ski 30 days in a row' },
+  { id: 'shiny', name: 'Shiny', rarity: 'common', coins: 25, stat: 'golds', goal: 1, how: 'Get a gold medal' },
+  { id: 'gold_digger', name: 'Gold Digger', rarity: 'rare', coins: 75, stat: 'golds', goal: 10, how: 'Get 10 gold medals' },
+  { id: 'golden_touch', name: 'Golden Touch', rarity: 'legendary', coins: 250, stat: 'golds', goal: 50, how: 'Get 50 gold medals' },
+  { id: 'sharp', name: 'Sharp', rarity: 'rare', coins: 50, stat: 'top10', goal: 1, how: 'Finish a day in the top 10 %' },
+  { id: 'podium_regular', name: 'Podium Regular', rarity: 'epic', coins: 150, stat: 'podiums', goal: 5, how: 'Finish a day on the podium 5 times' },
+  { id: 'champion', name: 'Champion', rarity: 'legendary', coins: 150, stat: 'wins', goal: 1, how: 'Win a day' },
+  { id: 'dynasty', name: 'Dynasty', rarity: 'legendary', coins: 400, stat: 'wins', goal: 10, how: 'Win 10 days' },
+  { id: 'lucky', name: 'Lucky', rarity: 'common', coins: 25, stat: 'epics', goal: 1, how: 'Find an epic in a snow globe' },
   // From the runs themselves (these can unlock mid-run).
-  { id: 'pathfinder', name: 'Pathfinder', coins: 25, stat: 'shortcuts', goal: 1, how: 'Take a shortcut' },
-  { id: 'trailblazer', name: 'Trailblazer', coins: 75, stat: 'shortcuts', goal: 10, how: 'Find 10 different shortcuts' },
-  { id: 'cartographer', name: 'Cartographer', coins: 200, stat: 'shortcuts', goal: 40, how: 'Find 40 different shortcuts' },
-  { id: 'hang_time', name: 'Hang Time', coins: 50, stat: 'air', goal: 15, how: 'Stay in the air for 1.5 s in one jump' },
-  { id: 'moon_landing', name: 'Moon Landing', coins: 100, stat: 'air', goal: 20, how: 'Stay in the air for 2 s in one jump' },
-  { id: 'frequent_flyer', name: 'Frequent Flyer', coins: 50, stat: 'airtotal', goal: 60, how: 'Spend a minute in the air' },
-  { id: 'astronaut', name: 'Astronaut', coins: 200, stat: 'airtotal', goal: 600, how: 'Spend 10 minutes in the air' },
-  { id: 'speed_demon', name: 'Speed Demon', coins: 25, stat: 'speed', goal: 150, how: 'Hit 150 km/h' },
-  { id: 'bullet', name: 'Bullet', coins: 100, stat: 'speed', goal: 190, how: 'Hit 190 km/h' },
-  { id: 'clean_sheet', name: 'Clean Sheet', coins: 25, stat: 'clean', goal: 1, how: 'Finish without a crash, fall or going back' },
-  { id: 'flawless', name: 'Flawless', coins: 100, stat: 'clean', goal: 25, how: 'Finish 25 clean runs' },
-  { id: 'no_brakes', name: 'No Brakes', coins: 50, stat: 'nobrake', goal: 1, how: 'Finish without ever braking' },
-  { id: 'grinder', name: 'Grinder', coins: 150, stat: 'runs', goal: 100, how: 'Finish 100 runs' },
-  { id: 'yard_sale', name: 'Yard Sale', coins: 50, stat: 'crashes', goal: 50, how: 'Crash 50 times' },
-  { id: 'cliff_diver', name: 'Cliff Diver', coins: 50, stat: 'falls', goal: 10, how: 'Fall off the mountain 10 times' },
-  { id: 'collector', name: 'Collector', coins: 300, stat: 'skins', goal: CASE_POOL.length, how: 'Own every skin from the snow globes' },
+  { id: 'pathfinder', name: 'Pathfinder', rarity: 'common', coins: 25, stat: 'shortcuts', goal: 1, how: 'Take a shortcut' },
+  { id: 'trailblazer', name: 'Trailblazer', rarity: 'rare', coins: 75, stat: 'shortcuts', goal: 10, how: 'Find 10 different shortcuts' },
+  { id: 'cartographer', name: 'Cartographer', rarity: 'epic', coins: 200, stat: 'shortcuts', goal: 40, how: 'Find 40 different shortcuts' },
+  { id: 'hang_time', name: 'Hang Time', rarity: 'rare', coins: 50, stat: 'air', goal: 15, how: 'Stay in the air for 1.5 s in one jump' },
+  { id: 'moon_landing', name: 'Moon Landing', rarity: 'epic', coins: 100, stat: 'air', goal: 20, how: 'Stay in the air for 2 s in one jump' },
+  { id: 'frequent_flyer', name: 'Frequent Flyer', rarity: 'rare', coins: 50, stat: 'airtotal', goal: 60, how: 'Spend a minute in the air' },
+  { id: 'astronaut', name: 'Astronaut', rarity: 'epic', coins: 200, stat: 'airtotal', goal: 600, how: 'Spend 10 minutes in the air' },
+  { id: 'speed_demon', name: 'Speed Demon', rarity: 'common', coins: 25, stat: 'speed', goal: 150, how: 'Hit 150 km/h' },
+  { id: 'bullet', name: 'Bullet', rarity: 'epic', coins: 100, stat: 'speed', goal: 190, how: 'Hit 190 km/h' },
+  { id: 'clean_sheet', name: 'Clean Sheet', rarity: 'common', coins: 25, stat: 'clean', goal: 1, how: 'Finish without a crash, fall or going back' },
+  { id: 'flawless', name: 'Flawless', rarity: 'epic', coins: 100, stat: 'clean', goal: 25, how: 'Finish 25 clean runs' },
+  { id: 'no_brakes', name: 'No Brakes', rarity: 'rare', coins: 50, stat: 'nobrake', goal: 1, how: 'Finish without ever braking' },
+  { id: 'grinder', name: 'Grinder', rarity: 'epic', coins: 150, stat: 'runs', goal: 100, how: 'Finish 100 runs' },
+  { id: 'yard_sale', name: 'Yard Sale', rarity: 'rare', coins: 50, stat: 'crashes', goal: 50, how: 'Crash 50 times' },
+  { id: 'cliff_diver', name: 'Cliff Diver', rarity: 'rare', coins: 50, stat: 'falls', goal: 10, how: 'Fall off the mountain 10 times' },
+  { id: 'collector', name: 'Collector', rarity: 'legendary', coins: 300, stat: 'skins', goal: CASE_POOL.length, how: 'Own every skin from the snow globes' },
 ];
 
 export const titleName = (id: string | null | undefined): string | null => TITLES.find((t) => t.id === id)?.name ?? null;

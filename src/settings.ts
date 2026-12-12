@@ -2,17 +2,24 @@
 // speedometer style. Opening and closing the screen is main.ts's job.
 import type { Sound } from './audio.ts';
 import { AUDIO } from './config.ts';
+import { CAMERA_DEFAULTS, type CameraPrefs } from './render/chaseCamera.ts';
 import type { SpeedoMode } from './speedometer.ts';
 
 export interface SettingsOptions {
   ghost: boolean; // ghost shown at start
+  rival: boolean; // the next skier's ghost shown at start
+  onRival: (on: boolean) => void;
   onGhost: (on: boolean) => void;
   speedo: SpeedoMode;
   onSpeedo: (mode: SpeedoMode) => void;
+  camera: CameraPrefs;
+  onCamera: (p: CameraPrefs) => void;
+  /** A camera slider is being dragged: show the view live (null = done). */
+  onCameraPreview: (which: keyof CameraPrefs | null) => void;
 }
 
 export interface SettingsUI {
-  /** Back to the defaults (sound 50 %, unmuted, ghost on, compact speedometer). */
+  /** Back to the defaults (sound 50 %, unmuted, ghosts on, compact speedometer, camera as tuned). */
   reset(): void;
 }
 
@@ -23,6 +30,7 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
   const effects = $<HTMLInputElement>('vol-effects');
   const mute = $<HTMLInputElement>('mute-toggle');
   const ghost = $<HTMLInputElement>('ghost-toggle');
+  const rival = $<HTMLInputElement>('rival-toggle');
   const seg = $('speedo-mode');
 
   const showSlider = (el: HTMLInputElement, v: number) => {
@@ -49,10 +57,12 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
     sound.setVolume(Number(effects.value) / 100);
   });
   effects.addEventListener('change', () => sound.preview());
-  for (const el of [ambience, effects, mute, ghost]) el.addEventListener('change', () => el.blur()); // keep keys for the game
+  for (const el of [ambience, effects, mute, ghost, rival]) el.addEventListener('change', () => el.blur()); // keep keys for the game
   mute.addEventListener('change', () => sound.setMuted(mute.checked));
 
   ghost.checked = opts.ghost;
+  rival.checked = opts.rival;
+  rival.addEventListener('change', () => opts.onRival(rival.checked));
   ghost.addEventListener('change', () => opts.onGhost(ghost.checked));
 
   const showSeg = (mode: SpeedoMode) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === mode));
@@ -66,6 +76,40 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
     b.blur();
   });
 
+  // Camera: while a slider moves, the rest of the screen fades so you see the view you're choosing.
+  let camera = { ...opts.camera };
+  const camKeys = Object.keys(CAMERA_DEFAULTS) as (keyof CameraPrefs)[];
+  const showCamera = () => camKeys.forEach((k) => showSlider($<HTMLInputElement>(`cam-${k}`), camera[k] / 100));
+  showCamera();
+  let held = false;
+  let endPreview = 0;
+  const finishPreview = () => {
+    clearTimeout(endPreview);
+    endPreview = window.setTimeout(() => {
+      if (held) return;
+      delete section.dataset.preview;
+      opts.onCameraPreview(null);
+    }, 900);
+  };
+  for (const k of camKeys) {
+    const el = $<HTMLInputElement>(`cam-${k}`);
+    el.addEventListener('pointerdown', () => (held = true));
+    el.addEventListener('input', () => {
+      camera = { ...camera, [k]: Number(el.value) };
+      showSlider(el, camera[k] / 100);
+      section.dataset.preview = k;
+      opts.onCamera(camera);
+      opts.onCameraPreview(k);
+      finishPreview();
+    });
+    el.addEventListener('change', () => el.blur());
+  }
+  for (const e of ['pointerup', 'pointercancel']) window.addEventListener(e, () => {
+    if (!held) return;
+    held = false;
+    if (section.dataset.preview) finishPreview();
+  });
+
   return {
     reset() {
       sound.setMuted(false);
@@ -73,8 +117,13 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
       sound.setVolume(AUDIO.defaultVolume);
       ghost.checked = true;
       opts.onGhost(true);
+      rival.checked = true;
+      opts.onRival(true);
       showSeg('compact');
       opts.onSpeedo('compact');
+      camera = { ...CAMERA_DEFAULTS };
+      showCamera();
+      opts.onCamera(camera);
     },
   };
 }

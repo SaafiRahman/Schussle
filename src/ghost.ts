@@ -1,4 +1,4 @@
-// Ghost of your best run: the saved inputs replayed through the same simulation, one tick for
+// Ghosts: your best run, and the skier just ahead of you on the leaderboard. A ghost is the saved inputs replayed through the same simulation, one tick for
 // each of yours, drawn as a see-through skier with a faint line behind it. Also answers "how far
 // ahead or behind am I right now?" for the live gap readout.
 import * as THREE from 'three';
@@ -36,16 +36,18 @@ export class Ghost {
   private readonly hit = newHit();
   visible = true; // player setting (settings panel)
   hidden = false; // hidden for now (e.g. while watching a replay)
+  /** Where it was last drawn, and how visible (0 … 1): for a name tag over it. */
+  readonly shown = { x: 0, y: 0, z: 0, opacity: 0 };
 
   private readonly world: World;
 
-  constructor(scene: THREE.Scene, world: World) {
+  constructor(scene: THREE.Scene, world: World, color: number = GHOST.color) {
     this.world = world;
     this.state = createState(world);
     this.prev = createState(world);
-    this.view = new SkierView(scene, { ghost: true, height: (x, z) => world.height(x, z) });
+    this.view = new SkierView(scene, { ghost: true, ghostColor: color, height: (x, z) => world.height(x, z) });
     this.view.setOpacity(0);
-    this.trail = new SkiTracks(scene, world, GHOST_TRACKS);
+    this.trail = new SkiTracks(scene, world, { ...GHOST_TRACKS, color });
   }
 
   /** Whether a run is loaded. */
@@ -54,8 +56,8 @@ export class Ghost {
   }
 
   /** Load the inputs of a (verified) run and what its skier wore (null = unknown: plain blue
-   * ghost); takes effect from the next reset. */
-  load(inputs: number[], loadout: Loadout | null = null): void {
+   * ghost); takes effect from the next reset. Returns the run's time, null if it doesn't finish. */
+  load(inputs: number[], loadout: Loadout | null = null): number | null {
     this.view.wear(loadout ?? defaultLoadout());
     this.view.setTint(loadout ? GHOST.skinTint : 1);
     this.trail.setPaint(loadout ? ghostTrailPaint(loadout.trail) : null);
@@ -75,6 +77,7 @@ export class Ghost {
     this.progress = Float64Array.from(progress);
     this.times = Float64Array.from(times);
     this.reset();
+    return s.finished ? raceTime(s) : null;
   }
 
   /** Back to the start line (on every restart). */
@@ -126,6 +129,8 @@ export class Ghost {
     const opacity = GHOST.opacity * (GHOST.closeOpacity + (1 - GHOST.closeOpacity) * closeFade) * finishFade;
     const on = show && this.visible && !this.hidden;
     this.view.setOpacity(on && this.index > 0 ? opacity : 0);
+    // The tag goes away completely up close, where it would be in your way.
+    Object.assign(this.shown, { x, y, z, opacity: on && this.index > 0 ? closeFade * finishFade : 0 });
     this.trail.commit();
     this.trail.setVisible(on);
   }

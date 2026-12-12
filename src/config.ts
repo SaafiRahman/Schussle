@@ -111,6 +111,9 @@ export const CAMERA = {
   landShakeMin: 5, // landing impact (m/s, downward into the slope) below which there's no shake (big jumps land at ~9–10)
   landShakeFull: 14, // impact that gives a full-strength shake
   crashShake: 0.75, // shake when you hit a tree or rock
+  // Players' own camera settings: how far the sliders reach, as multiples of the numbers above
+  // (the middle of a slider is 1 = as tuned here). Farther than 1.3 and the start arch gets in the way.
+  adjust: { distance: [0.7, 1.3], height: [0.6, 1.7], fov: [0.85, 1.15] } as Record<'distance' | 'height' | 'fov', [number, number]>,
 };
 
 /** Mountain view: the high camera for replays (and later the overlay video). */
@@ -230,7 +233,17 @@ export const GHOST = {
   finishFade: 1.2, // seconds the ghost takes to fade out after it crosses the finish
   trailWidth: 0.1, // width (m) of the ghost's line on the snow
   trailOpacity: 0.55, // how visible the ghost's line is (0 … 1)
+  rivalColor: 0xff7a1a, // the next skier's ghost: its line (and tint) is orange, so you can tell it from your own
+  rivalEvery: 60, // seconds: on a restart, look up who's next again if the last answer is older than this
   gapEvery: 0.1, // seconds between live gap readout updates (steadier to read than every frame)
+};
+
+/** Name and title floating over a skier (replays, #1's ghost). */
+export const NAMETAG = {
+  height: 2.1, // metres above the snow under the skier
+  fullSizeAt: 14, // metres from the camera: full size up to here, then smaller with distance
+  minScale: 0.6, // never smaller than this share of full size
+  overviewLift: 34, // pixels higher in the mountain view, clear of the marker on the skier
 };
 
 export const MEDAL_REVEAL = {

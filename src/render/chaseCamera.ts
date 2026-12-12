@@ -4,7 +4,23 @@ import * as THREE from 'three';
 import { CAMERA } from '../config.ts';
 import type { World } from '../sim/world.ts';
 
+/** A player's camera settings as slider positions, 0 … 100 (50 = as tuned; shake 100 = full). */
+export interface CameraPrefs { distance: number; height: number; fov: number; shake: number }
+export const CAMERA_DEFAULTS: CameraPrefs = { distance: 50, height: 50, fov: 50, shake: 100 };
+/** Settings from storage: anything odd falls back to the default. */
+export function cleanCameraPrefs(data: unknown): CameraPrefs {
+  const d = (data && typeof data === 'object' ? data : {}) as Partial<Record<string, unknown>>;
+  const out = { ...CAMERA_DEFAULTS };
+  for (const k of Object.keys(out) as (keyof CameraPrefs)[]) {
+    const v = d[k];
+    if (typeof v === 'number' && v >= 0 && v <= 100) out[k] = v;
+  }
+  return out;
+}
+const reach = ([min, max]: [number, number], v: number) => (v < 50 ? min + (1 - min) * (v / 50) : 1 + (max - 1) * ((v - 50) / 50));
+
 export class ChaseCamera {
+  private mul = { distance: 1, height: 1, fov: 1, shake: 1 }; // the player's settings
   readonly camera: THREE.PerspectiveCamera;
   private dirX = 0;
   private dirZ = 1;
@@ -24,17 +40,23 @@ export class ChaseCamera {
     this.world = world;
   }
 
-  /** Jump straight to the resting position (used on restart). */
-  snap(x: number, y: number, z: number, heading: number): void {
+  /** Use a player's camera settings (shows from the next update or snap). */
+  setPrefs(p: CameraPrefs): void {
+    const a = CAMERA.adjust;
+    this.mul = { distance: reach(a.distance, p.distance), height: reach(a.height, p.height), fov: reach(a.fov, p.fov), shake: p.shake / 100 };
+  }
+
+  /** Jump straight to where it settles at a speed (0 = at rest, used on restart). */
+  snap(x: number, y: number, z: number, heading: number, speed = 0): void {
     this.dirX = Math.sin(heading);
     this.dirZ = Math.cos(heading);
     this.smoothY = y;
-    this.computeTarget(x, y, z, 0);
+    this.computeTarget(x, y, z, speed);
     this.lookY = this.look.y;
     this.base.copy(this.target);
     this.camera.position.copy(this.target);
     this.trauma = 0;
-    this.fovNow = CAMERA.fovMin * this.fovMul();
+    this.fovNow = this.fovAt(speed);
     this.camera.fov = this.fovNow;
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(this.look);
@@ -58,6 +80,11 @@ export class ChaseCamera {
     const a = this.camera.aspect;
     if (a >= 1) return 1;
     return 1 + (CAMERA.portraitFovMul - 1) * Math.min(1, (1 - a) / 0.45);
+  }
+
+  private fovAt(speed: number): number {
+    const t = Math.min(speed / CAMERA.speedForMax, 1);
+    return Math.min(CAMERA.fovCap, (CAMERA.fovMin + (CAMERA.fovMax - CAMERA.fovMin) * t) * this.fovMul()) * this.mul.fov;
   }
 
   update(dt: number, x: number, y: number, z: number, vx: number, vz: number, heading: number): void {
@@ -90,16 +117,14 @@ export class ChaseCamera {
     // Shake: smooth wobble (sums of sines) scaled by trauma², decaying over time.
     this.shakeTime += dt;
     this.trauma = Math.max(0, this.trauma - dt * CAMERA.shakeDecay);
-    const amp = CAMERA.shakeMax * this.trauma * this.trauma;
+    const amp = CAMERA.shakeMax * this.mul.shake * this.trauma * this.trauma;
     const st = this.shakeTime * CAMERA.shakeFreq;
     const ox = amp * (Math.sin(st * 1.0) + 0.5 * Math.sin(st * 2.3 + 1.7));
     const oy = amp * (Math.sin(st * 1.3 + 0.4) + 0.5 * Math.sin(st * 2.9 + 2.2));
     const oz = amp * (Math.sin(st * 0.9 + 2.5) + 0.5 * Math.sin(st * 2.1 + 0.3));
     this.camera.position.set(this.base.x + ox, this.base.y + oy, this.base.z + oz);
 
-    const t = Math.min(speed / CAMERA.speedForMax, 1);
-    const fov = Math.min(CAMERA.fovCap, (CAMERA.fovMin + (CAMERA.fovMax - CAMERA.fovMin) * t) * this.fovMul());
-    this.fovNow += (fov - this.fovNow) * (1 - Math.exp(-dt / CAMERA.fovLag));
+    this.fovNow += (this.fovAt(speed) - this.fovNow) * (1 - Math.exp(-dt / CAMERA.fovLag));
     this.camera.fov = this.fovNow;
     this.camera.updateProjectionMatrix();
     this.look.y += oy * 0.5; // tilt with the shake too, so it reads as a jolt not a slide
@@ -108,8 +133,8 @@ export class ChaseCamera {
 
   private computeTarget(x: number, y: number, z: number, speed: number): void {
     const t = Math.min(speed / CAMERA.speedForMax, 1);
-    const dist = CAMERA.distMin + (CAMERA.distMax - CAMERA.distMin) * t;
-    const h = CAMERA.heightMin + (CAMERA.heightMax - CAMERA.heightMin) * t;
+    const dist = (CAMERA.distMin + (CAMERA.distMax - CAMERA.distMin) * t) * this.mul.distance;
+    const h = (CAMERA.heightMin + (CAMERA.heightMax - CAMERA.heightMin) * t) * this.mul.height;
     this.target.set(x - this.dirX * dist, y + h, z - this.dirZ * dist);
     const ax = x + this.dirX * CAMERA.lookAhead;
     const az = z + this.dirZ * CAMERA.lookAhead;

@@ -4,6 +4,7 @@
 // Only runs that count: today's mountain, with a leaderboard name, not a replay.
 import type { SkierState } from './sim/skier.ts';
 import { RunTracker, type RunStats } from './sim/runStats.ts';
+import { titleTag } from './titleTag.ts';
 import { TITLES, withRun, type Title, type TitleStat, type TitlesState } from './titles.ts';
 import * as online from './net/online.ts';
 import type { Sound } from './audio.ts';
@@ -17,7 +18,6 @@ export interface RunTitles {
   end(): void;
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const newId = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.floor(Math.random() * 1e9)}`).slice(0, 40);
 
 /** canCount: whether runs count right now (today's mountain, a name, a normal start). */
@@ -43,12 +43,12 @@ export function setupRunTitles(titles: TitlesState, day: string, track: string, 
   };
 
   const show = (list: Title[]) => {
-    toast.innerHTML = list.map((t) => `<span class="lab">New title</span><b>${esc(t.name)}</b>${t.coins ? `<span class="tc">+${t.coins}<i class="coin" aria-hidden="true"></i></span>` : ''}`).join('<i class="sep"></i>');
+    toast.innerHTML = list.map((t) => `<span class="lab">New title</span>${titleTag(t)}${t.coins ? `<span class="tc">+${t.coins}<i class="coin" aria-hidden="true"></i></span>` : ''}`).join('<i class="sep"></i>');
     toast.hidden = false;
     toast.classList.remove('pop');
     void toast.offsetWidth; // restart the animation
     toast.classList.add('pop');
-    sound.medal('silver');
+    sound.medal(list.some((t) => t.rarity === 'epic' || t.rarity === 'legendary') ? 'gold' : 'silver');
     hideAt = performance.now() + 2600;
     clearTimeout(timer);
     timer = window.setTimeout(() => performance.now() >= hideAt - 5 && (toast.hidden = true), 2600);

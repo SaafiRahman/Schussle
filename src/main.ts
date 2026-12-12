@@ -2,21 +2,21 @@
 // Screens (index.html, "Sunny dock" design): menu, race (with countdown, void and replay states),
 // finish, leaderboard, pause and settings.
 import * as THREE from 'three';
-import { AUDIO, CAMERA, COSMETICS, COUNTDOWN, CRASH, GHOST, MEDAL_REVEAL, OVERVIEW, SIM, SPRAY, UI } from './config.ts';
+import { AUDIO, CAMERA, COSMETICS, COUNTDOWN, CRASH, GHOST, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SPRAY, UI } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
 import type { Track, Weather } from './track/types.ts';
 import { buildWorld } from './render/world.ts';
 import { SkierView } from './render/skierView.ts';
-import { ChaseCamera } from './render/chaseCamera.ts';
+import { CAMERA_DEFAULTS, ChaseCamera, cleanCameraPrefs, type CameraPrefs } from './render/chaseCamera.ts';
 import { Input } from './input.ts';
 import { Speedometer, type SpeedoMode } from './speedometer.ts';
 import { adminEnabled, setupAdmin } from './admin.ts';
 import { nameCounter, setupLeaderboard, typing } from './leaderboard.ts';
 import { Snowfall, weatherLook } from './render/weather.ts';
 import { weatherLabel, weatherOf } from './track/weather.ts';
-import { gameDate, msToReset } from './net/online.ts';
+import { gameDate, msToReset, type NextRun } from './net/online.ts';
 import { dayNumber, mountainName } from './track/names.ts';
 import { LOOK, skyTexture } from './render/look.ts';
 import { SnowSpray } from './render/snowSpray.ts';
@@ -29,7 +29,9 @@ import { Ghost, progressOf, simulate } from './ghost.ts';
 import { setupCustomize } from './customize.ts';
 import { setupShop } from './shop.ts';
 import { setupCases } from './cases.ts';
-import { setupTitles, titleName } from './titles.ts';
+import { NameTag } from './nametag.ts';
+import { titleTag } from './titleTag.ts';
+import { setupTitles } from './titles.ts';
 import { setupRunTitles } from './runTitles.ts';
 import { setupProfile } from './profile.ts';
 import { CameraDirector, newPose, type Pose } from './render/director.ts';
@@ -290,6 +292,52 @@ function start(world: World): void {
   let bestInputs: number[] | null = null;
   let ghostLabel: { who: string; time: number } | null = null; // what the ghost is (null = none)
   let racingTop = false;
+  // The skier just ahead of you on the leaderboard (the last one, if you have no time yet): looked
+  // up when the game opens, after a new best and now and then on a restart, and swapped in only
+  // while you're not skiing.
+  const rival = new Ghost(scene, world, GHOST.rivalColor);
+  let rivalPref = stored('skidle.rival') !== '0';
+  rival.visible = rivalPref;
+  let rivalInfo: { rank: number; name: string; title?: string | null; time: number } | null = null; // who is loaded
+  let rivalNext: NextRun | null | undefined; // the latest answer, not loaded yet (null = nobody ahead)
+  let rivalAt = Infinity; // when it was last asked (the first time is once the game is up and running)
+  let rivalToken = 0;
+  async function findRival(): Promise<void> {
+    if (!rivalPref || !leaderboard.live()) return;
+    const token = ++rivalToken;
+    rivalAt = performance.now();
+    const r = await leaderboard.nextRun(best?.time ?? null);
+    if (token !== rivalToken || !r) return;
+    rivalNext = r.run;
+    // Not mid-run: then it waits for the next restart. (On the finish screen it's ready before you restart.)
+    if (mode === 'finish' || (!state.started && !replay)) useRival();
+  }
+  /** Load the latest answer, and drop a skier you've since beaten. */
+  function useRival(): void {
+    const n = rivalNext;
+    rivalNext = undefined;
+    if (n === undefined) {
+      if (rivalInfo && best && best.time <= rivalInfo.time) {
+        rivalInfo = null;
+        rival.load([]);
+      }
+    } else if (!n || !rivalInfo || n.name !== rivalInfo.name || n.time !== rivalInfo.time) {
+      const time = rival.load(n ? decodeRLE(n.inputs) : [], n ? cleanLoadout(n.loadout) : null);
+      const ok = n && time !== null && Math.abs(time - n.time) < 1e-6; // see checkInputs
+      rivalInfo = ok ? n : null;
+      if (n && !ok) rival.load([]); // a run that no longer replays: nobody to chase
+    } else rivalInfo = n; // the same run: just the rank or title
+    tagRival();
+  }
+  /** The name tag and the live gap follow who you're racing. */
+  function tagRival(): void {
+    if (racingTop) nametag.set(topTag.name, topTag.title);
+    else if (rivalInfo) nametag.set(rivalInfo.name, rivalInfo.title);
+    showBest();
+  }
+  const rivalOn = () => !racingTop && rivalPref && rivalInfo !== null;
+  /** The live gap is to your own best; to the next skier if that's off or you have none. */
+  const gapToRival = () => rivalOn() && !(ghostPref && ghost.loaded);
   function checkInputs(rle: number[] | undefined, time: number): number[] | null {
     if (!rle) return null;
     const inputs = decodeRLE(rle);
@@ -307,6 +355,7 @@ function start(world: World): void {
   function loadBestGhost(): void {
     racingTop = false;
     ghost.visible = ghostPref;
+    rival.visible = rivalPref;
     ghostLabel = bestInputs && best ? { who: 'your best', time: best.time } : null;
     // A best from before outfits were saved with runs wears today's outfit.
     if (bestInputs) ghost.load(bestInputs, cleanLoadout(best?.loadout) ?? customizer.loadout());
@@ -317,12 +366,42 @@ function start(world: World): void {
   const sv = stored('skidle.speedo');
   if (sv === 'off' || sv === 'compact' || sv === 'detailed') speedoMode = sv;
   speedo.setMode(speedoMode);
+  let cameraPrefs = CAMERA_DEFAULTS;
+  try {
+    cameraPrefs = cleanCameraPrefs(JSON.parse(stored('skidle.camera') ?? '{}'));
+  } catch {
+    /* bad data: the defaults */
+  }
+  cam.setPrefs(cameraPrefs);
+  let camPreview: keyof CameraPrefs | null = null; // a camera slider is being dragged in the settings
   const settings = setupSettings(sound, {
+    camera: cameraPrefs,
+    onCamera: (p) => {
+      cam.setPrefs(p);
+      store('skidle.camera', JSON.stringify(p));
+    },
+    onCameraPreview: (which) => {
+      if (which && shot !== 'chase') {
+        cam.snap(state.x, state.y, state.z, state.heading);
+        shot = 'chase';
+        director.glide(CAMERA.glideTime / 2, performance.now());
+      }
+      if (which === 'shake') cam.shake(CAMERA.crashShake);
+      camPreview = which;
+    },
+    rival: rivalPref,
+    onRival: (on) => {
+      rivalPref = rival.visible = on;
+      store('skidle.rival', on ? '1' : '0');
+      if (on && !rivalInfo) void findRival();
+      showBest();
+    },
     ghost: ghost.visible,
     onGhost: (on) => {
       ghostPref = on;
       ghost.visible = on;
       store('skidle.ghost', on ? '1' : '0');
+      showBest();
     },
     speedo: speedoMode,
     onSpeedo: (m) => {
@@ -467,7 +546,9 @@ function start(world: World): void {
     overMarker.setColour(c[0], c[1], c[2]);
   }
   // The run that just finished (for Watch replay / See where you missed).
-  let lastRun: { inputs: number[]; time: number; tag: string } | null = null;
+  let lastRun: { inputs: number[]; time: number; tag: string; name: string } | null = null;
+  let topTag: { name: string; title?: string | null } = { name: '' }; // #1's
+  const nametag = new NameTag($('nametag')); // over the skier in a replay, or over #1's ghost
 
   function showCountdownNumber(n: number): void {
     hud.countdown.hidden = false;
@@ -490,7 +571,8 @@ function start(world: World): void {
   function showBest(): void {
     hud.menuBest.textContent = best ? fmt(best.time) : '–';
     $('menu-medals').innerHTML = medalRow(medals, best?.time) + nextMedalNote(medals, best?.time);
-    hud.gapRef.textContent = ghostLabel ? (racingTop ? `vs #1 ${ghostLabel.who}` : `vs best ${fmt(ghostLabel.time)}`) : '';
+    if (gapToRival()) hud.gapRef.textContent = `vs #${rivalInfo!.rank} ${rivalInfo!.name}`;
+    else hud.gapRef.textContent = ghostLabel ? (racingTop ? `vs #1 ${ghostLabel.who}` : `vs best ${fmt(ghostLabel.time)}`) : '';
   }
 
   // Dev/admin only: ?at=<metres> starts that far down the course (to look at one section).
@@ -530,6 +612,10 @@ function start(world: World): void {
     refreshShot();
     ghost.hidden = false;
     ghost.reset();
+    useRival();
+    rival.hidden = racingTop; // #1 is enough to chase (it may even be the same skier)
+    rival.reset();
+    if (performance.now() - rivalAt > GHOST.rivalEvery * 1000) void findRival();
     youProgress = 0;
     lastGap = null;
     hud.gapline.hidden = true;
@@ -563,8 +649,11 @@ function start(world: World): void {
     // From the menu / Customize: the camera swings round behind the skier first, then the 3-2-1.
     countdownEnd = performance.now() + (fromCloseUp ? CAMERA.glideTime * 1000 : 0) + 3 * COUNTDOWN.step * 1000;
     countdownShown = -1;
-    hud.cdGhost.hidden = !(ghostLabel && ghost.visible);
-    if (ghostLabel) hud.cdGhost.innerHTML = `<i></i>Ghost <b>${esc(ghostLabel.who)}</b> <em>${fmt(ghostLabel.time)}</em>`;
+    const ghosts: string[] = [];
+    if (ghostLabel && ghost.visible) ghosts.push(`<span><i></i>Ghost <b>${esc(ghostLabel.who)}</b> <em>${fmt(ghostLabel.time)}</em></span>`);
+    if (rivalOn()) ghosts.push(`<span><i class="rival"></i>#${rivalInfo!.rank} <b>${esc(rivalInfo!.name)}</b> <em>${fmt(rivalInfo!.time)}</em></span>`);
+    hud.cdGhost.hidden = ghosts.length === 0;
+    hud.cdGhost.innerHTML = ghosts.join('');
     hud.cdHint.hidden = false;
     hud.cdSteer.hidden = false;
   }
@@ -596,12 +685,11 @@ function start(world: World): void {
       hasName = !!n;
       hud.menuName.hidden = !n;
       if (n) {
-        const t = titleName(titles.current);
         // Avatar: your initial on a colour picked from your name (the same every time).
         let hash = 0;
         for (const ch of n.toLowerCase()) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0;
         hud.menuName.innerHTML = `<span class="avatar" style="--av:${hash % 360}">${esc([...n][0].toUpperCase())}</span>` +
-          `<span class="who"><b>${esc(n)}</b>${t ? `<small>${esc(t)}</small>` : ''}</span>`;
+          `<span class="who"><b>${esc(n)}</b>${titleTag(titles.current)}</span>`;
       }
     });
   }
@@ -767,6 +855,7 @@ function start(world: World): void {
       return;
     }
     racingTop = true;
+    topTag = { name: top.name, title: top.title };
     ghostLabel = { who: top.name, time: top.time };
     ghost.load(inputs, cleanLoadout(top.loadout));
     ghost.visible = true;
@@ -790,24 +879,28 @@ function start(world: World): void {
     replayIndex = 0;
     replayPlaying = r !== null;
     flag('replay', r !== null);
-    if (!r) return;
+    if (!r) {
+      tagRival(); // back from the replay's name to the ghost's
+      return;
+    }
     hud.replayWho.textContent = r.who;
     const total = Math.max(1, r.inputs.length);
     hud.replayTicks.innerHTML = r.splitTicks.map((t) => `<i style="left:${(100 * t) / total}%"></i>`).join('');
     showReplaySpeed();
   }
-  function watchRun(inputs: number[], who: string): void {
+  function watchRun(inputs: number[], who: string, name: string, title: string | null): void {
     const end = simulate(world, inputs);
     restart();
-    ghost.hidden = true;
+    ghost.hidden = rival.hidden = true;
     hud.hint.hidden = true;
+    nametag.set(name, title);
     buildOverview(inputs);
     setReplay({ inputs, who, splitTicks: end.splits.map((t) => Math.round(t * SIM.tickRate)) });
     refreshShot();
   }
   function watchLast(): void {
     if (!lastRun) return;
-    watchRun(lastRun.inputs, lastRun.tag);
+    watchRun(lastRun.inputs, lastRun.tag, lastRun.name, titles.current);
   }
   function exitReplay(): void {
     setReplay(null);
@@ -1014,6 +1107,7 @@ function start(world: World): void {
   resize();
   restart();
   setMode('menu');
+  setTimeout(() => void findRival(), 1800);
   setTimeout(refreshMenu, 1600); // rank and name once the leaderboard has signed in
   refreshMenu();
 
@@ -1053,6 +1147,7 @@ function start(world: World): void {
       else mask = mode !== 'race' || now < countdownEnd ? 0 : held; // locked off the slope and during the 3-2-1
       const racing = state.started || mask !== 0;
       if (racing && !state.finished && !replay) recorder.push(mask);
+      if (racing) rival.tick();
       if (racing) ghost.tick(); // the ghost moves one tick for each of yours, from your first input
       const wasFinished = state.finished;
       step(state, mask, world);
@@ -1090,14 +1185,18 @@ function start(world: World): void {
     const blink = state.immune > 0 && Math.floor(now / 80) % 2 === 0;
 
     skierView.update(x, y, z, world.height(x, z), heading, steer, speed, state.tuck, state.carve, state.airborne, tumble, blink);
-    ghost.render(a, now, x, z, shot !== 'menu' && shot !== 'custom' && shot !== 'profile'); // those are pictures of you alone
+    const ghostsShown = shot !== 'menu' && shot !== 'custom' && shot !== 'profile';
+    rival.render(a, now, x, z, ghostsShown);
+    ghost.render(a, now, x, z, ghostsShown); // those are pictures of you alone
     // Camera: this screen's shot (gliding in from the last one). A teleport (back to the start,
     // a respawn) cuts instead of gliding across the mountain.
     if (Math.hypot(x - shotX, z - shotZ) > 8) director.cut();
     shotX = x;
     shotZ = z;
     if (shot === 'chase') {
-      cam.update(frozen ? 0 : frameDt, x, y, z, state.vx, state.vz, heading);
+      // Dragging a camera slider: jump straight to where the camera would settle (or let it shake).
+      if (camPreview && camPreview !== 'shake') cam.snap(x, y, z, heading, Math.hypot(state.vx, state.vz));
+      else cam.update(frozen && !camPreview ? 0 : frameDt, x, y, z, state.vx, state.vz, heading);
       const p = cam.camera.position, l = cam.lookPoint;
       Object.assign(shotPose, { px: p.x - x, py: p.y - y, pz: p.z - z, lx: l.x - x, ly: l.y - y, lz: l.z - z, fov: cam.fov, ox: 0, oy: 0 });
     } else if (shot === 'overview') {
@@ -1105,6 +1204,12 @@ function start(world: World): void {
     } else if (shot === 'menu') closeUp(shotPose, 'menu-stage', CAMERA.menuAngle, CAMERA.menuFill, x, y, z, heading);
     else closeUp(shotPose, shot === 'profile' ? 'profile-preview' : 'custom-preview', orbit, COSMETICS.previewFill, x, y, z, heading);
     director.show(shotPose, x, y, z, now, window.innerWidth, window.innerHeight);
+    if (replay) nametag.place(cam.camera, x, y, z, 1, shot === 'overview' ? NAMETAG.overviewLift : 0);
+    else if ((racingTop || rivalOn()) && mode === 'race') {
+      const g = (racingTop ? ghost : rival).shown;
+      nametag.place(cam.camera, g.x, g.y, g.z, g.opacity);
+    }
+    else nametag.hide();
     const ground = world.height(x, z);
     skiTracks.commit();
     iceTracks.commit();
@@ -1174,7 +1279,7 @@ function start(world: World): void {
     hud.timer.textContent = fmt(state.finished ? raceTime(state) : state.started ? running : 0);
     if (now >= gapAt && !frozen) {
       gapAt = now + GHOST.gapEvery * 1000;
-      const gap = replay ? null : ghost.gap(state, youProgress);
+      const gap = replay ? null : (gapToRival() ? rival : ghost).gap(state, youProgress);
       lastGap = gap;
       hud.gapline.hidden = gap === null;
       if (gap !== null) {
@@ -1410,6 +1515,7 @@ function start(world: World): void {
       best = { time, splits: state.splits.slice(), inputs: ok ? encodeRLE(inputs) : undefined, loadout: customizer.loadout() };
       saveBest(track, best);
       useBestInputs(best.inputs, time);
+      void findRival(); // you may have passed them: who's next?
       finishKind = prevBest ? 'best' : 'first';
       if (!prevBest) {
         badges = '';
@@ -1464,8 +1570,9 @@ function start(world: World): void {
 
     // The run you just did, for Watch replay / See where you missed.
     const tag = finishKind === 'void' ? 'void' : finishKind === 'first' ? 'first run' : finishKind === 'best' ? 'new best' : finishKind === 'slower' && prevBest ? `${signed(time - prevBest.time)} vs best` : '';
-    lastRun = { inputs: recorder.inputs.slice(), time, tag: '' };
+    lastRun = { inputs: recorder.inputs.slice(), time, tag: '', name: 'You' };
     void leaderboard.name().then((n) => {
+      if (lastRun) lastRun.name = n || 'You';
       if (lastRun) lastRun.tag = [n || 'You', fmt(time), tag].filter(Boolean).join(' · ');
     });
     lastRun.tag = ['You', fmt(time), tag].filter(Boolean).join(' · ');
@@ -1508,7 +1615,8 @@ function start(world: World): void {
       },
     }
     : {};
-  (window as unknown as { skidle: unknown }).skidle = { state, recorder, track, world, input, ghost, watchRun, cam, ...dev };
+  // For poking at the game from the console; never on the live site (it would make cheating trivial).
+  if (import.meta.env.DEV) (window as unknown as { skidle: unknown }).skidle = { state, recorder, track, world, input, ghost, rival, watchRun, cam, ...dev };
 }
 
 main().catch((err: unknown) => {

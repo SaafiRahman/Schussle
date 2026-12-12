@@ -454,6 +454,22 @@ language sql stable security definer set search_path = public as $$
   limit 1
 $$;
 
+-- The next skier up from a time (default null = no time yet: the last one on the board): the slowest
+-- run that's faster than it, never your own. {run: null} when nobody is ahead.
+create or replace function public.next_run(p_day date, p_track text, p_time double precision default null) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('run', (
+    select json_build_object('name', p.name, 'title', p.title, 'time', ru.time, 'inputs', ru.inputs, 'loadout', ru.loadout,
+      'rank', (select count(*) + 1 from runs f where f.day = p_day and f.track = p_track
+        and f.user_id is distinct from auth.uid() and (f.time, f.achieved_at) < (ru.time, ru.achieved_at)))
+    from runs ru join profiles p on p.id = ru.user_id
+    where ru.day = p_day and ru.track = p_track and ru.user_id is distinct from auth.uid()
+      and (p_time is null or ru.time < p_time)
+    order by ru.time desc, ru.achieved_at desc
+    limit 1
+  ))
+$$;
+
 -- Case price and pity (cases in a row without an epic or better, after which one is guaranteed).
 -- supabase/shop.sql replaces these with the values from config.ts.
 create or replace function public.case_price() returns int language sql immutable as $$ select 150 $$;
@@ -716,9 +732,9 @@ revoke execute on function public.today_et(), public.fold_name(text), public.is_
   public.coin_amount(text), public.streak_cap(), public.give_coins(uuid, date, text, int),
   public.run_rewards(uuid, date, text, double precision, jsonb) from public, anon, authenticated;
 revoke execute on function public.my_name(), public.set_name(text), public.submit_run(date, text, double precision, int, jsonb, jsonb, jsonb),
-  public.board(date, text, int), public.top_run(date, text) from public, anon;
+  public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision) from public, anon;
 grant execute on function public.my_name(), public.set_name(text), public.submit_run(date, text, double precision, int, jsonb, jsonb, jsonb),
-  public.board(date, text, int), public.top_run(date, text) to authenticated;
+  public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision) to authenticated;
 revoke execute on function public.my_coins(), public.settle_rewards() from public, anon;
 grant execute on function public.my_coins(), public.settle_rewards() to authenticated;
 revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;

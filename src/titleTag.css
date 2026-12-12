@@ -1,0 +1,66 @@
+/* Title badges (titleTag.ts). Sized by font-size, so each place only sets that.
+   --p: plate, --i: text, --e: edge. */
+.tt { --p: #e3e8f1; --i: #46526d; --e: rgba(20, 33, 61, 0.14); --g: transparent;
+  position: relative; display: inline-flex; align-items: center; gap: 0.32em; box-sizing: border-box; overflow: hidden; isolation: isolate;
+  padding: 0.24em 0.6em 0.24em 0.42em; border-radius: 0.34em; transform: skewX(-7deg); vertical-align: middle;
+  background: var(--p); color: var(--i); box-shadow: inset 0 0 0 0.09em var(--e), 0 0.12em 0.5em var(--g);
+  font: italic 900 14px/1.1 var(--display); letter-spacing: 0.025em; white-space: nowrap; }
+.tt svg { width: 0.82em; height: 0.82em; flex: none; fill: currentColor; }
+.tt.rare { --p: linear-gradient(180deg, #3f9dff, #1667d8); --i: #fff; --e: rgba(255, 255, 255, 0.35); }
+.tt.epic, .tt.legendary { text-transform: uppercase; letter-spacing: 0.045em; }
+.tt.epic { --i: #fff; --e: rgba(255, 255, 255, 0.4); --g: rgba(90, 40, 160, 0.35); }
+.tt.legendary { padding: 0.3em 0.7em 0.3em 0.5em; }
+
+/* A glint runs across the epic and legendary ones; legendary plates also move and twinkle. */
+.tt:is(.epic, .legendary)::after { content: ''; position: absolute; z-index: 1; inset: 0; pointer-events: none; transform: translateX(-110%);
+  background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.65) 50%, transparent 65%); animation: tt-glint 5s ease-in-out infinite; }
+.tt.legendary::after { animation-duration: 3s; }
+.tt.legendary::before { content: ''; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 3% 72%, #fff 0 0.07em, transparent 0.13em), radial-gradient(circle at 98% 74%, #fff 0 0.06em, transparent 0.12em), radial-gradient(circle at 96% 24%, #fff 0 0.06em, transparent 0.12em);
+  animation: tt-twinkle 1.6s ease-in-out infinite alternate; }
+@keyframes tt-glint { 0%, 55% { transform: translateX(-110%); } 100% { transform: translateX(110%); } }
+@keyframes tt-twinkle { from { opacity: 0.15; } to { opacity: 1; } }
+@keyframes tt-flow { to { background-position: 200% 0; } }
+
+/* Epic */
+.tt.t-veteran { --p: linear-gradient(180deg, #1f7a5c, #0c3d3a); --i: #ffe9a8; --e: #d9b75a; }
+.tt.t-podium_regular { --p: linear-gradient(90deg, #ffc21a 33.3%, #c9d2e0 33.3% 66.6%, #d98a52 66.6%) bottom / 100% 0.2em no-repeat, linear-gradient(180deg, #7a3fd0, #46208a); }
+.tt.t-cartographer { --p: repeating-radial-gradient(ellipse at 78% 120%, transparent 0 0.24em, rgba(122, 74, 24, 0.22) 0.24em 0.3em), linear-gradient(180deg, #f8e6b8, #e2bf7c); --i: #5d3510; --e: #a8753a; --g: rgba(122, 74, 24, 0.35); }
+.tt.t-moon_landing { --p: radial-gradient(circle at 4% 22%, #fff 0 0.05em, transparent 0.1em), radial-gradient(circle at 98% 72%, #fff 0 0.06em, transparent 0.11em), radial-gradient(circle at 95% 26%, #fff 0 0.05em, transparent 0.09em), linear-gradient(180deg, #1d2a66, #3d4fa3); --i: #fff3c4; --e: #aab8ff; }
+.tt.t-astronaut { --p: radial-gradient(ellipse at 20% 100%, rgba(255, 79, 180, 0.85), transparent 60%), radial-gradient(ellipse at 85% 0, rgba(30, 200, 220, 0.8), transparent 60%), #1c1150; --e: #b79cff; }
+.tt.t-bullet { --p: repeating-linear-gradient(0deg, transparent 0 0.26em, rgba(255, 150, 60, 0.28) 0.26em 0.32em), linear-gradient(90deg, #ff6a1a, #3a3f4d 45%, #171a24); --e: #ff9a4d; --g: rgba(255, 106, 26, 0.4); }
+.tt.t-flawless { --p: linear-gradient(115deg, #fff 0 18%, #c8f3ff 18% 38%, #effcff 38% 58%, #a5e4fb 58% 80%, #e4f9ff 80%); --i: #0c4a78; --e: #4fc0ea; --g: rgba(60, 180, 230, 0.5); }
+.tt.t-grinder { --p: repeating-linear-gradient(120deg, #ffc21a 0 0.3em, #22252e 0.3em 0.6em) bottom / 100% 0.18em no-repeat, linear-gradient(180deg, #5b6375, #2b303d); --i: #ffd95c; --e: rgba(255, 217, 92, 0.6); }
+
+/* Legendary */
+.tt.t-unstoppable { --p: linear-gradient(90deg, #d4160c, #ff7a00, #ffb300, #ff7a00, #d4160c, #ff7a00, #ffb300, #ff7a00, #d4160c); --i: #fff; --e: #ffe08a; --g: rgba(255, 90, 0, 0.7); text-shadow: 0 0.06em 0.14em rgba(110, 10, 0, 0.9); }
+.tt.t-golden_touch { --p: linear-gradient(90deg, #f0a800, #fff0a6, #f5b90a, #d88d00, #f0a800, #fff0a6, #f5b90a, #d88d00, #f0a800); --i: #5a3200; --e: #a86a00; --g: rgba(255, 190, 20, 0.75); }
+.tt.t-champion { --p: linear-gradient(90deg, #0a2fa8, #2a6bff, #0a2fa8, #2a6bff, #0a2fa8); --i: #ffdf70; --e: #ffc21a; --g: rgba(40, 100, 255, 0.65); }
+.tt.t-dynasty { --p: linear-gradient(90deg, #16091f, #5d1391, #16091f, #5d1391, #16091f); --i: #ffd766; --e: #ffc21a; --g: rgba(150, 40, 220, 0.65); }
+.tt.t-collector { --p: linear-gradient(90deg, #e0307a, #b24bf0, #2f6df0, #0f93a8, #2a9a4a, #c47400, #e0307a, #b24bf0, #2f6df0, #0f93a8, #2a9a4a, #c47400, #e0307a); --i: #fff; --e: #fff; --g: rgba(160, 80, 240, 0.6); text-shadow: 0 0.06em 0.14em rgba(20, 10, 60, 0.85); }
+.tt.legendary { background-size: 200% 100%; animation: tt-flow 5s linear infinite; }
+
+.tt.locked { filter: grayscale(0.85); opacity: 0.6; }
+.tt.locked, .tt.locked::before, .tt.locked::after { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .tt, .tt::before, .tt::after { animation: none !important; } }
+
+/* Where they sit */
+.board-row .name .tt { margin-left: 9px; font-size: 14px; }
+.profile-chip .who .tt { font-size: 12px; margin-top: 1px; }
+#profile-title .tt { font-size: 30px; }
+.pf-chips .tt { font-size: 16px; }
+.pf-chips .tt.on { outline: 2px solid var(--ink); outline-offset: 2px; }
+.custom-items .title-row .tt { grid-column: 1; justify-self: start; font-size: 19px; margin: 1px 0 3px 2px; }
+#title-toast .tt { font-size: 24px; }
+#title-toast:has(.epic, .legendary) .tt { font-size: 30px; }
+
+/* Name and title floating over a skier (replays, #1's ghost). */
+#nametag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; will-change: transform; transform-origin: 50% 100%; }
+#nametag b { font: italic 900 27px/1 var(--display); color: #fff; letter-spacing: 0.01em; white-space: nowrap;
+  text-shadow: 0 0 3px rgba(10, 25, 70, 0.95), 0 1px 2px rgba(10, 25, 70, 0.9), 0 2px 12px rgba(10, 25, 70, 0.6); }
+#nametag .tt { font-size: 17px; }
+@media (max-width: 600px) {
+  /* The title goes under the name: side by side it doesn't fit. */
+  .board-row .name .tt { display: flex; width: max-content; max-width: 100%; margin: 2px 0 1px 1px; font-size: 13px; }
+  .board-row .name:has(.tt) small { display: none; }
+  #profile-title .tt { font-size: 22px; } #nametag b { font-size: 23px; } #nametag .tt { font-size: 15px; } }

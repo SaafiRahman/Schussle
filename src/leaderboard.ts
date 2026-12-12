@@ -5,13 +5,14 @@
 import { saveBest, type Best } from './best.ts';
 import { NAME_ERRORS, nameProblem, tidyName } from './net/names.ts';
 import * as online from './net/online.ts';
-import { titleName } from './titles.ts';
+import { titleTag } from './titleTag.ts';
 import { decodeRLE } from './sim/replay.ts';
 import type { Track } from './track/types.ts';
 import { medalDot, medalFor, medalsOf } from './medals.ts';
 
 export interface TopRun {
   name: string;
+  title?: string | null;
   time: number;
   inputs: number[]; // run-length encoded
   loadout?: unknown; // what they wore (untrusted: pass through cleanLoadout)
@@ -32,6 +33,8 @@ export interface LeaderboardUI {
   readonly lastRank: number | null;
   board(): Promise<online.Board | null>;
   topRun(): Promise<TopRun | null>;
+  /** The skier just ahead of a time today (see online.nextRun). */
+  nextRun(time: number | null): Promise<{ run: online.NextRun | null } | null>;
   /** Fill the leaderboard screen (call when it opens). */
   render(): Promise<void>;
   /** Rename form on the leaderboard screen. */
@@ -149,7 +152,7 @@ export function setupLeaderboard(track: Track, mountain: string, getBest: () => 
     closesText();
     const first = board.rows[0]?.time;
     const row = (r: { rank: number; name: string; title?: string | null; time: number; me: boolean }) =>
-      `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name">${esc(r.name)}${titleName(r.title) ? `<span class="title-tag">${esc(titleName(r.title)!)}</span>` : ''}${r.me ? '<small>YOU</small>' : ''}</span>` +
+      `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name">${esc(r.name)}${titleTag(r.title)}${r.me ? '<small>YOU</small>' : ''}</span>` +
       `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}</span></li>`;
     let html = board.rows.map(row).join('');
     const me = board.me;
@@ -218,6 +221,7 @@ export function setupLeaderboard(track: Track, mountain: string, getBest: () => 
     },
     board: () => online.fetchBoard(day, trackKey),
     topRun: () => online.topRun(day, trackKey),
+    nextRun: (time) => online.nextRun(day, trackKey, time),
     render,
     openRename,
     closeRename,

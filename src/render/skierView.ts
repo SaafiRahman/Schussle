@@ -86,8 +86,9 @@ export class SkierView {
 
   /** ghost: see-through, no outline or shadow (a replayed run); wears its run's outfit. */
   /** height: the snow surface, so the skis can lie along the slope instead of cutting into it. */
-  constructor(scene: THREE.Scene, opts: { ghost?: boolean; height?: (x: number, z: number) => number } = {}) {
+  constructor(scene: THREE.Scene, opts: { ghost?: boolean; ghostColor?: number; height?: (x: number, z: number) => number } = {}) {
     this.ghost = opts.ghost ?? false;
+    if (opts.ghostColor !== undefined) this.tintColor.set(opts.ghostColor);
     if (this.ghost) this.tint = 1; // all blue until it's told what the run wore
     this.height = opts.height ?? null;
     this.root.rotation.order = 'YXZ'; // heading, then tilt along the skis, then across

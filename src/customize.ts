@@ -5,6 +5,7 @@ import { CATEGORIES, FINISHES, finishKey, finishOf, takesFinish, hexCss, isOwned
 import { CASES } from './config.ts';
 import { partThumb } from './render/thumbs.ts';
 import type { Shop } from './shop.ts';
+import { titleTag } from './titleTag.ts';
 import { TITLES, statLabel, statValue, titleName, type TitlesState } from './titles.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -96,7 +97,7 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
       const on = T.current === tt.id;
       const progress = got ? '' : `<div class="bar"><i style="width:${(100 * n) / tt.goal}%"></i></div><small>${statValue(tt.stat, n)} / ${statValue(tt.stat, tt.goal)} ${statLabel(tt.stat, tt.goal)}</small>`;
       return `<button type="button" data-t="${tt.id}" class="title-row ${on ? 'on' : ''} ${got ? '' : 'locked'}" ${got ? '' : 'aria-disabled="true"'}>` +
-        `<b>${esc(tt.name)}</b><span>${esc(tt.how)}</span>${progress}<em>${got ? (on ? 'Shown' : 'Show') : '🔒'}</em></button>`;
+        `${titleTag(tt, !got)}<span>${esc(tt.how)}</span>${progress}<em>${got ? (on ? 'Shown' : 'Show') : '🔒'}</em></button>`;
     }).join('');
     items.classList.add('titles');
     $('custom-colours').hidden = true;
