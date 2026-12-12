@@ -289,7 +289,9 @@ function start(world: World): void {
     if (!rle) return null;
     const inputs = decodeRLE(rle);
     const check = simulate(world, inputs);
-    if (check.finished && raceTime(check) === time) return inputs;
+    // Not ===: the server's copy of the time comes back rounded to 15 digits (Postgres float8 →
+    // JSON), so it is off in the last bits. A run that truly no longer replays misses by far more.
+    if (check.finished && Math.abs(raceTime(check) - time) < 1e-6) return inputs;
     console.warn(`Saved run no longer replays to ${time} s (got ${check.finished ? raceTime(check) : 'no finish'})`);
     return null;
   }
