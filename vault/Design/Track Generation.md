@@ -1,6 +1,6 @@
 ---
 tags: [design, generator]
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 # Track Generation
 
@@ -54,3 +54,9 @@ See [[Decisions]]. Two stages, user playtests between them.
 - Snowy days: `track.powder` patches (snow 1–3, blizzard 3–5; 40–90 m; powder from −0.2…0.35 of the half width out to one edge). Own random stream: the course is identical to a clear day.
 - Old files: `settings.twist` still written (fog/night) and read via `src/track/weather.ts`.
 - Looks: `LOOK.snowing`, `LOOK.blizzard`, `LOOK.snowfall` (flake counts, phones draw 55 %); `AUDIO.snowWind` / `blizzardWind`. Dev preview: `?weather=blizzard,fog,night`.
+
+## Medals (2026-12-11)
+Each track file has `medals` (gold/silver/bronze seconds) from the bot: gold = the bot's time with every shortcut + 35 % of what the shortcuts save (no shortcuts: gold = bot time); silver = 1.12 × gold, bronze = 1.3 × gold; rounded up to 0.1 s. Tunable in `GEN.medals`; `npm run medals -- --force` recomputes the files. See [[Decisions]].
+
+## Scenery check (2026-12-11)
+After generating, run `npm run check:scenery`: the drawn terrain must equal the sim's ground wherever a skier can stand (a mismatch let you ski on thin air over a drawn cliff on Dec 8). Scenery only takes over past the fence or past a cliff's point of no return.

@@ -1,6 +1,6 @@
 ---
 tags: [progress]
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 # Milestones
 
@@ -16,4 +16,18 @@ Build in order, one per session if possible. Stop at the end of each, summarize,
 | 6 | **Overlay video page**: `/replay` loads a date's top N, simulates all at once, colored trails at 1080×1920, winner glows, top 3 named, crash graveyard; record via `captureStream()` + `MediaRecorder` or Playwright. | todo |
 | 7 | **Deploy**. | todo |
 
-Session logs: [[2026-12-08]] (M1 and M2), [[2026-12-10]] (M2 to M5, UI redesign, customize; committed and pushed 607eefa).
+## Added 2026-12-11 (before deploy, one by one)
+User asked for these before M7. Status: todo unless marked.
+
+| # | Feature | Notes |
+|---|---|---|
+| A | **Ghosts wear the player's skin** (done 2026-12-11, user: works great) | Send each run's outfit + trail with the run; ghosts (and later the overlay video) show it. Small, and needed for M6. |
+| B | **Daily medals** (bronze / silver / gold, like Trackmania) (done 2026-12-11: reveal, gentle bot times) | Medal times per track; reward depends on the medal. |
+| C | **Currency** (done 2026-12-11) | Earned only (medals, first run, streaks, podium). Never bought. |
+| D | **Shop** (done 2026-12-11 as the Cases screen inside Customize; no direct buying yet) | Spend currency on skins. |
+| E | **Cases** (done 2026-12-11) | Bought with earned currency only; odds shown, duplicates refund, pity counter. |
+| F | **Titles** (done 2026-12-11: 30 titles, run ones unlock mid-run, coins per title) | Earned titles you can show off. |
+| G | **Profile page** (built 2026-12-11; SQL to run) | Shows medals, titles, outfit; made to look good on TikTok. |
+
+Rules from [[Cosmetics and Economy]] still apply: cosmetic only, real money never buys anything random.
+ [[2026-12-08]] (M1 and M2), [[2026-12-10]] (M2 to M5, UI redesign, customize; committed and pushed 607eefa), [[2026-12-11]] (economy list, ghost skins).

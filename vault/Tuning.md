@@ -1,6 +1,6 @@
 ---
 tags: [log, feel]
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 # Tuning
 
@@ -144,3 +144,15 @@ _No playtest feedback yet._
 - User: on desktop the skier was small and off to the side. Now the camera frames the skier in the centre of the empty area between the category list and the card, filling `COSMETICS.previewFill` (0.78) of its height; distance follows the screen size.
 - 2026-12-10: user saw skis half in the snow on the Customize preview. Skier now lies along the slope (`slopeTilt 1`); set lower for a more upright body.
 - 2026-12-10: user: side mountains looked like plain snow slopes. Now rock with snow ledges: `snowSlope 0.74`, `snowLine 28`, `snowCap 120`, rock `0x6f7591` / dark `0x4b4f66` / light `0x8b91aa`.
+
+## Medals (`GEN.medals`, 2026-12-11)
+- First try: bronze 1.0 × bot, silver 0.92 / gold 0.78 × bot best line. User: too hard ("Dec 7 gold, I don't know how you're supposed to get that"); days without shortcuts were worst (gold 22 % under the bot).
+- Now: bronze 1.08, silver 0.95, gold 0.86. Dec 7: 19.0 / 21.0 / 23.9; Dec 11: 31.8 / 35.1 / 47.9. Recomputed all files with `npm run medals -- --force`.
+- Still too hard on Dec 7 (easy day, no shortcuts, "not much place to cut time"). The bot can't measure how much a track has to cut: even at its most aggressive it does Dec 11 in 36.7 s vs the user's 25.95, and Dec 7 stays 22.1 s.
+- Tried author times (Trackmania style: user's own run sets medals). Built, then **dropped at the user's request** before use.
+- **Now:** gold = bot's fastest line + 35 % of the shortcuts' saving (no shortcuts: gold = bot time), silver 1.12 × gold, bronze 1.3 × gold. Dec 7: 22.1 / 24.8 / 28.8; Dec 11: 39.5 / 44.3 / 51.4; Dec 12: 46.4 / 51.9 / 60.3. Gold is easy for the user on hard days; that's accepted (more players get medals).
+
+## Exploit caps (2026-12-11)
+- `SKI.maxPushGrade` 1.2 (bot max 1.03), `AIR.maxNaturalLaunch` 4 m/s (bot natural take-offs ≤ 1.2, mogul hops 2.2). Raise maxNaturalLaunch if rollers feel dead; the exploit needed 20+.
+- 2026-12-11: cliff resets: `CRASH.dropDepth` 4 m (a fall needs a real hole), `CRASH.maxAirLook` 2 s (flight projected to the landing before resetting). User: jumps across gaps were reset though they made it.
+- 2026-12-11: camera shots: `CAMERA.glideTime` 1.0 s, `menuAngle` 0.45 rad, `menuFill` 0.62 (first try, not yet played by the user).

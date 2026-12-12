@@ -1,10 +1,10 @@
 ---
 tags: [index]
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 # Schussle
 
-**Status (2026-12-10, end of day):** Milestones 1–5 done. Full UI redesign built (every screen incl. Customize with free cosmetics), holographic gates, snow kickers, rocky mountains, longer runs (generator v13), camera-at-load fix. **Committed and pushed** (607eefa). Open: user to re-check the camera at GO; run `top_run` SQL in Supabase. **Next:** M7 deploy, then M6 overlay video. Handoff: end of [[2026-12-10]].
+**Status (2026-12-11):** Milestones 1–5 done. Pre-launch features A–G all built (ghost skins, medals, coins, cases-only shop, 30 titles with mid-run unlocks and coins, profile page; user to run `schema.sql` for profiles). Fixed cliff-gap resets. Committed and pushed. Skins brief is with the design agent. **Next:** wire in the designed skins when they come back, then globe finishes ([[Cosmetics and Economy]]); M7 deploy, M6 overlay video. Handoff: [[2026-12-11]].
 
 A daily downhill ski speedrun game in the browser. One new mountain per day, the same for everyone, with a global leaderboard and a daily TikTok overlay video of the top runs.
 
@@ -18,7 +18,7 @@ A daily downhill ski speedrun game in the browser. One new mountain per day, the
 
 ## Progress
 - [[Milestones]]: the 7 milestones and their status
-- Devlog: [[2026-12-08]], [[2026-12-10]]
+- Devlog: [[2026-12-08]], [[2026-12-10]], [[2026-12-11]]
 
 ## Logs
 - [[Decisions]]: dated decision log

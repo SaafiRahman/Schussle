@@ -233,3 +233,52 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-10: Mountains are rock with snow; bobble hat dropped
 - **Decision:** everything beyond the skiable snow (scenery and the rising valley walls) is coloured as rock with snow on ledges and tops; the bobble hat is removed from cosmetics.
 - **Why:** user feedback: the mountains read as white snow slopes, and the bobble hat looked bald and duplicated the beanie.
+
+## 2026-12-11: Economy and profile come before deploy
+- **Decision:** build ghost skins, daily medals, currency, shop, cases, titles and a profile page before M7 deploy.
+- **Why:** user wants them at launch (profile and unique ghosts for the TikTok video). Overrides the brief's "out of scope for now".
+
+## 2026-12-11: Medal times, currency name, saving
+- **Medals:** set per track from the bot's time (generator writes them into the track file). Option not taken: rank against other players (top x %).
+- **Currency:** called "coins" for now (may be renamed). "Gold" was rejected because it clashes with the gold medal.
+- **Saving:** coins and items live on the same anonymous Supabase account as the leaderboard; clearing browser data loses them. Accepted for launch; real login later.
+
+## 2026-12-11: Medals from a gentle bot formula
+- **Decision:** gold = the bot's time (plus 35 % of shortcut savings back on days with shortcuts); silver and bronze are fixed steps above gold. See [[Tuning]].
+- **Options considered:** fixed ratios under the bot (too hard on easy days); author times like Trackmania (user skis each day first; built, then dropped by the user); medals from the leaderboard (needs players).
+- **Why:** user wants medals reachable by many players, especially on easy days with nothing to cut.
+
+## 2026-12-11: Coins are paid by the server
+- **Decision:** the database pays every coin reward (inside `submit_run` and `settle_rewards`), logged once per user/day/reason; the game only shows them. Medal times for rewards come from `day_medals` (uploaded with `npm run medals:sql`), falling back to the first submitter's times.
+- **Why:** a balance kept in the browser could be edited; the server can at least enforce one payment per reward. Run times themselves are still trusted (server-side replay checks are an open question).
+
+## 2026-12-11: No launches off natural ground
+- **Decision:** the slope push is capped at grade 1.2 (`SKI.maxPushGrade`), and nothing but a kicker can send you up faster than 4 m/s (`AIR.maxNaturalLaunch`), on take-off or landing.
+- **Why:** user found cliff edges at an angle gave "super speed" and huge airtime (26.6 s vs a 46 s bot on Dec 20). Both caps sit above anything normal skiing touches, so bot times and replays are unchanged.
+
+## 2026-12-11: The shop is cases only
+- **Decision:** skins can't be bought directly (not yet); every skin except the starter outfit comes from cases at 150 coins. Server rolls (`open_case`), duplicates refund coins, pity 10 for epic+. Colours stay free.
+- **Options:** direct buying by rarity price (built, then dropped by the user); only rare/epic in the pool; locking colours.
+- **Why:** user: "I want the shop to basically only be like the case opening skins… All the skins should be part of the pool." Small pool for now; more skins to come.
+
+## 2026-12-11: Titles are earned, server-checked
+- **Decision:** titles come only from achievements (days, streaks, golds, top 10 %, podiums, wins, an epic, every skin), computed on the server from real records; never in cases. Cases live inside Customize (user: "shouldn't be its own thing in the main menu").
+- **Why:** user picked achievements so a title means something when shown on TikTok.
+- **Addendum (same day):** titles also come from run stats (airtime, speed, shortcuts, clean runs, crashes …) and **unlock mid-run with a toast** (user request). The game sends per-run stats (`log_run`); trusted like run times, with caps.
+
+## 2026-12-11: Six difficulty levels on the badge
+- **Decision:** the badge has 6 pips, one per level: EASY, MEDIUM, TRICKY, HARD, EXPERT (Mon–Sat, from the day's difficulty split into 5) and CHAOS (always Sunday, all 6). Colour per level, green → red at expert, chaos purple (`UI.difficultyLabels` / `difficultyColours`).
+- **Why:** user: chaos showed 4 pips of 5 though there are 6 levels; wanted one pip per level and colour by difficulty.
+
+## 2026-12-11: Cases become Snow Globes
+- **Decision:** the loot box is a snow globe you shake (user picked it over gondola, ski locker, gear drop). Names in code/DB stay "case".
+- **Why:** user: "a case isn't fitting for a skiing theme."
+
+## 2026-12-11: Every skin is recolourable
+- **Decision:** all gear items, at every rarity, keep the player colour swatches, and the main material must cover most of the item. At least 8 of every 10 trails are recolourable; fixed-colour trails are only for ideas that *are* their colours (Rainbow, Aurora).
+- **Why:** the user wants colour choice on (almost) every skin, as it is now. Colour × item combinations are what make skiers unique, more than raw item count. Written into `art/skins_brief/README.md`.
+
+## 2026-12-11: Free colours plus rare finishes (not Rocket League painted drops)
+- **Options:** Rocket League style painted drops (colour locked to each pull) / free colour choice / both.
+- **Decision:** both. The standard palette stays free on every owned item. Globes can also roll rare **finishes** (Gold, Chrome, Midnight, Frost, Neon) that unlock as extra colours on that item. Build it after the new skins are wired in.
+- **Why:** locked colours feel bad (right item in the wrong colour) and cut down uniqueness. Finishes give a status symbol to chase and make collecting last longer without taking anything away.
