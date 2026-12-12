@@ -282,3 +282,8 @@ Dated log: decision, options considered, why. Newest first.
 - **Options:** Rocket League style painted drops (colour locked to each pull) / free colour choice / both.
 - **Decision:** both. The standard palette stays free on every owned item. Globes can also roll rare **finishes** (Gold, Chrome, Midnight, Frost, Neon) that unlock as extra colours on that item. Build it after the new skins are wired in.
 - **Why:** locked colours feel bad (right item in the wrong colour) and cut down uniqueness. Finishes give a status symbol to chase and make collecting last longer without taking anything away.
+
+## 2026-12-11: Database updates are pushed by a script
+- **Decision:** `npm run db` (`scripts/db-push.ts`) regenerates `shop.sql` and `medals.sql`, then runs every changed SQL file (schema, shop, medals) through the Supabase Management API with a personal access token from `.env.local` (git-ignored). It runs by itself after `npm run gen` (`postgen`). Without a token it does nothing.
+- **Options:** keep pasting into the SQL Editor (user: inconvenient); the Supabase CLI with migrations (new tool, more setup); the `pg` package with the database password (new dependency, and a more powerful secret).
+- **Why:** no new dependency (plain `fetch`), and every SQL file is safe to run again. Later, a GitHub Action can run the same command on deploy with the token as a secret.
