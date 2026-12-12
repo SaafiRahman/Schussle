@@ -2,7 +2,7 @@
 // Screens (index.html, "Sunny dock" design): menu, race (with countdown, void and replay states),
 // finish, leaderboard, pause and settings.
 import * as THREE from 'three';
-import { AUDIO, CAMERA, COSMETICS, COUNTDOWN, CRASH, GHOST, MEDAL_REVEAL, SIM, SPRAY, UI } from './config.ts';
+import { AUDIO, CAMERA, COSMETICS, COUNTDOWN, CRASH, GHOST, MEDAL_REVEAL, OVERVIEW, SIM, SPRAY, UI } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -32,7 +32,8 @@ import { setupTitles, titleName } from './titles.ts';
 import { setupRunTitles } from './runTitles.ts';
 import { setupProfile } from './profile.ts';
 import { CameraDirector, newPose, type Pose } from './render/director.ts';
-import { cleanLoadout, trailPaint, type Loadout } from './cosmetics.ts';
+import { cleanLoadout, ghostTrailPaint, trailPaint, type Loadout, type Paint, type Slot } from './cosmetics.ts';
+import { OverviewMarker, OverviewTrail, newRunPath } from './render/overview.ts';
 import { MEDAL_NAME, medalFor, medalRank, medalRow, medalsOf, nextMedalNote, type Medal } from './medals.ts';
 import { setupMedalReveal } from './medalReveal.ts';
 import { setupCoins, summarize } from './coins.ts';
@@ -101,6 +102,7 @@ const hud = {
   replayTicks: $('replay-ticks'),
   replayTime: $('replay-time'),
   replaySpeed: $('replay-speed'),
+  replayView: $('replay-view'),
 };
 
 /** Today's mountain (days change at midnight US Eastern, worldwide), or ?date=YYYY-MM-DD. */
@@ -327,7 +329,7 @@ function start(world: World): void {
   });
 
   // --- Camera shots (see render/director.ts).
-  type Shot = 'menu' | 'chase' | 'custom' | 'profile';
+  type Shot = 'menu' | 'chase' | 'custom' | 'profile' | 'overview';
   let shot: Shot = 'menu';
   const director = new CameraDirector(cam.camera);
   const shotPose = newPose();
@@ -344,11 +346,12 @@ function start(world: World): void {
     // Each screen has a camera shot; a new one is glided to. (Leaderboard, settings and pause keep
     // the shot behind them.)
     const next: Shot = m === 'menu' ? 'menu' : m === 'customize' || m === 'cases' ? 'custom' : m === 'profile' ? 'profile'
-      : m === 'race' || m === 'finish' ? 'chase' : shot;
+      : m === 'race' || m === 'finish' ? raceShot() : shot;
     if (next !== shot) {
       shot = next;
       director.glide(CAMERA.glideTime, performance.now());
     }
+    overviewScene(shot === 'overview');
     mode = m;
     hud.root.dataset.mode = m;
     (document.activeElement as HTMLElement | null)?.blur?.(); // keep Space/arrow keys for the game
@@ -395,6 +398,71 @@ function start(world: World): void {
   let replayIndex = 0;
   let replayPlaying = false;
   let replaySpeed = 1;
+  // Replay camera: behind the skier, or the mountain view (high over the slope, the whole line drawn).
+  let replayView: 'chase' | 'overview' = stored('skidle.replayView') === 'overview' ? 'overview' : 'chase';
+  const overTrail = new OverviewTrail(scene, world);
+  const overMarker = new OverviewMarker(scene);
+  const overCam = { x: 0, y: 0, z: 0, ok: false }; // the point the mountain view follows (smoothed)
+  const baseFog = scene.fog instanceof THREE.Fog ? { near: scene.fog.near, far: scene.fog.far } : null;
+  function raceShot(): Shot {
+    return replay && replayView === 'overview' ? 'overview' : 'chase';
+  }
+  /** Switch the replay camera (V, or the Chase / Mountain buttons). */
+  function setReplayView(v: 'chase' | 'overview'): void {
+    replayView = v;
+    store('skidle.replayView', v);
+    showReplayView();
+    if (mode === 'race') refreshShot();
+  }
+  function showReplayView(): void {
+    hud.replayView.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === replayView));
+  }
+  /** Pick the shot for the current screen again (glide to it), and set the scene up for it. */
+  function refreshShot(): void {
+    const next = raceShot();
+    if (mode !== 'race' && mode !== 'finish') return;
+    if (next !== shot) {
+      if (next === 'chase') cam.snap(state.x, state.y, state.z, state.heading); // its smoothing is stale
+      if (next === 'overview') overCam.ok = false;
+      shot = next;
+      director.glide(CAMERA.glideTime, performance.now());
+    }
+    overviewScene(shot === 'overview');
+  }
+  /** The ribbon, the marker and far fog exist only in the mountain view. */
+  function overviewScene(over: boolean): void {
+    overTrail.visible = over;
+    overMarker.visible = over;
+    if (scene.fog instanceof THREE.Fog && baseFog) {
+      scene.fog.near = over ? Math.max(baseFog.near, OVERVIEW.fogNear) : baseFog.near;
+      scene.fog.far = over ? Math.max(baseFog.far, OVERVIEW.fogFar) : baseFog.far;
+    }
+  }
+  /** Trail paint at full strength for the ribbon (Classic's grey groove gets a stand-in colour). */
+  function ribbonPaint(slot: Slot): Paint {
+    return ghostTrailPaint(slot) ?? ghostTrailPaint({ item: 'tint', colour: OVERVIEW.classicColour })!;
+  }
+  /** Replay a run once, keeping where it was every tick, and build its ribbon. */
+  function buildOverview(inputs: number[]): void {
+    const path = newRunPath(inputs.length + 1);
+    const s = startState();
+    const put = (i: number) => {
+      path.x[i] = s.x;
+      path.z[i] = s.z;
+      path.air[i] = s.airborne || s.falling > 0 ? 1 : 0;
+    };
+    put(0);
+    for (let i = 0; i < inputs.length; i++) {
+      step(s, inputs[i], world);
+      put(i + 1);
+    }
+    path.length = inputs.length + 1;
+    const paint = ribbonPaint(customizer.loadout().trail);
+    overTrail.build(path, paint);
+    const c = [0, 0, 0];
+    paint(0, c);
+    overMarker.setColour(c[0], c[1], c[2]);
+  }
   // The run that just finished (for Watch replay / See where you missed).
   let lastRun: { inputs: number[]; time: number; tag: string } | null = null;
 
@@ -456,6 +524,7 @@ function start(world: World): void {
   function restart(): void {
     setMode('race');
     setReplay(null);
+    refreshShot();
     ghost.hidden = false;
     ghost.reset();
     youProgress = 0;
@@ -605,6 +674,28 @@ function start(world: World): void {
   /** A close-up shot: the skier framed in the middle of an empty area of the screen (the preview
    * area on Customize / Profile, the open space on the menu), filling `fill` of its height. */
   const stageRects = new Map<string, DOMRect>();
+  /** Mountain view: hang above and downhill of a point that drifts after the skier, looking back up
+   * the slope at them. Also draws the run's ribbon up to now and the marker over the skier. */
+  function overviewPose(x: number, y: number, z: number, vx: number, vz: number, dt: number): void {
+    // Smoothing alone trails a moving skier by speed × lag, so aim that far ahead of them: the
+    // camera keeps pace and only the wobble of turns is smoothed out. A teleport snaps.
+    if (!overCam.ok || Math.hypot(x - overCam.x, z - overCam.z) > OVERVIEW.snapDistance) Object.assign(overCam, { x, y, z, ok: true });
+    const k = 1 - Math.exp(-dt / OVERVIEW.lag);
+    overCam.x += (x + vx * OVERVIEW.lag - overCam.x) * k;
+    overCam.y += (y - overCam.y) * k;
+    overCam.z += (z + vz * OVERVIEW.lag - overCam.z) * k;
+    // One run alone (a replay) is framed closer than the many-runs view of the overlay video.
+    const pull = (window.innerWidth < window.innerHeight ? OVERVIEW.portraitPull : 1) * OVERVIEW.soloZoom;
+    const camZ = overCam.z + OVERVIEW.front * pull;
+    const camY = Math.max(overCam.y + OVERVIEW.height * pull, world.height(overCam.x, camZ) + OVERVIEW.clearance);
+    Object.assign(shotPose, {
+      px: overCam.x - x, py: camY - y, pz: camZ - z,
+      lx: overCam.x - x, ly: overCam.y - y, lz: overCam.z - OVERVIEW.lookUp * pull - z,
+      fov: OVERVIEW.fov, ox: 0, oy: 0,
+    });
+    overTrail.showTo(replayIndex);
+    overMarker.place(x, y, z, window.innerHeight);
+  }
   function closeUp(out: Pose, stage: string, angle: number, fill: number, x: number, y: number, z: number, heading: number): Pose {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -706,7 +797,9 @@ function start(world: World): void {
     restart();
     ghost.hidden = true;
     hud.hint.hidden = true;
+    buildOverview(inputs);
     setReplay({ inputs, who, splitTicks: end.splits.map((t) => Math.round(t * SIM.tickRate)) });
+    refreshShot();
   }
   function watchLast(): void {
     if (!lastRun) return;
@@ -714,6 +807,7 @@ function start(world: World): void {
   }
   function exitReplay(): void {
     setReplay(null);
+    refreshShot();
     setMode(lastRun ? 'finish' : 'menu');
   }
   function seekReplay(tick: number): void {
@@ -731,6 +825,7 @@ function start(world: World): void {
     iceTracks.clear();
     hud.split.hidden = hud.popup.hidden = hud.landing.hidden = true;
     cam.snap(state.x, state.y, state.z, state.heading);
+    overCam.ok = false; // the mountain view jumps to the new spot too
   }
   function showReplaySpeed(): void {
     hud.replaySpeed.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === replaySpeed));
@@ -762,6 +857,11 @@ function start(world: World): void {
   hud.replayTrack.addEventListener('pointermove', (e) => scrubbing && scrubTo(e));
   hud.replayTrack.addEventListener('pointerup', () => (scrubbing = false));
   $('replay-exit').addEventListener('click', () => exitReplay());
+  hud.replayView.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (b?.dataset.v === 'chase' || b?.dataset.v === 'overview') setReplayView(b.dataset.v);
+  });
+  showReplayView();
 
   // --- Buttons.
   $('menu-cta').addEventListener('click', () => startRun());
@@ -865,6 +965,7 @@ function start(world: World): void {
           if (k === 'Escape') exitReplay();
           else if (k === 'Space' || k === 'KeyK') toggleReplay();
           else if (k === 'ArrowLeft' || k === 'ArrowRight') seekReplay(replayIndex + (k === 'ArrowLeft' ? -2 : 2) * SIM.tickRate);
+          else if (k === 'KeyV') setReplayView(replayView === 'chase' ? 'overview' : 'chase');
           else return;
         } else if (k === 'Escape') pause();
         else return;
@@ -994,6 +1095,8 @@ function start(world: World): void {
       cam.update(frozen ? 0 : frameDt, x, y, z, state.vx, state.vz, heading);
       const p = cam.camera.position, l = cam.lookPoint;
       Object.assign(shotPose, { px: p.x - x, py: p.y - y, pz: p.z - z, lx: l.x - x, ly: l.y - y, lz: l.z - z, fov: cam.fov, ox: 0, oy: 0 });
+    } else if (shot === 'overview') {
+      overviewPose(x, y, z, state.vx, state.vz, frozen ? 0 : frameDt * (replay ? replaySpeed : 1));
     } else if (shot === 'menu') closeUp(shotPose, 'menu-stage', CAMERA.menuAngle, CAMERA.menuFill, x, y, z, heading);
     else closeUp(shotPose, shot === 'profile' ? 'profile-preview' : 'custom-preview', orbit, COSMETICS.previewFill, x, y, z, heading);
     director.show(shotPose, x, y, z, now, window.innerWidth, window.innerHeight);

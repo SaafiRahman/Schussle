@@ -113,6 +113,31 @@ export const CAMERA = {
   crashShake: 0.75, // shake when you hit a tree or rock
 };
 
+/** Mountain view: the high camera for replays (and later the overlay video). */
+export const OVERVIEW = {
+  // height / front / lookUp are the many-runs framing (the overlay video); one run alone is
+  // shown closer, scaled by soloZoom.
+  height: 38, // camera height above the followed point (metres)
+  front: 105, // how far downhill of the followed point the camera hangs, looking back up the slope (metres)
+  soloZoom: 0.45, // one run alone (your own replay): camera distance × this
+  clearance: 20, // never lower than this above the ground under the camera (a ridge downhill)
+  lookUp: 8, // the camera looks this far uphill of the skier (a bit more of their line in view)
+  fov: 50, // vertical field of view (degrees)
+  portraitPull: 1.6, // on a tall screen the camera pulls back this much more (the piste is wide)
+  lag: 0.5, // smoothing (seconds): evens out turns; the camera still keeps pace (it aims ahead by speed × lag)
+  snapDistance: 40, // further than this from the skier (a respawn, a seek) and the camera jumps
+  fogNear: 450, // fog pushed this far back in the mountain view (foggy days included), metres
+  fogFar: 1400,
+  trailWidth: 0.7, // ribbon width (metres): thin, so many runs side by side stay apart
+  trailLift: 0.12, // ribbon height above the snow
+  trailOpacity: 0.92,
+  breakDistance: 3, // a jump between ticks longer than this (a respawn) breaks the ribbon
+  breakAir: 0.3, // seconds in the air before the ribbon breaks (mogul hops don't, jumps do)
+  markerPx: 30, // marker size on screen (px)
+  markerLift: 2.4, // marker height above the skier (metres)
+  classicColour: 0x1e8fff, // ribbon colour for the plain Classic trail (its grey groove would vanish)
+};
+
 export const VISUAL = {
   leanFullSpeed: 26, // speed (m/s) at which steering leans the skier fully into the carve pose
   decorSpacing: 7, // metres between chances of edge decoration (saplings, buried pines, scree)
