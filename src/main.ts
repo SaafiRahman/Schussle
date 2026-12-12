@@ -21,6 +21,7 @@ import { dayNumber, mountainName } from './track/names.ts';
 import { LOOK, skyTexture } from './render/look.ts';
 import { SnowSpray } from './render/snowSpray.ts';
 import { ICE_TRACKS, SkiTracks } from './render/skiTracks.ts';
+import { TrailFx } from './render/trailFx.ts';
 import { Sound } from './audio.ts';
 import { setupSettings } from './settings.ts';
 import { loadBest, saveBest, type Best } from './best.ts';
@@ -210,10 +211,12 @@ function start(world: World): void {
   const spray = new SnowSpray(scene, world);
   const skiTracks = new SkiTracks(scene, world);
   const iceTracks = new SkiTracks(scene, world, ICE_TRACKS); // thin scratches on ice instead of grooves
+  const trailFx = new TrailFx(scene, world); // sparkles and mist over the trail (Glitter, Frostbreath)
   // Cosmetics: the outfit on the skier and the colour of your trail (looks only).
   const dressUp = (l: Loadout) => {
     skierView.wear(l);
     skiTracks.setPaint(trailPaint(l.trail));
+    trailFx.setTrail(l.trail);
   };
   const sound = new Sound();
   const shop = setupShop();
@@ -542,6 +545,7 @@ function start(world: World): void {
     spray.clear();
     skiTracks.clear();
     iceTracks.clear();
+    trailFx.clear();
     countdownEnd = 0;
     hideCountdown();
     showBest();
@@ -552,7 +556,7 @@ function start(world: World): void {
     hud.hint.hidden = false;
   }
 
-  /** SKI IT: a fresh run with the 3-2-1. */
+  /** SCHUSS: a fresh run with the 3-2-1. */
   function startRun(): void {
     const fromCloseUp = shot !== 'chase';
     restart();
@@ -823,6 +827,7 @@ function start(world: World): void {
     spray.clear();
     skiTracks.clear();
     iceTracks.clear();
+    trailFx.clear();
     hud.split.hidden = hud.popup.hidden = hud.landing.hidden = true;
     cam.snap(state.x, state.y, state.z, state.heading);
     overCam.ok = false; // the mountain view jumps to the new spot too
@@ -1104,6 +1109,10 @@ function start(world: World): void {
     skiTracks.commit();
     iceTracks.commit();
     const snowHere = world.snowAt(x, z);
+    trailFx.update(frozen ? 0 : frameDt, {
+      x, z, heading,
+      laying: !state.airborne && state.tumble === 0 && state.falling === 0 && state.started && snowHere !== 'ice',
+    }, cam.camera);
     spray.update(frozen ? 0 : frameDt, {
       x, y: ground, z, vx: state.vx, vz: state.vz, heading, steer,
       carve: state.carveAmount, slide: state.slide, speed,

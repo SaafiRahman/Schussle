@@ -23,3 +23,40 @@ The outside design agent's skins arrived on 2026-12-11: `C:\Users\saafi\OneDrive
 4. Add to `CATEGORIES` in `src/cosmetics.ts` (rarity, name; poles may need a new category; heads are free). New trail paints in `trailPaint`/`trailCss`; `needs_effect` trails need engine work.
 5. `npm run db` (regenerates `shop.sql` from the pool and pushes it). Legendaries switch on the 1 % tier.
 6. Then: globe **finishes** (Gold, Chrome, Midnight, Frost, Neon), see [[Cosmetics and Economy]].
+
+## Triage (2026-12-11, approved by the user, incl. the Poles slot and the two trail effects)
+Every delivered GLB was loaded into the game's own `SkierView` with the real poses. Contact sheets: `art/skins_new/triage/`. 56 items (38 gear, 4 poles, 4 hair, 10 trails): 18 keep, 21 fix, 11 redesign, 6 drop.
+
+| Slot | Keep | Fix | Redesign | Drop |
+|---|---|---|---|---|
+| Helmet | teapot | bucket, mohawk, chef, archmage | bandana, tricorn, unicorn | |
+| Goggles | bugeye | hearts, snorkel | cateye | jewel |
+| Jacket | quilt | hoodie, tuxedo, hero, captain | archmage | |
+| Pants | bells, knickers | genie | greaves | cargo |
+| Skis | stubby | banana, sword | noodle (→ Swallowtail), galleon, starglide | |
+| Mittens | boxing | foamfinger | lobster | oven |
+| Boots | sneaker, clown | moonboot, pixie | | |
+| Poles | bauble, trident, broom | | | twig |
+| Hair | | bun, braid, puffs, mullet | | |
+| Trail | duotone, morse, wake, toonstep, sunset, glitter | frostbreath (→ recolourable) | frost (→ Ombre) | heartbeat, echo |
+
+Found while checking:
+- The delivered meshes are far too dense (1,840–21,376 triangles an item; the Dome is 196, the whole rig 4,696). Rebuild all of them low-poly, "keep" ones too.
+- The hair files have no head sphere, so wearing one would remove the head. Each needs the `skin` sphere added.
+- The skier ignores an item's own default colour: `SkierView` keeps the starter's colour per material name, while the card picture uses the item's. Fix when wiring in.
+- `arm_splay_deg` from the brief isn't implemented in the game (the poses set the arms).
+- Poles need a new category, with Classic as the starter.
+
+## Build progress
+- **How:** `art/skins_new/build_skins.py` (item shapes) + `skinlib.py` (helpers, export), run in Blender with `art/blender/skidle_skins.blend` open (a copy of `skidle_skier.blend`, which stays untouched). Writes `art/skins_new/glb/`. Preview pages (real `SkierView`, real poses; and the real game with the new items patched in) are in `art/skins_new/preview/`; they have scratch-folder paths to change.
+- **Batch 1, helmets and goggles (2026-12-11): built and approved by the user.** 12 items, 1,056–2,152 triangles, 24–45 KB each. Screenshots in `art/skins_new/batch1/`. Checked in Tuck, Carve, the hardest swatches and several helmet + goggles combinations. Not in `CATEGORIES` yet.
+- `SkierView` now uses an item's own modelled colours for the "original" swatch, matching the card picture. This also changes Round, Visor and Wrap goggles (navy lens, cyan frame, as modelled).
+- **Batch 2, jackets and pants (2026-12-11): built; user said continue.** 10 items, 1,512–3,834 triangles. Coats have an open-front skirt so bent thighs never poke through. Screenshots: `art/skins_new/batch2/`.
+- **Batch 3, skis, mittens, boots, poles, hair (2026-12-11): built; user said continue.** 20 items, 620–2,312 triangles. Screenshots: `art/skins_new/batch3/`. Known small flaws: the Braid mostly sinks under the Hoodie's hood in Tuck; white accents (Bauble bands, hoodie trim) vanish on the white swatch.
+- **Poles slot added to the source** (`poles` category; the Classic swatch paints the shaft, the basket stays yellow). Old saved outfits without `poles` fall back to Classic. Customize cards now show hair from behind, one mitten, and the tip end of one pole.
+- **Batch 4, trails (2026-12-12): built.** Duotone, Morse, Ombre, Wake, Toon steps, Sunset, Glitter, Frostbreath: paints in `trailPaint`, lengths in `COSMETICS`. Patterns are shorter than the designs (only ~10 m of trail is on screen). Dark shades multiply the ink twice, since plain darkening looked brown. Effects (user hasn't commented on them at full speed yet): `src/render/trailFx.ts`, numbers in `TRAIL_FX`; own trail only, not ghosts. Screenshots: `art/skins_new/batch4/`.
+- **Wired in (2026-12-12):** 41 models in `public/models/skier/`, all items in `CATEGORIES` sorted by rarity. Pool = 60 (22 common, 22 rare, 12 epic, 4 legendary). Type check, build and determinism check pass; old saved outfits load.
+- **Clipping fixes (2026-12-12, user spotted the goggles):** Round, Visor and Wrap rebuilt (their old models were whole rings and squashed balls pushed through each other; the outline traced every crossing). Same cause in two new items, also fixed: the Archmage hat's base and the hair caps of the four new heads sat almost exactly on the head. **Rule: never let two surfaces nearly coincide; overlap clearly or leave 2 cm.**
+- All 60 pool items were given to the user's own account (48 rows with `how = 'gift'`, removable).
+- **User's changes (2026-12-12):** Foam finger mitten dropped ("really bad"); Lobster is now epic, Boxing rare. Pool = 59 (21 common, 22 rare, 12 epic, 4 legendary).
+- **Live (2026-12-12):** pool of 59 pushed with `npm run db`, committed. Review screenshots stay out of git (local only). Next: globe finishes.

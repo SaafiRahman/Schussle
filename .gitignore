@@ -18,3 +18,9 @@ art/skins_brief/references/
 art/skins_brief/skidle_skier.blend
 art/skins_brief/skidle_spec.json
 art/skins_brief/build_skidle.py
+
+# New skins: review screenshots, and build output that is already in public/models/skier
+art/skins_new/triage/
+art/skins_new/batch*/
+art/skins_new/goggles_fix/
+art/skins_new/glb/

@@ -4,7 +4,7 @@
 import { COSMETICS, TRACKS } from './config.ts';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
-export type CategoryId = 'trail' | 'helmet' | 'goggles' | 'jacket' | 'pants' | 'skis' | 'mittens' | 'boots' | 'head';
+export type CategoryId = 'trail' | 'helmet' | 'goggles' | 'jacket' | 'pants' | 'skis' | 'poles' | 'mittens' | 'boots' | 'head';
 export interface Item { id: string; name: string; rarity: Rarity; colours?: boolean }
 export interface Category { id: CategoryId; name: string; title: string; items: Item[]; colours: (number | null)[]; materials: string[] }
 
@@ -21,9 +21,17 @@ export const CATEGORIES: Category[] = [
     items: [
       { id: 'classic', name: 'Classic', rarity: 'common' },
       { id: 'tint', name: 'Colour', rarity: 'common', colours: true },
+      { id: 'duotone', name: 'Duotone', rarity: 'common', colours: true },
+      { id: 'morse', name: 'Morse', rarity: 'common', colours: true },
+      { id: 'ombre', name: 'Ombre', rarity: 'common', colours: true },
       { id: 'candy', name: 'Candy', rarity: 'rare', colours: true },
       { id: 'pulse', name: 'Pulse', rarity: 'rare', colours: true },
+      { id: 'wake', name: 'Wake', rarity: 'rare', colours: true },
+      { id: 'toonstep', name: 'Toon steps', rarity: 'rare', colours: true },
       { id: 'rainbow', name: 'Rainbow', rarity: 'epic' },
+      { id: 'sunset', name: 'Sunset', rarity: 'epic' },
+      { id: 'glitter', name: 'Glitter', rarity: 'epic', colours: true },
+      { id: 'frostbreath', name: 'Frostbreath', rarity: 'legendary', colours: true },
     ],
   },
   {
@@ -31,7 +39,15 @@ export const CATEGORIES: Category[] = [
     items: [
       { id: 'dome', name: 'Dome', rarity: 'common' },
       { id: 'beanie', name: 'Beanie', rarity: 'common' },
+      { id: 'bandana', name: 'Bandana', rarity: 'common' },
+      { id: 'bucket', name: 'Bucket', rarity: 'common' },
+      { id: 'mohawk', name: 'Mohawk', rarity: 'common' },
+      { id: 'tricorn', name: 'Tricorn', rarity: 'rare' },
+      { id: 'chef', name: 'Chef', rarity: 'rare' },
+      { id: 'unicorn', name: 'Unicorn', rarity: 'rare' },
       { id: 'viking', name: 'Viking', rarity: 'epic' },
+      { id: 'teapot', name: 'Teapot', rarity: 'epic' },
+      { id: 'archmage', name: 'Archmage', rarity: 'legendary' },
     ],
   },
   {
@@ -39,16 +55,26 @@ export const CATEGORIES: Category[] = [
     items: [
       { id: 'ski', name: 'Classic', rarity: 'common' },
       { id: 'round', name: 'Round', rarity: 'common' },
+      { id: 'cateye', name: 'Cat-Eye', rarity: 'common' },
+      { id: 'bugeye', name: 'Bug-Eye', rarity: 'common' },
       { id: 'visor', name: 'Visor', rarity: 'rare' },
       { id: 'wrap', name: 'Wrap', rarity: 'rare' },
+      { id: 'hearts', name: 'Hearts', rarity: 'rare' },
+      { id: 'snorkel', name: 'Snorkel', rarity: 'epic' },
     ],
   },
   {
     id: 'jacket', name: 'Jacket', title: 'Jacket', materials: ['jacket'], colours: GEAR,
     items: [
       { id: 'classic', name: 'Classic', rarity: 'common' },
+      { id: 'quilt', name: 'Puffer', rarity: 'common' },
+      { id: 'hoodie', name: 'Hoodie', rarity: 'common' },
       { id: 'arrow', name: 'Arrow', rarity: 'rare' },
       { id: 'bell', name: 'Bell', rarity: 'rare' },
+      { id: 'tuxedo', name: 'Tuxedo', rarity: 'rare' },
+      { id: 'hero', name: 'Hero', rarity: 'rare' },
+      { id: 'captain', name: 'Captain', rarity: 'epic' },
+      { id: 'archmage', name: 'Archmage', rarity: 'legendary' },
     ],
   },
   {
@@ -56,6 +82,10 @@ export const CATEGORIES: Category[] = [
     items: [
       { id: 'slim', name: 'Slim', rarity: 'common' },
       { id: 'baggy', name: 'Baggy', rarity: 'common' },
+      { id: 'bells', name: 'Bell-bottoms', rarity: 'common' },
+      { id: 'knickers', name: 'Knickers', rarity: 'rare' },
+      { id: 'genie', name: 'Genie', rarity: 'rare' },
+      { id: 'greaves', name: 'Greaves', rarity: 'epic' },
     ],
   },
   {
@@ -63,16 +93,52 @@ export const CATEGORIES: Category[] = [
     items: [
       { id: 'classic', name: 'Classic', rarity: 'common' },
       { id: 'twin', name: 'Twin tip', rarity: 'common' },
+      { id: 'stubby', name: 'Stubby', rarity: 'common' },
+      { id: 'swallow', name: 'Swallowtail', rarity: 'common' },
       { id: 'powder', name: 'Powder', rarity: 'rare' },
+      { id: 'banana', name: 'Banana', rarity: 'rare' },
+      { id: 'sword', name: 'Sword', rarity: 'rare' },
+      { id: 'galleon', name: 'Galleon', rarity: 'epic' },
+      { id: 'starglide', name: 'Starglide', rarity: 'legendary' },
     ],
   },
-  { id: 'mittens', name: 'Mittens', title: 'Mittens', materials: ['mittens'], colours: GEAR, items: [{ id: 'mitts', name: 'Mitts', rarity: 'common' }] },
-  { id: 'boots', name: 'Boots', title: 'Boots', materials: ['boot_L', 'boot_R'], colours: GEAR, items: [{ id: 'boots', name: 'Boots', rarity: 'common' }] },
+  {
+    id: 'poles', name: 'Poles', title: 'Poles', materials: ['poles', 'pole_shaft'], colours: GEAR,
+    items: [
+      { id: 'classic', name: 'Classic', rarity: 'common' },
+      { id: 'bauble', name: 'Bauble', rarity: 'common' },
+      { id: 'trident', name: 'Trident', rarity: 'rare' },
+      { id: 'broom', name: 'Broom', rarity: 'epic' },
+    ],
+  },
+  {
+    id: 'mittens', name: 'Mittens', title: 'Mittens', materials: ['mittens'], colours: GEAR,
+    items: [
+      { id: 'mitts', name: 'Mitts', rarity: 'common' },
+      { id: 'boxing', name: 'Boxing', rarity: 'rare' },
+      { id: 'lobster', name: 'Lobster', rarity: 'epic' },
+    ],
+  },
+  {
+    id: 'boots', name: 'Boots', title: 'Boots', materials: ['boot_L', 'boot_R'], colours: GEAR,
+    items: [
+      {
+    id: 'boots', name: 'Boots', rarity: 'common' },
+      { id: 'moonboot', name: 'Moon boots', rarity: 'common' },
+      { id: 'sneaker', name: 'Sneakers', rarity: 'common' },
+      { id: 'pixie', name: 'Pixie', rarity: 'rare' },
+      { id: 'clown', name: 'Clown', rarity: 'epic' },
+    ],
+  },
   {
     id: 'head', name: 'Head', title: 'Head', materials: ['skin'], colours: SKIN,
     items: [
       { id: 'male', name: 'Short hair', rarity: 'common' },
       { id: 'female', name: 'Ponytail', rarity: 'common' },
+      { id: 'bun', name: 'Bun', rarity: 'common' },
+      { id: 'braid', name: 'Braid', rarity: 'common' },
+      { id: 'puffs', name: 'Puffs', rarity: 'common' },
+      { id: 'mullet', name: 'Mullet', rarity: 'common' },
     ],
   },
 ];
@@ -159,26 +225,79 @@ const mix = (a: number[], b: number[], t: number, out: number[]) => {
   for (let i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * t;
 };
 
+const lighter = (c: number[], by: number) => c.map((v) => v + (1 - v) * by);
+/** Metres before a trail's pattern repeats. */
+const TRAIL_SPAN: Record<string, number> = {
+  candy: COSMETICS.stripeLength * 2, pulse: COSMETICS.fadeLength, rainbow: COSMETICS.rainbowLength,
+  duotone: COSMETICS.duotoneLength * 2, morse: COSMETICS.morse.reduce((a, b) => a + b, 0), wake: COSMETICS.wakeLength,
+  toonstep: COSMETICS.toonLength * 3, ombre: COSMETICS.ombreLength, sunset: COSMETICS.sunsetLength, frostbreath: COSMETICS.frostLength,
+};
+/** The floating effect a trail has, if any (src/render/trailFx.ts). */
+export const trailEffect = (slot: Slot): 'glitter' | 'mist' | null => (slot.item === 'glitter' ? 'glitter' : slot.item === 'frostbreath' ? 'mist' : null);
+
 export function trailPaint(slot: Slot): Paint {
   const plain = rgb(TRACKS.color);
   const white = [1, 1, 1];
-  const tinted = [0, 0, 0];
-  mix(white, rgb(slot.colour ?? TRAIL[0]), COSMETICS.trailTint, tinted);
+  const full = rgb(slot.colour ?? TRAIL[0]);
+  const ink = (c: number[]) => {
+    const t = [0, 0, 0];
+    mix(white, c, COSMETICS.trailTint, t);
+    return t;
+  };
+  const tinted = ink(full);
+  const deep = tinted.map((v) => v * v); // pressed twice: darker and richer, never muddy
+  const flat = (c: number[], out: number[]) => mix(c, c, 0, out);
+  const span = TRAIL_SPAN[slot.item] ?? 1;
+  const at = (d: number) => (((d / span) % 1) + 1) % 1; // 0 … 1 through the pattern
+  /** Blend through inks `s` and back round to the first. */
+  const loop = (s: number[][]): Paint => {
+    return (d, out) => {
+      const t = at(d) * s.length;
+      const i = Math.floor(t);
+      mix(s[i], s[(i + 1) % s.length], t - i, out);
+    };
+  };
   switch (slot.item) {
     case 'tint':
-      return (_d, out) => mix(tinted, tinted, 0, out);
+    case 'glitter':
+      return (_d, out) => flat(tinted, out);
     case 'candy':
-      return (d, out) => mix(Math.floor(d / COSMETICS.stripeLength) % 2 === 0 ? tinted : plain, plain, 0, out);
+      return (d, out) => flat(at(d) < 0.5 ? tinted : plain, out);
+    case 'duotone':
+      return (d, out) => flat(at(d) < 0.5 ? tinted : deep, out);
+    case 'morse': {
+      const [dash, gap, dot] = COSMETICS.morse;
+      return (d, out) => {
+        const m = at(d) * span;
+        flat(m < dash || (m >= dash + gap && m < dash + gap + dot) ? tinted : plain, out);
+      };
+    }
+    case 'wake':
+      return (d, out) => mix(plain, tinted, at(d), out);
+    case 'toonstep': {
+      const steps = [ink(lighter(full, 0.5)), tinted, deep];
+      return (d, out) => flat(steps[Math.floor(at(d) * 3)], out);
+    }
+    case 'ombre': {
+      const light = ink(lighter(full, 0.65));
+      return (d, out) => {
+        const t = at(d);
+        mix(light, deep, t < 0.5 ? t * 2 : 2 - t * 2, out);
+      };
+    }
+    case 'sunset':
+      return loop([rgb(0xff8a1f), rgb(0xff4f7b), rgb(0x8a4fe0)].map(ink));
+    case 'frostbreath':
+      return loop([ink(lighter(full, 0.6)), tinted, deep, tinted]);
     case 'pulse':
-      return (d, out) => mix(plain, tinted, 0.5 - 0.5 * Math.cos((d / COSMETICS.fadeLength) * Math.PI * 2), out);
+      return (d, out) => mix(plain, tinted, 0.5 - 0.5 * Math.cos(at(d) * Math.PI * 2), out);
     case 'rainbow':
       return (d, out) => {
-        const h = (((d / COSMETICS.rainbowLength) % 1) + 1) % 1;
-        hsl(h, out);
+        hsl(at(d), out);
         mix(white, out, COSMETICS.trailTint, out);
       };
     default:
-      return (_d, out) => mix(plain, plain, 0, out);
+      return (_d, out) => flat(plain, out);
   }
 }
 
@@ -211,12 +330,20 @@ export function trailCss(slot: Slot): string {
   const p = trailPaint(slot);
   const out = [0, 0, 0];
   const stops: string[] = [];
-  const span = slot.item === 'rainbow' ? COSMETICS.rainbowLength : slot.item === 'pulse' ? COSMETICS.fadeLength : COSMETICS.stripeLength * 6;
-  for (let i = 0; i <= 24; i++) {
-    p((i / 24) * span, out);
+  // One full pattern, or a few of the short ones. Both sides of every stop, so hard edges stay hard.
+  const one = TRAIL_SPAN[slot.item] ?? 1;
+  const span = one * Math.max(1, Math.round(9 / one));
+  const N = 72;
+  for (let i = 0; i < N; i++) {
+    p(((i + 0.5) / N) * span, out);
     // Shown over a light card: darken the multiply colour a touch so pale grooves still read.
-    stops.push(`rgb(${out.map((v) => Math.round(v * 235)).join(',')}) ${((i / 24) * 100).toFixed(1)}%`);
+    stops.push(`rgb(${out.map((v) => Math.round(v * 235)).join(',')}) ${((i / N) * 100).toFixed(1)}% ${(((i + 1) / N) * 100).toFixed(1)}%`);
   }
-  return `linear-gradient(90deg, ${stops.join(', ')})`;
+  // The floating effects, hinted at: sparkles for Glitter, a pale haze for Frostbreath.
+  const fx = trailEffect(slot);
+  const over = fx === 'glitter'
+    ? [6, 17, 25, 38, 46, 59, 68, 80, 92].map((x, i) => `radial-gradient(circle at ${x}% ${[30, 70, 45][i % 3]}%, #fff 0 ${[2, 1.2, 1.6][i % 3]}px, transparent ${[3, 2, 2.5][i % 3]}px)`)
+    : fx === 'mist' ? ['linear-gradient(180deg, rgba(235,252,255,0.85), rgba(207,246,255,0) 70%)'] : [];
+  return [...over, `linear-gradient(90deg, ${stops.join(', ')})`].join(', ');
 }
 export const hexCss = (h: number | null) => (h === null ? '' : `#${h.toString(16).padStart(6, '0')}`);

@@ -86,7 +86,7 @@ export const CRASH = {
 
 export const CAMERA = {
   // Shots: the camera glides between screens (menu close-up, chase, Customize, Profile).
-  glideTime: 1.0, // seconds for the camera to glide from one shot to the next (Ski it waits for it before the 3-2-1)
+  glideTime: 1.0, // seconds for the camera to glide from one shot to the next (Schuss waits for it before the 3-2-1)
   menuAngle: 0.45, // menu close-up: angle round the skier (radians; 0 = straight at their face)
   menuFill: 0.85, // menu close-up: share of the empty area's height the skier fills
   vertLag: 0.12, // seconds: camera height and look point follow the skier's height this smoothly (hides bump jitter)
@@ -341,4 +341,29 @@ export const COSMETICS = {
   rainbowLength: 9, // metres for one full cycle of the Rainbow trail
   stripeLength: 1.5, // metres per stripe on the Candy trail
   fadeLength: 14, // metres for one colour-to-white-and-back cycle of the Pulse trail
+  duotoneLength: 3, // metres per shade on the Duotone trail
+  morse: [2.6, 0.8, 0.8, 1], // Morse trail: metres of dash, gap, dot, gap
+  wakeLength: 6, // metres the Wake trail takes to build to full colour before it snaps back
+  toonLength: 2, // metres per shade on the Toon steps trail (light, full, dark)
+  ombreLength: 16, // metres for one light-to-dark-and-back cycle of the Ombre trail
+  sunsetLength: 15, // metres for one orange-pink-violet cycle of the Sunset trail
+  frostLength: 12, // metres for one icy-light-to-deep cycle of the Frostbreath trail
+};
+
+/** The Glitter and Frostbreath trail effects (looks only). */
+export const TRAIL_FX = {
+  maxBits: 160, // most sparkles or flakes alive at once
+  length: 11, // metres behind the skier where the effect has faded out
+  life: 0.8, // seconds a sparkle or flake lives
+  spread: 0.32, // metres each side of the trail's centre they appear in
+  sparklesPerMetre: 4,
+  sparkleSize: 0.07, // radius (m) of a sparkle, tip to centre
+  flakesPerMetre: 2.5,
+  flakeSize: 0.07, // radius (m) of a flake
+  mistColour: 0xcff6ff,
+  mistTint: 0.55, // how much of your trail colour is in the mist (0 … 1)
+  mistOpacity: 0.8, // at its thickest
+  mistWidth: 1.0, // metres
+  mistHeight: 0.2, // metres above the snow
+  mistPoints: 32, // points along the mist (more = smoother curves)
 };

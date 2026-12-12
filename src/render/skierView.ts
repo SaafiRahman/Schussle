@@ -47,6 +47,9 @@ const FORWARD = new THREE.Vector3(0, 0, 1);
 const BANK_SIGN = 1; // flips the bank direction if the model's forward axis is reversed
 const AIR_LIFT = 0.55; // the Air pose was authored lifted off the snow; the sim already does that
 
+/** A material's own colour (the classic pole shafts take theirs from the config). */
+export const modelled = (m: THREE.MeshStandardMaterial): number => (m.name === 'pole_shaft' ? SKIER_POSE.poleShaftColor : m.color.getHex());
+
 export class SkierView {
   readonly root = new THREE.Group(); // on the snow, yawed to the heading
   private readonly spin = new THREE.Group(); // crash cartwheel
@@ -133,7 +136,7 @@ export class SkierView {
       mat.color.copy(src.color);
       mat.name = src.name;
       this.materials.set(src.name, mat);
-      this.original.set(src.name, src.color.getHex());
+      this.original.set(src.name, modelled(src));
     }
     m.material = mat;
     if (this.ghost) return; // no shadow, no outline
@@ -166,7 +169,6 @@ export class SkierView {
         for (const name of c.materials) this.materials.get(name)?.color.setHex(colour);
       }
     }
-    if (this.materials.has('pole_shaft')) this.materials.get('pole_shaft')!.color.set(SKIER_POSE.poleShaftColor);
     if (this.ghost && this.tint > 0) for (const mat of this.materials.values()) mat.color.lerp(this.tintColor, this.tint);
   }
 
@@ -193,6 +195,9 @@ export class SkierView {
       copy.quaternion.copy(m.quaternion);
       copy.scale.copy(m.scale);
       fixPart(copy);
+      // The item's own modelled colour is the "original" swatch (not the starter's).
+      const src = m.material as THREE.MeshStandardMaterial;
+      this.original.set(src.name, modelled(src));
       this.dress(copy);
       bone.add(copy);
       fresh.push(copy);

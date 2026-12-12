@@ -6,6 +6,11 @@ updated: 2026-12-10
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-11: New skins and a Poles slot
+- **Decision:** of the 56 delivered items, 45 become globe prizes and 4 hair styles are free; 7 are dropped (the Foam finger after seeing it in game). A new Poles slot joins the outfit. Every item is rebuilt low-poly in Blender. List: [[Skins Integration]].
+- **Options:** use the delivered files as they were (far too dense, several clipped or unreadable from behind); leave poles out.
+- **Why:** user asked for liberties on weak items and approved the triage, including Poles and the two trail effects.
+
 ## 2026-12-10: Mandatory gates, no time penalty
 - **Decision:** every gate must be passed, in order. Missing one puts you back just before it (facing it, low speed) while the clock keeps running; there is no time penalty any more. Fewer gates: about one per 5 s of skiing (≈ 8–12 per run). Shortcuts have no gates alongside them, only one gate before the split and one after the rejoin.
 - **Options:** on a miss, go back up for it (finish doesn't count until all passed) or end the run; gates every ~2 or ~3 s; shortcuts with their own gates.
