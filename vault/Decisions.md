@@ -287,3 +287,7 @@ Dated log: decision, options considered, why. Newest first.
 - **Decision:** `npm run db` (`scripts/db-push.ts`) regenerates `shop.sql` and `medals.sql`, then runs every changed SQL file (schema, shop, medals) through the Supabase Management API with a personal access token from `.env.local` (git-ignored). It runs by itself after `npm run gen` (`postgen`). Without a token it does nothing.
 - **Options:** keep pasting into the SQL Editor (user: inconvenient); the Supabase CLI with migrations (new tool, more setup); the `pg` package with the database password (new dependency, and a more powerful secret).
 - **Why:** no new dependency (plain `fetch`), and every SQL file is safe to run again. Later, a GitHub Action can run the same command on deploy with the token as a secret.
+
+## 2026-12-11: Mountain view in replays
+- **Decision:** replays get a Chase / Mountain camera switch. Mountain view looks down from high above and uphill, follows the skier slowly, and draws the run as a bold ribbon in the trail colour with a marker over the skier. It's the planned look of the overlay video (M6), built now for your own replays.
+- **Options:** a fixed camera showing the whole course (the skier is too small to follow in a landscape window); the high camera following the skier (chosen).
