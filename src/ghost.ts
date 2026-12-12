@@ -103,9 +103,10 @@ export class Ghost {
 
   /**
    * Draw at fraction `a` between the last two ticks. Fades out when it's right on top of you
-   * (dx, dz: your position) and after it crosses the finish line.
+   * (dx, dz: your position) and after it crosses the finish line. Not drawn while it waits at the
+   * start (it would stand inside you, its hat showing through yours) or when `show` is false.
    */
-  render(a: number, now: number, youX: number, youZ: number): void {
+  render(a: number, now: number, youX: number, youZ: number, show = true): void {
     if (!this.loaded) return;
     const p = this.prev;
     const s = this.state;
@@ -123,9 +124,10 @@ export class Ghost {
     const closeFade = Math.min(1, Math.max(0, (near - GHOST.fadeNear) / (GHOST.fadeFar - GHOST.fadeNear)));
     const finishFade = this.finishedAt < 0 ? 1 : Math.max(0, 1 - (now - this.finishedAt) / 1000 / GHOST.finishFade);
     const opacity = GHOST.opacity * (GHOST.closeOpacity + (1 - GHOST.closeOpacity) * closeFade) * finishFade;
-    this.view.setOpacity(this.visible && !this.hidden ? opacity : 0);
+    const on = show && this.visible && !this.hidden;
+    this.view.setOpacity(on && this.index > 0 ? opacity : 0);
     this.trail.commit();
-    this.trail.setVisible(this.visible && !this.hidden);
+    this.trail.setVisible(on);
   }
 
   /**

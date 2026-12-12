@@ -1090,7 +1090,7 @@ function start(world: World): void {
     const blink = state.immune > 0 && Math.floor(now / 80) % 2 === 0;
 
     skierView.update(x, y, z, world.height(x, z), heading, steer, speed, state.tuck, state.carve, state.airborne, tumble, blink);
-    ghost.render(a, now, x, z);
+    ghost.render(a, now, x, z, shot !== 'menu' && shot !== 'custom' && shot !== 'profile'); // those are pictures of you alone
     // Camera: this screen's shot (gliding in from the last one). A teleport (back to the start,
     // a respawn) cuts instead of gliding across the mountain.
     if (Math.hypot(x - shotX, z - shotZ) > 8) director.cut();
