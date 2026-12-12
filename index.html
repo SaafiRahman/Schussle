@@ -4,6 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Schussle</title>
+    <meta name="description" content="A new mountain every day, the same one for everyone. Race it, beat your ghost and climb the leaderboard. Free, in your browser, no download." />
+    <link rel="canonical" href="https://schussle.com/" />
+    <!-- What a shared link looks like (the picture must be a full address) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Schussle" />
+    <meta property="og:url" content="https://schussle.com/" />
+    <meta property="og:title" content="Schussle: the daily ski race" />
+    <meta property="og:description" content="A new mountain every day, the same one for everyone. Race it, beat your ghost and climb the leaderboard. Free, in your browser, no download." />
+    <meta property="og:image" content="https://schussle.com/preview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A cartoon skier in a red cape racing down a snowy mountain" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -55,6 +68,7 @@
 
       <!-- Racing HUD (9c, 10a–10c, 10g / 11b–11d) -->
       <section id="race">
+        <div id="nametag" hidden></div>
         <div id="race-left">
           <span id="race-name"></span>
           <div id="gates"></div>
@@ -268,9 +282,17 @@
             <label class="set-row"><span>Effects</span><input id="vol-effects" class="slider" type="range" min="0" max="100" step="1" /><b id="vol-effects-v"></b></label>
             <label class="set-row"><span><span>Mute everything<small class="keys inline">M</small></span></span><input id="mute-toggle" class="switch" type="checkbox" /></label>
             <div class="card-head sep">RACE</div>
-            <label class="set-row"><span>Ghost<small class="sub">Race your best run</small></span><input id="ghost-toggle" class="switch" type="checkbox" /></label>
+            <label class="set-row"><span>Your ghost<small class="sub">Race your best run</small></span><input id="ghost-toggle" class="switch" type="checkbox" /></label>
+            <label class="set-row"><span>Next skier's ghost<small class="sub">Race whoever is just ahead of you</small></span><input id="rival-toggle" class="switch" type="checkbox" /></label>
             <div class="set-row"><span>Speedometer</span>
               <div id="speedo-mode" class="seg"><button data-v="off" type="button">Off</button><button data-v="compact" type="button">Compact</button><button data-v="detailed" type="button">Detailed</button></div>
+            </div>
+            <div id="camera-settings">
+              <div class="card-head sep">CAMERA</div>
+              <label class="set-row"><span>Distance</span><input id="cam-distance" class="slider" type="range" min="0" max="100" step="1" /><b id="cam-distance-v"></b></label>
+              <label class="set-row"><span>Height</span><input id="cam-height" class="slider" type="range" min="0" max="100" step="1" /><b id="cam-height-v"></b></label>
+              <label class="set-row"><span>Field of view</span><input id="cam-fov" class="slider" type="range" min="0" max="100" step="1" /><b id="cam-fov-v"></b></label>
+              <label class="set-row"><span>Shake</span><input id="cam-shake" class="slider" type="range" min="0" max="100" step="1" /><b id="cam-shake-v"></b></label>
             </div>
             <div class="touch-only touch-list">
               <div class="card-head sep">TOUCH</div>
