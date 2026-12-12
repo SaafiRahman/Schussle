@@ -10,7 +10,7 @@ for (const f of readdirSync('public/tracks').filter((n) => /^\d{4}-\d{2}-\d{2}\.
   const key = `${t.seed}.${t.reroll}.${t.generatorVersion}`; // same as the leaderboard's track key
   rows.push(`  ('${t.date}', '${key}', ${t.medals.gold}, ${t.medals.silver}, ${t.medals.bronze})`);
 }
-writeFileSync('supabase/medals.sql', `-- Medal times per day, for coin rewards. Made by npm run medals:sql; paste into Supabase → SQL Editor.
+writeFileSync('supabase/medals.sql', `-- Medal times per day, for coin rewards. Made by npm run medals:sql; pushed by npm run db (or paste into Supabase → SQL Editor).
 insert into public.day_medals (day, track, gold, silver, bronze) values
 ${rows.join(',\n')}
 on conflict (day, track) do update set gold = excluded.gold, silver = excluded.silver, bronze = excluded.bronze;

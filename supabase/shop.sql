@@ -1,4 +1,4 @@
--- Cases: pool, odds, price. Made by npm run shop:sql; paste into Supabase → SQL Editor.
+-- Cases: pool, odds, price. Made by npm run shop:sql; pushed by npm run db (or paste into Supabase → SQL Editor).
 -- Items taken out of the pool are removed from it (players who have them keep them).
 delete from public.case_items where item not in ('trail.tint', 'trail.candy', 'trail.pulse', 'trail.rainbow', 'helmet.beanie', 'helmet.viking', 'goggles.round', 'goggles.visor', 'goggles.wrap', 'jacket.arrow', 'jacket.bell', 'pants.baggy', 'skis.twin', 'skis.powder');
 insert into public.case_items (item, rarity) values

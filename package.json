@@ -12,7 +12,9 @@
     "medals": "node --experimental-strip-types --no-warnings scripts/medals.ts",
     "check:scenery": "node --experimental-strip-types --no-warnings scripts/check-scenery.ts",
     "shop:sql": "node --experimental-strip-types --no-warnings scripts/shop-sql.ts",
-    "medals:sql": "node --experimental-strip-types --no-warnings scripts/medals-sql.ts"
+    "medals:sql": "node --experimental-strip-types --no-warnings scripts/medals-sql.ts",
+    "db": "node --experimental-strip-types --no-warnings scripts/db-push.ts",
+    "postgen": "npm run db"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

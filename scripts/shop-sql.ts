@@ -8,7 +8,7 @@ import { TITLES } from '../src/titles.ts';
 
 const items = CASE_POOL.map((p) => `  ('${p.key}', '${p.item.rarity}')`);
 const odds = Object.entries(CASES.odds).map(([r, w]) => `  ('${r}', ${w}, ${CASES.refund[r as keyof typeof CASES.refund]})`);
-writeFileSync('supabase/shop.sql', `-- Cases: pool, odds, price. Made by npm run shop:sql; paste into Supabase → SQL Editor.
+writeFileSync('supabase/shop.sql', `-- Cases: pool, odds, price. Made by npm run shop:sql; pushed by npm run db (or paste into Supabase → SQL Editor).
 -- Items taken out of the pool are removed from it (players who have them keep them).
 delete from public.case_items where item not in (${CASE_POOL.map((p) => `'${p.key}'`).join(', ')});
 insert into public.case_items (item, rarity) values
