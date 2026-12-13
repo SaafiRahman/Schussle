@@ -1,7 +1,7 @@
 // Settings screen controls (10j / 11k): ambience and effects volume, mute, ghost on/off,
 // speedometer style. Opening and closing the screen is main.ts's job.
 import type { Sound } from './audio.ts';
-import { AUDIO } from './config.ts';
+import { AUDIO, TOUCH } from './config.ts';
 import { CAMERA_DEFAULTS, type CameraPrefs } from './render/chaseCamera.ts';
 import type { SpeedoMode } from './speedometer.ts';
 
@@ -15,11 +15,13 @@ export interface SettingsOptions {
   camera: CameraPrefs;
   onCamera: (p: CameraPrefs) => void;
   /** A camera slider is being dragged: show the view live (null = done). */
-  onCameraPreview: (which: keyof CameraPrefs | null) => void;
+  onCameraPreview: (which: keyof CameraPrefs | 'pads' | null) => void;
+  padSize: number; // touch buttons, 0 … 100 (50 = as tuned)
+  onPadSize: (v: number) => void;
 }
 
 export interface SettingsUI {
-  /** Back to the defaults (sound 50 %, unmuted, ghosts on, compact speedometer, camera as tuned). */
+  /** Back to the defaults (sound 50 %, unmuted, ghosts on, compact speedometer, camera and touch buttons as tuned). */
   reset(): void;
 }
 
@@ -104,6 +106,24 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
     });
     el.addEventListener('change', () => el.blur());
   }
+  // Touch button size: the same, with the buttons themselves on show.
+  const pad = $<HTMLInputElement>('pad-size');
+  const setPad = (v: number) => {
+    const { padSize, padMin, padMax } = TOUCH;
+    const px = v < 50 ? padMin + ((padSize - padMin) * v) / 50 : padSize + ((padMax - padSize) * (v - 50)) / 50;
+    $('hud').style.setProperty('--pad', `${px}px`);
+    showSlider(pad, v / 100);
+  };
+  setPad(opts.padSize);
+  pad.addEventListener('pointerdown', () => (held = true));
+  pad.addEventListener('input', () => {
+    setPad(Number(pad.value));
+    section.dataset.preview = 'pads';
+    opts.onPadSize(Number(pad.value));
+    opts.onCameraPreview('pads');
+    finishPreview();
+  });
+  pad.addEventListener('change', () => pad.blur());
   for (const e of ['pointerup', 'pointercancel']) window.addEventListener(e, () => {
     if (!held) return;
     held = false;
@@ -124,6 +144,8 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
       camera = { ...CAMERA_DEFAULTS };
       showCamera();
       opts.onCamera(camera);
+      setPad(50);
+      opts.onPadSize(50);
     },
   };
 }

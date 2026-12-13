@@ -271,8 +271,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #cd-ghost em { font: italic 900 20px var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
 #cd-hint { position: absolute; bottom: calc(32px + var(--safe-b)); left: 50%; transform: translateX(-50%); height: 44px; padding: 0 16px 0 7px; }
 #cd-hint kbd { background: var(--ink); color: #fff; border-radius: 999px; }
-#cd-steer { position: absolute; left: 16px; right: 16px; bottom: calc(26px + var(--safe-b)); align-items: center; justify-content: space-between; color: rgba(255, 255, 255, 0.92); font: 700 14px var(--body); text-shadow: var(--white-shadow); }
-#cd-steer .pill { height: 30px; font-size: 13px; color: var(--ink); text-shadow: none; }
+#cd-steer { position: absolute; bottom: calc(32px + var(--safe-b)); left: 50%; transform: translateX(-50%); white-space: nowrap; }
 
 /* Speedometer: compact (number + thin bar) or detailed (plus acceleration and peak). */
 #speedo { position: absolute; bottom: calc(28px + var(--safe-b)); left: var(--pad-x); display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; }
@@ -1103,4 +1102,34 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 @media (pointer: coarse) and (min-aspect-ratio: 1/1) {
   :is(#board, #custom) .dock-actions > :is(.back, i).keys-only { display: flex !important; }
   :is(#board, #custom) .back.keys-only small { display: none; }
+}
+
+/* ---- Touch buttons (◀ ▶, Tuck, Carve). Dark glass with white signs: reads on snow and at night.
+   No backdrop blur, it's slow over a moving scene. Sizes and see-through: TOUCH in config.ts; the
+   player's size is --pad (settings.ts), --p keeps it inside the screen. ---- */
+#hud { --p: min(var(--pad, 84px), 28vw, 45vh - 45px); --low: calc(26px + var(--safe-b)); }
+#pads { --edge: 14px; display: none; }
+@media (pointer: coarse) {
+  #hud[data-mode='race']:not([data-replay]) #pads, #hud:has(#settings[data-preview='pads']) #pads { display: block; }
+}
+#settings[data-preview='pads'] .settings-card > #pad-size-row { opacity: 1; background: #fff; border-radius: 12px; box-shadow: 0 0 0 8px #fff, 0 6px 22px 6px rgba(20, 33, 61, 0.25); }
+.pads-left, .pads-right { position: absolute; bottom: var(--low); display: flex; gap: 8px; }
+.pads-left { left: max(var(--edge), env(safe-area-inset-left, 0px)); }
+.pads-right { right: max(var(--edge), env(safe-area-inset-right, 0px)); flex-direction: column; }
+.pad { display: grid; place-items: center; width: var(--p); height: var(--p); box-sizing: border-box; border-radius: calc(var(--p) * 0.28); border: 2px solid rgba(255, 255, 255, 0.75); background: rgba(20, 33, 61, var(--pad-fill, 0.34)); color: #fff; font: italic 900 calc(var(--p) * 0.32)/1 var(--display); text-shadow: 0 1px 5px rgba(10, 25, 70, 0.6); }
+.pad svg { width: 46%; fill: currentColor; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; }
+.pad.on { background: var(--yellow); border-color: #fff; color: var(--ink); text-shadow: none; transform: scale(0.94); }
+@media (pointer: coarse) {
+  /* Sideways: the speed sits between the thumbs. */
+  #hud:not([data-replay]) #speedo { left: 50%; transform: translateX(-50%); align-items: center; }
+  #hint { bottom: calc(92px + var(--safe-b)); }
+}
+@media (pointer: coarse) and (max-aspect-ratio: 1/1) {
+  /* Upright: the speed goes above the arrows, hints above both pairs. */
+  #hud:not([data-replay]) #speedo { left: 18px; transform: none; align-items: flex-start; bottom: calc(var(--low) + var(--p) + 12px); }
+  #hint, #cd-steer { bottom: calc(var(--low) + var(--p) * 2 + 26px); }
+}
+/* The narrowest phones: keep the clock clear of the Restart button. */
+@media (max-width: 350px) {
+  #timer { font-size: 42px; }
 }

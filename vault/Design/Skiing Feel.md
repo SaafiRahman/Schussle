@@ -13,7 +13,7 @@ updated: 2026-12-10
 | Hold W or ↑ | **Tuck**: more acceleration and top speed, steering ~30%. |
 | Hold S or Space | **Carve/brake**: tight turn in the steering direction, bleeds speed, big spray. |
 | R | Instant restart (< 0.5 s, no menu). |
-| Mobile | Each finger steers by its half of the screen (both halves = straight). Drag a finger up from where it landed = tuck, down = carve. ↻ button restarts. (Decided 2026-12-10, replaces "both halves = tuck".) |
+| Mobile | Four on-screen buttons that work like the keys: ◀ ▶ for the left thumb, Tuck and Carve for the right. No dragging; a thumb can slide between its two buttons, and a near miss counts as the nearest one. Size adjustable in Settings. (Decided 2026-12-13, replaces drag up / drag down.) |
 | M | Mute sound (remembered). |
 
 ## Movement model

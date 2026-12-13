@@ -396,8 +396,10 @@ export const AUDIO = {
 };
 
 export const TOUCH = {
-  dragThreshold: 0.06, // drag this share of the screen height down from where the finger landed to carve
-  tuckThreshold: 0.08, // … or up to tuck. That finger stops steering, so a bit more, to avoid doing it by accident
+  padSize: 84, // size (px) of the on-screen ◀ ▶ / Tuck / Carve buttons with the Button size setting at 50
+  padMin: 60, // … at 0
+  padMax: 120, // … and at 100 (never bigger than fits the screen, see --p in style.css)
+  padFill: 0.5, // how solid they are (0 = see-through, 1 = solid)
 };
 
 /** The crash, on screen only (how long you're out of control is CRASH.tumbleTime). Seconds from the hit. */

@@ -347,3 +347,7 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-12: Everything slides
 - **Decision:** the UI's motion theme is sliding, like the camera gliding between shots (user: "everything slides"). New panels slide in from their own side of the screen and back out; nothing just pops in. Use the "Motion" block in `style.css` for anything new.
 - **Exceptions:** the 3-2-1, medals, split times and other pop-ups during a run keep their quick pop. Restarting stays instant.
+
+## 2026-12-13: Four touch buttons on phones
+- **Decision:** ◀ ▶ under the left thumb, Tuck and Carve under the right, replacing hold-a-half plus drag up / down.
+- **Why:** user: phone controls still really hard after the one-thumb tuck. Considered slide-to-steer (gentle turns); the user pointed out the keyboard has no gentle turn either. The real gap was that tuck and brake were drags and shared a thumb with steering. Physics and replays unchanged.

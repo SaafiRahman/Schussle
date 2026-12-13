@@ -269,7 +269,7 @@ function start(world: World): void {
   document.querySelectorAll('.gear').forEach((b) => b.insertAdjacentHTML('afterbegin', GEAR));
   hud.hint.innerHTML = '<b class="keys">PRESS ANY CONTROL TO GO</b>' +
     '<span class="keys"><kbd>A</kbd><kbd>D</kbd> steer</span><span class="keys"><kbd>W</kbd> tuck</span><span class="keys"><kbd>S</kbd> carve</span><span class="keys"><kbd>⌫</kbd> last gate</span>' +
-    '<b class="touch-msg">TOUCH TO GO</b><span class="touch-msg">Hold left or right to steer · drag up to tuck · down to carve</span>';
+    '<b class="touch-msg">PRESS ANY BUTTON TO GO</b>';
   const mountain = track.name ?? mountainName(track.date);
   const MOUNTAIN = mountain.toUpperCase();
   fillMenu(track, mountain);
@@ -436,7 +436,7 @@ function start(world: World): void {
     /* bad data: the defaults */
   }
   cam.setPrefs(cameraPrefs);
-  let camPreview: keyof CameraPrefs | null = null; // a camera slider is being dragged in the settings
+  let camPreview: keyof CameraPrefs | 'pads' | null = null; // a camera or button size slider is being dragged in the settings
   const settings = setupSettings(sound, {
     camera: cameraPrefs,
     onCamera: (p) => {
@@ -452,6 +452,8 @@ function start(world: World): void {
       if (which === 'shake') cam.shake(CAMERA.crashShake);
       camPreview = which;
     },
+    padSize: Math.min(100, Math.max(0, Number(stored('skidle.pads') ?? 50) || 0)),
+    onPadSize: (v) => store('skidle.pads', String(v)),
     rival: rivalPref,
     onRival: (on) => {
       rivalPref = on;

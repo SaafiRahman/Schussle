@@ -12,7 +12,6 @@ interface Lesson {
   keys: string; // what to press: keyboard …
   touch: string; // … and touch
   text: string;
-  touchText?: string; // instead of text, on touch screens
   /** Progress 0 … 1 (1 = learned), called every tick while it's the current lesson. */
   tick(c: Counters, s: SkierState, mask: number): number;
   needsKey: boolean; // slow down until they press something for it
@@ -24,7 +23,7 @@ const both = (a: number, b: number) => (Math.min(1, a) + Math.min(1, b)) / 2;
 const LESSONS: Lesson[] = [
   {
     id: 'steer', name: 'Steer', title: 'Steer', needsKey: false,
-    keys: `Hold ${key('←')} then ${key('→')}`, touch: 'Hold the <b>left</b> side, then the <b>right</b>',
+    keys: `Hold ${key('←')} then ${key('→')}`, touch: 'Hold <b>◀</b> then <b>▶</b>',
     text: 'Pointing straight down the hill is fastest.',
     tick: (c) => both(c.left / COACH.steerTime, c.right / COACH.steerTime),
   },
@@ -36,14 +35,13 @@ const LESSONS: Lesson[] = [
   },
   {
     id: 'tuck', name: 'Tuck', title: 'Tuck for speed', needsKey: true,
-    keys: `Hold ${key('↑')}`, touch: 'Hold and drag <b>up</b> to go straight, fast',
-    touchText: 'Steer with your other thumb. Let go before a bend.',
+    keys: `Hold ${key('↑')}`, touch: 'Hold <b>Tuck</b>',
     text: 'Great on straights. You turn much wider, so let go before a bend.',
     tick: (c) => c.tuck / COACH.tuckTime,
   },
   {
     id: 'carve', name: 'Carve', title: 'Carve tight bends', needsKey: true,
-    keys: `Hold ${key('↓')} and ${key('←')} or ${key('→')}`, touch: 'Hold a side and drag <b>down</b>',
+    keys: `Hold ${key('↓')} and ${key('←')} or ${key('→')}`, touch: 'Hold <b>Carve</b> and <b>◀</b> or <b>▶</b>',
     text: 'You turn sharply but lose speed, so only as long as you need it.',
     tick: (c) => c.carve / COACH.carveTime,
   },
@@ -95,7 +93,7 @@ export function setupCoach(el: HTMLElement, track: Track, onDone: () => void, on
     q('.coach-title').textContent = l?.title ?? "That's everything!";
     q('.coach-do.keys-only').innerHTML = l?.keys ?? 'Cross the finish line';
     q('.coach-do.touch-only').innerHTML = l?.touch ?? 'Cross the finish line';
-    q('.coach-text').textContent = (matchMedia('(pointer: coarse)').matches && l?.touchText) || (l?.text ?? '');
+    q('.coach-text').textContent = l?.text ?? '';
     q('.coach-bar').hidden = !l;
     bar(0);
     pips();

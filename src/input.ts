@@ -10,7 +10,8 @@ const GAME_KEYS = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...TUCK_KEYS, ...CARVE_K
 
 export class Input {
   private readonly keys = new Set<string>();
-  private readonly touches = new Map<number, { x: number; y0: number; y: number }>();
+  private readonly touches = new Map<number, { right: boolean; bit: number }>(); // which half it landed on, and the button it's on
+  private readonly pads: HTMLElement | null;
   private respawn = false; // 'back to last gate' pressed: sent with the next tick only
 
   /** 'Back to last gate' from a button (sent with the next tick). */
@@ -40,10 +41,15 @@ export class Input {
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.touches.clear();
+      this.showPressed();
     });
 
-    // Touch: each finger steers by the half of the screen it's on; dragging it up from where it
-    // landed tucks (straight ahead), dragging it down carves. Buttons, panels and the dock are left alone.
+    // Touch: four on-screen buttons that work like the keys. The left thumb has ◀ ▶, the right thumb
+    // Tuck and Carve. A thumb counts for its half of the screen, so just missing a button still works,
+    // and it can slide from one button to the other. Other buttons, panels and the dock are left alone.
+    const UI = 'button, input, select, form, #admin, .card, .dock, #replay-bar';
+    this.pads = document.getElementById('pads');
+    this.pads?.style.setProperty('--pad-fill', String(TOUCH.padFill));
     const onTouch = (e: TouchEvent) => {
       const el = e.target instanceof Element ? e.target : null;
       if (el?.closest('#respawn')) {
@@ -56,15 +62,17 @@ export class Input {
         e.preventDefault();
         return;
       }
-      if (el?.closest('button, input, select, form, #admin, .card, .dock, #replay-bar')) return; // UI handles its own touches
+      if (el?.closest(UI)) return; // UI handles its own touches
       e.preventDefault();
       const live = new Set<number>();
       for (const t of Array.from(e.touches)) {
+        if (t.target instanceof Element && t.target.closest(UI)) continue; // another finger, on a button
         live.add(t.identifier);
-        const prev = this.touches.get(t.identifier);
-        this.touches.set(t.identifier, { x: t.clientX, y0: prev ? prev.y0 : t.clientY, y: t.clientY });
+        const right = this.touches.get(t.identifier)?.right ?? t.clientX >= window.innerWidth / 2;
+        this.touches.set(t.identifier, { right, bit: this.padAt(right, t.clientX, t.clientY) });
       }
       for (const id of Array.from(this.touches.keys())) if (!live.has(id)) this.touches.delete(id);
+      this.showPressed();
     };
     for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) {
       window.addEventListener(type, onTouch, { passive: false });
@@ -85,18 +93,23 @@ export class Input {
       this.respawn = false;
     }
 
-    // Touch: halves steer (both halves = straight), drag down = carve too. A finger dragged up
-    // tucks and stops steering, so one thumb can tuck straight ahead; the other one steers.
-    const drag = TOUCH.dragThreshold * window.innerHeight;
-    const up = TOUCH.tuckThreshold * window.innerHeight;
-    for (const t of this.touches.values()) {
-      if (t.y0 - t.y > up) {
-        m |= INPUT.TUCK;
-        continue;
-      }
-      m |= t.x < window.innerWidth / 2 ? INPUT.LEFT : INPUT.RIGHT;
-      if (t.y - t.y0 > drag) m |= INPUT.CARVE;
-    }
+    for (const t of this.touches.values()) m |= t.bit;
     return m;
+  }
+
+  /** The button a thumb is on: whichever of its side's two is nearer. */
+  private padAt(right: boolean, x: number, y: number): number {
+    const r = this.pads?.querySelector(right ? '.pads-right' : '.pads-left')?.getBoundingClientRect();
+    if (!r?.width) return x < window.innerWidth / 2 ? INPUT.LEFT : INPUT.RIGHT; // not shown (a laptop's touch screen): halves steer
+    if (right) return y < r.top + r.height / 2 ? INPUT.TUCK : INPUT.CARVE;
+    return x < r.left + r.width / 2 ? INPUT.LEFT : INPUT.RIGHT;
+  }
+
+  private showPressed(): void {
+    let m = 0;
+    for (const t of this.touches.values()) m |= t.bit;
+    this.pads?.querySelectorAll<HTMLElement>('[data-pad]').forEach((b) => {
+      b.classList.toggle('on', (m & INPUT[b.dataset.pad as 'LEFT' | 'RIGHT' | 'TUCK' | 'CARVE']) !== 0);
+    });
   }
 }

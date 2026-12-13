@@ -110,6 +110,18 @@
         </div>
       </section>
 
+      <!-- Touch buttons: only drawn here, input.ts reads the fingers -->
+      <div id="pads" aria-hidden="true">
+        <div class="pads-left">
+          <div class="pad" data-pad="LEFT"><svg viewBox="0 0 24 24"><path d="M16 4.5v15L5 12z"/></svg></div>
+          <div class="pad" data-pad="RIGHT"><svg viewBox="0 0 24 24"><path d="M8 4.5v15L19 12z"/></svg></div>
+        </div>
+        <div class="pads-right">
+          <div class="pad" data-pad="TUCK">Tuck</div>
+          <div class="pad" data-pad="CARVE">Carve</div>
+        </div>
+      </div>
+
       <!-- Racing HUD (9c, 10a–10c, 10g / 11b–11d) -->
       <section id="race">
         <div id="nametag" hidden></div>
@@ -144,7 +156,7 @@
           <div id="cd-ghost" class="pill" hidden></div>
         </div>
         <div id="cd-hint" class="pill keys-only" hidden><kbd>W</kbd>Hold tuck through GO for a faster start</div>
-        <div id="cd-steer" class="touch-only" hidden><span>◀ hold to steer</span><b class="pill">Drag up = tuck</b><span>hold to steer ▶</span></div>
+        <div id="cd-steer" class="pill touch-only" hidden>Hold Tuck through GO for a faster start</div>
         <div id="speedo"></div>
         <div id="hint" class="glass"></div>
         <!-- Replay (10g) -->
@@ -360,6 +372,7 @@
             <div class="set-row"><span>Speedometer</span>
               <div id="speedo-mode" class="seg"><button data-v="off" type="button">Off</button><button data-v="compact" type="button">Compact</button><button data-v="detailed" type="button">Detailed</button></div>
             </div>
+            <label id="pad-size-row" class="set-row touch-only"><span>Button size</span><input id="pad-size" class="slider" type="range" min="0" max="100" step="1" /><b id="pad-size-v"></b></label>
             <div id="camera-settings">
               <div class="card-head sep">CAMERA</div>
               <label class="set-row"><span>Distance</span><input id="cam-distance" class="slider" type="range" min="0" max="100" step="1" /><b id="cam-distance-v"></b></label>
@@ -369,10 +382,9 @@
             </div>
             <div class="touch-only touch-list">
               <div class="card-head sep">TOUCH</div>
-              <div><b>Hold left / right</b><span>Steer</span></div>
-              <div><b>Drag up</b><span>Tuck, straight ahead</span></div>
-              <div><b>Other thumb</b><span>Steer while tucking</span></div>
-              <div><b>Drag down</b><span>Carve</span></div>
+              <div><b>◀ ▶</b><span>Steer</span></div>
+              <div><b>Tuck</b><span>Go faster, turn wider</span></div>
+              <div><b>Carve</b><span>Turn tighter, slow down</span></div>
               <div><b>⌫ top-left</b><span>Back to last gate</span></div>
             </div>
             <div class="card-head sep">LEARN</div>
