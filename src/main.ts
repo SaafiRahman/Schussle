@@ -45,6 +45,8 @@ import { OverviewMarker, OverviewTrail, newRunPath } from './render/overview.ts'
 import { MEDAL_NAME, medalFor, medalRank, medalRow, medalsOf, nextMedalNote, type Medal } from './medals.ts';
 import { setupMedalReveal } from './medalReveal.ts';
 import { setupCoins, summarize } from './coins.ts';
+import { shareRun } from './share.ts';
+import { loadStreak, streakNote, streakStat, type Streak } from './streak.ts';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const GEAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -791,11 +793,79 @@ function start(world: World): void {
     if ($('welcome').hidden) return;
     if ($('welcome').classList.contains('leaving')) return; // already on its way out
     store('skidle.welcomed', '1');
-    $('welcome').classList.add('leaving');
-    setTimeout(() => ($('welcome').hidden = true), UI.slideOutTime * 1000);
+    leavePopup($('welcome'));
     if (learn) goBunny();
     else startRun();
   }
+  function leavePopup(el: HTMLElement): void {
+    el.classList.add('leaving');
+    setTimeout(() => {
+      el.hidden = true;
+      el.classList.remove('leaving');
+    }, UI.slideOutTime * 1000);
+  }
+
+  // A shared link, /?race=Name: race that skier's ghost on today's mountain. It comes back after
+  // the bunny hill, for friends who want to learn first.
+  const raceName = ((): string | null => {
+    if (coach) return null;
+    const q = new URLSearchParams(location.search).get('race');
+    if (q !== null) history.replaceState(null, '', '/'); // a refresh is a normal visit
+    let kept: string | null = null;
+    try {
+      kept = sessionStorage.getItem('skidle.race');
+      sessionStorage.removeItem('skidle.race');
+    } catch {
+      /* storage blocked */
+    }
+    return (q ?? kept)?.slice(0, 32) || null;
+  })();
+  let challenger: NextRun | null = null; // null with the popup up: they have no run on this mountain
+  let challengeAsked: Promise<{ run: NextRun | null } | null> | null = null;
+  if (raceName && track.date === gameDate()) {
+    challengeAsked = Promise.race([
+      Promise.all([leaderboard.watchRun(raceName), leaderboard.name()])
+        .then(([r, me]) => (me && me.toLowerCase() === raceName.toLowerCase() ? null : r)) // your own link
+        .catch(() => null),
+      new Promise<null>((ok) => setTimeout(() => ok(null), LOADING.challengeWait * 1000)),
+    ]);
+  }
+  /** The popup for a shared link. False: nothing to show (offline, your own link). */
+  async function askChallenge(): Promise<boolean> {
+    const r = await challengeAsked;
+    if (!r || mode !== 'menu') return false;
+    challenger = r.run && checkInputs(r.run.inputs, r.run.time) ? r.run : null;
+    const c = challenger;
+    $('challenge-top').textContent = c ? 'You’ve been challenged' : 'New mountain';
+    $('challenge-title').textContent = c ? `Beat ${c.name}` : 'Your friend hasn’t skied today';
+    $('challenge-time').hidden = !c;
+    $('challenge-time').innerHTML = c ? `${fmt(c.time)}<small>#${c.rank} on ${esc(mountain)}</small>` : '';
+    $('challenge-text').textContent = c ? 'Their ghost skis the run with you. Get to the bottom first.' : 'There’s a new mountain every day. Set a time on this one and send it back.';
+    $('challenge-go').firstElementChild!.textContent = c ? 'RACE' : 'SCHUSS';
+    $('challenge-skip').textContent = newHere() ? 'Learn on the bunny hill first' : 'Not now';
+    $('challenge').hidden = false;
+    return true;
+  }
+  function closeChallenge(go: boolean): void {
+    const el = $('challenge');
+    if (el.hidden || el.classList.contains('leaving')) return;
+    const learn = !go && newHere();
+    store('skidle.welcomed', '1');
+    leavePopup(el);
+    if (go) {
+      if (challenger) race(challenger);
+      else startRun();
+    } else if (learn) {
+      try {
+        if (raceName) sessionStorage.setItem('skidle.race', raceName);
+      } catch {
+        /* storage blocked: they come back to the normal menu */
+      }
+      goBunny();
+    }
+  }
+  $('challenge-go').addEventListener('click', () => closeChallenge(true));
+  $('challenge-skip').addEventListener('click', () => closeChallenge(false));
   $('welcome-go').addEventListener('click', () => closeWelcome(true));
   $('welcome-skip').addEventListener('click', () => closeWelcome(false));
   /** Offer the bunny hill on the menu to people who haven't skied here before. */
@@ -913,6 +983,7 @@ function start(world: World): void {
     quests.render(track.date === gameDate() && !newHere()); // (first-timers get the bunny hill there)
     $('settings-bunny-sub').textContent = titles.earned.has('snow_bunny') ? 'A short run that teaches the controls' : 'Learn the controls, get a title and a free snow globe';
     showBest();
+    void refreshStreak();
     void leaderboard.standing().then((st) => {
       hud.menuRankStat.hidden = !st;
       if (st) hud.menuRank.innerHTML = `#${st.rank} <small>of ${st.total}</small>`;
@@ -931,6 +1002,13 @@ function start(world: World): void {
     });
   }
   setInterval(() => mode === 'menu' && refreshMenu(), 60_000);
+  async function refreshStreak(): Promise<Streak | null> {
+    if (!leaderboard.live() || coach) return null;
+    const s = await loadStreak();
+    $('menu-streak-stat').hidden = !s || s.days < 1;
+    if (s) $('menu-streak').innerHTML = streakStat(s);
+    return s;
+  }
 
   // --- Leaderboard, pause, settings.
   function openBoard(): void {
@@ -1102,13 +1180,17 @@ function start(world: World): void {
       flashMessage(run ? 'That run is from an older version of the game, so it has no ghost.' : r ? 'That run is gone from the board.' : "Couldn't load that run.");
       return;
     }
-    picked = name;
+    race(run);
+  }
+  /** Set off against this run's ghost. (Its inputs have been checked.) */
+  function race(run: NextRun): void {
+    picked = run.name;
     rivalToken++; // any "who's next" still on its way no longer counts
     rivalNext = run;
     rivalAt = performance.now();
     rivalTries = 0;
     showRival();
-    leaderboard.markRacing(name);
+    leaderboard.markRacing(run.name);
     startRun();
   }
 
@@ -1348,7 +1430,11 @@ function start(world: World): void {
     const go = k === 'Space' || k === 'Enter';
     switch (mode) {
       case 'menu':
-        if (!$('welcome').hidden) {
+        if (!$('challenge').hidden) {
+          if (go) closeChallenge(true);
+          else if (k === 'Escape') closeChallenge(false);
+          else return;
+        } else if (!$('welcome').hidden) {
           if (go) closeWelcome(true);
           else if (k === 'Escape') closeWelcome(false);
           else return;
@@ -1427,8 +1513,10 @@ function start(world: World): void {
     setMode('menu');
     // Straight from the bunny hill: into a run.
     try {
-      if (sessionStorage.getItem('skidle.go')) {
-        sessionStorage.removeItem('skidle.go');
+      const straightIn = sessionStorage.getItem('skidle.go');
+      sessionStorage.removeItem('skidle.go');
+      if (challengeAsked) whenShown(() => void askChallenge().then((shown) => shown || askWelcome()));
+      else if (straightIn) {
         whenShown(() => setTimeout(() => mode === 'menu' && startRun(), 900));
       } else whenShown(askWelcome);
     } catch {
@@ -1455,7 +1543,7 @@ function start(world: World): void {
   warmUp();
   // Once the skier is dressed and the fonts are in: everything again, and the game shows.
   loadStep(0.9, 1);
-  void revealGame([skierView.dressed(), fontsReady(), ...(visit ? [visit] : [])], warmUp);
+  void revealGame([skierView.dressed(), fontsReady(), ...(visit ? [visit] : []), ...(challengeAsked ? [challengeAsked] : [])], warmUp);
   setTimeout(warmUp, 5000);
 
   let last = performance.now();
@@ -1757,10 +1845,25 @@ function start(world: World): void {
     hud.finishCard.hidden = show || hud.finishSplits.childElementCount === 0;
     hud.finishAnon.hidden = hud.finishAnonSep.hidden = !show;
     hud.finishBoard.hidden = hud.finishBoardSep.hidden = show || finishKind === 'void';
+    $('finish-share').hidden = show || !!coach || !best || finishKind === 'void' || finishKind === 'practice' || !leaderboard.live();
     hud.finishCtaLabel.textContent = show ? 'SAVE & SKI AGAIN' : 'SKI AGAIN';
     hud.finishCtaKey.textContent = show ? 'Enter' : 'Space';
     hud.nameErr.textContent = '';
   }
+
+  /** Share your best today (that's the ghost they'd race). */
+  let shareStanding: { rank: number; total: number } | null = null;
+  let shareTimer = 0;
+  async function share(): Promise<void> {
+    if (!best) return;
+    const name = (await Promise.race([leaderboard.name(), new Promise<null>((ok) => setTimeout(() => ok(null), 400))])) ?? '';
+    const done = await shareRun({ mountain, time: best.time, medal: medalFor(best.time, medals), standing: name ? shareStanding : null, name });
+    if (done === 'shared') return;
+    $('finish-share-label').textContent = done === 'copied' ? 'COPIED' : "CAN'T COPY";
+    clearTimeout(shareTimer);
+    shareTimer = window.setTimeout(() => ($('finish-share-label').textContent = 'SHARE'), 1800);
+  }
+  $('finish-share').addEventListener('click', () => void share());
 
   /** Ski again; with the name card up and a name typed, save it (and post your best) first. */
   async function finishCta(): Promise<void> {
@@ -1810,7 +1913,13 @@ function start(world: World): void {
       return;
     }
     const st = finishKind === 'slower' ? await leaderboard.standing() : await leaderboard.postBest();
+    void refreshStreak().then((s) => {
+      if (token !== finishToken || !s?.today) return;
+      $('finish-streak').innerHTML = streakNote(s);
+      $('finish-streak').hidden = false;
+    });
     if (token !== finishToken || !st || st.rank === null) return;
+    shareStanding = { rank: st.rank, total: st.total };
     if (finishKind === 'slower') {
       const b = document.getElementById('best-badge');
       if (b && best) b.textContent = `BEST ${fmt(best.time)} · STILL #${st.rank}`;
@@ -1844,6 +1953,8 @@ function start(world: World): void {
     const prevBest = best;
     hud.finishNote.textContent = '';
     $('finish-rewards').innerHTML = '';
+    $('finish-streak').hidden = true;
+    shareStanding = null;
     hud.finishTime.textContent = fmt(time);
     hud.finishTime.classList.toggle('struck', state.voided);
     let badges = '';

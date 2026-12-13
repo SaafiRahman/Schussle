@@ -9,9 +9,12 @@ import type { Medals, Track } from '../track/types.ts';
 export function medalTimes(botTime: number, saves: number[]): Medals {
   const M = GEN.medals;
   const saved = saves.reduce((a, s) => a + Math.max(0, s), 0);
-  const gold = botTime - saved * (1 - M.shortcutAllowance);
+  const long = Math.min(1, Math.max(0, (botTime - M.cutFrom) / (M.cutFull - M.cutFrom)));
+  const cut = long * (M.cutPlain + (M.cutShortcuts - M.cutPlain) * Math.min(1, saved / M.cutSaved));
+  const base = botTime - saved * (1 - M.shortcutAllowance);
   const round = (t: number) => Math.round(Math.ceil(t / M.round - 1e-9) * M.round * 1000) / 1000; // up, to 0.1 s
-  return { gold: round(gold), silver: round(gold * M.silver), bronze: round(gold * M.bronze) };
+  // Silver takes half the cut and bronze none, so a first medal stays within a beginner's reach.
+  return { gold: round(base * (1 - cut)), silver: round(base * M.silver * (1 - cut / 2)), bronze: round(base * M.bronze) };
 }
 
 /** Run the bot on a finished track (main route and each shortcut) and work out its medals. */

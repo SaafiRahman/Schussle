@@ -445,6 +445,7 @@ export const LOADING = {
   minTime: 0.8, // seconds from opening the page: never shorter, or it's just a flash
   outTime: 0.85, // seconds the mountains take to slide away (matches #loader.out)
   maxWait: 8, // seconds: show the game anyway if a model or font still hasn't arrived
+  challengeWait: 4, // seconds to wait for the friend's run when opened from a shared link
   slideAt: 0.2, // seconds into that when the menu starts sliding in
   coverTime: 0.32, // seconds it takes to cover the game before another page loads (matches #loader.in)
 };

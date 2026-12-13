@@ -344,6 +344,28 @@ begin
 end
 $$;
 
+-- Your streak: days in a row with a finish, up to today (or yesterday, if you haven't skied today
+-- yet), and the coins its next day pays (the same sums as run_rewards).
+create or replace function public.my_streak() returns json
+language plpgsql stable security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  t date := today_et();
+  d date;
+  n int := 0;
+  skied boolean;
+begin
+  if uid is null or not exists (select 1 from profiles where id = uid) then return null; end if;
+  skied := exists (select 1 from runs where user_id = uid and day = t);
+  d := case when skied then t else t - 1 end;
+  while exists (select 1 from runs where user_id = uid and day = d) loop
+    n := n + 1;
+    d := d - 1;
+  end loop;
+  return json_build_object('days', n, 'today', skied, 'next', least(n + 1, streak_cap()) * coin_amount('streak'));
+end
+$$;
+
 -- Your coins.
 create or replace function public.my_coins() returns int
 language sql stable security definer set search_path = public as $$
@@ -855,8 +877,8 @@ revoke execute on function public.my_name(), public.set_name(text), public.submi
   public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) from public, anon;
 grant execute on function public.my_name(), public.set_name(text), public.submit_run(date, text, double precision, int, jsonb, jsonb, jsonb),
   public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) to authenticated;
-revoke execute on function public.my_coins(), public.settle_rewards() from public, anon;
-grant execute on function public.my_coins(), public.settle_rewards() to authenticated;
+revoke execute on function public.my_coins(), public.my_streak(), public.settle_rewards() from public, anon;
+grant execute on function public.my_coins(), public.my_streak(), public.settle_rewards() to authenticated;
 revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;
 revoke execute on function public.open_case(), public.my_shop(), public.claim_bunny() from public, anon;
 grant execute on function public.open_case(), public.my_shop(), public.claim_bunny() to authenticated;

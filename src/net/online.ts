@@ -50,6 +50,13 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
   }
 }
 
+/** Days in a row with a finish, up to today (or yesterday, if you haven't skied today); next: the
+ * coins for the next day of it. Needs my_streak in schema.sql. */
+export interface StreakInfo { days: number; today: boolean; next: number }
+export function myStreak(): Promise<StreakInfo | null> {
+  return rpc('my_streak');
+}
+
 /** Start loading the library and signing in, in the background. */
 export function warmUp(): void {
   void client();

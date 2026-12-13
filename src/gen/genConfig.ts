@@ -195,8 +195,15 @@ export const GEN = {
   // nailing every shortcut. No shortcuts: gold = the bot's time. Silver and bronze are steps above gold.
   medals: {
     shortcutAllowance: 0.35, // share of the shortcuts' total saving added back onto gold
-    silver: 1.12, // × gold
-    bronze: 1.3, // × gold
+    // The longer the day and the more its shortcuts save, the more players beat the bot by, so gold
+    // is cut by up to this share. Short days (little to gain) keep the bot's time.
+    cutFrom: 24, // s of bot time: no cut at or below this …
+    cutFull: 40, // … the whole cut from this
+    cutPlain: 0.1, // the whole cut on a day without shortcuts
+    cutShortcuts: 0.2, // … and with shortcuts that save cutSaved or more
+    cutSaved: 4, // s saved by all shortcuts together
+    silver: 1.12, // × gold before the cut (silver then takes half of it)
+    bronze: 1.3, // × gold before the cut (bronze isn't cut)
     round: 0.1, // medal times are rounded up to this (s)
   },
 };

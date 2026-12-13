@@ -151,6 +151,7 @@ _No playtest feedback yet._
 - Still too hard on Dec 7 (easy day, no shortcuts, "not much place to cut time"). The bot can't measure how much a track has to cut: even at its most aggressive it does Dec 11 in 36.7 s vs the user's 25.95, and Dec 7 stays 22.1 s.
 - Tried author times (Trackmania style: user's own run sets medals). Built, then **dropped at the user's request** before use.
 - **Now:** gold = bot's fastest line + 35 % of the shortcuts' saving (no shortcuts: gold = bot time), silver 1.12 × gold, bronze 1.3 × gold. Dec 7: 22.1 / 24.8 / 28.8; Dec 11: 39.5 / 44.3 / 51.4; Dec 12: 46.4 / 51.9 / 60.3. Gold is easy for the user on hard days; that's accepted (more players get medals).
+- **2026-12-13:** all runs on the board beat gold by 9-20 s. From 2026-12-14, gold is cut by up to 20 % on long days with shortcuts (10 % without, nothing at 24 s of bot time or less, so short simple days stay fair); silver takes half the cut, bronze none. Dec 14: 26.9 / 32.4 / 40.3; Dec 19: 40.6 / 51.2 / 66.0. Knobs: `cutFrom`, `cutFull`, `cutPlain`, `cutShortcuts`, `cutSaved`. Awaiting the user's playtest.
 
 ## Exploit caps (2026-12-11)
 - `SKI.maxPushGrade` 1.2 (bot max 1.03), `AIR.maxNaturalLaunch` 4 m/s (bot natural take-offs ≤ 1.2, mogul hops 2.2). Raise maxNaturalLaunch if rollers feel dead; the exploit needed 20+.
