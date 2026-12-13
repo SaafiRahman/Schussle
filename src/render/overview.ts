@@ -22,17 +22,20 @@ export class OverviewTrail {
   private segEnd = new Int32Array(0); // vertices drawn once the run has reached tick i
   private readonly scene: THREE.Scene;
   private readonly world: World;
+  private readonly width: number;
 
-  constructor(scene: THREE.Scene, world: World) {
+  /** width (m), opacity and draw order can be set per ribbon (the overlay video: the winner's glow). */
+  constructor(scene: THREE.Scene, world: World, opts: { width?: number; opacity?: number; order?: number } = {}) {
     this.scene = scene;
     this.world = world;
+    this.width = opts.width ?? OVERVIEW.trailWidth;
     const mat = new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, opacity: OVERVIEW.trailOpacity, depthWrite: false, fog: false,
+      vertexColors: true, transparent: true, opacity: opts.opacity ?? OVERVIEW.trailOpacity, depthWrite: false, fog: false,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide,
     });
     this.mesh = new THREE.Mesh(this.geo, mat);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 2;
+    this.mesh.renderOrder = opts.order ?? 2;
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
@@ -43,11 +46,11 @@ export class OverviewTrail {
     const pos = new Float32Array(Math.max(1, n) * 18);
     const col = new Float32Array(Math.max(1, n) * 18);
     this.segEnd = new Int32Array(n + 1);
-    const half = OVERVIEW.trailWidth / 2, lift = OVERVIEW.trailLift;
+    const half = this.width / 2, lift = OVERVIEW.trailLift;
     const c = [0, 0, 0];
     let v = 0, d = 0;
     // Corners of the last segment's far end, so neighbouring quads share an edge (no cracks).
-    let haveLast = false, lx0 = 0, lz0 = 0, lx1 = 0, lz1 = 0;
+    let haveLast = false, lx0 = 0, ly0 = 0, lz0 = 0, lx1 = 0, ly1 = 0, lz1 = 0;
     // Only long flights break the line: mark the ticks of air stretches longer than breakAir.
     const longAir = new Uint8Array(n);
     const minTicks = Math.round(OVERVIEW.breakAir * SIM.tickRate);
@@ -69,19 +72,20 @@ export class OverviewTrail {
         const a1x = haveLast ? lx1 : ax - nx, a1z = haveLast ? lz1 : az - nz;
         const b0x = bx + nx, b0z = bz + nz, b1x = bx - nx, b1z = bz - nz;
         paint(d, c);
-        const quad = [a0x, a0z, a1x, a1z, b0x, b0z, b1x, b1z];
+        const b0y = this.world.height(b0x, b0z) + lift, b1y = this.world.height(b1x, b1z) + lift;
+        const a0y = haveLast ? ly0 : this.world.height(a0x, a0z) + lift, a1y = haveLast ? ly1 : this.world.height(a1x, a1z) + lift;
+        const quad = [a0x, a0y, a0z, a1x, a1y, a1z, b0x, b0y, b0z, b1x, b1y, b1z];
         for (const k of [0, 1, 2, 2, 1, 3]) {
-          const x = quad[k * 2], z = quad[k * 2 + 1];
-          pos[v * 3] = x;
-          pos[v * 3 + 1] = this.world.height(x, z) + lift;
-          pos[v * 3 + 2] = z;
+          pos[v * 3] = quad[k * 3];
+          pos[v * 3 + 1] = quad[k * 3 + 1];
+          pos[v * 3 + 2] = quad[k * 3 + 2];
           col[v * 3] = c[0];
           col[v * 3 + 1] = c[1];
           col[v * 3 + 2] = c[2];
           v++;
         }
         haveLast = true;
-        lx0 = b0x; lz0 = b0z; lx1 = b1x; lz1 = b1z;
+        lx0 = b0x; ly0 = b0y; lz0 = b0z; lx1 = b1x; ly1 = b1y; lz1 = b1z;
       } else haveLast = false;
       this.segEnd[i + 1] = v;
     }
@@ -98,6 +102,12 @@ export class OverviewTrail {
 
   set visible(on: boolean) {
     this.mesh.visible = on;
+  }
+
+  /** Change how see-through it is (0 = gone). */
+  fade(opacity: number): void {
+    (this.mesh.material as THREE.Material).opacity = opacity;
+    this.mesh.visible = opacity > 0.01;
   }
 
   dispose(): void {

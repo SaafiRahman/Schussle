@@ -1,10 +1,23 @@
 ---
 tags: [log]
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 # Decisions
 
 Dated log: decision, options considered, why. Newest first.
+
+## 2026-12-13: Overlay words use the game's own style
+- **Decision:** no outlined, gold or all-capitals lettering in the video: everything is styled as in the game's screens.
+- **Why:** user: it looked like a different, "AI" font.
+
+## 2026-12-13: Overlay look: further back, thin trails, the winner at the end
+- **Decision:** the overlay camera stands further back and trails are thin, both scaling with the number of skiers. The video ends on the winner (outfit, name, title, stats) before the top 3.
+- **Why:** user: too zoomed in for a big crowd, hundreds of thick trails would look bad, and the end should show something about who won.
+
+## 2026-12-13: The overlay video is made frame by frame
+- **Decision:** encode each frame with the browser's `VideoEncoder` and write the MP4 ourselves.
+- **Options:** live recording with `MediaRecorder` (the original plan; lost frames at the start and with big crowds); a muxer library (a new dependency).
+- **Why:** no lost frames however slow the computer.
 
 ## 2026-12-11: New skins and a Poles slot
 - **Decision:** of the 56 delivered items, 45 become globe prizes and 4 hair styles are free; 7 are dropped (the Foam finger after seeing it in game). A new Poles slot joins the outfit. Every item is rebuilt low-poly in Blender. List: [[Skins Integration]].

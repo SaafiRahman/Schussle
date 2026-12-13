@@ -4,10 +4,11 @@
 // still looks drawn. Plain materials don't change at all. Render-only.
 import * as THREE from 'three';
 import type { FinishId } from '../cosmetics.ts';
+import { animNow } from './clock.ts';
 import { LOOK } from './look.ts';
 
 /** Seconds, for the moving glints (wrapped so the numbers stay small on phones). */
-const clock = { get value() { return (performance.now() / 1000) % 600; } };
+const clock = { get value() { return (animNow() / 1000) % 600; } };
 
 // Each look sets `c` from: n (normal, facing the camera), up (0…1, how much the surface faces the sky),
 // p (position on the part, m), rim (1 at the silhouette), light (how lit: ~0.35 shade … ~1 sun).

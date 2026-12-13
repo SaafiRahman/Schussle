@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CRASH, CRASH_LOOK, GHOST, SIM, SKIER_POSE, VISUAL } from '../config.ts';
 import type { SkierState } from '../sim/skier.ts';
+import { animNow } from './clock.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
 import { isTrim, markBand, setFinish, type FinishTint } from './finishes.ts';
 import { GEAR_CATEGORIES, takesFinish, type FinishId, type Loadout } from '../cosmetics.ts';
@@ -108,7 +109,7 @@ export class SkierView {
   private readonly swaps = new Set<Promise<void>>(); // parts on their way
   // Eased blend weights.
   private w = { tuck: 0, brake: 0, left: 0, right: 0, air: 0, crash: 0, bank: 0 };
-  private last = performance.now();
+  private last = animNow();
   private handL: THREE.Object3D | null = null;
   private handR: THREE.Object3D | null = null;
   private readonly axis = new THREE.Vector3();
@@ -417,8 +418,8 @@ export class SkierView {
     x: number, y: number, z: number, groundY: number, heading: number, steer: number, speed: number,
     tuck: boolean, carve: boolean, airborne: boolean, crash: Crash | null, blink: boolean,
   ): void {
-    const now = performance.now();
-    const dt = Math.min((now - this.last) / 1000, 0.1);
+    const now = animNow();
+    const dt = Math.min(Math.max(0, now - this.last) / 1000, 0.1);
     this.last = now;
     this.root.position.set(x, y, z);
     this.root.rotation.y = heading;

@@ -1,6 +1,6 @@
 ---
 tags: [progress]
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 # Milestones
 
@@ -13,7 +13,7 @@ Build in order, one per session if possible. Stop at the end of each, summarize,
 | 3 | **Look and feel**: toon shading, outlines, low-poly skier/trees, snow spray, speed FOV, landing shake, wind/carve sounds, 3-2-1 countdown, green/red splits, mobile touch controls. | done (2026-12-10): skier model + poses, props kit, snow spray, ski tracks, landing shake, sounds + volume setting, countdown, personal best + green/red splits, touch + portrait, readable moguls; user signed off after playtest fixes [[2026-12-10]] |
 | 4 | **Replays and ghosts**: record inputs per tick, local PB (try/catch around localStorage), ghost of best run, verify replay reproduces exact finish time. | **done** (2026-12-10, signed off and committed): best run's inputs saved, see-through ghost + faint line, live gap, ghost toggle, watch-best replay; replay verified exact in Chrome. Also: mandatory gates (miss = void, Backspace back to last gate, next-gate arrow, 0.75 m grace), generator 11 [[2026-12-10]] |
 | 5 | **Leaderboard**: Supabase; display name (no login) + anonymous account; submit time + inputs; today's top 100 and your rank. | **done** (2026-12-10): anonymous accounts, display names with filter, best run per day posted with inputs, top 100 + your rank; user tested the full finish flow [[2026-12-10]] |
-| 6 | **Overlay video page**: `/replay` loads a date's top N, simulates all at once, colored trails at 1080×1920, winner glows, top 3 named, crash graveyard; record via `captureStream()` + `MediaRecorder` or Playwright. | todo |
+| 6 | **Overlay video page**: `/replay` loads a date's top N, simulates all at once, colored trails at 1080×1920, winner glows, top 3 named, crash graveyard; saved as MP4 frame by frame with `VideoEncoder`. | done 2026-12-13, approved by the user and pushed; a real TikTok upload still to try [[2026-12-13]] |
 | 7 | **Deploy**. Live at https://schussle.com (Vercel, builds from GitHub) since 2026-12-12. | done |
 
 ## Added 2026-12-11 (before deploy, one by one)

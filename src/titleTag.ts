@@ -34,9 +34,12 @@ const ICON: Record<string, string> = {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** A title's emblem (an SVG path, 24×24, even-odd). */
+export const titleIcon = (t: Title): string => ICON[t.id] ?? STAT_ICON[t.stat];
+
 /** The title's badge as HTML ('' for no title). locked: greyed out, not earned yet. */
 export function titleTag(title: Title | string | null | undefined, locked = false): string {
   const t = typeof title === 'object' ? title : TITLES.find((x) => x.id === title);
   if (!t) return '';
-  return `<mark class="tt ${t.rarity} t-${t.id}${locked ? ' locked' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${ICON[t.id] ?? STAT_ICON[t.stat]}"/></svg>${esc(t.name)}</mark>`;
+  return `<mark class="tt ${t.rarity} t-${t.id}${locked ? ' locked' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${titleIcon(t)}"/></svg>${esc(t.name)}</mark>`;
 }

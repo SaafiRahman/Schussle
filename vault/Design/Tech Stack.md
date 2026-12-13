@@ -1,6 +1,6 @@
 ---
 tags: [design, tech]
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 # Tech Stack
 
@@ -21,4 +21,5 @@ Versions in use: Vite 8, TypeScript 7, Three.js 0.187.
 - `src/config.ts`: every tunable number, one comment each (SIM, TERRAIN, SKI, CAMERA, VISUAL).
 - `src/sim/`: deterministic simulation, no Three.js. `math.ts`, `terrain.ts`, `skier.ts`, `replay.ts`. Imports use `.ts` extensions so Node can run it directly.
 - `src/render/`: Three.js only (world, skier view, chase camera). `src/input.ts` maps keys/touch to the input bitmask; `src/speedometer.ts` is the speed HUD; `src/main.ts` is the fixed-step loop with interpolation.
+- `replay/index.html` + `src/replay/`: the overlay video page (`/replay/`), a second page of the same build. Draws with Three.js, words on a 2D canvas, turns that into an MP4 frame by frame with the browser's `VideoEncoder`.
 - `scripts/check-determinism.ts` (`npm run check`): bot run + replay must match exactly; prints feel numbers.

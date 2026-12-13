@@ -1,0 +1,697 @@
+// Draws any moment of the overlay video: the mountain with every skier, their trails and crash
+// marks (Three.js), then the words on top (a 2D canvas, which is also what gets recorded).
+// Render-only: any Math is fine here.
+import * as THREE from 'three';
+import { COSMETICS, CRASH, CRASH_LOOK, FINISH_STOP, OVERLAY, OVERVIEW, SIM } from '../config.ts';
+import type { Profile } from '../net/online.ts';
+import { LOOK, outlineGeometry, outlineMaterial, skyTexture } from '../render/look.ts';
+import { scenery } from '../render/mountains.ts';
+import { OverviewTrail } from '../render/overview.ts';
+import { SkierView, type Crash } from '../render/skierView.ts';
+import { Snowfall, weatherLook } from '../render/weather.ts';
+import { buildWorld, type WorldView } from '../render/world.ts';
+import type { World } from '../sim/world.ts';
+import { titleIcon } from '../titleTag.ts';
+import { TITLES } from '../titles.ts';
+import { videoStep } from '../render/clock.ts';
+import { mountainName, shortDate } from '../track/names.ts';
+import { weatherOf } from '../track/weather.ts';
+import { FLAG, PROGRESS_EVERY, forCrowd, type Mishap, type OverlayRun } from './runs.ts';
+
+const W = OVERLAY.width, H = OVERLAY.height, RATE = SIM.tickRate;
+const DISPLAY = "'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif";
+const BODY = "'Sofia Sans', system-ui, sans-serif";
+const INK = '#14213d', MUTED = '#55607a';
+const ease = (t: number) => {
+  const k = Math.min(1, Math.max(0, t));
+  return k * k * (3 - 2 * k);
+};
+/** 0 → 1, overshooting a little. */
+const pop = (t: number) => {
+  const k = Math.min(1, Math.max(0, t)) - 1;
+  return 1 + 2.7 * k * k * k + 1.7 * k * k;
+};
+const fmt = (t: number) => t.toFixed(2);
+
+/** Title badges on the canvas, after titleTag.css: plate from left to right, lettering, edge. */
+const PLATE: Record<string, [string[], string, string]> = {
+  common: [['#e3e8f1', '#e3e8f1'], '#46526d', '#c9d0de'],
+  rare: [['#3f9dff', '#1667d8'], '#ffffff', '#8cc0fa'],
+  epic: [['#7a3fd0', '#46208a'], '#ffffff', '#b79cff'],
+  snow_bunny: [['#ffe3ee', '#ffbdd6'], '#8a2a55', '#e79dba'],
+  veteran: [['#1f7a5c', '#0c3d3a'], '#ffe9a8', '#d9b75a'],
+  cartographer: [['#f8e6b8', '#e2bf7c'], '#5d3510', '#a8753a'],
+  moon_landing: [['#1d2a66', '#3d4fa3'], '#fff3c4', '#aab8ff'],
+  bullet: [['#ff6a1a', '#3a3f4d', '#171a24'], '#ffffff', '#ff9a4d'],
+  flawless: [['#ffffff', '#c8f3ff', '#a5e4fb'], '#0c4a78', '#4fc0ea'],
+  grinder: [['#5b6375', '#2b303d'], '#ffd95c', '#b39a4c'],
+  unstoppable: [['#d4160c', '#ff7a00', '#ffb300', '#ff7a00', '#d4160c'], '#ffffff', '#ffe08a'],
+  golden_touch: [['#f0a800', '#fff0a6', '#f5b90a', '#d88d00'], '#5a3200', '#a86a00'],
+  champion: [['#0a2fa8', '#2a6bff', '#0a2fa8'], '#ffdf70', '#ffc21a'],
+  dynasty: [['#16091f', '#5d1391', '#16091f'], '#ffd766', '#ffc21a'],
+  collector: [['#e0307a', '#b24bf0', '#2f6df0', '#0f93a8', '#2a9a4a', '#c47400'], '#ffffff', '#ffffff'],
+};
+
+interface Placed { x: number; y: number; z: number; heading: number; steer: number; speed: number; flags: number }
+
+export class Stage {
+  readonly canvas = document.createElement('canvas');
+  runs: OverlayRun[] = [];
+  /** Moments of the video, in seconds: the winner crosses the line, the camera goes to them, the results come up, the end. */
+  cut = { winnerAt: 0, endAt: 0, resultsAt: 0, length: 0 };
+  profile: Profile | null = null; // the winner's, if it could be fetched
+  private readonly g: CanvasRenderingContext2D;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(OVERVIEW.fov, W / H, 1, 2500);
+  private readonly sun: THREE.DirectionalLight;
+  private readonly worldView: WorldView;
+  private readonly snowfall: Snowfall | null;
+  private readonly world: World;
+  private readonly noGates: number[];
+  private readonly spare: SkierView[] = []; // skiers from an earlier cast, to dress again
+  private trails: { ribbon: OverviewTrail; opacity: number; close: number }[] = []; // close: its opacity in the winner's close-up
+  private skiers: { view: SkierView; run: OverlayRun }[] = [];
+  private marks: { group: THREE.Group; tick: number }[] = [];
+  private dots: THREE.Points | null = null;
+  private focus = { x: new Float32Array(0), y: new Float32Array(0), z: new Float32Array(0), up: new Float32Array(0) }; // up: the camera's height above it
+  private zoom = 1;
+  private scale = 1; // of the skiers
+  private close = 0; // 0 = the mountain view … 1 = close up on the winner
+  private angle = 0; // which way round the winner that camera stands
+  private last = 0;
+  private readonly at: Placed = { x: 0, y: 0, z: 0, heading: 0, steer: 0, speed: 0, flags: 0 };
+  private readonly v = new THREE.Vector3();
+  private readonly from = new THREE.Vector3();
+  private readonly look = new THREE.Vector3();
+  private readonly nudge = [0, 0, 0]; // how far each name label is moved up or down to clear the others (eased)
+  private readonly mountain: string;
+  private readonly day: string;
+
+  constructor(world: World) {
+    this.world = world;
+    const t = world.track;
+    this.noGates = t.gates.map(() => 0);
+    this.mountain = t.name ?? mountainName(t.date);
+    this.day = shortDate(t.date);
+    this.canvas.width = W;
+    this.canvas.height = H;
+    this.g = this.canvas.getContext('2d', { alpha: false })!;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setSize(W, H, false);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    // The day's weather, as in the game (main.ts), with the fog pushed back.
+    const weather = weatherOf(t), wl = weatherLook(weather);
+    this.scene.background = skyTexture(wl.sky);
+    this.scene.fog = new THREE.Fog(new THREE.Color(wl.sky[2]), Math.max(wl.fogRange[0], OVERVIEW.fogNear), Math.max(wl.fogRange[1], OVERVIEW.fogFar));
+    this.scene.add(new THREE.HemisphereLight(LOOK.hemiSky, LOOK.hemiGround, wl.hemiIntensity));
+    this.sun = new THREE.DirectionalLight(wl.sun, wl.sunIntensity);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(4096, 4096);
+    Object.assign(this.sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 1, far: 500 });
+    this.scene.add(this.sun, this.sun.target);
+    this.snowfall = weather.snowfall === 'none' ? null : new Snowfall(this.scene, weather.snowfall, weather.night, false);
+    this.worldView = buildWorld(this.scene, world);
+  }
+
+  /** Set the cast (fastest first) and build their trails. */
+  async setRuns(runs: OverlayRun[]): Promise<void> {
+    for (const t of this.trails) t.ribbon.dispose();
+    for (const m of this.marks) this.scene.remove(m.group);
+    for (const s of this.skiers) this.spare.push(s.view);
+    if (this.dots) this.scene.remove(this.dots);
+    this.trails = [];
+    this.marks = [];
+    this.skiers = [];
+    this.dots = null;
+    this.runs = runs;
+    this.zoom = forCrowd(OVERLAY.zoom, runs.length) * OVERVIEW.portraitPull;
+    this.scale = forCrowd(OVERLAY.skierScale, runs.length);
+    for (const r of runs.slice(0, OVERLAY.models)) {
+      const view = this.spare.pop() ?? new SkierView(this.scene, { height: (x, z) => this.world.height(x, z) });
+      view.wear(r.loadout);
+      this.skiers.push({ view, run: r });
+    }
+    for (const v of this.spare) v.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true); // out of sight, shadow too
+    if (!runs.length) {
+      this.cut = { winnerAt: 0, endAt: 0, resultsAt: 0, length: 0 };
+      return;
+    }
+
+    // Slowest first, so the faster lines lie on top, and the winner's on top of everything.
+    const gold = new THREE.Color(OVERLAY.glowColour);
+    const away = Math.hypot(OVERVIEW.height, OVERVIEW.front) * this.zoom; // camera to leader
+    const metres = (px: number) => (px / H) * 2 * away * Math.tan(THREE.MathUtils.degToRad(OVERVIEW.fov / 2));
+    const thin = metres(forCrowd(OVERLAY.trailPx, runs.length)), solid = forCrowd(OVERLAY.trailOpacity, runs.length);
+    const bold = metres(forCrowd(OVERLAY.winnerPx, runs.length));
+    const trail = (r: OverlayRun, width: number, opacity: number, order: number, paint = r.paint, close = 0) => {
+      const t = new OverviewTrail(this.scene, this.world, { width, opacity, order });
+      t.build(r.frames, paint);
+      this.trails.push({ ribbon: t, opacity, close });
+    };
+    for (let i = runs.length - 1; i > 0; i--) trail(runs[i], thin, solid, 2 + (runs.length - i) / runs.length);
+    OVERLAY.glow.forEach(([w, o], i) => trail(runs[0], bold * w, o, 4 + i, (_d, out) => void gold.toArray(out)));
+    trail(runs[0], bold, 1, 8);
+    trail(runs[0], OVERLAY.closeTrail, 0, 9, runs[0].paint, 0.9);
+
+    const rest = runs.slice(OVERLAY.models);
+    if (rest.length) this.dots = this.makeDots(rest);
+    for (const r of runs) {
+      for (const m of r.mishaps) {
+        const group = crossedSkis(new THREE.Color().setRGB(...r.colour, THREE.SRGBColorSpace));
+        const z = m.z + OVERLAY.crashSize * 0.6; // on the camera's side of the tree
+        group.position.set(m.x, this.world.height(m.x, z), z);
+        group.rotation.y = (((m.tick * 37) % 60) - 30) * (Math.PI / 180);
+        this.scene.add(group);
+        this.marks.push({ group, tick: m.tick });
+      }
+    }
+
+    const win = runs[0].finishTick / RATE;
+    const third = runs[Math.min(2, runs.length - 1)].finishTick / RATE;
+    const winnerAt = OVERLAY.intro + win;
+    const endAt = winnerAt + Math.min(OVERLAY.after, Math.max(OVERLAY.afterMin, third - win + 0.8));
+    const resultsAt = endAt + OVERLAY.winnerCard;
+    this.cut = { winnerAt, endAt, resultsAt, length: resultsAt + OVERLAY.endCard };
+    this.planCamera();
+    this.angle = this.clearAngle();
+    await Promise.all(this.skiers.map((s) => s.view.dressed()));
+  }
+
+  /** One dot per skier without a model. */
+  private makeDots(runs: OverlayRun[]): THREE.Points {
+    const geo = new THREE.BufferGeometry();
+    const c = new THREE.Color();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(runs.length * 3), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(runs.flatMap((r) => c.setRGB(...r.colour, THREE.SRGBColorSpace).toArray())), 3));
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    const g = cv.getContext('2d')!;
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(32, 32, 30, 0, Math.PI * 2);
+    g.fill();
+    const p = new THREE.Points(geo, new THREE.PointsMaterial({
+      size: OVERLAY.dotPx, sizeAttenuation: false, map: new THREE.CanvasTexture(cv), alphaTest: 0.5, vertexColors: true, fog: false,
+    }));
+    p.frustumCulled = false;
+    this.scene.add(p);
+    return p;
+  }
+
+  /** The point the camera follows at every moment: whoever is furthest down the course, smoothed
+   * both ways in time (so it never lags). Once the winner is home, it stays with them. */
+  private planCamera(): void {
+    const n = Math.ceil(((this.cut.length + 1) * RATE) / PROGRESS_EVERY);
+    const raw = { x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n) };
+    for (let i = 0; i < n; i++) {
+      let lead = this.runs[0], best = -1;
+      if (i * PROGRESS_EVERY < lead.finishTick) {
+        for (const r of this.runs) {
+          const p = r.progress[Math.min(i, r.progress.length - 1)];
+          if (p > best) [best, lead] = [p, r];
+        }
+      }
+      const t = Math.min(i * PROGRESS_EVERY, lead.frames.length - 1);
+      raw.x[i] = lead.frames.x[t];
+      raw.z[i] = lead.frames.z[t];
+      raw.y[i] = this.world.height(raw.x[i], raw.z[i]);
+    }
+    const sigma = (OVERLAY.camSmooth * RATE) / PROGRESS_EVERY, reach = Math.ceil(sigma * 3);
+    const smooth = (a: Float32Array) => a.map((_, i) => {
+      let sum = 0, w = 0;
+      for (let k = -reach; k <= reach; k++) {
+        const g = Math.exp(-(k * k) / (2 * sigma * sigma));
+        sum += a[Math.min(n - 1, Math.max(0, i + k))] * g;
+        w += g;
+      }
+      return sum / w;
+    });
+    const x = smooth(raw.x), y = smooth(raw.y), z = smooth(raw.z);
+    // How high the camera has to be to see the leader over the ground in between. It starts rising
+    // well before a ridge is in the way, so the highest need nearby counts, smoothed.
+    const ground = scenery(this.world);
+    const need = x.map((_, i) => {
+      const pull = this.pullAt(OVERLAY.intro + (i * PROGRESS_EVERY) / RATE), front = OVERVIEW.front * pull;
+      let up = Math.max(OVERVIEW.height * pull, ground.height(x[i], z[i] + front) + OVERVIEW.clearance - y[i]);
+      for (let d = 10; d < front; d += 5) up = Math.max(up, (ground.height(x[i], z[i] + d) + OVERLAY.sightGap - y[i]) / (d / front));
+      return Math.min(up, front * 2);
+    });
+    const peak = need.map((_, i) => {
+      let m = 0;
+      for (let k = Math.max(0, i - reach); k <= Math.min(n - 1, i + reach); k++) m = Math.max(m, need[k]);
+      return m;
+    });
+    this.focus = { x, y, z, up: smooth(peak) };
+  }
+
+  /** Where the winner ends up, standing after the finish. */
+  private rest(): Placed {
+    return this.place(this.runs[0], (this.cut.endAt + OVERLAY.swoop - OVERLAY.intro) * RATE);
+  }
+
+  /** The way round the winner for the close-up: in front of them, looking back up the hill, on the
+   * side they face, with no tree or rock in between (as on the game's finish screen). */
+  private clearAngle(): number {
+    const { finish } = this.world.track, p = this.rest(), front = Math.atan2(finish.dx, finish.dz);
+    const side = Math.sin(p.heading - front) >= 0 ? 1 : -1;
+    const clear = (a: number) => {
+      for (let d = 1.5; d < 14; d += 1) {
+        const x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d;
+        let hit = false;
+        this.world.forNearbyObstacles(x, z, (o) => (hit ||= Math.hypot(o.x - x, o.z - z) < o.r + 1.8));
+        if (hit) return false;
+      }
+      return true;
+    };
+    const ways = FINISH_STOP.camAngles.map((a) => front + side * a);
+    return ways.find(clear) ?? ways[0];
+  }
+
+  /** How far back the camera is at a moment of the video: it pulls away under the results. */
+  private pullAt(time: number): number {
+    const far = Math.max(this.zoom, Math.min(this.zoom * OVERLAY.endPull, OVERLAY.endMax * OVERVIEW.portraitPull));
+    return this.zoom + (far - this.zoom) * ease((time - this.cut.resultsAt) / OVERLAY.endCard);
+  }
+
+  private aim(time: number): void {
+    const { x, y, z, up } = this.focus;
+    const i = Math.max(0, (time - OVERLAY.intro) * RATE) / PROGRESS_EVERY;
+    const a = Math.min(x.length - 1, Math.floor(i)), b = Math.min(x.length - 1, a + 1), k = i - Math.floor(i);
+    const fx = x[a] + (x[b] - x[a]) * k, fy = y[a] + (y[b] - y[a]) * k, fz = z[a] + (z[b] - z[a]) * k;
+    const pull = this.pullAt(time);
+    const cz = fz + OVERVIEW.front * pull;
+    const cy = fy + up[a] + (up[b] - up[a]) * k;
+    const from = this.from.set(fx, cy, cz), look = this.look.set(fx, fy, fz - OVERLAY.lookUp * pull);
+    // The close-up on the winner, and back out again.
+    this.close = ease((time - this.cut.endAt) / OVERLAY.swoop) * (1 - ease((time - this.cut.resultsAt) / OVERLAY.swoop));
+    if (this.close > 0) {
+      const p = this.place(this.runs[0], (time - OVERLAY.intro) * RATE), fov = COSMETICS.previewFov;
+      const d = COSMETICS.previewSkierHeight / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * OVERLAY.winnerFill);
+      const a = this.angle + (time - this.cut.endAt - OVERLAY.winnerCard / 2) * 0.05; // a slow drift round them
+      const x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d;
+      from.lerp(this.v.set(x, Math.max(p.y + 1.1, this.world.height(x, z) + 1.3), z), this.close);
+      look.lerp(this.v.set(p.x, p.y + COSMETICS.previewLookHeight - 0.32, p.z), this.close);
+    }
+    const fov = OVERVIEW.fov + (COSMETICS.previewFov - OVERVIEW.fov) * this.close;
+    if (fov !== this.camera.fov) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.position.copy(from);
+    this.camera.lookAt(look);
+    this.camera.updateMatrixWorld();
+    this.sun.position.set(fx + LOOK.sunDir[0] * 200, fy + LOOK.sunDir[1] * 200, fz + LOOK.sunDir[2] * 200);
+    this.sun.target.position.set(fx, fy, fz);
+  }
+
+  /** Where a run is at a tick (fractions blend the two ticks around it). */
+  private place(r: OverlayRun, tick: number): Placed {
+    const f = r.frames, p = this.at;
+    const i = Math.min(f.length - 1, Math.max(0, Math.floor(tick))), j = Math.min(f.length - 1, i + 1);
+    const jump = Math.hypot(f.x[j] - f.x[i], f.z[j] - f.z[i]) > OVERVIEW.breakDistance; // a respawn
+    const k = jump ? 0 : tick - Math.floor(tick);
+    const mix = (a: Float32Array) => a[i] + (a[j] - a[i]) * k;
+    let dh = f.heading[j] - f.heading[i];
+    if (dh > Math.PI) dh -= 2 * Math.PI;
+    if (dh < -Math.PI) dh += 2 * Math.PI;
+    p.x = mix(f.x);
+    p.y = mix(f.y);
+    p.z = mix(f.z);
+    p.heading = f.heading[i] + dh * k;
+    p.steer = mix(f.steer);
+    p.speed = mix(f.speed);
+    p.flags = f.flags[i];
+    return p;
+  }
+
+  /** The crash to draw at a tick (crashOf in skierView.ts, from the recorded run). */
+  private crashAt(r: OverlayRun, tick: number, flags: number): Crash | null {
+    if (flags & FLAG.FALLING) return null;
+    let m: Mishap | null = null;
+    for (const x of r.mishaps) if (!x.fall && x.tick <= tick) m = x;
+    if (!m) return null;
+    const t = (tick - m.tick) / RATE, upT = (t - CRASH.tumbleTime) / CRASH_LOOK.upTime;
+    return upT >= 1 ? null : { t, up: !(flags & FLAG.DOWN), upT: Math.max(0, upT), heading: m.heading, dx: m.dx, dz: m.dz };
+  }
+
+  /** Draw a moment of the video. step: seconds since the frame before (left out: by the clock). */
+  draw(time: number, step?: number): void {
+    videoStep(step ?? null);
+    const now = performance.now();
+    const dt = step ?? Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    const tick = Math.max(0, (time - OVERLAY.intro) * RATE);
+    if (this.runs.length) this.aim(time);
+    for (const t of this.trails) {
+      t.ribbon.showTo(tick + 1);
+      t.ribbon.fade(t.opacity + (t.close - t.opacity) * this.close);
+    }
+    // Close up the winner is life-size, and alone: the others stop in the same spot.
+    const alone = this.close > 0.4;
+    for (const { view, run } of this.skiers) {
+      view.root.scale.setScalar(this.scale + (1 - this.scale) * this.close);
+      const p = this.place(run, tick);
+      view.update(p.x, p.y, p.z, this.world.height(p.x, p.z), p.heading, p.steer, p.speed,
+        !!(p.flags & FLAG.TUCK), !!(p.flags & FLAG.CARVE), !!(p.flags & FLAG.AIR), this.crashAt(run, tick, p.flags), false);
+      if (alone && run !== this.runs[0]) view.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true);
+    }
+    if (this.dots) this.dots.visible = !alone;
+    if (this.dots) {
+      const pos = this.dots.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = OVERLAY.models; i < this.runs.length; i++) {
+        const p = this.place(this.runs[i], tick);
+        pos.setXYZ(i - OVERLAY.models, p.x, p.y + 1.2, p.z);
+      }
+      pos.needsUpdate = true;
+    }
+    for (const m of this.marks) {
+      const t = (tick - m.tick) / RATE;
+      m.group.visible = t > 0.3;
+      m.group.scale.setScalar(Math.max(0.01, pop((t - 0.3) / 0.35)));
+    }
+    this.worldView.updateGates(this.noGates, -1, false, time * 1000);
+    this.snowfall?.update(this.camera, dt);
+    this.renderer.render(this.scene, this.camera);
+    this.g.drawImage(this.renderer.domElement, 0, 0);
+    if (this.runs.length) this.words(time, tick, dt);
+  }
+
+  // --- The words, in the game's style (style.css): white display lettering with a soft blue shadow,
+  // small spaced-out labels, white cards. TikTok's own buttons and caption cover the right edge and
+  // the bottom fifth, so everything stays in the upper part and clear of the sides.
+  private words(time: number, tick: number, dt: number): void {
+    const g = this.g, { winnerAt, endAt, resultsAt } = this.cut;
+    const end = ease((time - resultsAt - 0.3) / 0.3);
+    const won = ease((time - endAt - 0.7) / 0.3) * (1 - ease((time - resultsAt) / 0.3));
+    const race = ease((time - OVERLAY.intro + 0.05) / 0.3) * (1 - ease((time - endAt + 0.3) / 0.3));
+    const intro = 1 - ease((time - OVERLAY.intro + 0.35) / 0.35);
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    this.fade(620 + 200 * intro, 0.5 * Math.max(intro, race, won));
+    this.fade(H, 0.5 * end);
+
+    // Start: what this is.
+    if (intro > 0) {
+      const n = this.runs.length;
+      g.globalAlpha = intro;
+      this.eyebrow(`${this.day} · ${n} ${n === 1 ? 'skier' : 'skiers'}`, W / 2, 250, 40);
+      this.title(this.mountain, W / 2, 435, this.fit(this.mountain, 240, W - 140));
+      this.note('schussle.com', W / 2, 540, 54);
+    }
+
+    // During the race: the clock, stopped on the winning time.
+    if (race > 0) {
+      const home = time >= winnerAt;
+      const size = 190 * (home ? 1 + 0.16 * (1 - ease((time - winnerAt) / 0.4)) : 1);
+      g.globalAlpha = race;
+      this.eyebrow(`${this.mountain} · ${this.day}`, W / 2, 205, 32);
+      this.clock(home ? this.runs[0].time : tick / RATE, W / 2, 365, size, home ? OVERLAY.medals[0] : '#fff');
+      this.labels(tick, race, dt);
+    }
+
+    if (won > 0) this.winner(time - endAt - 0.7, won);
+    if (end > 0) this.results(time - resultsAt - 0.3, end);
+    g.globalAlpha = 1;
+  }
+
+  /** Names of the top 3 over their skiers: the winner's straight up, 2nd to the left, 3rd to the
+   * right, and moved up or down if they'd still cover each other. They fade out under the clock. */
+  private labels(tick: number, alpha: number, dt: number): void {
+    const g = this.g, side = [0, -1, 1], rise = [170, 95, 95];
+    const placed: { cx: number; cy: number; w: number; h: number }[] = [];
+    for (let i = 0; i < Math.min(3, this.runs.length); i++) {
+      const r = this.runs[i], p = this.place(r, tick);
+      this.v.set(p.x, p.y + 1.9 * this.scale, p.z).project(this.camera);
+      if (this.v.z > 1 || Math.abs(this.v.x) > 1.05 || Math.abs(this.v.y) > 1.05) continue;
+      const x = ((this.v.x + 1) / 2) * W, y = ((1 - this.v.y) / 2) * H - 8;
+      const size = i === 0 ? 42 : 33, h = size * 1.75;
+      g.font = `700 ${size}px ${BODY}`;
+      const w = h + g.measureText(r.name).width + size * 0.75;
+      const cx = Math.min(W - 40 - w / 2, Math.max(40 + w / 2, x + side[i] * (w / 2 + 34)));
+      let want = 0;
+      for (let again = 0; again < 2; again++) {
+        for (const o of placed) {
+          const cy = y - rise[i] + want, room = (h + o.h) / 2 + 12;
+          if (Math.abs(cx - o.cx) < (w + o.w) / 2 + 12 && Math.abs(cy - o.cy) < room) want += o.cy - cy + (y > o.cy ? room : -room);
+        }
+      }
+      this.nudge[i] += (want - this.nudge[i]) * (1 - Math.exp(-dt * 9));
+      const cy = y - rise[i] + this.nudge[i];
+      placed.push({ cx, cy, w, h });
+      g.globalAlpha = alpha * ease((cy - h / 2 - 410) / 60);
+      g.lineWidth = 5;
+      g.lineCap = 'round';
+      g.strokeStyle = OVERLAY.medals[i];
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(cx - side[i] * (w / 2 - 14), cy);
+      g.stroke();
+      this.card(cx - w / 2, cy - h / 2, w, h, h / 2, 14);
+      this.rank(i, cx - w / 2 + h / 2, cy, h * 0.37);
+      g.textAlign = 'left';
+      g.font = `700 ${size}px ${BODY}`;
+      g.fillStyle = INK;
+      g.fillText(r.name, cx - w / 2 + h, cy + size * 0.34);
+      g.textAlign = 'center';
+    }
+  }
+
+  /** The winner, close up: name, title, time and what they've done. */
+  private winner(t: number, alpha: number): void {
+    const g = this.g, r = this.runs[0], p = this.profile;
+    g.globalAlpha = alpha;
+    this.eyebrow('Winner', W / 2, 215, 40);
+    this.title(r.name, W / 2, 400, this.fit(r.name, 240, W - 150));
+    this.badge(r.title, W / 2, 505, 56);
+
+    // Their time, then this run's numbers and the profile's (only what there is to show).
+    const cells: [string, string][] = [[`${Math.round(r.topSpeed * 3.6)}`, 'Top km/h'], [`${r.longestAir.toFixed(1)} s`, 'Best jump']];
+    const gold = p?.medals?.gold ?? 0, days = p?.stats?.days ?? 0;
+    if (gold > 0) cells.push([String(gold), gold === 1 ? 'Gold medal' : 'Gold medals']);
+    if (days > 0) cells.push([String(days), days === 1 ? 'Day skied' : 'Days skied']);
+    const k = (t - 0.15) / 0.4;
+    if (k <= 0) return;
+    const w = Math.max(560, cells.length * 222 + 24), cell = (w - 24) / cells.length, x = (W - w) / 2, y = 1235 + (1 - pop(k)) * 60;
+    g.globalAlpha = alpha * Math.min(1, k * 2);
+    this.card(x, y, w, 318, 44, 34);
+    g.fillStyle = INK;
+    g.font = `900 italic 168px ${DISPLAY}`;
+    g.fillText(fmt(r.time), W / 2, y + 148);
+    g.fillStyle = 'rgba(20, 33, 61, 0.1)';
+    g.fillRect(x + 36, y + 182, w - 72, 2);
+    cells.forEach(([n, label], i) => {
+      const cx = x + 12 + cell * (i + 0.5);
+      if (i > 0) {
+        g.fillStyle = 'rgba(20, 33, 61, 0.1)';
+        g.fillRect(x + 12 + cell * i - 1, y + 204, 2, 88);
+      }
+      g.fillStyle = INK;
+      g.font = `900 italic 74px ${DISPLAY}`;
+      g.fillText(n, cx, y + 254);
+      g.fillStyle = MUTED;
+      this.spaced(label, cx, y + 293, 26, 0.04);
+    });
+  }
+
+  /** A title's badge, centred on (x, y): the slanted plate with its emblem. */
+  private badge(id: string | null, x: number, y: number, size: number): void {
+    const t = TITLES.find((o) => o.id === id), g = this.g;
+    if (!t) return;
+    const [plate, ink, edge] = PLATE[t.id] ?? PLATE[t.rarity] ?? PLATE.common;
+    const name = t.rarity === 'epic' || t.rarity === 'legendary' ? t.name.toUpperCase() : t.name;
+    g.font = `900 italic ${size}px ${DISPLAY}`;
+    const tw = g.measureText(name).width, icon = size * 0.8, w = tw + icon + size * 1.35, h = size * 1.5;
+    g.save();
+    g.translate(x, y);
+    g.transform(1, 0, -0.12, 1, 0, 0);
+    const fill = g.createLinearGradient(-w / 2, 0, w / 2, 0);
+    plate.forEach((c, i) => fill.addColorStop(i / (plate.length - 1), c));
+    g.fillStyle = fill;
+    g.strokeStyle = edge;
+    g.lineWidth = size * 0.09;
+    g.beginPath();
+    g.roundRect(-w / 2, -h / 2, w, h, size * 0.34);
+    g.fill();
+    g.stroke();
+    g.restore();
+    const left = x - (tw + icon + size * 0.3) / 2;
+    g.fillStyle = ink;
+    g.save();
+    g.translate(left, y - icon / 2);
+    g.scale(icon / 24, icon / 24);
+    g.fill(new Path2D(titleIcon(t)), 'evenodd');
+    g.restore();
+    g.textAlign = 'left';
+    g.fillText(name, left + icon + size * 0.3, y + size * 0.33);
+    g.textAlign = 'center';
+  }
+
+  /** The end: the top 3 as the leaderboard shows them, and where to play. */
+  private results(t: number, alpha: number): void {
+    const g = this.g, n = Math.min(3, this.runs.length), x = 90, wide = W - 180, row = 128, top = 500;
+    g.globalAlpha = alpha;
+    this.eyebrow(this.day, W / 2, 215, 36);
+    this.title(this.mountain, W / 2, 385, this.fit(this.mountain, 210, W - 140));
+    this.card(x, top, wide, n * row + 36, 44, 34);
+    for (let i = 0; i < n; i++) {
+      const k = (t - 0.15 - i * 0.14) / 0.4;
+      if (k <= 0) continue;
+      const r = this.runs[i], y = top + 18 + i * row, mid = y + row / 2, slide = (1 - pop(k)) * -60;
+      g.globalAlpha = alpha * Math.min(1, k * 2);
+      if (i === 0) {
+        g.fillStyle = 'rgba(255, 194, 26, 0.38)';
+        g.beginPath();
+        g.roundRect(x + 18, y, wide - 36, row, 28);
+        g.fill();
+      }
+      this.rank(i, x + 84 + slide, mid, 33);
+      g.fillStyle = INK;
+      g.textAlign = 'right';
+      g.font = `800 76px ${DISPLAY}`;
+      const time = fmt(r.time), tw = g.measureText(time).width;
+      g.fillText(time, x + wide - 48, mid + 26);
+      g.textAlign = 'left';
+      g.font = `700 50px ${BODY}`;
+      const size = Math.min(50, (50 * (wide - 240 - tw)) / g.measureText(r.name).width);
+      g.font = `700 ${size}px ${BODY}`;
+      g.fillText(r.name, x + 144 + slide, mid + size * 0.34);
+      g.textAlign = 'center';
+    }
+    const k = (t - 0.8) / 0.4;
+    if (k > 0) {
+      const y = top + n * row + 36 + 100;
+      g.globalAlpha = alpha * Math.min(1, k * 2);
+      this.note('A new mountain every day', W / 2, y, 44);
+      // The game's yellow button.
+      const w = 560, h = 136, cy = y + 112, grow = 0.85 + 0.15 * pop(k);
+      g.save();
+      g.translate(W / 2, cy);
+      g.scale(grow, grow);
+      this.card(-w / 2, -h / 2, w, h, 42, 30, OVERLAY.medals[0]);
+      g.fillStyle = INK;
+      g.font = `900 italic 84px ${DISPLAY}`;
+      g.fillText('schussle.com', 0, 26);
+      g.restore();
+    }
+  }
+
+  // --- The game's lettering and boxes.
+  /** Blue behind the words, from the top down to `to`, so white reads on snow (#fade-top). */
+  private fade(to: number, strength: number): void {
+    if (strength <= 0) return;
+    const g = this.g, f = g.createLinearGradient(0, 0, 0, to);
+    f.addColorStop(0, `rgba(18, 70, 200, ${strength})`);
+    f.addColorStop(0.5, `rgba(18, 70, 200, ${strength * 0.7})`);
+    f.addColorStop(1, 'rgba(18, 70, 200, 0)');
+    g.globalAlpha = 1;
+    g.fillStyle = f;
+    g.fillRect(0, 0, W, to);
+  }
+
+  /** White (or coloured) words with the game's soft blue shadow, drawn twice to hold up on snow. */
+  private soft(s: string, x: number, y: number, size: number, colour = '#fff'): void {
+    const g = this.g;
+    g.save();
+    g.shadowColor = 'rgba(10, 40, 120, 0.5)';
+    g.shadowBlur = Math.max(14, size * 0.16);
+    g.shadowOffsetY = Math.max(3, size * 0.035);
+    g.fillStyle = colour;
+    g.fillText(s, x, y);
+    g.fillText(s, x, y);
+    g.restore();
+  }
+
+  /** Big display lettering (.mountain, .bigtime). */
+  private title(s: string, x: number, y: number, size: number): void {
+    this.g.font = `900 italic ${size}px ${DISPLAY}`;
+    this.soft(s, x, y, size);
+  }
+
+  /** A running time (#timer): every digit takes the same room, so it doesn't jitter. */
+  private clock(t: number, x: number, y: number, size: number, colour: string): void {
+    const g = this.g, s = fmt(t);
+    g.font = `900 italic ${size}px ${DISPLAY}`;
+    const digit = g.measureText('0').width, dot = g.measureText('.').width;
+    let at = x - ((s.length - 1) * digit + dot) / 2;
+    for (const c of s) {
+      const w = c === '.' ? dot : digit;
+      this.soft(c, at + w / 2, y, size, colour);
+      at += w;
+    }
+  }
+
+  /** Small capitals, spaced out (.eyebrow). */
+  private eyebrow(s: string, x: number, y: number, size: number): void {
+    const g = this.g;
+    g.font = `800 ${size}px ${BODY}`;
+    g.letterSpacing = `${size * 0.16}px`;
+    this.soft(s.toUpperCase(), x + size * 0.08, y, size);
+    g.letterSpacing = '0px';
+  }
+
+  /** The same without a shadow, for labels on a card. */
+  private spaced(s: string, x: number, y: number, size: number, gap: number): void {
+    const g = this.g;
+    g.font = `800 ${size}px ${BODY}`;
+    g.letterSpacing = `${size * gap}px`;
+    g.fillText(s.toUpperCase(), x + (size * gap) / 2, y);
+    g.letterSpacing = '0px';
+  }
+
+  /** A plain line (.info). */
+  private note(s: string, x: number, y: number, size: number): void {
+    this.g.font = `700 ${size}px ${BODY}`;
+    this.soft(s, x, y, size);
+  }
+
+  /** A white card with a soft shadow under it. */
+  private card(x: number, y: number, w: number, h: number, round: number, blur: number, colour = 'rgba(255, 255, 255, 0.94)'): void {
+    const g = this.g;
+    g.save();
+    g.shadowColor = 'rgba(15, 45, 110, 0.28)';
+    g.shadowBlur = blur;
+    g.shadowOffsetY = blur * 0.3;
+    g.fillStyle = colour;
+    g.beginPath();
+    g.roundRect(x, y, w, h, round);
+    g.fill();
+    g.restore();
+  }
+
+  /** The leaderboard's rank circle. */
+  private rank(i: number, x: number, y: number, radius: number): void {
+    const g = this.g;
+    g.fillStyle = OVERLAY.medals[i];
+    g.beginPath();
+    g.arc(x, y, radius, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = INK;
+    g.textAlign = 'center';
+    g.font = `800 ${radius * 1.05}px ${BODY}`;
+    g.fillText(String(i + 1), x, y + radius * 0.36);
+  }
+
+  /** The size (at most `size`) at which the text fits in `width`. */
+  private fit(s: string, size: number, width: number): number {
+    this.g.font = `900 italic ${size}px ${DISPLAY}`;
+    return Math.min(size, (size * width) / this.g.measureText(s).width);
+  }
+}
+
+/** The "graveyard": two skis stuck in the snow as a cross, in the skier's trail colour. */
+function crossedSkis(colour: THREE.Color): THREE.Group {
+  const g = new THREE.Group(), h = OVERLAY.crashSize;
+  for (const side of [-1, 1]) {
+    const box = new THREE.BoxGeometry(h * 0.16, h, h * 0.04);
+    const ski = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: colour })); // unlit: bright from any side
+    ski.add(new THREE.Mesh(outlineGeometry(box), outlineMaterial(0.12)));
+    ski.position.set(0, h * 0.36, side * h * 0.03);
+    ski.rotation.z = side * 0.6;
+    g.add(ski);
+  }
+  g.visible = false;
+  return g;
+}

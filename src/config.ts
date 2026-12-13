@@ -164,6 +164,43 @@ export const OVERVIEW = {
   classicColour: 0x1e8fff, // ribbon colour for the plain Classic trail (its grey groove would vanish)
 };
 
+/** The daily overlay video (/replay/): everyone's best run of a day at once, 1080 × 1920. */
+export const OVERLAY = {
+  width: 1080,
+  height: 1920,
+  maxRuns: 100, // most runs shown (the leaderboard gives 100)
+  models: 12, // the fastest this many get a real skier; everyone else is a dot
+  // [with 3 runs or fewer, with manyRuns or more]: in between, in between.
+  manyRuns: 80,
+  zoom: [0.7, 1.2] as [number, number], // camera distance (× the OVERVIEW framing)
+  skierScale: [1.8, 2.4] as [number, number], // skiers are drawn this much bigger than life, so they read from far away
+  trailPx: [6, 2.6] as [number, number], // width of a trail next to the leader, in pixels of the video (1080 wide)
+  trailOpacity: [0.85, 0.65] as [number, number],
+  winnerPx: [9, 6] as [number, number], // the winner's own trail
+  lookUp: 24, // the camera looks this far uphill of the leader: higher = leader lower in the picture, more trails behind
+  camSmooth: 0.8, // seconds of smoothing on the point the camera follows (the leader)
+  intro: 1.6, // seconds on the start line with the mountain's name before they set off
+  after: 5, // longest wait (seconds) after the winner finishes for 2nd and 3rd to arrive
+  afterMin: 1.8, // … and the shortest
+  winnerCard: 5, // seconds on the winner: the camera swoops in on them, with their name, title and stats
+  swoop: 1.3, // seconds that takes, and to pull back out
+  winnerFill: 0.29, // share of the picture's height the winner fills
+  endCard: 4.5, // seconds the results (top 3) stay up
+  endPull: 1.5, // during those the camera pulls back to this many times the distance …
+  endMax: 1.25, // … but no further than this (× the OVERVIEW framing): beyond it are only mountains to get stuck in
+  closeTrail: 0.4, // metres: width of the winner's trail in their close-up
+  glow: [[3, 0.2], [1.9, 0.4]] as [number, number][], // the gold glow under the winner's trail: [× its width, opacity]
+  glowColour: 0xffb300,
+  dotPx: 14, // size of the dots (px in the video)
+  sightGap: 4, // metres the view of the leader clears the ground by: the camera rises over ridges in the way
+  crashSize: 4.2, // metres tall: the crossed skis left where someone crashed
+  // Skiers with the plain Classic trail (a grey groove) get one of these, so the slope is colourful.
+  palette: [0x1e8fff, 0xff4d6d, 0x18b25e, 0xff7a1a, 0x9b4dff, 0x00b8c4, 0xf23fb3, 0x5b5bff, 0xd99a00, 0xe2332b],
+  medals: ['#ffc21a', '#d5dbe6', '#f0b48a'], // rank circles of the top 3 (as on the leaderboard)
+  fps: 60,
+  bitrate: 22_000_000, // video quality (bits per second)
+};
+
 export const VISUAL = {
   leanFullSpeed: 26, // speed (m/s) at which steering leans the skier fully into the carve pose
   decorSpacing: 7, // metres between chances of edge decoration (saplings, buried pines, scree)
