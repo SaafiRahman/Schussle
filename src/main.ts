@@ -1313,7 +1313,7 @@ function start(world: World): void {
   document.querySelectorAll('#board .back').forEach((b) => b.addEventListener('click', () => closeBoard()));
   document.querySelectorAll('#settings .back').forEach((b) => b.addEventListener('click', () => closeSettings()));
   $('settings-done').addEventListener('click', () => closeSettings());
-  $('settings-reset').addEventListener('click', () => settings.reset());
+  document.querySelectorAll('.settings-reset').forEach((b) => b.addEventListener('click', () => settings.reset())); // in the dock; on phones in the card
   $('pause-resume').addEventListener('click', () => resume());
   $('pause-restart').addEventListener('click', () => restart());
   $('pause-respawn').addEventListener('click', () => {
