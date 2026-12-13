@@ -2,6 +2,8 @@
 // in the URL; never in a normal production visit. Picking a day reloads with ?date=YYYY-MM-DD.
 // Keys: [ previous day, ] next day.
 
+import { leaveFor } from './loader.ts';
+
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 interface TrackIndex {
@@ -16,7 +18,7 @@ export function adminEnabled(): boolean {
 function goTo(date: string): void {
   const q = new URLSearchParams(location.search);
   q.set('date', date);
-  location.search = q.toString();
+  leaveFor(`?${q}`);
 }
 
 /** Adds the day picker to the HUD. `current` is the date of the loaded track. */

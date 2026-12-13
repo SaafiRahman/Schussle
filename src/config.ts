@@ -403,11 +403,20 @@ export const HUD = {
   accelSmoothing: 0.25, // seconds of smoothing on the acceleration readout (lower = twitchier)
 };
 
+/** The loading screen (its look is in index.html). */
+export const LOADING = {
+  minTime: 0.8, // seconds from opening the page: never shorter, or it's just a flash
+  outTime: 0.85, // seconds the mountains take to slide away (matches #loader.out)
+  maxWait: 8, // seconds: show the game anyway if a model or font still hasn't arrived
+  slideAt: 0.2, // seconds into that when the menu starts sliding in
+  coverTime: 0.32, // seconds it takes to cover the game before another page loads (matches #loader.in)
+};
+
 export const UI = {
   dayOne: '2026-12-07', // the first day: the leaderboard flips back no further than this
   // Difficulty badge: one level per pip. Mon–Sat: the day's difficulty (0…1) split into the first 5;
   // Sunday is always the 6th, CHAOS. Colour per level, green (easy) to red (expert), chaos purple.
-  boardCloseTime: 0.28, // seconds the leaderboard takes to slide out when closed
+  slideOutTime: 0.34, // seconds an old screen gets to slide out (matches slide-away in style.css)
   difficultyLabels: ['EASY', 'MEDIUM', 'TRICKY', 'HARD', 'EXPERT', 'CHAOS'],
   difficultyColours: ['#1fae55', '#7cbf2a', '#e2a400', '#f2760a', '#e2332b', '#9b2fd0'],
   splitToastTime: 2.5, // seconds the split pop-up stays

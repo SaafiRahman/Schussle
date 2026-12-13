@@ -2,7 +2,8 @@
 // Screens (index.html, "Sunny dock" design): menu, race (with countdown, void and replay states),
 // finish, leaderboard, pause and settings.
 import * as THREE from 'three';
-import { AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SPRAY, UI } from './config.ts';
+import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
+import { AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SPRAY, UI } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -73,7 +74,6 @@ const hud = {
   landing: $('landing'),
   hint: $('hint'),
   debug: $('debug'),
-  error: $('error'),
   menuBest: $('menu-best'),
   menuRank: $('menu-rank'),
   menuRankStat: $('menu-rank-stat'),
@@ -170,7 +170,10 @@ const stored = (key: string): string | null => {
 };
 
 async function main(): Promise<void> {
+  loadStep(0.35, 1.5);
   const track = await loadTrack();
+  loadStep(0.7, 1.2); // glides on while the mountain is built
+  await nextPaint();
   start(createWorld(track));
   if (!track.lessons) void setupAdmin(track.date);
 }
@@ -243,7 +246,7 @@ function start(world: World): void {
   let coinsUI: { balance: number | null; setBalance(c: number | null | undefined): void } | null = null;
   const titles = setupTitles();
   let hasName = false; // known once the leaderboard name loads (runs only count for titles with one)
-  const customizer = setupCustomize(dressUp, { shop, titles, openCases: () => openCases(), titleChanged: () => refreshMenu() });
+  const customizer = setupCustomize(dressUp, { shop, titles, titleChanged: () => refreshMenu() });
   const cases = setupCases({
     shop,
     sound,
@@ -333,7 +336,10 @@ function start(world: World): void {
     changed: () => globeDot(),
   });
   const quests = { refresh: () => !track.lessons && leaderboard.live() && questsUI.refresh(), render: (show: boolean) => questsUI.render(show && !track.lessons) };
-  setTimeout(() => quests.refresh(), 1400); // the first look, once the game is running
+  whenShown(() => {
+    setTimeout(() => flag('waiting', false), LOADING.slideAt * 1000); // the screen slides in as the mountains slide away
+    quests.refresh();
+  });
 
   // --- Ghost: your best run. Inputs are replayed
   // once on load to check they still reproduce the time (they won't if the physics changed).
@@ -483,9 +489,35 @@ function start(world: World): void {
   let finishTurn = finishAngle; // … eased
   let finishSide = 0; // which side of the skier that camera is on (eases to the side they stopped facing)
   const finishHeading = Math.atan2(track.finish.dx, track.finish.dz);
+  const screen = (m: Mode) => $(m === 'customize' ? 'custom' : m);
+  let slideTimer = 0;
+  let slides = 0;
+  let leftReplay = false; // a replay just closed: its controls are gone, and the race ones never showed
+  /** The old screen slides out while the new one slides in ("Motion" in style.css). */
+  function slideOver(from: Mode, to: Mode): void {
+    const pair = (...list: Mode[]) => list.includes(from) && list.includes(to);
+    const blurred = (m: Mode) => ['board', 'pause', 'settings', 'cases'].includes(m);
+    document.querySelectorAll('#hud > section.leaving').forEach((s) => s.classList.remove('leaving'));
+    if (!(from === 'race' && leftReplay)) screen(from).classList.add('leaving');
+    leftReplay = false;
+    flag('same-title', pair('menu', 'board'));
+    flag('same-logo', pair('menu', 'board', 'customize', 'cases', 'profile', 'settings'));
+    flag('unblur', blurred(from) && !blurred(to));
+    flag('unfade', to === 'race');
+    clearTimeout(slideTimer);
+    const token = ++slides;
+    // Timed from the first frame that shows it: opening a screen can take a moment.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (token !== slides) return;
+      slideTimer = window.setTimeout(() => {
+        screen(from).classList.remove('leaving');
+        flag('unblur', false);
+        flag('unfade', false);
+      }, UI.slideOutTime * 1000);
+    }));
+  }
   function setMode(m: Mode): void {
     if (m !== 'finish') reveal.cancel();
-    if (mode === 'customize' && m !== 'customize') customizer.close(); // a try-on comes off
     if (mode === 'profile' && m !== 'profile') dressUp(customizer.loadout()); // someone else's outfit comes off
     // Each screen has a camera shot; a new one is glided to. (Leaderboard, settings and pause keep
     // the shot behind them.)
@@ -501,6 +533,7 @@ function start(world: World): void {
       }
     }
     overviewScene(shot === 'overview');
+    if (m !== mode) slideOver(mode, m);
     mode = m;
     hud.root.dataset.mode = m;
     (document.activeElement as HTMLElement | null)?.blur?.(); // keep Space/arrow keys for the game
@@ -649,7 +682,7 @@ function start(world: World): void {
     $('coach').hidden = false;
   }
   function goBunny(): void {
-    location.href = '/?learn';
+    goTo('/?learn');
   }
   /** Off to the day's mountain; ski = straight into a run. */
   function leaveBunny(ski = false): void {
@@ -659,7 +692,7 @@ function start(world: World): void {
     } catch {
       /* storage blocked: they land on the menu */
     }
-    location.href = '/';
+    goTo('/');
   }
   function finishBunny(): void {
     hud.gapline.hidden = true;
@@ -756,8 +789,10 @@ function start(world: World): void {
   }
   function closeWelcome(learn: boolean): void {
     if ($('welcome').hidden) return;
+    if ($('welcome').classList.contains('leaving')) return; // already on its way out
     store('skidle.welcomed', '1');
-    $('welcome').hidden = true;
+    $('welcome').classList.add('leaving');
+    setTimeout(() => ($('welcome').hidden = true), UI.slideOutTime * 1000);
     if (learn) goBunny();
     else startRun();
   }
@@ -906,27 +941,11 @@ function start(world: World): void {
     setMode('board');
     void leaderboard.render();
   }
-  // Closing slides the card out first (CSS [data-closing]), then the screen changes.
-  /** Slide this screen's panels out (CSS [data-closing]), then `then` (if still on the same screen). */
-  let leaving = false;
-  function leave(then: () => void): void {
-    if (leaving) return;
-    leaving = true;
-    const from = mode;
-    flag('closing', true);
-    setTimeout(() => {
-      leaving = false;
-      flag('closing', false);
-      if (mode === from) then();
-    }, UI.boardCloseTime * 1000);
-  }
   function closeBoard(): void {
     leaderboard.closeRename();
     if (visiting) return goTo('/'); // came to watch a past day's run: back to today
-    leave(() => {
-      setMode(returnTo);
-      if (returnTo === 'menu') refreshMenu();
-    });
+    setMode(returnTo);
+    if (returnTo === 'menu') refreshMenu();
   }
   // Customize: the camera circles the skier at the start (drag to turn).
   let orbit = 0;
@@ -941,23 +960,19 @@ function start(world: World): void {
   function openCases(): void {
     if (mode !== 'customize' && mode !== 'finish' && mode !== 'menu') return;
     casesFrom = mode;
-    leave(() => {
-      setMode('cases');
-      cases.open();
-    });
+    setMode('cases');
+    cases.open();
   }
   function closeCases(): void {
     if (cases.busy) return;
-    leave(() => {
-      if (casesFrom === 'customize') return openCustomize();
-      setMode(casesFrom);
-      if (casesFrom === 'menu') refreshMenu();
-      else if (coach && shop.free === 0) {
-        bunnyStep('ski');
-        $('finish-rewards').innerHTML = '';
-        bunnyNote("You're all set. Now for today's mountain.");
-      }
-    });
+    if (casesFrom === 'customize') return openCustomize();
+    setMode(casesFrom);
+    if (casesFrom === 'menu') refreshMenu();
+    else if (coach && shop.free === 0) {
+      bunnyStep('ski');
+      $('finish-rewards').innerHTML = '';
+      bunnyNote("You're all set. Now for today's mountain.");
+    }
   }
   function openProfile(name: string | null): void {
     if (mode !== 'menu' && mode !== 'board' && mode !== 'finish') return;
@@ -1120,6 +1135,7 @@ function start(world: World): void {
       dressUp(customizer.loadout());
     }
     if (!r) replayFromBoard = false;
+    if (replay) leftReplay = !r;
     replay = r;
     replayIndex = 0;
     replayPlaying = r !== null;
@@ -1169,19 +1185,17 @@ function start(world: World): void {
     watchRun(inputs, [run.name, `#${run.rank}`, fmt(run.time), day].filter(Boolean).join(' · '), run.name, run.title ?? null, cleanLoadout(run.loadout));
     replayFromBoard = true;
   }
-  function goTo(url: string): void {
-    location.href = url;
-  }
+  const goTo = (url: string): void => leaveFor(url);
   // Opened to watch a run on this (past) day: ?date=…&watch=name (empty = yours).
   const watchName = coach ? null : new URLSearchParams(location.search).get('watch');
   let visiting = false;
+  let visit: Promise<void> | null = null; // fetched behind the loading screen
   if (watchName !== null) {
     visiting = track.date !== gameDate();
     history.replaceState(null, '', '/'); // a refresh goes back to today
-    setTimeout(() => {
-      if (mode !== 'menu') return;
+    visit = Promise.resolve().then(() => {
       openBoard();
-      void watchFromBoard(watchName || null);
+      return watchFromBoard(watchName || null);
     });
   }
   function exitReplay(): void {
@@ -1355,14 +1369,13 @@ function start(world: World): void {
         break;
       case 'cases':
         if (cases.key(k)) break;
-        if (k === 'Escape' || k === 'KeyO') closeCases();
+        if (k === 'Escape') closeCases();
         else return;
         break;
       case 'customize':
         if (go) startRun();
         else if (k === 'Escape' || k === 'KeyC') showMenu();
         else if (k === 'KeyX') customizer.randomize();
-        else if (k === 'KeyO') openCases();
         else return;
         break;
       case 'race':
@@ -1418,10 +1431,10 @@ function start(world: World): void {
     try {
       if (sessionStorage.getItem('skidle.go')) {
         sessionStorage.removeItem('skidle.go');
-        setTimeout(() => mode === 'menu' && startRun(), 900);
-      } else askWelcome();
+        whenShown(() => setTimeout(() => mode === 'menu' && startRun(), 900));
+      } else whenShown(askWelcome);
     } catch {
-      askWelcome(); // storage blocked
+      whenShown(askWelcome); // storage blocked
     }
   }
   setTimeout(() => void findRival(), 1800);
@@ -1442,7 +1455,9 @@ function start(world: World): void {
     for (const o of hidden) o.visible = false;
   }
   warmUp();
-  setTimeout(warmUp, 1500); // again once the skier model and textures have arrived
+  // Once the skier is dressed and the fonts are in: everything again, and the game shows.
+  loadStep(0.9, 1);
+  void revealGame([skierView.dressed(), fontsReady(), ...(visit ? [visit] : [])], warmUp);
   setTimeout(warmUp, 5000);
 
   let last = performance.now();
@@ -1971,6 +1986,6 @@ function start(world: World): void {
 }
 
 main().catch((err: unknown) => {
-  hud.error.hidden = false;
-  hud.error.textContent = String(err instanceof Error ? err.message : err);
+  console.error(err);
+  loadFailed("The mountain didn't load. Check your connection and try again.");
 });

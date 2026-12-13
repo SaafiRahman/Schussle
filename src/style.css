@@ -48,20 +48,6 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #fade-top { bottom: auto; height: 150px; background: linear-gradient(180deg, rgba(18, 70, 200, 0.28), rgba(18, 70, 200, 0)); transition: background 0.3s; }
 #hud[data-void] #fade-top { height: 220px; background: linear-gradient(180deg, rgba(229, 72, 77, 0.38), rgba(229, 72, 77, 0)); }
 #blur { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); animation: fade-in 0.35s ease both; }
-/* Leaderboard: the card slides in from the right; the stats and dock fade in. */
-#hud[data-mode='board'] #board-card { animation: slide-in-right 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
-#hud[data-mode='board'] .board-stats, #hud[data-mode='board'] #board-stats-phone { animation: fade-up 0.4s 0.08s ease both; }
-#hud[data-mode='board'] #board .dock { animation: fade-in 0.3s ease both; }
-/* Closing: the card slides back out, the rest fades. */
-#hud[data-mode='board'][data-closing] #board-card { animation: slide-out-right 0.28s cubic-bezier(0.5, 0, 0.75, 0) both; }
-#hud[data-mode='board'][data-closing] .board-stats, #hud[data-mode='board'][data-closing] #board-stats-phone,
-#hud[data-mode='board'][data-closing] #board .dock, #hud[data-mode='board'][data-closing] #blur { animation: fade-out 0.25s ease both; }
-/* Back on the menu: the line under the name and the dock fade in (the name itself stays put). */
-#hud[data-mode='menu'] #menu .info, #hud[data-mode='menu'] #menu .medals, #hud[data-mode='menu'] #menu .dock { animation: fade-in 0.3s ease both; }
-@keyframes slide-out-right { from { transform: none; opacity: 1; } to { transform: translateX(80px); opacity: 0; } }
-@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes slide-in-right { from { transform: translateX(80px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes fade-up { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
 #hud[data-mode='race'] #fade-top { display: block; }
 #hud:is([data-mode='menu'], [data-mode='finish'], [data-mode='board'], [data-mode='pause'], [data-mode='settings'], [data-mode='customize'], [data-mode='cases'], [data-mode='profile']) #fade-left { display: block; }
 #hud:is([data-mode='board'], [data-mode='pause'], [data-mode='settings'], [data-mode='cases']) #blur { display: block; }
@@ -187,7 +173,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   background: radial-gradient(circle at 35% 30%, #fff3b0, #ffcd24 45%, #e49b00); border: 2px solid #c98400;
   box-shadow: inset 0 0 0 2px rgba(255, 245, 190, 0.75); }
 .coin-pill { gap: 7px; font: 800 18px var(--display); font-variant-numeric: tabular-nums; }
-.coin-pill { transition: box-shadow 0.4s; }
+.coin-pill { transition: box-shadow 0.4s, translate 0.7s cubic-bezier(0.16, 1, 0.3, 1); }
 .coin-pill.bump { animation: coin-bump 0.22s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .coin-pill.bump .coin { animation: coin-flip 0.3s ease-out; }
 .coin-pill.glow { box-shadow: 0 0 0 3px #ffd84a, 0 0 28px 6px rgba(255, 205, 36, 0.75); }
@@ -432,7 +418,6 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .touch-list b { width: 130px; font-weight: 800; }
 .touch-list span { color: var(--muted); }
 
-#error { position: absolute; top: 40%; width: 100%; text-align: center; font: 800 22px var(--body); color: #fff; text-shadow: var(--white-shadow); }
 #debug { position: absolute; bottom: 20px; right: 20px; font: 700 13px var(--body); color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
 #admin { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; pointer-events: auto; font: 700 12px var(--body); color: #fff; text-shadow: var(--white-shadow); z-index: 4; }
 #admin select { font: inherit; padding: 3px 6px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.7); color: var(--ink); cursor: pointer; }
@@ -482,21 +467,16 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .custom-items em { margin-top: 4px; font: 700 13px var(--body); font-style: normal; color: var(--muted); }
 .custom-items button.on em { color: var(--green); }
 .custom-colours { display: flex; align-items: center; gap: 14px; padding-top: 4px; }
-/* Shop: locked items, the try-on buy bar, the unlock flash */
+/* Shop: locked items (only to look at), the note bar, the unlock flash */
 .custom-items button.locked:not(.title-row) { background: rgba(20, 33, 61, 0.05) !important; }
 .custom-items button.locked .thumb { background: #dfe3ea; }
-.custom-items button.locked .thumb > * { filter: grayscale(1); opacity: 0.4; transition: filter 0.15s, opacity 0.15s; }
+.custom-items button.locked .thumb > * { filter: grayscale(1); opacity: 0.4; }
+#hud .custom-items button.locked, #hud #custom-finish-swatches button.locked { cursor: default; }
 .custom-items button.locked b { color: var(--muted); }
 .custom-items button.locked .rarity { opacity: 0.6; }
-/* Pointing at one or trying it on shows it as it is. */
-.custom-items button.locked:is(.on, :focus-visible) .thumb > * { filter: none; opacity: 1; }
-@media (hover: hover) { .custom-items button.locked:hover .thumb > * { filter: none; opacity: 1; } }
-.custom-items button.locked.on:not(.title-row) { background: #fff !important; }
-.custom-items button.locked.on b { color: var(--ink); }
-.custom-items button.locked.on em { color: var(--muted); }
 .custom-items em.price { color: var(--muted); font: 700 12px var(--body); }
-.custom-buy { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 16px; background: #fff; box-shadow: 0 6px 18px rgba(20, 33, 61, 0.12); }
-.custom-buy[hidden] { display: none; }
+.custom-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 16px; background: #fff; box-shadow: 0 6px 18px rgba(20, 33, 61, 0.12); }
+.custom-note[hidden] { display: none; }
 /* Title tab: a list instead of the item grid */
 .custom-items.titles { grid-template-columns: 1fr; gap: 6px; }
 .custom-items .title-row { display: grid !important; grid-template-columns: 1fr auto; column-gap: 12px; row-gap: 2px; align-items: center; padding: 10px 14px !important; border-radius: 14px; }
@@ -509,20 +489,15 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .custom-items .title-row.locked { cursor: default; }
 .custom-items .title-row.locked b { color: var(--muted); }
 .dock-actions .cases-btn { gap: 8px; font-weight: 800 !important; color: #8a5a00; }
-.custom-buy > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.custom-buy b { font: 800 17px var(--body); }
-.custom-buy > div > span { font: 600 12px var(--body); color: var(--muted); }
-.custom-buy button { display: inline-flex; padding: 0 18px !important; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 999px; border: 0; cursor: pointer;
-  background: var(--yellow, #ffc21a) !important; color: var(--ink); font: italic 900 19px var(--display) !important; white-space: nowrap; box-shadow: 0 3px 0 #c98f00; }
-.custom-buy button:hover:not(:disabled) { filter: brightness(1.05); }
-.custom-buy button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #c98f00; }
-.custom-buy button:disabled { background: #e8ebf1; color: var(--muted); box-shadow: none; cursor: default; font-size: 16px; }
+.custom-note > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.custom-note b { font: 800 17px var(--body); }
+.custom-note > div > span { font: 600 12px var(--body); color: var(--muted); }
 #custom-card.unlocked { animation: unlocked 0.7s cubic-bezier(0.3, 1.4, 0.5, 1); }
 @keyframes unlocked { 0% { box-shadow: 0 0 0 0 rgba(255, 205, 36, 0.9); } 35% { transform: scale(1.015); box-shadow: 0 0 0 8px rgba(255, 205, 36, 0.55), 0 0 40px 10px rgba(255, 205, 36, 0.45); } }
 .custom-colours > span { font: 700 13px var(--body); color: var(--muted); }
 #custom-finish-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 #custom-finish-swatches button { position: relative; width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(20, 33, 61, 0.2); transition: transform 0.12s; }
-#custom-finish-swatches button:hover { transform: scale(1.1); }
+#custom-finish-swatches button:not(.locked):hover { transform: scale(1.1); }
 #custom-finish-swatches button.on { box-shadow: 0 0 0 2.5px #fff, 0 0 0 4.5px var(--ink); }
 #custom-finish-swatches button.none { background: linear-gradient(135deg, transparent 46%, #e5484d 46% 54%, transparent 54%), #fff !important; }
 #custom-finish-swatches button.locked::after { content: '🔒'; position: absolute; right: -5px; bottom: -5px; width: 16px; height: 16px; border-radius: 50%; background: #fff; font-size: 9px; line-height: 16px; text-align: center; box-shadow: 0 1px 3px rgba(20, 33, 61, 0.3); }
@@ -579,12 +554,14 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #hud #board-list button.race:hover { background: var(--ink); color: #fff; }
 #hud #board-list button.race.on { background: #ff7a1a; color: var(--ink); } /* the colour of their ghost's line */
 #board-list button.race:active { transform: scale(0.95); }
-#hud #board-list .race.busy { opacity: 0.4; }
 #hud #board-list .watch { display: grid; place-items: center; height: 30px; border-radius: 50%; background: rgba(20, 33, 61, 0.08); color: var(--ink); transition: background 0.12s, transform 0.12s; }
 #board-list .watch svg { width: 12px; height: 12px; fill: currentColor; }
 #hud #board-list .watch:hover { background: var(--ink); color: #fff; }
 #board-list .watch:active { transform: scale(0.92); }
-#hud #board-list .watch.busy { opacity: 0.4; }
+/* Fetching a run: a spinner in the button */
+#hud #board-list .busy { position: relative; color: transparent !important; pointer-events: none; }
+#board-list .busy::after { content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; border: 2.5px solid rgba(20, 33, 61, 0.2); border-top-color: var(--orange); box-sizing: border-box; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
 .board-days { display: inline-flex; gap: 6px; }
 #hud .board-days button { width: 32px; height: 32px; border-radius: 50%; background: rgba(255, 255, 255, 0.9); color: var(--ink); font: 800 20px/28px var(--body); box-shadow: 0 2px 8px rgba(15, 45, 110, 0.2); }
 #hud .board-days button:disabled { opacity: 0.35; cursor: default; box-shadow: none; }
@@ -721,17 +698,15 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   .custom-cats button { flex: none; height: 40px; border-radius: 999px; padding: 0 16px !important; }
   .custom-cats button small { display: none; }
   #custom-card { top: calc(70px + 32% + 66px + var(--safe-t)); left: 10px; right: 10px; width: auto; bottom: calc(118px + var(--safe-b)); max-height: none; padding: 16px 14px 14px; }
-  /* Trying something on: a compact bar so the cards keep their room */
-  #custom-buy { padding: 8px 8px 8px 12px; gap: 8px; }
-  #custom-buy b { font-size: 15px; }
-  #custom-buy button { height: 38px; padding: 0 14px !important; font-size: 17px !important; }
+  #custom-note { padding: 8px 8px 8px 12px; gap: 8px; }
+  #custom-note b { font-size: 15px; }
   #custom-card { gap: 10px; }
   /* One swipeable row of swatches each, so the items keep their room. */
   .custom-colours { flex: none; padding-top: 0; }
   .custom-colours > span { flex: none; width: 46px; }
   #custom-swatches, #custom-finish-swatches { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 5px; margin: -5px; touch-action: pan-x; }
   #custom-swatches button, #custom-finish-swatches button { flex: none; }
-  #custom-buy { flex: none; }
+  #custom-note { flex: none; }
   .custom-items { min-height: 96px; }
   .custom-head h2 { font-size: 28px; }
   .custom-items { gap: 8px; }
@@ -757,26 +732,11 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #cases[data-revealed] .globe canvas { opacity: 0; transition: opacity 0.45s ease 0.3s; }
 /* Opening: the globe takes the whole screen (centred, bigger), everything else steps aside. */
 #cases[data-opening] .globe { left: 0; right: 0; bottom: 0; z-index: 19; pointer-events: auto; cursor: pointer; }
-#hud[data-mode='cases'] #cases[data-opening] :is(.title-block, #cases-card, .dock, .top-row, .back.round) { animation: fade-out 0.25s ease both; pointer-events: none; }
 .globe-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, #fff 0, color-mix(in srgb, var(--rc, #fff) 70%, transparent) 22%, transparent 60%); }
 .globe.flash .globe-flash { animation: globe-flash 0.8s ease-out; }
 @keyframes globe-flash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
 .dock-actions .cases-btn::before { content: ''; width: 18px; height: 18px; border-radius: 50% 50% 4px 4px; background: radial-gradient(circle at 50% 38%, #d9ecff 0 52%, transparent 53%), linear-gradient(transparent 70%, #e2483a 70%); box-shadow: inset 0 0 0 1.5px rgba(20, 33, 61, 0.25); }
 
-/* Customize <-> Snow Globes (and the leaderboard): panels slide in, and slide out before the screen changes. */
-#hud[data-mode='customize'] #custom-card, #hud[data-mode='cases'] #cases-card { animation: slide-in-right 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
-#hud[data-mode='customize'] .custom-cats { animation: slide-in-left 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
-#hud[data-mode='cases'] .cases-title { animation: fade-up 0.4s ease both; }
-#hud[data-mode='cases'] #globe { animation: globe-in 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
-#hud:is([data-mode='customize'], [data-mode='cases']) .dock { animation: fade-in 0.3s ease both; }
-#hud[data-mode='customize'][data-closing] #custom-card, #hud[data-mode='cases'][data-closing] #cases-card { animation: slide-out-right 0.28s cubic-bezier(0.5, 0, 0.75, 0) both; }
-#hud[data-mode='customize'][data-closing] .custom-cats { animation: slide-out-left 0.28s cubic-bezier(0.5, 0, 0.75, 0) both; }
-#hud[data-mode='customize'][data-closing] #custom .dock, #hud[data-mode='customize'][data-closing] #custom-preview,
-#hud[data-mode='cases'][data-closing] #cases .dock, #hud[data-mode='cases'][data-closing] .cases-title,
-#hud[data-mode='cases'][data-closing] #globe, #hud[data-mode='cases'][data-closing] #blur { animation: fade-out 0.25s ease both; }
-@keyframes slide-in-left { from { transform: translateX(-60px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes slide-out-left { from { transform: none; opacity: 1; } to { transform: translateX(-60px); opacity: 0; } }
-@keyframes globe-in { from { transform: translateY(30px) scale(0.85); opacity: 0; } to { transform: none; opacity: 1; } }
 #cases-card { position: absolute; top: 106px; right: 40px; width: 520px; max-height: calc(100% - 106px - 150px - var(--safe-b)); padding: 22px 20px 18px; display: flex; flex-direction: column; gap: 14px; background: rgba(255, 255, 255, 0.92); }
 .cases-odds { display: flex; flex-direction: column; gap: 6px; }
 .odds-row { display: grid; grid-template-columns: 12px 1fr auto 56px; align-items: center; gap: 10px; font: 600 13px var(--body); color: var(--muted); }
@@ -923,7 +883,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .q-all .mini-globe, .q-globe .mini-globe { width: 22px; height: 24px; }
 #hud .q-globe { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; margin-top: 8px; padding: 8px !important; border-radius: 12px; background: var(--yellow) !important; color: var(--ink); font: 700 15px var(--body); }
 #hud button.reward.q-won { order: 1; background: var(--yellow) !important; }
-.dot { width: 11px !important; height: 11px !important; border-radius: 50%; background: var(--red) !important; box-shadow: 0 0 0 2.5px #fff; animation: dot-in 0.35s cubic-bezier(0.3, 1.8, 0.5, 1); }
+.dot { width: 11px !important; height: 11px !important; border-radius: 50%; background: var(--yellow) !important; box-shadow: 0 0 0 2.5px #fff; animation: dot-in 0.35s cubic-bezier(0.3, 1.8, 0.5, 1); }
 .dot[hidden] { display: none; }
 #customize, #custom-cases { position: relative; }
 #customize .dot, #custom-cases .dot { position: absolute; top: 5px; right: 5px; }
@@ -936,9 +896,9 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
 
 /* First visit popup, and the bunny hill's rewards */
-#welcome { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; box-sizing: border-box; background: rgba(12, 34, 90, 0.5); pointer-events: auto; animation: welcome-in 0.25s ease-out; }
+#welcome { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; box-sizing: border-box; background: rgba(12, 34, 90, 0.5); pointer-events: auto; }
 #welcome[hidden] { display: none; }
-#welcome .card { width: min(460px, 100%); padding: 28px 30px 18px; background: #fff; color: var(--ink); display: flex; flex-direction: column; gap: 10px; animation: rise 0.35s cubic-bezier(0.2, 1.2, 0.4, 1); }
+#welcome .card { width: min(460px, 100%); padding: 28px 30px 18px; background: #fff; color: var(--ink); display: flex; flex-direction: column; gap: 10px; }
 #welcome .eyebrow { color: var(--muted); text-shadow: none; }
 #welcome h2 { margin: 0; font: italic 900 44px/0.95 var(--display); text-wrap: balance; }
 #welcome p { margin: 0; font: 600 16px/1.45 var(--body); color: var(--muted); }
@@ -954,6 +914,62 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .reward .tt { font-size: 15px; }
 #hud button.reward { pointer-events: auto; cursor: pointer; padding: 0 12px !important; background: #fff !important; color: var(--ink); font: 700 14px var(--body); }
 #hud button.reward:hover { background: var(--yellow) !important; }
-@keyframes welcome-in { from { opacity: 0; } }
 @media (max-width: 600px) { #welcome .card { padding: 22px 20px 12px; } #welcome h2 { font-size: 36px; } }
-@media (prefers-reduced-motion: reduce) { #welcome, #welcome .card { animation: none; } }
+
+/* ---- Motion: everything slides ----
+   Every panel belongs to a side of the screen: titles left, cards right (from below on phones), docks
+   at the bottom, the logo, coins and timer at the top. It glides in from there when its screen opens (or when
+   it turns up later, like the quests), and back out when the screen closes: setMode (main.ts) keeps
+   the old screen up for a moment as .leaving. Uses `translate`, so it never fights an element's own
+   `transform`. */
+:root { --glide: cubic-bezier(0.16, 1, 0.3, 1); }
+#hud > section .title-block > *, .custom-cats, #race-left, #replay-tag { --off: -70vw 0; }
+#hud > section :is(.card.side, #board-card, #board-name, #custom-card, #cases-card, #profile-card, .settings-cards, #race-right) { --off: calc(100% + 60px) 0; }
+#hud > section :is(.dock, #speedo, #hint, #cd-hint, #cd-steer, #replay-bar) { --off: 0 calc(100% + 90px); }
+#hud > section :is(.top-row, .back.round, #replay-exit), #menu-name { --off: 0 -120px; }
+#race-center { --off: 0 -300px; }
+#globe { --off: 0 110vh; }
+@media (max-aspect-ratio: 1/1) {
+  #hud > section .title-block > *, .custom-cats { --off: -110vw 0; }
+  #hud > section :is(.card.side, #board-card, #board-name, #custom-card, #cases-card, #profile-card, .settings-cards) { --off: 0 100vh; }
+}
+@keyframes slide-in { from { translate: var(--off); } }
+@keyframes slide-away { to { translate: var(--off); } }
+#hud:not([data-waiting], .revealing) > section:not(.leaving) :is(.title-block > *, .custom-cats, .card.side, #board-card, #board-name, #custom-card, #cases-card, #profile-card, .settings-cards, .dock, .top-row, .back.round, #globe,
+  #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar), #menu-name { animation: slide-in 0.7s var(--glide) 0.18s backwards; } /* (the delay lets the old screen clear the way) */
+.title-block > :nth-child(2) { animation-delay: 0.22s !important; }
+.title-block > :nth-child(3) { animation-delay: 0.26s !important; }
+.title-block > :nth-child(4) { animation-delay: 0.3s !important; }
+.title-block > :nth-child(n + 5) { animation-delay: 0.34s !important; }
+/* The coin pill bumps with an animation of its own, so it slides in with a transition. */
+@starting-style { #coins { translate: 0 -120px; } }
+
+#hud > section.leaving { display: block; }
+#hud > section.leaving, #hud > section.leaving * { pointer-events: none !important; }
+#hud > section.leaving :is(.title-block > *, .custom-cats, .card.side, #board-card, #board-name, #custom-card, #cases-card, #profile-card, .settings-cards, .dock, .top-row, .back.round, #globe,
+  #race-left, #race-center, #race-right, #speedo),
+#cases[data-opening] :is(.title-block > *, #cases-card, .dock, .top-row, .back.round) { animation: slide-away 0.32s cubic-bezier(0.55, 0, 0.9, 0.4) both !important; animation-delay: 0s !important; pointer-events: none; }
+#race.leaving > :not(#race-left, #race-center, #race-right, #speedo), #custom.leaving #custom-preview, #profile.leaving #profile-preview { display: none !important; }
+/* The mountain's name is the same on the menu and the leaderboard, so it stays put; so does the logo. */
+#hud[data-same-title] > section:not(.leaving) .title-block > :is(.meta, .mountain) { animation: none !important; }
+#hud[data-same-title] > section.leaving .title-block > :is(.meta, .mountain) { visibility: hidden; }
+@media (min-aspect-ratio: 1/1) {
+  #hud[data-same-logo] > section:not(.leaving) .top-row { animation: none !important; }
+  #hud[data-same-logo] > section.leaving .top-row { visibility: hidden; }
+}
+/* The blue shade and the blur can't slide: they fade */
+#fade-left { animation: fade-in 0.4s ease both; }
+#hud[data-unblur] #blur, #hud[data-unfade] #fade-left { display: block; animation: fade-out 0.32s ease both; }
+/* Behind the loading screen: everything waits off the page */
+#hud[data-waiting] > :is(section, #corner) { visibility: hidden; }
+/* The welcome popup comes up from below, and drops away again */
+#welcome { animation: fade-in 0.35s ease both; }
+#welcome .card { --off: 0 100vh; animation: slide-in 0.75s var(--glide) backwards; }
+#welcome.leaving { pointer-events: none; animation: fade-out 0.32s ease both; }
+#welcome.leaving .card { animation: slide-away 0.32s cubic-bezier(0.55, 0, 0.9, 0.4) both; }
+@media (prefers-reduced-motion: reduce) {
+  #hud > section.leaving { display: none; }
+  #hud > section :is(.title-block > *, .card, .custom-cats, .settings-cards, .dock, .top-row, .back.round, #globe, #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar), #menu-name, #welcome .card { animation: none !important; }
+  #cases[data-opening] :is(.title-block, #cases-card, .dock, .top-row, .back.round) { opacity: 0; }
+  #coins { transition: none; }
+}

@@ -14,7 +14,7 @@ updated: 2026-12-12
 - **Finishes (built 2026-12-12):** Gold, Chrome, Midnight, Frost, Neon. Only from globes: 1 in 10 (`CASES.finishChance`), all five equally likely. A finish goes on the item's **trim only** (horns, brims, cuffs, rims, fur …); the main colour stays the player's choice, so any colour mixes with any finish. It unlocks on that one item; a new finish on an item you have counts as new, not a duplicate (an owned finish is a duplicate, normal refund). Works on every globe item except the Rainbow and Sunset trails (fixed colours); starters and heads can't have one.
   - Looks: `src/render/finishes.ts` (changes to the toon shader, hard-edged bands), colours in `LOOK.finishes`. Trim = every material of the item that the swatches don't paint (not the goggle strap). The six one-colour items (Puffer, Arrow, Bell, Baggy, Twin tip, Powder) get a painted band instead (`BANDS`). Trails keep their colour and get a short glint every few metres (`COSMETICS.finishGlint`).
   - Server: `owned_finishes`, `finishes`, `finish_chance()`, the roll in `open_case`; `submit_run` strips finishes you don't own.
-  - Customize: a Finish row under Colour; locked ones can be tried on. Globe screen: odds row, dots on tiles you have finishes for, cracks and rays in the finish's colour.
+  - Customize: a Finish row under Colour; locked ones are only shown (no trying on, 2026-12-12). Globe screen: odds row, dots on tiles you have finishes for, cracks and rays in the finish's colour.
 
 ## Coins and cases
 - **Shown to players as Snow Globes** (2026-12-11; code and DB still say case).

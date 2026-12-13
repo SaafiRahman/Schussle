@@ -103,6 +103,9 @@ export class SkierView {
   private readonly wearing = new Map<string, string>(); // category → item worn
   private loadout: Loadout | null = null; // wanted outfit (applied once the model has loaded)
   private ready = false;
+  private modelIn!: () => void;
+  private readonly model = new Promise<void>((r) => (this.modelIn = r));
+  private readonly swaps = new Set<Promise<void>>(); // parts on their way
   // Eased blend weights.
   private w = { tuck: 0, brake: 0, left: 0, right: 0, air: 0, crash: 0, bank: 0 };
   private last = performance.now();
@@ -145,7 +148,10 @@ export class SkierView {
       new THREE.MeshBasicMaterial({ color: LOOK.hemiGround, transparent: true, opacity: 0.35, depthWrite: false }),
     );
     if (!this.ghost) scene.add(this.shadow);
-    new GLTFLoader().load(MODEL_URL, (gltf) => this.setup(gltf.scene, gltf.animations), undefined, (e) => console.error('skier model', e));
+    new GLTFLoader().load(MODEL_URL, (gltf) => this.setup(gltf.scene, gltf.animations), undefined, (e) => {
+      console.error('skier model', e);
+      this.modelIn();
+    });
   }
 
   private setup(model: THREE.Object3D, clips: THREE.AnimationClip[]): void {
@@ -171,6 +177,13 @@ export class SkierView {
     if (this.loadout) this.wear(this.loadout);
     else this.paint();
     if (this.ghost) this.setOpacity(this.ghostOpacity); // it may have been hidden before the model loaded
+    this.modelIn();
+  }
+
+  /** Resolves once the model and the parts it wears have loaded (or failed to). */
+  async dressed(): Promise<void> {
+    await this.model;
+    while (this.swaps.size) await Promise.all(this.swaps);
   }
 
   /** Toon material (shared per material name, so cosmetics can recolour it), shadow, outline. */
@@ -197,7 +210,11 @@ export class SkierView {
   wear(loadout: Loadout): void {
     this.loadout = structuredClone(loadout);
     if (!this.ready) return;
-    for (const c of GEAR_CATEGORIES) if (this.wearing.get(c.id) !== loadout[c.id].item) void this.swap(c.id, loadout[c.id].item);
+    for (const c of GEAR_CATEGORIES) {
+      if (this.wearing.get(c.id) === loadout[c.id].item) continue;
+      const p: Promise<void> = this.swap(c.id, loadout[c.id].item).finally(() => this.swaps.delete(p));
+      this.swaps.add(p);
+    }
     this.paint();
   }
 

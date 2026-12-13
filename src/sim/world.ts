@@ -161,7 +161,13 @@ export function crossLine(l: Line, x0: number, z0: number, x1: number, z1: numbe
 
 /** Grid of polyline sample indices for fast nearest-point queries. */
 class PathIndex {
-  private readonly cells = new Map<number, number[]>();
+  private readonly cells: (number[] | undefined)[] = []; // every cell from min to max, column by column
+  private readonly rows: number;
+  // The last question and its answer: the same point is asked about several times in a row.
+  private lastX = NaN;
+  private lastZ = NaN;
+  private lastMax = NaN;
+  private last = -1;
   readonly p: Polyline;
   // Cell range that holds any samples: rings outside it are empty and skipped.
   private minCx = Infinity;
@@ -177,18 +183,21 @@ class PathIndex {
       this.maxCx = Math.max(this.maxCx, cx);
       this.minCz = Math.min(this.minCz, cz);
       this.maxCz = Math.max(this.maxCz, cz);
-      const k = this.key(cx, cz);
-      let list = this.cells.get(k);
-      if (!list) this.cells.set(k, (list = []));
-      list.push(i);
+    }
+    this.rows = this.maxCz - this.minCz + 1;
+    for (let i = 0; i < p.x.length; i++) {
+      const k = (Math.floor(p.x[i] / PATH_CELL) - this.minCx) * this.rows + Math.floor(p.z[i] / PATH_CELL) - this.minCz;
+      (this.cells[k] ??= []).push(i);
     }
   }
-  private key(cx: number, cz: number): number {
-    return (cx + 32768) * 65536 + (cz + 32768);
+  private cell(cx: number, cz: number): number[] | undefined {
+    if (cx < this.minCx || cx > this.maxCx || cz < this.minCz || cz > this.maxCz) return undefined;
+    return this.cells[(cx - this.minCx) * this.rows + cz - this.minCz];
   }
 
   /** Nearest sample index within maxDist, or -1. */
   nearestSample(x: number, z: number, maxDist: number): number {
+    if (x === this.lastX && z === this.lastZ && maxDist === this.lastMax) return this.last;
     const p = this.p;
     const cx = Math.floor(x / PATH_CELL);
     const cz = Math.floor(z / PATH_CELL);
@@ -198,7 +207,7 @@ class PathIndex {
     let best = -1;
     let bestD2 = maxDist * maxDist;
     const visit = (i: number, j: number) => {
-      const list = this.cells.get(this.key(cx + i, cz + j));
+      const list = this.cell(cx + i, cz + j);
       if (!list) return;
       for (const k of list) {
         const ddx = p.x[k] - x;
@@ -226,6 +235,10 @@ class PathIndex {
       // Anything in a further ring is at least r × cell away.
       if (best >= 0 && bestD2 <= r * PATH_CELL * (r * PATH_CELL)) break;
     }
+    this.lastX = x;
+    this.lastZ = z;
+    this.lastMax = maxDist;
+    this.last = best;
     return best;
   }
 
@@ -275,7 +288,7 @@ class PathIndex {
     const c1z = Math.floor((z + r) / PATH_CELL);
     for (let cx = c0x; cx <= c1x; cx++) {
       for (let cz = c0z; cz <= c1z; cz++) {
-        const list = this.cells.get(this.key(cx, cz));
+        const list = this.cell(cx, cz);
         if (!list) continue;
         for (const k of list) {
           const ddx = p.x[k] - x;
