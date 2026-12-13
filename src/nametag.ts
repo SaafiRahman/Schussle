@@ -1,4 +1,4 @@
-// A skier's name and title floating over their head: in replays, and over #1's ghost.
+// A skier's name and title floating over their head: in replays, and over the other skier's ghost.
 // A page element moved every frame, so it's always sharp and draws the same badge as everywhere else.
 import * as THREE from 'three';
 import { NAMETAG } from './config.ts';

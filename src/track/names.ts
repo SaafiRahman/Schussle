@@ -1,4 +1,4 @@
-// Mountain names ("Brezelhorn") and day numbers, both from the date alone, so they never change
+// Mountain names ("Brezelhorn") and short dates, both from the date alone, so they never change
 // when a track is rerolled. Names walk through every first-part × peak combination before any
 // repeats (FIRST.length × PEAK.length days), and neighbouring days share neither part.
 // Not simulation code: any math is fine here.
@@ -26,7 +26,9 @@ export function mountainName(date: string): string {
   return FIRST[i % FIRST.length] + PEAK[Math.floor(i / FIRST.length)];
 }
 
-/** "Day N" since `dayOne` (Day 1). */
-export function dayNumber(date: string, dayOne: string): number {
-  return dayIndex(date) - dayIndex(dayOne) + 1;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A day as "Dec 12". */
+export function shortDate(date: string): string {
+  const [, m, d] = date.split('-').map(Number);
+  return `${MONTHS[m - 1]} ${d}`;
 }

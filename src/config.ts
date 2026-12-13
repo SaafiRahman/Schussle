@@ -295,7 +295,7 @@ export const COACH = {
   slowTime: 5, // … until you press it, or this many seconds
 };
 
-/** Name and title floating over a skier (replays, #1's ghost). */
+/** Name and title floating over a skier (replays, the other skier's ghost). */
 export const NAMETAG = {
   height: 2.1, // metres above the snow under the skier
   fullSizeAt: 14, // metres from the camera: full size up to here, then smaller with distance
@@ -404,7 +404,7 @@ export const HUD = {
 };
 
 export const UI = {
-  dayOne: '2026-12-07', // the date shown as "Day 1" on the menu (move it to launch day if you like)
+  dayOne: '2026-12-07', // the first day: the leaderboard flips back no further than this
   // Difficulty badge: one level per pip. Mon–Sat: the day's difficulty (0…1) split into the first 5;
   // Sunday is always the 6th, CHAOS. Colour per level, green (easy) to red (expert), chaos purple.
   boardCloseTime: 0.28, // seconds the leaderboard takes to slide out when closed

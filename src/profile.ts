@@ -5,8 +5,7 @@ import * as online from './net/online.ts';
 import { CATEGORIES, cleanLoadout, defaultLoadout, trailCss, type Loadout } from './cosmetics.ts';
 import { titleTag } from './titleTag.ts';
 import { TITLES } from './titles.ts';
-import { dayNumber } from './track/names.ts';
-import { UI } from './config.ts';
+import { shortDate } from './track/names.ts';
 
 export interface ProfileHooks {
   /** Your outfit right now (your own profile shows it). */
@@ -35,7 +34,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
   let token = 0;
 
   function head(name: string, title: string | null, since: string | null): void {
-    $('profile-eyebrow').textContent = since ? `SKIER · SINCE DAY ${dayNumber(since, UI.dayOne)}` : 'SKIER';
+    $('profile-eyebrow').textContent = since ? `SKIER · SINCE ${shortDate(since).toUpperCase()}` : 'SKIER';
     const n = $('profile-name');
     n.textContent = name;
     n.classList.toggle('long', [...name].length > 9);

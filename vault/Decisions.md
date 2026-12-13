@@ -200,7 +200,7 @@ Dated log: decision, options considered, why. Newest first.
 - **Options:** weather changing handling directly (more slide, slower, wind push): rejected, it makes players relearn the feel every few days. Wind gusts kept as a possible later Sunday twist.
 
 ## 2026-12-10: UI direction "Sunny dock"; mountain names; menu first
-- **Decision:** UI follows Claude Design 9a–9d (light glass dock, Sofia Sans, no dark panels). The game opens on a menu (9a, not 9b); SKI IT runs a 3-2-1, restarts stay instant. Every day gets a mountain name from the date (`src/track/names.ts`), stored in the track file; "Day N" from `UI.dayOne`. Coins pill left out (no coins yet); Customize shown disabled.
+- **Decision:** UI follows Claude Design 9a–9d (light glass dock, Sofia Sans, no dark panels). The game opens on a menu (9a, not 9b); SKI IT runs a 3-2-1, restarts stay instant. Every day gets a mountain name from the date (`src/track/names.ts`), stored in the track file; "Day N" from `UI.dayOne` (replaced by the date, 2026-12-12). Coins pill left out (no coins yet); Customize shown disabled.
 - **Options:** 9b menu with a top-3 card (user chose 9a); names stored only in code (chose the file too, so the replay page and old tracks agree).
 
 ## 2026-12-10: Ground can't launch you faster than its slope

@@ -12,14 +12,6 @@ import { mountainName } from './track/names.ts';
 import { UI } from './config.ts';
 import { medalDot, medalFor, medalsOf } from './medals.ts';
 
-export interface TopRun {
-  name: string;
-  title?: string | null;
-  time: number;
-  inputs: number[]; // run-length encoded
-  loadout?: unknown; // what they wore (untrusted: pass through cleanLoadout)
-}
-
 export interface LeaderboardUI {
   /** True while this track is today's mountain (only today's board takes runs). */
   live(): boolean;
@@ -34,7 +26,8 @@ export interface LeaderboardUI {
   /** Your rank the last time it was looked up (before this run), or null. */
   readonly lastRank: number | null;
   board(): Promise<online.Board | null>;
-  topRun(): Promise<TopRun | null>;
+  /** Light up the Race button of the skier being raced (null = nobody picked). */
+  markRacing(name: string | null): void;
   /** The skier just ahead of a time today (see online.nextRun). */
   nextRun(time: number | null): Promise<{ run: online.NextRun | null } | null>;
   /** The run of a skier on the loaded mountain's board (null = yours). */
@@ -107,7 +100,6 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     renameInput: $<HTMLInputElement>('board-name-input'),
     renameErr: $('board-name-err'),
     renameButton: $('board-rename'),
-    ghost: $('board-ghost'),
     prev: $<HTMLButtonElement>('board-prev'),
     next: $<HTMLButtonElement>('board-next'),
   };
@@ -162,6 +154,17 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     if (document.getElementById('hud')?.dataset.mode === 'board') closesText();
   }, 1000);
 
+  let racing: string | null = null;
+  function mark(): void {
+    el.list.querySelectorAll<HTMLElement>('button.race').forEach((b) => {
+      const n = b.closest<HTMLElement>('li')!.dataset.name!;
+      const on = n === racing;
+      b.classList.toggle('on', on);
+      b.textContent = on ? 'Racing' : 'Race';
+      b.title = on ? 'Stop: back to whoever is just ahead of you' : `Race ${n}'s ghost`;
+    });
+    $('board-race-head').hidden = !el.list.querySelector('.race');
+  }
   async function render(): Promise<void> {
     closeRename();
     const mine = ++token;
@@ -184,7 +187,6 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     if (!board) {
       el.list.innerHTML = `<li class="msg">Couldn't reach the leaderboard. Your best is posted when it's back.</li>`;
       el.total.textContent = '–';
-      el.ghost.hidden = true;
       return;
     }
     total = board.me.total;
@@ -193,13 +195,13 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     const first = board.rows[0]?.time;
     const row = (r: { rank: number; name: string; title?: string | null; time: number; me: boolean }) =>
       `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name">${esc(r.name)}${titleTag(r.title)}${r.me ? '<small>YOU</small>' : ''}</span>` +
-      `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}</span><button type="button" class="watch" title="Watch this run" aria-label="Watch ${r.me ? 'your' : `${esc(r.name)}'s`} run">${PLAY}</button></li>`;
+      `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}</span>${here !== track ? '' : r.me ? '<span class="race"></span>' : '<button type="button" class="race"></button>'}<button type="button" class="watch" title="Watch this run" aria-label="Watch ${r.me ? 'your' : `${esc(r.name)}'s`} run">${PLAY}</button></li>`;
     let html = board.rows.map(row).join('');
     const me = board.me;
     if (me.rank !== null && me.time !== null && !board.rows.some((r) => r.me)) html += row({ rank: me.rank, name: n || 'You', time: me.time, me: true });
     el.list.innerHTML = html || `<li class="msg">${open(here.date) ? 'No runs yet today. Be the first!' : 'Nobody posted a run that day.'}</li>`;
     el.count.textContent = board.rows.length ? `Showing 1–${board.rows.length} of ${total} · top 100 kept` : '';
-    el.ghost.hidden = here !== track || board.rows.length === 0 || (board.rows[0].me && board.rows.length === 1);
+    mark();
     el.list.querySelector('.me')?.scrollIntoView({ block: 'nearest' });
   }
 
@@ -282,7 +284,10 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
       return lastRank;
     },
     board: () => online.fetchBoard(day, trackKey),
-    topRun: () => online.topRun(day, trackKey),
+    markRacing(n) {
+      racing = n;
+      mark();
+    },
     nextRun: (time) => online.nextRun(day, trackKey, time),
     watchRun: (n) => online.watchRun(day, trackKey, n),
     render() {
