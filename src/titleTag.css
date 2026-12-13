@@ -23,6 +23,7 @@
 @keyframes tt-flow { to { background-position: 200% 0; } }
 
 /* Epic */
+.tt.t-snow_bunny { --p: linear-gradient(180deg, #ffe3ee, #ffbdd6); --i: #8a2a55; --e: rgba(138, 42, 85, 0.25); }
 .tt.t-veteran { --p: linear-gradient(180deg, #1f7a5c, #0c3d3a); --i: #ffe9a8; --e: #d9b75a; }
 .tt.t-podium_regular { --p: linear-gradient(90deg, #ffc21a 33.3%, #c9d2e0 33.3% 66.6%, #d98a52 66.6%) bottom / 100% 0.2em no-repeat, linear-gradient(180deg, #7a3fd0, #46208a); }
 .tt.t-cartographer { --p: repeating-radial-gradient(ellipse at 78% 120%, transparent 0 0.24em, rgba(122, 74, 24, 0.22) 0.24em 0.3em), linear-gradient(180deg, #f8e6b8, #e2bf7c); --i: #5d3510; --e: #a8753a; --g: rgba(122, 74, 24, 0.35); }

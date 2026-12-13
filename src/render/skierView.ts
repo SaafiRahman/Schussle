@@ -5,7 +5,8 @@
 // between them from the skiing state. Materials are swapped for our toon look + outline. Render-only.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { GHOST, SKIER_POSE, VISUAL } from '../config.ts';
+import { CRASH, CRASH_LOOK, GHOST, SIM, SKIER_POSE, VISUAL } from '../config.ts';
+import type { SkierState } from '../sim/skier.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
 import { isTrim, markBand, setFinish, type FinishTint } from './finishes.ts';
 import { GEAR_CATEGORIES, takesFinish, type FinishId, type Loadout } from '../cosmetics.ts';
@@ -48,12 +49,50 @@ const FORWARD = new THREE.Vector3(0, 0, 1);
 const BANK_SIGN = 1; // flips the bank direction if the model's forward axis is reversed
 const AIR_LIFT = 0.55; // the Air pose was authored lifted off the snow; the sim already does that
 
+/**
+ * Lying in the snow after a crash: flat on your belly, arms thrown out ahead, knees bent and the
+ * ski tips resting on the snow behind. Where each bone points: [along the bone, its front], in the
+ * model's space (+z ahead, +y up, +x the skier's left). Right-side bones mirror the left.
+ */
+const BELLY: Record<string, [[number, number, number], [number, number, number]]> = {
+  pelvis: [[0, 0.05, 1], [0, -1, 0.05]],
+  neck: [[0, 0.34, 1], [0, -1, 0.34]],
+  shoulder_L: [[0.75, -0.1, 0.65], [0, 1, 0]],
+  elbow_L: [[0.3, -0.12, 0.95], [0, 1, 0]],
+  hand_L: [[1, -0.06, 0.12], [0, 1, 0]],
+  hip_L: [[0.2, -0.03, -1], [0, 1, 0]],
+  knee_L: [[0.1, 0.75, -0.7], [0, 0.7, 0.75]],
+  ankle_L: [[0.16, -0.5, -0.86], [0, -0.86, 0.5]],
+  knee_R: [[-0.16, 0.95, -0.4], [0, 0.4, 0.95]],
+  ankle_R: [[-0.3, -0.3, -0.95], [0, -0.95, 0.3]],
+};
+
 /** A material's own colour (the classic pole shafts take theirs from the config). */
 export const modelled = (m: THREE.MeshStandardMaterial): number => (m.name === 'pole_shaft' ? SKIER_POSE.poleShaftColor : m.color.getHex());
 
+/** Where a crash is at, for drawing. */
+export interface Crash {
+  t: number; // seconds since the hit
+  up: boolean; // getting back up (you have control again)
+  upT: number; // … how far, 0 … 1
+  heading: number; // where you were pointing
+  dx: number; // which way you were thrown (world)
+  dz: number;
+}
+
+/** The crash to draw for a sim state, `a` of the way to the next tick (null = none). */
+export function crashOf(s: SkierState, a: number): Crash | null {
+  if (s.crashTick < 0 || s.falling > 0) return null;
+  const t = Math.max(0, (s.tick - s.crashTick - 1 + a) / SIM.tickRate);
+  const upT = (t - CRASH.tumbleTime) / CRASH_LOOK.upTime;
+  if (upT >= 1) return null;
+  return { t, up: s.tumble === 0, upT: Math.max(0, upT), heading: s.crashHeading, dx: s.crashX, dz: s.crashZ };
+}
+
 export class SkierView {
   readonly root = new THREE.Group(); // on the snow, yawed to the heading
-  private readonly spin = new THREE.Group(); // crash cartwheel
+  private readonly spin = new THREE.Group(); // leaning into turns, and thrown over in a crash
+  private stars: THREE.Group | null = null; // dizzy stars, made at the first crash
   private readonly shadow: THREE.Mesh;
   private bones: THREE.Object3D[] = [];
   private poses = new Map<PoseName, Pose>();
@@ -69,6 +108,12 @@ export class SkierView {
   private last = performance.now();
   private handL: THREE.Object3D | null = null;
   private handR: THREE.Object3D | null = null;
+  private readonly axis = new THREE.Vector3();
+  private readonly axis2 = new THREE.Vector3();
+  private neck: THREE.Object3D | null = null;
+  private pelvis: THREE.Object3D | null = null;
+  private knees: THREE.Object3D[] = [];
+  private kick = 0; // crash: how far the shins whip up as you hit the snow (radians)
   private readonly tq1 = new THREE.Quaternion();
   private readonly tq2 = new THREE.Quaternion();
   private readonly tq3 = new THREE.Quaternion();
@@ -251,9 +296,41 @@ export class SkierView {
       }
       this.poses.set(clip.name as PoseName, pose);
     }
+    const ski = this.poses.get('Ski');
+    if (ski) this.poses.set('Crash', this.bellyPose(ski)); // (the model's own Crash pose balances on its head)
     this.spin.add(model);
+    this.neck = this.bones.find((b) => b.name === 'neck') ?? null;
+    this.pelvis = this.bones.find((b) => b.name === 'pelvis') ?? null;
+    this.knees = this.bones.filter((b) => b.name.startsWith('knee_'));
     this.handL = this.bones.find((b) => b.name === 'hand_L') ?? null;
     this.handR = this.bones.find((b) => b.name === 'hand_R') ?? null;
+  }
+
+  /** BELLY as bone rotations (same bone lengths as `base`). */
+  private bellyPose(base: Pose): Pose {
+    const pose: Pose = new Map();
+    const world = new Map<string, THREE.Quaternion>();
+    const m = new THREE.Matrix4();
+    for (const b of this.bones) { // parents come before their children
+      const own = BELLY[b.name];
+      const aim = own ?? BELLY[b.name.replace(/_R$/, '_L')];
+      const s = base.get(b.name)!;
+      const parent = world.get(b.parent!.name) ?? new THREE.Quaternion();
+      if (!aim) {
+        pose.set(b.name, { p: s.p.clone(), q: s.q.clone() });
+        world.set(b.name, parent.clone().multiply(s.q));
+        continue;
+      }
+      const mirror = own ? 1 : -1;
+      const y = new THREE.Vector3(aim[0][0] * mirror, aim[0][1], aim[0][2]).normalize();
+      const x = new THREE.Vector3(aim[1][0] * mirror, aim[1][1], aim[1][2]).cross(y).multiplyScalar(-1).normalize();
+      const z = new THREE.Vector3().crossVectors(x, y);
+      const q = new THREE.Quaternion().setFromRotationMatrix(m.makeBasis(x, y, z));
+      world.set(b.name, q);
+      pose.set(b.name, { p: s.p.clone(), q: parent.clone().invert().multiply(q) });
+    }
+    pose.get('pelvis')?.p.set(0, CRASH_LOOK.bellyHeight, -CRASH_LOOK.bellyBack);
+    return pose;
   }
 
   /** Blend the bones: start from Ski, then lean towards each active pose by its weight. */
@@ -316,12 +393,12 @@ export class SkierView {
   }
 
   /**
-   * groundY: snow height under the skier (for the shadow). tumble: 0…1 progress of a crash
-   * tumble (0 = upright). steer: −1…1, positive = turning right.
+   * groundY: snow height under the skier (for the shadow). crash: see crashOf (null = upright).
+   * steer: −1…1, positive = turning right.
    */
   update(
     x: number, y: number, z: number, groundY: number, heading: number, steer: number, speed: number,
-    tuck: boolean, carve: boolean, airborne: boolean, tumble: number, blink: boolean,
+    tuck: boolean, carve: boolean, airborne: boolean, crash: Crash | null, blink: boolean,
   ): void {
     const now = performance.now();
     const dt = Math.min((now - this.last) / 1000, 0.1);
@@ -340,12 +417,12 @@ export class SkierView {
       this.pitch += (pitch * SKIER_POSE.slopeTilt - this.pitch) * ks;
       this.roll += (roll * SKIER_POSE.slopeTilt - this.roll) * ks;
     }
-    this.root.rotation.x = tumble > 0 ? 0 : this.pitch;
-    this.root.rotation.z = tumble > 0 ? 0 : this.roll;
+    this.root.rotation.x = this.pitch;
+    this.root.rotation.z = this.roll;
 
     // Target weights from the skiing state.
     const speedT = Math.min(speed / VISUAL.leanFullSpeed, 1);
-    const crashing = tumble > 0;
+    const crashing = crash !== null && !crash.up;
     // Turn amount 0 … 1: how hard you steer, building with speed; much less in the air.
     const lowT = SKIER_POSE.turnLowSpeed;
     const turnAmt = Math.min(1, Math.abs(steer) * (lowT + (1 - lowT) * speedT) * (airborne ? 0.3 : 1));
@@ -362,20 +439,91 @@ export class SkierView {
     };
     const k = 1 - Math.exp(-dt * SKIER_POSE.blendRate);
     for (const key of ['tuck', 'brake', 'left', 'right', 'air', 'crash', 'bank'] as const) this.w[key] += (target[key] - this.w[key]) * k;
-    this.applyPose();
-
-    if (crashing) {
-      // Cartoon cartwheel: two full rolls while sliding.
-      this.spin.rotation.z = tumble * Math.PI * 4;
-      this.spin.position.y = Math.sin(tumble * Math.PI) * 0.6;
-    } else {
+    this.spin.scale.set(1, 1, 1);
+    if (this.stars) this.stars.visible = false;
+    if (crash) this.knockedDown(crash, heading, now);
+    else {
+      this.spin.rotation.x = this.spin.rotation.y = 0;
       this.spin.rotation.z = this.w.bank * BANK_SIGN; // tilt onto the edges, pivoting at the feet
       this.spin.position.y = 0;
     }
+    this.applyPose();
+    if (crash && this.kick) for (const b of this.knees) b.rotateX(-this.kick);
     this.root.visible = !blink;
     const h = Math.max(0, y - groundY);
     this.shadow.position.set(x, groundY + 0.03, z);
     this.shadow.rotation.set(this.pitch, heading, this.roll, 'YXZ');
     this.shadow.scale.setScalar(1 / (1 + h * 0.3));
+  }
+
+  /** The crash: squash against the obstacle, flat on your belly, a bounce on the snow, dizzy
+   * stars, then spring back up. All from the time since the hit, so replays can scrub through it. */
+  private knockedDown(c: Crash, heading: number, now: number): void {
+    const L = CRASH_LOOK;
+    const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+    const bump = (from: number, len: number) => Math.sin(Math.PI * clamp01((c.t - from) / len)); // 0 → 1 → 0
+    let tip: number; // 0 = standing, 1 = on the snow
+    let lift: number;
+    let squash: number;
+    if (!c.up) {
+      const f = clamp01(c.t / L.fallTime);
+      tip = f * f * (3 - 2 * f) - 0.09 * bump(L.fallTime, L.bounceTime); // the bounce rocks you up a touch
+      lift = L.fallHop * bump(0, L.fallTime) + L.bounceHop * bump(L.fallTime, L.bounceTime);
+      squash = L.squash * (bump(0, 0.12) + 0.7 * bump(L.fallTime - 0.03, 0.14));
+    } else {
+      const f = clamp01(c.upT);
+      tip = 1 - (1 - (1 - f) ** 3) * (1 + 0.16 * Math.sin(Math.PI * f)); // a little past upright, and back
+      lift = L.upHop * Math.sin(Math.PI * Math.min(1, f * 1.15));
+      squash = L.squash * (f < 0.25 ? 0.5 * Math.sin((Math.PI * f) / 0.25) : f > 0.8 ? 0.5 * Math.sin((Math.PI * (f - 0.8)) / 0.2) : 0);
+    }
+    // The belly pose does the falling; the body only turns, so your head lands beside what you hit
+    // instead of in it (side: where the obstacle is, 0 = dead ahead, + = to your left).
+    this.w.crash = clamp01(tip);
+    const sh = Math.sin(c.heading), ch = Math.cos(c.heading);
+    const side = Math.atan2(-(c.dx * ch - c.dz * sh), -(c.dx * sh + c.dz * ch));
+    const aside = (side > 0 ? -1 : 1) * Math.max(0, Math.cos(side)) * THREE.MathUtils.degToRad(L.turnAside);
+    const turn = c.heading - heading; // while you get up, you turn to where you're going
+    const yaw = aside * clamp01(tip) + Math.atan2(Math.sin(turn), Math.cos(turn)) * (c.up ? (1 - clamp01(c.upT)) ** 2 : 1);
+    this.spin.rotation.set(0, yaw, 0);
+    this.kick = c.up ? 0 : THREE.MathUtils.degToRad(L.legKick) * bump(L.fallTime * 0.75, L.bounceTime * 1.7); // legs whip up as you slam down
+    this.spin.position.y = lift;
+    this.spin.scale.set(1 + squash * 0.5, 1 - squash, 1 + squash * 0.5);
+    // Stars round the head.
+    if (!c.up && c.t > L.fallTime * 0.8) {
+      const st = (this.stars ??= this.makeStars());
+      st.visible = true;
+      // Over the head, wherever the pose has put it.
+      if (this.neck && this.pelvis) {
+        this.spin.updateWorldMatrix(true, true);
+        this.neck.getWorldPosition(this.axis);
+        this.pelvis.getWorldPosition(this.axis2);
+        this.axis.lerp(this.axis2, -0.45); // on past the neck: the middle of the head
+        this.root.worldToLocal(this.axis);
+        st.position.set(this.axis.x, Math.max(this.axis.y, 0.1) + 0.42, this.axis.z);
+      }
+      st.rotation.y = now / 190;
+      st.scale.setScalar(clamp01((c.t - L.fallTime * 0.8) / 0.12));
+      for (const s of st.children) s.rotation.y = -now / 190 * 2;
+    }
+  }
+
+  private makeStars(): THREE.Group {
+    const shape = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.055 : 0.13;
+      if (i === 0) shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    const geo = new THREE.ShapeGeometry(shape);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffc21a, side: THREE.DoubleSide });
+    const g = new THREE.Group();
+    for (let i = 0; i < CRASH_LOOK.stars; i++) {
+      const a = (i / CRASH_LOOK.stars) * Math.PI * 2;
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(Math.cos(a) * 0.42, 0.06 * (i % 2 ? 1 : -1), Math.sin(a) * 0.42);
+      g.add(m);
+    }
+    this.root.add(g);
+    return g;
   }
 }

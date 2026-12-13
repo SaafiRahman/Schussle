@@ -34,7 +34,7 @@ updated: 2026-12-10
 | Tuck top speed | ~30% faster |
 | Restart to skiing | < 0.5 s |
 | Missed gate | every gate is mandatory (0.75 m of hidden grace beyond each pole, `GATES.grace`): a miss doesn't move you, it voids the run (red banner). **Backspace / ⚑** = back to the last gate passed (clock keeps running), which clears the void. A void finish shows VOID and saves nothing. The next gate has bigger flags and a yellow arrow over it (red when void) |
-| Tree/rock crash | Cartoon tumble, ~1 s lost, pop up facing downhill |
+| Tree/rock crash | Flat on your belly in the snow, ~1 s lost, pop up facing downhill. Under 25 km/h: no crash, you slide round it |
 
 ## Game feel
 Built 2026-12-10 (awaiting playtest): snow spray from the ski tails to the outside of the turn (carve, skid, steering, powder; bursts on landings/crashes); camera shake on real jump landings (≥ 0.3 s air, impact ≥ 5 m/s) and crashes; procedural wind + ski hiss + one-shot sounds; 3-2-1-GO on the first run only (restarts flash GO); personal best saved locally with green/red split gaps; portrait layout with wider FOV.

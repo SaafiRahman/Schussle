@@ -20,6 +20,7 @@ updated: 2026-12-12
 - **Shown to players as Snow Globes** (2026-12-11; code and DB still say case).
 - **Cases built 2026-12-11:** the shop = cases only (no direct buying yet). Pool = every item except the starter outfit; 150 coins; odds 60/30/9/1 (common/rare/epic/legendary), refunds 30/60/120/300, pity 10. Tune `CASES` in config.ts, then `npm run shop:sql` and paste `supabase/shop.sql`. Needs many more skins.
 - **Built 2026-12-11 (server-paid):** first run of the day 50, bronze/silver/gold 20/30/50, streak 10 × days (2–7), podium 200/120/80 (5+ skiers), top 10 % 30 (10+). Tune in `coin_amount()` in `supabase/schema.sql`. Coins need a display name.
+- **Daily quests (2026-12-12):** 10 / 20 / 30 coins, all three = a free snow globe. The bunny hill gives one free globe, once. Free globes are earned only.
 - Coins are **earned only, never bought**: biggest chunk for the first run of the day, small amount per run, streak bonuses, top 10% and podium bonuses.
 - Cases cost earned coins only. **Real money never buys a spin, coins or anything random.** Real money only buys specific known items (premium outfits, trail packs, supporter bundle). Reason: paid loot boxes are restricted in many places and can force a 16+ rating.
 - No cash trading or marketplace.

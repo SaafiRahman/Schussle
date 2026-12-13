@@ -6,6 +6,7 @@ import { TITLES, type Title, type TitleStat } from './titles.ts';
 
 /** Emblems, 24×24, by what the title is for … */
 const STAT_ICON: Record<TitleStat, string> = {
+  bunny: 'M8 1c2 0 3 4 3.2 7.5h1.6C13 5 14 1 16 1c2.4 0 2.6 5.5 1 9a6.8 6.8 0 1 1-10 0C5.4 6.5 5.6 1 8 1zM9.5 13.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM14.5 13.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z',
   days: 'M1 20 9 6l4 7 2.5-4L23 20z',
   streak: 'M12 1c1 4 7 7 7 13a7 7 0 0 1-14 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 3-5 2-10z',
   golds: 'M6 1h4l2 4 2-4h4l-3.6 7.6a7 7 0 1 1-4.8 0z',

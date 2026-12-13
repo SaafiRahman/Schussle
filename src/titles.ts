@@ -6,12 +6,13 @@ import * as online from './net/online.ts';
 import type { RunStats } from './sim/runStats.ts';
 
 /** A stat the server counts (see title_stats in schema.sql). */
-export type TitleStat = 'days' | 'streak' | 'golds' | 'top10' | 'podiums' | 'wins' | 'epics' | 'skins'
+export type TitleStat = 'bunny' | 'days' | 'streak' | 'golds' | 'top10' | 'podiums' | 'wins' | 'epics' | 'skins'
   | 'runs' | 'clean' | 'nobrake' | 'air' | 'airtotal' | 'speed' | 'crashes' | 'falls' | 'shortcuts';
 /** rarity: how hard it is to earn; sets how it looks (titleTag.ts). */
 export interface Title { id: string; name: string; rarity: Rarity; coins: number; stat: TitleStat; goal: number; how: string } // coins: paid once, when earned
 
 const STAT_UNIT: Record<TitleStat, [string, string]> = {
+  bunny: ['bunny hill', 'bunny hills'],
   days: ['day skied', 'days skied'],
   streak: ['day in a row', 'days in a row'],
   golds: ['gold medal', 'gold medals'],
@@ -36,6 +37,7 @@ export const statValue = (stat: TitleStat, n: number): string => (stat === 'air'
 
 /** Easiest first within each kind. */
 export const TITLES: Title[] = [
+  { id: 'snow_bunny', name: 'Snow Bunny', rarity: 'common', coins: 0, stat: 'bunny', goal: 1, how: 'Finish the bunny hill (in Settings)' },
   { id: 'rookie', name: 'Rookie', rarity: 'common', coins: 25, stat: 'days', goal: 1, how: 'Post a run on the leaderboard' },
   { id: 'regular', name: 'Regular', rarity: 'common', coins: 50, stat: 'days', goal: 7, how: 'Ski on 7 different days' },
   { id: 'veteran', name: 'Veteran', rarity: 'epic', coins: 150, stat: 'days', goal: 30, how: 'Ski on 30 different days' },

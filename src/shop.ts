@@ -9,6 +9,8 @@ export interface Shop {
   readonly owned: ReadonlySet<string>;
   /** Cases opened since the last epic or better. */
   readonly pity: number;
+  /** Globes you can open without paying. */
+  free: number;
   /** Ask the server what you own. True if it answered. */
   load(): Promise<boolean>;
   /** Open a case: null = couldn't reach the server. */
@@ -18,6 +20,7 @@ export interface Shop {
 export function setupShop(): Shop {
   const owned = new Set<string>();
   let pity = 0;
+  let free = 0;
   try {
     for (const k of JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown[]) if (typeof k === 'string') owned.add(k);
   } catch {
@@ -35,12 +38,19 @@ export function setupShop(): Shop {
     get pity() {
       return pity;
     },
+    get free() {
+      return free;
+    },
+    set free(n) {
+      free = n;
+    },
     async load() {
       const r = await online.myShop();
       if (!r || !Array.isArray(r.items)) return false;
       owned.clear();
       for (const k of [...r.items, ...(r.finishes ?? [])]) if (typeof k === 'string') owned.add(k);
       pity = r.pity ?? 0;
+      free = r.free ?? 0;
       save();
       return true;
     },
@@ -50,6 +60,7 @@ export function setupShop(): Shop {
         owned.add(r.item);
         if (r.finish) owned.add(`${r.item}:${r.finish}`);
         pity = r.pity;
+        free = r.free ?? 0;
         save();
       }
       return r;

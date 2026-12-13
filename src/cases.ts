@@ -96,10 +96,10 @@ export function setupCases(h: CasesHooks): CasesUI {
     const bal = h.balance();
     if (bal !== null) account = 'ok';
     const cta = $('cases-open') as HTMLButtonElement;
-    const short = bal === null ? 0 : CASES.price - bal;
+    const short = bal === null || shop.free > 0 ? 0 : CASES.price - bal;
     cta.disabled = spinning || bal === null || short > 0;
     cta.innerHTML = bal !== null
-      ? short > 0 ? `<span>${fmt(short)} MORE COINS</span>` : `<span>SHAKE</span><kbd class="price">${COIN}${CASES.price}</kbd>`
+      ? short > 0 ? `<span>${fmt(short)} MORE COINS</span>` : `<span>SHAKE</span><kbd class="price">${shop.free > 0 ? 'FREE' : COIN + CASES.price}</kbd>`
       : `<span>${account === 'name' ? 'PICK A NAME FIRST' : account === 'offline' ? 'OFFLINE' : 'LOADING…'}</span>`;
     $('cases-note').textContent = note || (account === 'name' ? 'Coins live on your leaderboard name: pick one on the leaderboard.'
       : account === 'offline' ? "Can't reach the server right now." : 'Every skin comes from a snow globe. Duplicates turn back into coins.');
@@ -168,7 +168,7 @@ export function setupCases(h: CasesHooks): CasesUI {
     const r = won.item.rarity;
     sound.medal(fin || r === 'epic' || r === 'legendary' ? 'gold' : r === 'rare' ? 'silver' : 'bronze');
     if (dup) h.setBalance(coins);
-    const again = (h.balance() ?? 0) >= CASES.price;
+    const again = shop.free > 0 || (h.balance() ?? 0) >= CASES.price;
     prize.className = `case-prize ${r}${fin ? ' has-finish' : ''}`;
     if (fin) prize.style.setProperty('--rc', hex(fin.glow)); // the glow behind it
     else prize.style.removeProperty('--rc');
@@ -179,7 +179,7 @@ export function setupCases(h: CasesHooks): CasesUI {
       `<b class="prize-name">${esc(fin ? `${fin.name} ${won.item.name}` : won.item.name)}</b><div class="prize-rarity">${r} · ${esc(won.cat.name)}</div>` +
       (dup ? `<div class="prize-dup"><span>DUPLICATE</span><em>+<b data-refund="${refund}">0</b>${COIN} back</em></div>` : `<div class="prize-new">${fin ? (had ? 'NEW FINISH!' : 'NEW, WITH A FINISH!') : 'NEW!'}</div>`) +
       `<div class="prize-actions">${dup ? '' : '<button type="button" data-a="equip" class="cta-small">Equip</button>'}` +
-      `<button type="button" data-a="again" class="again" ${again ? '' : 'disabled'}>Shake another ${COIN}${CASES.price}</button>` +
+      `<button type="button" data-a="again" class="again" ${again ? '' : 'disabled'}>Shake another ${shop.free > 0 ? '· free' : COIN + CASES.price}</button>` +
       `<button type="button" data-a="done">Done <small class="keys">Space</small></button></div>`;
     fillThumbs(prize);
     prize.hidden = false;

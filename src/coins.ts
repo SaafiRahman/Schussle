@@ -16,6 +16,7 @@ const shortDay = (d?: string) => {
 
 /** What a reward was for, in a few words. */
 export function rewardLabel(r: Reward): string {
+  if (r.label) return r.label;
   switch (r.reason) {
     case 'first': return 'First run today';
     case 'streak': return `${r.days ?? 2}-day streak`;
@@ -62,7 +63,8 @@ export interface CoinsUI {
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const ease = (k: number) => k * k * (3 - 2 * k);
 
-export function setupCoins(sound: Sound, busy: () => boolean = () => false): CoinsUI {
+/** onChange: the real balance changed. */
+export function setupCoins(sound: Sound, busy: () => boolean = () => false, onChange: () => void = () => {}): CoinsUI {
   const pill = document.getElementById('coins')!;
   const num = document.getElementById('coins-n')!;
   const icon = pill.querySelector<HTMLElement>('.coin')!;
@@ -126,6 +128,7 @@ export function setupCoins(sound: Sound, busy: () => boolean = () => false): Coi
   function play(rewards: Reward[], balance: number | null | undefined, host: HTMLElement): void {
     const total = rewards.reduce((n, r) => n + r.amount, 0);
     target = balance ?? (shown ?? 0) + total;
+    onChange();
     // Count up from what was there before these rewards.
     show(Math.max(0, shown === null || shown >= target ? target - total : shown));
     host.insertAdjacentHTML('beforeend', rewardChips(rewards));
@@ -163,6 +166,7 @@ export function setupCoins(sound: Sound, busy: () => boolean = () => false): Coi
       if (c === null || c === undefined) return;
       target = c;
       show(c);
+      onChange();
     },
     celebrate(rewards, balance, host) {
       if (!rewards.length) return this.setBalance(balance);

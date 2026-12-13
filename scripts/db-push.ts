@@ -1,5 +1,5 @@
 // Push the database setup to Supabase, so nothing has to be pasted into the SQL Editor by hand.
-// Regenerates supabase/shop.sql and supabase/medals.sql from the code and track files, then runs
+// Regenerates supabase/shop.sql, medals.sql and quests.sql from the code and track files, then runs
 // every SQL file that changed since the last push (all of them are safe to run again).
 //
 // Needs a Supabase personal access token (supabase.com → Account → Access Tokens) in .env.local:
@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
-const FILES = ['supabase/schema.sql', 'supabase/shop.sql', 'supabase/medals.sql']; // in this order
+const FILES = ['supabase/schema.sql', 'supabase/shop.sql', 'supabase/medals.sql', 'supabase/quests.sql']; // in this order
 const STATE = 'supabase/.pushed.local'; // hashes of what was last pushed (git-ignored)
 
 function token(): string | undefined {
@@ -40,6 +40,7 @@ const node = (script: string) =>
   execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', script], { stdio: 'inherit' });
 node('scripts/shop-sql.ts');
 node('scripts/medals-sql.ts');
+node('scripts/quests-sql.ts');
 
 const all = process.argv.includes('--all');
 const pushed: Record<string, string> = existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : {};

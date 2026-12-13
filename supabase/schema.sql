@@ -73,6 +73,9 @@ create table if not exists public.case_odds (
 alter table public.case_items add column if not exists takes_finish boolean not null default true; -- false: its colours are fixed (Rainbow)
 create table if not exists public.finishes (id text primary key);
 alter table public.profiles add column if not exists pity int not null default 0; -- cases since the last epic or better
+-- The bunny hill (tutorial): finishing it once gives the Snow Bunny title and a free globe.
+alter table public.profiles add column if not exists bunny_at timestamptz; -- when they collected it (null = not yet)
+alter table public.profiles add column if not exists free_globes int not null default 0; -- globes to open without paying
 create table if not exists public.case_log (
   id bigint generated always as identity primary key,
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -112,6 +115,15 @@ create table if not exists public.run_stats (
   primary key (user_id, run_id)
 );
 create index if not exists run_stats_user_day on public.run_stats (user_id, day);
+-- Daily quests: three per day (slot 1 easy … 3 hard), from supabase/quests.sql (npm run quests:sql).
+create table if not exists public.quests (
+  day date not null,
+  slot int not null,
+  stat text not null,               -- a key of day_stats()
+  goal int not null,
+  coins int not null,
+  primary key (day, slot)
+);
 create table if not exists public.owned_items (
   user_id uuid not null references public.profiles (id) on delete cascade,
   item text not null,
@@ -140,7 +152,8 @@ alter table public.owned_finishes enable row level security;
 alter table public.finishes enable row level security;
 alter table public.titles enable row level security;
 alter table public.run_stats enable row level security;
-revoke all on public.profiles, public.runs, public.coin_log, public.day_medals, public.case_items, public.case_odds,
+alter table public.quests enable row level security;
+revoke all on public.quests, public.profiles, public.runs, public.coin_log, public.day_medals, public.case_items, public.case_odds,
   public.case_log, public.owned_items, public.owned_finishes, public.finishes, public.titles, public.run_stats from anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
@@ -487,6 +500,7 @@ declare
   bal int;
   pit int;
   cost int := case_price();
+  free int;
   tier text;
   pick text;
   can_finish boolean;
@@ -497,8 +511,9 @@ declare
   logid bigint;
 begin
   if uid is null then raise exception 'not signed in'; end if;
-  select coins, pity into bal, pit from profiles where id = uid for update; -- one case at a time per player
+  select coins, pity, free_globes into bal, pit, free from profiles where id = uid for update; -- one case at a time per player
   if not found then return json_build_object('ok', false, 'error', 'name', 'coins', null); end if;
+  if free > 0 then cost := 0; end if; -- a free one goes first
   if bal < cost then return json_build_object('ok', false, 'error', 'coins', 'coins', bal); end if;
 
   -- Rarity: weighted among rarities that have items; when pity is due, only epic or better.
@@ -528,21 +543,44 @@ begin
     if fin is not null then insert into owned_finishes (user_id, item, finish) values (uid, pick, fin); end if;
   end if;
   update profiles set coins = coins - cost + coalesce(back, 0),
-    pity = case when tier in ('epic', 'legendary') then 0 else pity + 1 end
-    where id = uid returning coins, pity into bal, pit;
+    pity = case when tier in ('epic', 'legendary') then 0 else pity + 1 end,
+    free_globes = greatest(free_globes - 1, 0)
+    where id = uid returning coins, pity, free_globes into bal, pit, free;
   insert into case_log (user_id, item, rarity, duplicate, finish) values (uid, pick, tier, dup, fin) returning id into logid;
   insert into coin_log (user_id, day, reason, amount) values (uid, today_et(), 'case ' || logid, coalesce(back, 0) - cost);
-  return json_build_object('ok', true, 'item', pick, 'rarity', tier, 'finish', fin, 'had', had, 'duplicate', dup, 'refund', coalesce(back, 0), 'coins', bal, 'pity', pit);
+  return json_build_object('ok', true, 'item', pick, 'rarity', tier, 'finish', fin, 'had', had, 'duplicate', dup, 'refund', coalesce(back, 0), 'coins', bal, 'pity', pit, 'free', free);
 end
 $$;
 
--- What you own from cases (starter items aren't listed: everyone has them) and your pity count.
+-- The bunny hill's reward, once per player: the Snow Bunny title (worn right away if they show none)
+-- and a free globe. The game says they finished it; nothing is raced there, so that's trusted.
+-- {ok, fresh (just given), free (globes waiting)} or {ok: false, error: 'name'}.
+create or replace function public.claim_bunny() returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  given boolean;
+  free int;
+begin
+  if uid is null then raise exception 'not signed in'; end if;
+  update profiles set bunny_at = now(), free_globes = free_globes + 1,
+    title = coalesce(title, (select id from titles where id = 'snow_bunny'))
+    where id = uid and bunny_at is null;
+  given := found;
+  select free_globes into free from profiles where id = uid;
+  if not found then return json_build_object('ok', false, 'error', 'name'); end if;
+  return json_build_object('ok', true, 'fresh', given, 'free', free);
+end
+$$;
+
+-- What you own from cases (starter items aren't listed: everyone has them), your pity count and free globes.
 create or replace function public.my_shop() returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object(
     'items', coalesce((select json_agg(item order by item) from owned_items where user_id = auth.uid()), '[]'::json),
     'finishes', coalesce((select json_agg(item || ':' || finish order by item, finish) from owned_finishes where user_id = auth.uid()), '[]'::json),
-    'pity', (select pity from profiles where id = auth.uid()))
+    'pity', (select pity from profiles where id = auth.uid()),
+    'free', (select free_globes from profiles where id = auth.uid()))
 $$;
 
 -- What a player has done, for titles: days skied, longest daily streak, gold medals (days where the
@@ -554,6 +592,7 @@ language sql stable security definer set search_path = public as $$
   g as (select day - (row_number() over (order by day))::int as grp from d),
   s as (select count(*) as len from g group by grp)
   select jsonb_build_object(
+    'bunny', (select count(*) from profiles where id = uid and bunny_at is not null),
     'days', (select count(*) from d),
     'streak', coalesce((select max(len) from s), 0),
     'golds', (select count(*) from runs r join day_medals m on m.day = r.day and m.track = r.track where r.user_id = uid and r.time <= m.gold),
@@ -678,6 +717,72 @@ begin
 end
 $$;
 
+-- What a player did on one day, for the daily quests. (medal: 1 bronze, 2 silver, 3 gold.)
+create or replace function public.day_stats(uid uuid, p_day date) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'runs', count(*) filter (where finished),
+    'clean', count(*) filter (where finished and crashes = 0 and falls = 0 and respawns = 0),
+    'nobrake', count(*) filter (where finished and not braked),
+    'air', coalesce(floor(max(longest_air) * 10 + 0.001), 0)::int,  -- tenths of a second
+    'airtotal', coalesce(floor(sum(total_air)), 0)::int,
+    'speed', coalesce(floor(max(top_speed) * 3.6), 0)::int,        -- km/h
+    'shortcuts', (select count(distinct b.i) from run_stats r cross join generate_series(0, 15) b(i)
+      where r.user_id = uid and r.day = p_day and r.shortcuts & (1 << b.i) <> 0),
+    'medal', coalesce((select max(case when r.time <= m.gold then 3 when r.time <= m.silver then 2 when r.time <= m.bronze then 1 else 0 end)
+      from runs r join day_medals m on m.day = r.day and m.track = r.track where r.user_id = uid and r.day = p_day), 0))
+  from run_stats where user_id = uid and day = p_day
+$$;
+
+-- Today's quests with your progress. Pays each one you've finished, once (coin_log 'quest <slot>'),
+-- and a free snow globe when all of a day's are done ('quests'). Yesterday's are settled too, for a
+-- run that ended just before midnight. Called when the game opens and after every run.
+create or replace function public.daily_quests() returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  named boolean;
+  d date;
+  st jsonb;
+  q record;
+  got int;
+  total int;
+  ok int;
+  paid jsonb := '[]'::jsonb;
+  list jsonb := '[]'::jsonb;
+  globe boolean := false;
+begin
+  if uid is null then raise exception 'not signed in'; end if;
+  perform 1 from profiles where id = uid for update; -- one at a time per player
+  named := found;
+  foreach d in array array[today_et() - 1, today_et()] loop
+    st := day_stats(uid, d);
+    list := '[]'::jsonb; -- today comes last, so that's the one returned
+    total := 0;
+    ok := 0;
+    for q in select * from quests where day = d order by slot loop
+      total := total + 1;
+      if named and (st->>q.stat)::int >= q.goal then
+        ok := ok + 1;
+        got := give_coins(uid, d, 'quest ' || q.slot, q.coins);
+        if got > 0 then paid := paid || jsonb_build_object('stat', q.stat, 'goal', q.goal, 'amount', got); end if;
+      end if;
+      list := list || jsonb_build_object('stat', q.stat, 'goal', q.goal, 'coins', q.coins,
+        'have', coalesce((st->>q.stat)::int, 0), 'done', named and coalesce((st->>q.stat)::int, 0) >= q.goal);
+    end loop;
+    if total > 0 and ok = total then
+      insert into coin_log (user_id, day, reason, amount) values (uid, d, 'quests', 0) on conflict do nothing;
+      if found then
+        update profiles set free_globes = free_globes + 1 where id = uid;
+        globe := true;
+      end if;
+    end if;
+  end loop;
+  return json_build_object('quests', list, 'rewards', paid, 'globe', globe, 'named', named,
+    'free', coalesce((select free_globes from profiles where id = uid), 0), 'coins', (select coins from profiles where id = uid));
+end
+$$;
+
 -- Show a title (null = none). Only one you've earned.
 create or replace function public.set_title(p_id text) returns json
 language plpgsql security definer set search_path = public as $$
@@ -738,9 +843,11 @@ grant execute on function public.my_name(), public.set_name(text), public.submit
 revoke execute on function public.my_coins(), public.settle_rewards() from public, anon;
 grant execute on function public.my_coins(), public.settle_rewards() to authenticated;
 revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;
-revoke execute on function public.open_case(), public.my_shop() from public, anon;
-grant execute on function public.open_case(), public.my_shop() to authenticated;
-revoke execute on function public.title_stats(uuid), public.found_shortcuts(uuid) from public, anon, authenticated;
+revoke execute on function public.open_case(), public.my_shop(), public.claim_bunny() from public, anon;
+grant execute on function public.open_case(), public.my_shop(), public.claim_bunny() to authenticated;
+revoke execute on function public.title_stats(uuid), public.found_shortcuts(uuid), public.day_stats(uuid, date) from public, anon, authenticated;
+revoke execute on function public.daily_quests() from public, anon;
+grant execute on function public.daily_quests() to authenticated;
 revoke execute on function public.my_titles(), public.set_title(text), public.log_run(text, date, text, jsonb), public.claim_titles() from public, anon;
 grant execute on function public.my_titles(), public.set_title(text), public.log_run(text, date, text, jsonb), public.claim_titles() to authenticated;
 revoke execute on function public.profile(text) from public, anon;

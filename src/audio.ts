@@ -1,8 +1,11 @@
-// Procedural sound with Web Audio (no sound files): wind and ski hiss that follow speed and
+// Sound with Web Audio, made in code except the jump boost and the crash (sound files, see public/sounds/CREDITS.txt): wind and ski hiss that follow speed and
 // carving, plus one-shots for landings, crashes, gates, countdown and finish. Starts on the
 // first key press or touch (browsers block audio before that). M toggles mute; the volume
 // slider lives in the settings panel (src/settings.ts).
-import { AUDIO } from './config.ts';
+import { AUDIO, CRASH_LOOK } from './config.ts';
+
+const FILES = ['boost-thud-slow', 'boost-thud-fast', 'boost-rocket', 'crash-hit', 'crash-flop'] as const;
+type SoundFile = (typeof FILES)[number];
 
 export interface SoundState {
   speed: number;
@@ -25,6 +28,8 @@ export class Sound {
   private windFilter!: BiquadFilterNode;
   private hissGain!: GainNode;
   private hissFilter!: BiquadFilterNode;
+  private readonly samples = new Map<SoundFile, AudioBuffer>();
+  private flop: AudioBufferSourceNode | null = null; // the second half of a crash, still to come
   muted = false;
   volume: number = AUDIO.defaultVolume; // effects volume setting, 0 … 1 (beeps, gates, crashes)
   ambience: number = AUDIO.defaultVolume; // ambience volume setting, 0 … 1 (wind, ski hiss)
@@ -118,6 +123,7 @@ export class Sound {
     this.ambienceBus = ctx.createGain();
     this.ambienceBus.gain.value = this.ambience;
     this.ambienceBus.connect(this.master);
+    void this.loadSamples(ctx);
 
     // Two seconds of white noise, looped: the raw material for wind, hiss and thumps.
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -175,9 +181,67 @@ export class Sound {
     this.thump(AUDIO.land * k, 160 + 120 * k, 0.18);
   }
 
+  /** Landing a jump boost: a thud (a bigger one at speed) with a rocket roaring off behind it. It
+   * replaces the normal landing thump. strength 0 … 1: a bigger boost is a little louder. The
+   * slower you land, the sooner it trails off. */
+  boost(strength: number, speed: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const L = AUDIO.boost;
+    // Never louder than full scale, however high the effects slider is.
+    const vol = Math.min(L.level * (0.8 + 0.2 * strength), 1 / Math.max(0.01, this.volume * AUDIO.master));
+    const fast = Math.min(1, Math.max(0, (speed - L.slow) / (L.fast - L.slow)));
+    const dur = L.lengthSlow + (L.lengthFast - L.lengthSlow) * fast;
+    if (!this.sample(speed >= L.fastFrom ? 'boost-thud-fast' : 'boost-thud-slow', vol * L.thud, dur)) this.land(AUDIO.landFull); // not loaded yet
+    this.sample('boost-rocket', vol * L.rocket, dur);
+    // Wind and ski hiss make room for the hit, then come back.
+    const t = ctx.currentTime;
+    this.ambienceBus.gain.setTargetAtTime(this.ambience * L.duck, t, 0.01);
+    this.ambienceBus.gain.setTargetAtTime(this.ambience, t + 0.25, 0.25);
+  }
+
+  /** Play a sound file, `delay` seconds from now, faded out to nothing after `dur` (if given); null
+   * if it hasn't loaded. */
+  private sample(name: SoundFile, vol: number, dur?: number, delay = 0): AudioBufferSourceNode | null {
+    const buffer = this.samples.get(name);
+    if (!this.ctx || !buffer) return null;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const g = this.ctx.createGain();
+    const t = this.ctx.currentTime + delay;
+    g.gain.setValueAtTime(vol, t);
+    if (dur) {
+      g.gain.setValueAtTime(vol, t + dur * 0.3);
+      g.gain.exponentialRampToValueAtTime(vol * 0.12, t + dur * 0.8);
+      g.gain.linearRampToValueAtTime(0, t + dur);
+    }
+    src.connect(g).connect(this.effectsBus);
+    src.start(t);
+    if (dur) src.stop(t + dur + 0.02);
+    return src;
+  }
+
+  private async loadSamples(ctx: AudioContext): Promise<void> {
+    await Promise.all(FILES.map(async (name) => {
+      try {
+        const res = await fetch(`${import.meta.env.BASE_URL}sounds/${name}.wav`);
+        if (res.ok) this.samples.set(name, await ctx.decodeAudioData(await res.arrayBuffer()));
+      } catch {
+        /* offline: the plain thump plays instead */
+      }
+    }));
+  }
+
+  /** Crash: running into the tree, then flopping onto the snow as the skier does. */
   crash(): void {
-    this.thump(AUDIO.crash, 220, 0.35);
-    this.tone(110, 0.25, AUDIO.crash * 0.4, 'triangle', 55);
+    if (!this.sample('crash-hit', AUDIO.crash)) return this.thump(AUDIO.crash, 220, 0.35); // not loaded yet
+    this.flop = this.sample('crash-flop', AUDIO.crash, undefined, CRASH_LOOK.fallTime - 0.02);
+  }
+
+  /** Back to the start before you hit the snow: no flop. */
+  cancelCrash(): void {
+    this.flop?.stop();
+    this.flop = null;
   }
 
   gate(): void {

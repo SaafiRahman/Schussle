@@ -71,7 +71,13 @@ export const GATES = {
 export const CRASH = {
   skierRadius: 0.45, // collision radius of the skier (m)
   tumbleTime: 0.8, // seconds of tumbling with no control
-  keepSpeed: 0.3, // fraction of speed kept when you hit something
+  keepSpeed: 0.3, // fraction of speed kept (along the side of the obstacle) when you hit something
+  minSpeed: 7, // m/s (25 km/h): slower than this a tree or rock just nudges you round it, no crash
+  bounce: 0.12, // a crash throws you back off the obstacle at this share of your speed …
+  bounceMin: 1.5, // … at least this fast (m/s)
+  getUpSpeed: 4, // m/s you push off with when you get up (if you weren't still faster)
+  nudgeTurn: 3, // rad/s your skis turn along the obstacle meanwhile
+  nudgeSpeed: 2.5, // m/s you slide round an obstacle after a slow bump, so you can't get stuck on it
   tumbleDecel: 12, // m/s² slowdown while tumbling
   fenceMargin: 15, // metres past the valley walls where an invisible fence stops you
   fallMargin: 2.5, // metres past a cliff edge where you're committed to falling off
@@ -206,6 +212,24 @@ export const SPRAY = {
   iceMul: 0, // spray on ice, as a share of normal (0 = none: ice doesn't throw snow; landing bursts too)
 };
 
+/** Speed lines (always, more with speed) and the jump boost, on screen only. The boost scales with the size of the boost (AIR.maxBoost = full). */
+export const BOOST_FX = {
+  colours: [0xffd21f, 0xff8a14, 0xf2420a] as [number, number, number], // fire: fresh, middle, dying (the speed lines use the first two, and white)
+  fireRate: 220, // flames per second off the skis right after a full boost (fades as the boost does)
+  fireLife: 0.42, // seconds a flame lives
+  fireSize: 0.17, // flame radius (m)
+  maxFire: 240, // most flames at once
+  fireBlast: 45, // extra flames in one go as you land a full boost
+  lines: 110, // places round the screen a speed line can be (more = thinner lines)
+  lineSpeed: 3.2, // how often a line shoots outwards at full speed or boost (times per second)
+  lineFrom: 13, // m/s (47 km/h) where the everyday speed lines start …
+  lineFull: 36, // … and where there are the most of them (130 km/h)
+  icy: 0x8fc0f5, // their colour, mixed with white (blue so they show on the snow)
+  lineInner: 0.62, // how close to the middle they reach (0 = the middle, 1 = the screen edges)
+  fovKick: 17, // degrees the view snaps wider at full boost (follows the camera shake setting)
+  fovKickFade: 0.5, // seconds for that to fade
+};
+
 export const TRACKS = {
   maxPieces: 6000, // track pieces kept per ski; the oldest are reused after that (6000 × spacing ≈ 2 km)
   spacing: 0.35, // metres travelled between track pieces (lower = smoother curves)
@@ -236,6 +260,22 @@ export const GHOST = {
   rivalColor: 0xff7a1a, // the next skier's ghost: its line (and tint) is orange, so you can tell it from your own
   rivalEvery: 60, // seconds: on a restart, look up who's next again if the last answer is older than this
   gapEvery: 0.1, // seconds between live gap readout updates (steadier to read than every frame)
+};
+
+/** Daily quests (picked by scripts/quests-sql.ts; after changing this: npm run quests:sql). */
+export const QUESTS = {
+  coins: [10, 20, 30], // for the easy, medium and hard quest; all three also give a free snow globe
+};
+
+/** The bunny hill's coach (the tutorial course itself is in scripts/bunny-hill.ts). */
+export const COACH = {
+  steerTime: 18, // ticks (60 = 1 s) to hold left, and right, to learn steering
+  tuckTime: 75, // ticks of tucking to learn it
+  carveTime: 35, // ticks of carving into a bend to learn it
+  slowPace: 0.25, // time runs this fast when a lesson wants a new key (1 = normal) …
+  stuckSpeed: 4, // m/s: slower than this …
+  stuckTime: 100, // … for this many ticks (in the trees, facing uphill) and the coach shows the way back
+  slowTime: 5, // … until you press it, or this many seconds
 };
 
 /** Name and title floating over a skier (replays, #1's ghost). */
@@ -283,7 +323,19 @@ export const AUDIO = {
   hiss: 0.22, // ski hiss volume when carving at speed
   land: 0.9, // landing thump volume at landFull
   landFull: 12, // landing impact (m/s) for a full thump
-  crash: 0.9, // crash thump volume
+  crash: 1.1, // crash volume (the hit, then the flop into the snow)
+  // Landing a jump boost. The user picked these sounds and their balance by ear (thud "quiet").
+  boost: {
+    level: 2.4, // the whole thing
+    thud: 0.5, // the landing, next to …
+    rocket: 1, // … the rocket
+    fastFrom: 28, // m/s (100 km/h): landing at this speed or more gets the bigger thud
+    lengthSlow: 0.4, // seconds until it has trailed off, landing at `slow` …
+    lengthFast: 0.85, // … and at `fast` (in between: in between)
+    slow: 18, // m/s (65 km/h)
+    fast: 36, // m/s (130 km/h)
+    duck: 0.3, // how far wind and ski hiss drop for a moment so the hit stands out (1 = not at all)
+  },
   gate: 0.12, // gate and split blip volume
   missed: 0.08, // missed gate buzz volume
   beep: 0.16, // countdown and finish beeps
@@ -291,6 +343,23 @@ export const AUDIO = {
 
 export const TOUCH = {
   dragThreshold: 0.06, // drag this share of the screen height up (tuck) or down (carve) from where the finger landed
+};
+
+/** The crash, on screen only (how long you're out of control is CRASH.tumbleTime). Seconds from the hit. */
+export const CRASH_LOOK = {
+  fallTime: 0.34, // tripping forward, until you're flat on the snow
+  bellyHeight: 0.16, // m the hips are above the snow while lying on your belly (about half the body's thickness)
+  bellyBack: 0.45, // m the hips end up behind where you stood (your legs fly out from under you)
+  turnAside: 35, // degrees you turn while falling, so your head lands beside the tree and not in it
+  legKick: 45, // degrees your legs whip up as you slam down
+  fallHop: 0.35, // m you lift on the way down
+  bounceTime: 0.22, // one little bounce after landing …
+  bounceHop: 0.16, // … this high (m)
+  squash: 0.22, // how much you squash when you hit the tree, and again on the snow (0 = none)
+  upTime: 0.4, // springing back up, once you have control again
+  upHop: 0.35, // m you hop while springing up
+  stars: 4, // dizzy stars circling your head while you're down
+  getUpSpray: 0.35, // snow shaken off when you get up (0 … 1)
 };
 
 export const SKIER_POSE = {

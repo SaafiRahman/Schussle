@@ -172,6 +172,7 @@ export interface Track {
   edges: EdgeSection[]; // cliffside sections, contiguous, covering the whole route
   zones: TerrainZone[]; // terrain types, sorted, not overlapping
   bot: { time: number; gates: number }; // validation result, for reference
+  lessons?: { s: number; id: string }[]; // the bunny hill only: where each lesson starts (src/coach.ts)
   medals?: Medals; // medal times (s); missing in old files: the game works them out from bot.time
 }
 

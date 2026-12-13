@@ -1,0 +1,6 @@
+All CC0 (public domain), trimmed and levelled:
+boost-thud-slow.wav  Kenney, Sci-Fi Sounds (impactMetal_003), kenney.nl
+boost-thud-fast.wav  Kenney, Sci-Fi Sounds (explosionCrunch_003), kenney.nl
+boost-rocket.wav     opengameart.org/content/rocket-launch
+crash-hit.wav        opengameart.org/content/37-hitspunches (hit24)
+crash-flop.wav       opengameart.org/content/41-snow-shoe-steps (34)

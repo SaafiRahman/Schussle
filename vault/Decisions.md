@@ -314,3 +314,14 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-12: Two ghosts: your best and the next skier up
 - **Decision:** every run shows your own best and the skier directly ahead of you on the leaderboard, picked automatically; each can be switched off.
 - **Why:** user's idea: there's always a reachable next target, not only yourself or #1.
+
+## 2026-12-12: Tutorial = a hand-made bunny hill
+- **Decision:** a short custom course that teaches one control at a time, offered in a popup on the first visit, never forced, with no leaderboard. Finishing it once gives a title (Snow Bunny) and a free snow globe (user's request).
+- **Why:** a friend of the user found the game hard at the start. Optional, because people from TikTok should still be able to play within seconds.
+
+## 2026-12-12: Daily quests
+- **Decision:** three quests a day, the same for everyone, small coins each and a free snow globe for all three (user's request). Goals come from each day's mountain, so none is impossible.
+- Days that have started keep their quests when the list is regenerated.
+
+## 2026-12-12: Slow hits aren't crashes
+- **Decision:** below 25 km/h an obstacle nudges you round it. **Why:** players got stuck crashing into the same tree over and over.

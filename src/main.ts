@@ -2,13 +2,13 @@
 // Screens (index.html, "Sunny dock" design): menu, race (with countdown, void and replay states),
 // finish, leaderboard, pause and settings.
 import * as THREE from 'three';
-import { AUDIO, CAMERA, COSMETICS, COUNTDOWN, CRASH, GHOST, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SPRAY, UI } from './config.ts';
+import { AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, GHOST, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SPRAY, UI } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
 import type { Track, Weather } from './track/types.ts';
 import { buildWorld } from './render/world.ts';
-import { SkierView } from './render/skierView.ts';
+import { SkierView, crashOf } from './render/skierView.ts';
 import { CAMERA_DEFAULTS, ChaseCamera, cleanCameraPrefs, type CameraPrefs } from './render/chaseCamera.ts';
 import { Input } from './input.ts';
 import { Speedometer, type SpeedoMode } from './speedometer.ts';
@@ -20,6 +20,7 @@ import { gameDate, msToReset, type NextRun } from './net/online.ts';
 import { dayNumber, mountainName } from './track/names.ts';
 import { LOOK, skyTexture } from './render/look.ts';
 import { SnowSpray } from './render/snowSpray.ts';
+import { BoostFx } from './render/boostFx.ts';
 import { ICE_TRACKS, SkiTracks } from './render/skiTracks.ts';
 import { TrailFx } from './render/trailFx.ts';
 import { Sound } from './audio.ts';
@@ -29,7 +30,10 @@ import { Ghost, progressOf, simulate } from './ghost.ts';
 import { setupCustomize } from './customize.ts';
 import { setupShop } from './shop.ts';
 import { setupCases } from './cases.ts';
+import { setupQuests } from './quests.ts';
+import { setupCoach } from './coach.ts';
 import { NameTag } from './nametag.ts';
+import * as online from './net/online.ts';
 import { titleTag } from './titleTag.ts';
 import { setupTitles } from './titles.ts';
 import { setupRunTitles } from './runTitles.ts';
@@ -123,7 +127,17 @@ function previewWeather(): Weather | null {
   return { snowfall: p.includes('blizzard') ? 'blizzard' : p.includes('snow') ? 'snow' : 'none', fog: p.includes('fog'), night: p.includes('night') };
 }
 
+
+/** A little snow globe picture (the one in the welcome popup). */
+const GLOBE = document.querySelector('.mini-globe')!.outerHTML;
+/** The tutorial course instead of the day's mountain (/?learn). */
+const BUNNY = new URLSearchParams(location.search).has('learn');
+
 async function loadTrack(): Promise<Track> {
+  if (BUNNY) {
+    const r = await fetch('/bunny-hill.json');
+    if (r.ok && (r.headers.get('content-type') ?? '').includes('json')) return r.json();
+  }
   const want = wantedDate();
   const res = await fetch(`/tracks/${want}.json`);
   if (res.ok && (res.headers.get('content-type') ?? '').includes('json')) return res.json();
@@ -158,7 +172,7 @@ const stored = (key: string): string | null => {
 async function main(): Promise<void> {
   const track = await loadTrack();
   start(createWorld(track));
-  void setupAdmin(track.date);
+  if (!track.lessons) void setupAdmin(track.date);
 }
 
 /** Fills the menu's title block: day, difficulty pips, mountain name, course facts. */
@@ -211,6 +225,7 @@ function start(world: World): void {
   const cam = new ChaseCamera(window.innerWidth / window.innerHeight, world);
   const speedo = new Speedometer($('speedo'));
   const spray = new SnowSpray(scene, world);
+  const boostFx = new BoostFx(scene, world);
   const skiTracks = new SkiTracks(scene, world);
   const iceTracks = new SkiTracks(scene, world, ICE_TRACKS); // thin scratches on ice instead of grooves
   const trailFx = new TrailFx(scene, world); // sparkles and mist over the trail (Glitter, Frostbreath)
@@ -251,10 +266,18 @@ function start(world: World): void {
   const MOUNTAIN = mountain.toUpperCase();
   fillMenu(track, mountain);
   hud.root.classList.toggle('night', night);
-  const coins = setupCoins(sound, () => reveal.active);
+  const coins = setupCoins(sound, () => reveal.active, () => globeDot());
   coinsUI = coins;
+  /** The little dot on Customize (and Snow globes): you can open a globe. */
+  function globeDot(): void {
+    const can = shop.free > 0 || (coinsUI?.balance ?? 0) >= CASES.price;
+    document.querySelectorAll<HTMLElement>('.dot').forEach((d) => (d.hidden = !can));
+  }
   // What you own from the shop (the server's answer replaces this device's copy).
-  setTimeout(() => void shop.load().then((ok) => ok && customizer.sync()), 1200);
+  setTimeout(() => void shop.load().then((ok) => {
+    if (ok) customizer.sync();
+    globeDot();
+  }), 1200);
   setTimeout(() => void titles.load().then(() => {
     refreshMenu();
     claimTitleCoins(); // titles earned before they paid coins, or while offline
@@ -282,7 +305,30 @@ function start(world: World): void {
     else if (mode === 'menu') coins.celebrate(summarize(rewards, track.date), balance, $('menu-rewards'));
     else coins.setBalance(balance);
     if (mode === 'cases') cases.refresh();
+    quests.refresh(); // a medal may have finished one
   });
+  let toastTimer = 0;
+  const questsUI = setupQuests($('quests'), {
+    coins,
+    shop,
+    globe: GLOBE,
+    host: () => (mode === 'finish' ? $('finish-rewards') : mode === 'menu' ? $('menu-rewards') : null),
+    toast: (html) => {
+      const t = $('title-toast');
+      if (mode !== 'race' || replay || !t.hidden) return;
+      t.innerHTML = html;
+      t.hidden = false;
+      t.classList.remove('pop');
+      void t.offsetWidth; // restart the animation
+      t.classList.add('pop');
+      clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => (t.hidden = true), 2600);
+    },
+    openGlobes: () => openCases(),
+    changed: () => globeDot(),
+  });
+  const quests = { refresh: () => !track.lessons && leaderboard.live() && questsUI.refresh(), render: (show: boolean) => questsUI.render(show && !track.lessons) };
+  setTimeout(() => quests.refresh(), 1400); // the first look, once the game is running
 
   // --- Ghost: your best run by default, or the day's #1 (Race #1's ghost). Inputs are replayed
   // once on load to check they still reproduce the time (they won't if the physics changed).
@@ -302,11 +348,14 @@ function start(world: World): void {
   let rivalNext: NextRun | null | undefined; // the latest answer, not loaded yet (null = nobody ahead)
   let rivalAt = Infinity; // when it was last asked (the first time is once the game is up and running)
   let rivalToken = 0;
-  async function findRival(): Promise<void> {
+  let rivalTries = 0;
+  /** ahead: look for someone faster than this; tries: how many more to ask for if a run no longer replays. */
+  async function findRival(ahead: number | null = best?.time ?? null, tries = 3): Promise<void> {
     if (!rivalPref || !leaderboard.live()) return;
     const token = ++rivalToken;
     rivalAt = performance.now();
-    const r = await leaderboard.nextRun(best?.time ?? null);
+    rivalTries = tries;
+    const r = await leaderboard.nextRun(ahead);
     if (token !== rivalToken || !r) return;
     rivalNext = r.run;
     // Not mid-run: then it waits for the next restart. (On the finish screen it's ready before you restart.)
@@ -325,7 +374,10 @@ function start(world: World): void {
       const time = rival.load(n ? decodeRLE(n.inputs) : [], n ? cleanLoadout(n.loadout) : null);
       const ok = n && time !== null && Math.abs(time - n.time) < 1e-6; // see checkInputs
       rivalInfo = ok ? n : null;
-      if (n && !ok) rival.load([]); // a run that no longer replays: nobody to chase
+      if (n && !ok) {
+        rival.load([]); // a run that no longer replays: the one above them, then
+        if (rivalTries > 0) void findRival(n.time, rivalTries - 1);
+      }
     } else rivalInfo = n; // the same run: just the rank or title
     tagRival();
   }
@@ -446,7 +498,6 @@ function start(world: World): void {
   const state = createState(world);
   const prev = createState(world);
   const recorder = new InputRecorder();
-  const tumbleTicks = Math.round(CRASH.tumbleTime * SIM.tickRate);
   const totalGates = track.gates.length;
   let acc = 0;
   let flashUntil = 0;
@@ -461,6 +512,7 @@ function start(world: World): void {
   let seenFalls = 0;
   let wasFalling = false;
   let seenCrashes = 0;
+  let wasDown = false; // lying in the snow after a crash
   let seenPassed = 0;
   let wasStarted = false;
   let goShown = false; // GO already shown for this run
@@ -576,10 +628,141 @@ function start(world: World): void {
   }
 
   // Dev/admin only: ?at=<metres> starts that far down the course (to look at one section).
+  // --- The bunny hill: no menu, no leaderboard, nothing saved; a coach instead.
+  const coach = track.lessons ? setupCoach($('coach'), track, () => sound.split(true), () => leaveBunny()) : null;
+  if (coach) {
+    hud.root.dataset.bunny = '';
+    $('coach').hidden = false;
+  }
+  function goBunny(): void {
+    location.href = '/?learn';
+  }
+  /** Off to the day's mountain; ski = straight into a run. */
+  function leaveBunny(ski = false): void {
+    store('skidle.bunny', '1'); // seen it: the menu stops offering it
+    try {
+      if (ski) sessionStorage.setItem('skidle.go', '1');
+    } catch {
+      /* storage blocked: they land on the menu */
+    }
+    location.href = '/';
+  }
+  function finishBunny(): void {
+    hud.gapline.hidden = true;
+    sound.finish(true);
+    const learned = coach!.results();
+    const n = learned.filter((l) => l.done).length;
+    hud.finishLabel.textContent = 'BUNNY HILL · FINISHED';
+    hud.finishTime.textContent = n === learned.length ? 'READY!' : 'NICE!';
+    hud.finishTime.classList.remove('struck');
+    hud.finishBadges.innerHTML = state.voided ? badge('red', 'MISSED A GATE') : badge('green', `${n} OF ${learned.length} LEARNED`);
+    hud.finishNote.textContent = state.voided ? "On a real mountain this run wouldn't get a time. After a miss, go back to the last gate."
+      : n === learned.length ? "You know everything you need. Now for today's mountain." : 'Ski it again to try the rest, or head for the mountain.';
+    $('finish-medals').innerHTML = $('finish-rewards').innerHTML = '';
+    $('finish-card-head').textContent = 'LESSONS';
+    hud.finishSplits.innerHTML = learned.map((l) => `<div class="lesson-row${l.done ? ' done' : ''}"><i>${l.done ? '✓' : ''}</i>${l.name}</div>`).join('');
+    hud.finishFoot.innerHTML = '';
+    showNameCard(false);
+    hud.finishCtaLabel.textContent = "SKI TODAY'S MOUNTAIN";
+    hud.finishWatchLabel.textContent = 'Again';
+    hud.finishWatch.hidden = hud.finishWatchSep.hidden = false;
+    hud.finishBoard.hidden = hud.finishBoardSep.hidden = true;
+    store('skidle.bunny', '1');
+    bunnyStep('ski');
+    if (titles.earned.has('snow_bunny')) return; // collected before
+    store('skidle.bunnyOwed', '1'); // collected below, or later if they have no name yet or are offline
+    const token = finishToken;
+    void leaderboard.name().then(async (name) => {
+      if (token !== finishToken || mode !== 'finish') return;
+      if (name) await collectBunny();
+      else if (name === '') bunnyStep('name');
+      else bunnyNote("You're offline, so your rewards will be waiting on the menu.");
+    });
+  }
+  // The bunny hill's finish screen: pick a name (rewards live on it) → open the globe → ski.
+  let bunnyNext: 'name' | 'globe' | 'ski' = 'ski';
+  const bunnyNote = (t: string) => (hud.finishNote.textContent = t);
+  const bunnyPrizes = (got: boolean) => ($('finish-rewards').innerHTML =
+    `<span class="reward">${titleTag('snow_bunny')}<span>${got ? 'New title' : 'Title'}</span></span><span class="reward" style="animation-delay:.12s">${GLOBE}<span>Free snow globe</span></span>`);
+  function bunnyStep(step: typeof bunnyNext): void {
+    bunnyNext = step;
+    showNameCard(step === 'name');
+    hud.finishBoard.hidden = hud.finishBoardSep.hidden = true;
+    hud.finishCtaLabel.textContent = step === 'name' ? 'GET MY REWARDS' : step === 'globe' ? 'OPEN MY SNOW GLOBE' : "SKI TODAY'S MOUNTAIN";
+    $('name-card-head').textContent = 'PICK A NAME TO GET YOUR REWARDS';
+    hud.finishAnon.textContent = 'Not now';
+    hud.finishWatchLabel.textContent = step === 'globe' ? 'Ski first' : 'Again';
+    if (step !== 'name') return;
+    bunnyPrizes(false);
+    bunnyNote('Your rewards and best times are kept under your name.');
+  }
+  /** Ask the server for the bunny hill's reward. True once it's on the account. */
+  let collecting = false;
+  async function collectBunny(): Promise<boolean> {
+    if (collecting) return false;
+    collecting = true;
+    const r = await online.claimBunny();
+    collecting = false;
+    if (!r?.ok) {
+      if (coach && mode === 'finish') {
+        bunnyStep('ski');
+        bunnyNote("Couldn't reach the server. Your rewards will be waiting on the menu.");
+      }
+      return false;
+    }
+    store('skidle.bunnyOwed', '0');
+    shop.free = r.free;
+    globeDot();
+    await titles.load();
+    if (r.fresh) sound.medal('gold');
+    if (coach && mode === 'finish') {
+      bunnyStep(r.free > 0 ? 'globe' : 'ski');
+      if (r.fresh) {
+        bunnyPrizes(true);
+        bunnyNote('Two rewards for you:');
+      } else $('finish-rewards').innerHTML = '';
+    } else if (mode === 'menu') {
+      if (r.fresh) bunnyPrizesOnMenu();
+      refreshMenu();
+    }
+    return true;
+  }
+  function bunnyPrizesOnMenu(): void {
+    $('menu-rewards').innerHTML = `<span class="reward">${titleTag('snow_bunny')}<span>New title</span></span><button type="button" class="reward" id="menu-free">${GLOBE}<span>Open your free snow globe</span></button>`;
+    $('menu-free').addEventListener('click', () => {
+      $('menu-rewards').innerHTML = '';
+      openCases();
+    });
+  }
+  /** First visit: ask whether they want the tutorial before anything else. */
+  function askWelcome(): void {
+    if (!newHere() || stored('skidle.welcomed') === '1') return;
+    $('welcome-title-tag').innerHTML = titleTag('snow_bunny');
+    $('welcome').hidden = false;
+  }
+  function closeWelcome(learn: boolean): void {
+    if ($('welcome').hidden) return;
+    store('skidle.welcomed', '1');
+    $('welcome').hidden = true;
+    if (learn) goBunny();
+    else startRun();
+  }
+  $('welcome-go').addEventListener('click', () => closeWelcome(true));
+  $('welcome-skip').addEventListener('click', () => closeWelcome(false));
+  /** Offer the bunny hill on the menu to people who haven't skied here before. */
+  function newHere(): boolean {
+    if (stored('skidle.bunny') === '1' || best) return false;
+    try {
+      return !Object.keys(localStorage).some((k) => k.startsWith('skidle.best.'));
+    } catch {
+      return true;
+    }
+  }
+
   const startAt = adminEnabled() ? Number(new URLSearchParams(location.search).get('at')) || 0 : 0;
   // Titles that unlock mid-run (airtime, speed, shortcuts …): only runs that count.
   const runTitles = setupRunTitles(titles, track.date, `${track.seed}.${track.reroll}.${track.generatorVersion}`, sound, $('title-toast'),
-    () => leaderboard.live() && startAt === 0 && hasName && replay === null, () => claimTitleCoins());
+    () => leaderboard.live() && startAt === 0 && hasName && replay === null, () => claimTitleCoins(), () => quests.refresh());
   function startState(): SkierState {
     const s = createState(world);
     if (startAt > 0) {
@@ -622,6 +805,7 @@ function start(world: World): void {
     copyState(state, startState());
     copyState(prev, state);
     recorder.reset();
+    coach?.reset();
     runTitles.begin();
     speedo.reset();
     acc = 0;
@@ -629,6 +813,8 @@ function start(world: World): void {
     goShown = false;
     airFrom = -1;
     spray.clear();
+    boostFx.clear();
+    sound.cancelCrash();
     skiTracks.clear();
     iceTracks.clear();
     trailFx.clear();
@@ -660,6 +846,7 @@ function start(world: World): void {
 
   /** The main menu, with the skier back at the start behind it. */
   function showMenu(): void {
+    if (coach) return leaveBunny();
     if (racingTop) loadBestGhost();
     restart();
     setMode('menu');
@@ -676,6 +863,9 @@ function start(world: World): void {
       facts.push(`new mountain in ${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`);
     } else facts.push(`a ${track.date < gameDate() ? 'past' : 'future'} day (${track.date})`);
     hud.menuInfo.textContent = facts.join(' · ');
+    $('menu-bunny').hidden = !newHere();
+    quests.render(track.date === gameDate() && !newHere()); // (first-timers get the bunny hill there)
+    $('settings-bunny-sub').textContent = titles.earned.has('snow_bunny') ? 'A short run that teaches the controls' : 'Learn the controls, get a title and a free snow globe';
     showBest();
     void leaderboard.standing().then((st) => {
       hud.menuRankStat.hidden = !st;
@@ -683,6 +873,7 @@ function start(world: World): void {
     });
     void leaderboard.name().then((n) => {
       hasName = !!n;
+      if (n && !coach && stored('skidle.bunnyOwed') === '1') void collectBunny(); // finished the bunny hill before picking a name
       hud.menuName.hidden = !n;
       if (n) {
         // Avatar: your initial on a colour picked from your name (the same every time).
@@ -737,8 +928,10 @@ function start(world: World): void {
     customizer.open();
   }
   // Cases live inside Customize: opened from there, and Back returns there.
+  let casesFrom: Mode = 'customize';
   function openCases(): void {
-    if (mode !== 'customize') return;
+    if (mode !== 'customize' && mode !== 'finish' && mode !== 'menu') return;
+    casesFrom = mode;
     leave(() => {
       setMode('cases');
       cases.open();
@@ -746,7 +939,16 @@ function start(world: World): void {
   }
   function closeCases(): void {
     if (cases.busy) return;
-    leave(() => openCustomize());
+    leave(() => {
+      if (casesFrom === 'customize') return openCustomize();
+      setMode(casesFrom);
+      if (casesFrom === 'menu') refreshMenu();
+      else if (coach && shop.free === 0) {
+        bunnyStep('ski');
+        $('finish-rewards').innerHTML = '';
+        bunnyNote("You're all set. Now for today's mountain.");
+      }
+    });
   }
   function openProfile(name: string | null): void {
     if (mode !== 'menu' && mode !== 'board' && mode !== 'finish') return;
@@ -845,6 +1047,7 @@ function start(world: World): void {
 
   /** Race the day's #1 run as your ghost (G, or the button on the leaderboard). */
   async function raceTopGhost(): Promise<void> {
+    if (coach) return;
     const btn = $('board-ghost');
     btn.classList.add('busy');
     const top = await leaderboard.topRun();
@@ -918,6 +1121,8 @@ function start(world: World): void {
     syncSeen();
     goShown = true;
     spray.clear();
+    boostFx.clear();
+    sound.cancelCrash();
     skiTracks.clear();
     iceTracks.clear();
     trailFx.clear();
@@ -984,10 +1189,17 @@ function start(world: World): void {
   $('pause-button').addEventListener('click', () => pause());
   hud.voidBack.addEventListener('click', () => input.requestRespawn());
   $('finish-cta').addEventListener('click', () => void finishCta());
-  hud.finishWatch.addEventListener('click', () => watchLast());
+  hud.finishWatch.addEventListener('click', () => (!coach ? watchLast() : bunnyNext === 'globe' ? leaveBunny(true) : restart()));
+  $('menu-bunny').addEventListener('click', () => goBunny());
+  $('settings-bunny').addEventListener('click', () => goBunny());
   hud.finishBoard.addEventListener('click', () => openBoard());
   $('finish-menu').addEventListener('click', () => showMenu());
   hud.finishAnon.addEventListener('click', () => {
+    if (coach) {
+      bunnyStep('ski');
+      bunnyNote('Your rewards are kept for when you pick a name.');
+      return;
+    }
     store('skidle.anon', '1');
     showNameCard(false);
   });
@@ -1032,7 +1244,11 @@ function start(world: World): void {
     const go = k === 'Space' || k === 'Enter';
     switch (mode) {
       case 'menu':
-        if (go) startRun();
+        if (!$('welcome').hidden) {
+          if (go) closeWelcome(true);
+          else if (k === 'Escape') closeWelcome(false);
+          else return;
+        } else if (go) startRun();
         else if (k === 'KeyL') openBoard();
         else if (k === 'KeyG') void raceTopGhost();
         else if (k === 'KeyC') openCustomize();
@@ -1077,7 +1293,7 @@ function start(world: World): void {
         if (go && performance.now() - finishShownAt > 400) void finishCta(); // a short grace so a carve held over the line doesn't skip the result
         else if (k === 'Escape') showMenu();
         else if (k === 'KeyL' && !hud.finishBoard.hidden) openBoard();
-        else if ((k === 'KeyW' || k === 'KeyP') && lastRun) watchLast();
+        else if ((k === 'KeyW' || k === 'KeyP') && lastRun && !coach) watchLast();
         else if (k === 'KeyG') void raceTopGhost();
         else return;
         break;
@@ -1106,7 +1322,18 @@ function start(world: World): void {
   window.addEventListener('resize', resize);
   resize();
   restart();
-  setMode('menu');
+  if (!coach) {
+    setMode('menu');
+    // Straight from the bunny hill: into a run.
+    try {
+      if (sessionStorage.getItem('skidle.go')) {
+        sessionStorage.removeItem('skidle.go');
+        setTimeout(() => mode === 'menu' && startRun(), 900);
+      } else askWelcome();
+    } catch {
+      askWelcome(); // storage blocked
+    }
+  }
   setTimeout(() => void findRival(), 1800);
   setTimeout(refreshMenu, 1600); // rank and name once the leaderboard has signed in
   refreshMenu();
@@ -1137,7 +1364,7 @@ function start(world: World): void {
     const frozen = mode === 'pause' || (mode === 'settings' && returnTo === 'pause') || (replay !== null && !replayPlaying);
     if (frozen) {
       if (countdownEnd > 0) countdownEnd += frameDt * 1000; // the 3-2-1 waits too
-    } else acc += frameDt * (replay ? replaySpeed : 1);
+    } else acc += frameDt * (replay ? replaySpeed : coach && mode === 'race' ? coach.pace(frameDt) : 1);
     let steps = 0;
     while (acc >= DT && steps < 8) {
       copyState(prev, state);
@@ -1156,6 +1383,7 @@ function start(world: World): void {
         if (state.finished) runTitles.end();
       }
       if (state.started && !state.finished) youProgress = Math.max(youProgress, progressOf(world, state));
+      if (coach && racing && !state.finished) coach.tick(state, mask, youProgress);
       // Respawned (fell off, or back to the last gate): don't blend the teleport.
       if ((prev.falling > 0 && state.falling === 0) || state.respawns > prev.respawns) copyState(prev, state);
       speedo.tick(speedOf(state) - speedOf(prev), DT);
@@ -1181,10 +1409,10 @@ function start(world: World): void {
     const heading = prev.heading + dh * a;
     const steer = prev.steer + (state.steer - prev.steer) * a;
     const speed = speedOf(state);
-    const tumble = state.tumble > 0 ? 1 - state.tumble / tumbleTicks : 0;
-    const blink = state.immune > 0 && Math.floor(now / 80) % 2 === 0;
+    const crash = crashOf(state, a);
+    const blink = state.immune > 0 && !crash && Math.floor(now / 80) % 2 === 0;
 
-    skierView.update(x, y, z, world.height(x, z), heading, steer, speed, state.tuck, state.carve, state.airborne, tumble, blink);
+    skierView.update(x, y, z, world.height(x, z), heading, steer, speed, state.tuck, state.carve, state.airborne, crash, blink);
     const ghostsShown = shot !== 'menu' && shot !== 'custom' && shot !== 'profile';
     rival.render(a, now, x, z, ghostsShown);
     ghost.render(a, now, x, z, ghostsShown); // those are pictures of you alone
@@ -1225,6 +1453,13 @@ function start(world: World): void {
       powder: snowHere === 'powder',
       ice: snowHere === 'ice',
     });
+    boostFx.update(frozen ? 0 : frameDt, {
+      x, y: ground, z, vx: state.vx, vz: state.vz, heading,
+      left: state.tumble > 0 || state.falling > 0 || state.finished ? 0 : state.boostTicks / (AIR.boostCarry * SIM.tickRate),
+      grounded: !state.airborne,
+      racing: shot === 'chase' && state.started && !state.finished && state.tumble === 0 && state.falling === 0,
+    }, cam.camera.aspect);
+    $('speedo').classList.toggle('boosting', boostFx.active);
     sound.update({
       speed: frozen ? 0 : speed, carve: state.carveAmount, steer, skidding: state.skidding && !frozen, grounded: !state.airborne && state.falling === 0,
       tuck: state.tuck, running: state.started && state.falling === 0 && !frozen,
@@ -1241,6 +1476,8 @@ function start(world: World): void {
       cam.shake(CAMERA.crashShake);
       sound.crash();
     }
+    if (wasDown && state.tumble === 0 && crash) spray.burst(x, ground, z, 0, 0, CRASH_LOOK.getUpSpray); // shake the snow off
+    wasDown = state.tumble > 0;
 
     // Countdown (from the menu) and GO.
     if (countdownEnd > 0) {
@@ -1343,7 +1580,7 @@ function start(world: World): void {
     }
     if (now > splitUntil) hud.split.hidden = true;
 
-    // Jump boost (bottom left, above the speed) and shortcut found (centre).
+    // Jump boost and shortcut found (both under the timer).
     if (state.landTick !== seenLand) {
       seenLand = state.landTick;
       // Real jumps only (mogul hops land often and would shake all the time).
@@ -1351,11 +1588,18 @@ function start(world: World): void {
         const k = (state.landImpact - CAMERA.landShakeMin) / (CAMERA.landShakeFull - CAMERA.landShakeMin);
         if (k > 0) cam.shake(Math.min(1, k) * 0.8);
         if (snowHere !== 'ice' || SPRAY.iceMul > 0) spray.burst(x, ground, z, state.vx, state.vz, (snowHere === 'ice' ? SPRAY.iceMul : 1) * (0.3 + 0.7 * Math.min(1, state.landImpact / CAMERA.landShakeFull)));
-        sound.land(Math.max(state.landImpact, 3));
+        if (state.landGain <= 0) sound.land(Math.max(state.landImpact, 3)); // a boost has its own thud
       }
       const kmh = Math.round(state.landGain * 3.6);
       if (kmh > 0) {
-        hud.landing.textContent = `JUMP BOOST +${kmh}`;
+        const k = Math.min(1, state.landGain / Math.max(1, Math.hypot(state.vx, state.vz) - state.landGain) / AIR.maxBoost);
+        boostFx.start(k);
+        cam.boost(k);
+        sound.boost(k, Math.hypot(state.vx, state.vz));
+        hud.landing.innerHTML = `<span>Jump boost</span><b>+${kmh}</b>`;
+        hud.landing.style.setProperty('--k', k.toFixed(2));
+        hud.landing.hidden = true; // two jumps in a row: pop again
+        void hud.landing.offsetWidth;
         hud.landing.hidden = false;
         landingUntil = now + UI.popupTime * 1000;
       }
@@ -1410,6 +1654,15 @@ function start(world: World): void {
 
   /** Ski again; with the name card up and a name typed, save it (and post your best) first. */
   async function finishCta(): Promise<void> {
+    if (coach) {
+      if (bunnyNext === 'ski') return leaveBunny(true);
+      if (bunnyNext === 'globe') return openCases();
+      hud.nameErr.textContent = 'Saving…';
+      const err = await leaderboard.saveName(hud.nameInput.value);
+      hud.nameErr.textContent = err ?? '';
+      if (!err) await collectBunny();
+      return;
+    }
     if (!hud.nameCard.hidden && hud.nameInput.value.trim()) {
       hud.nameErr.textContent = 'Saving…';
       const err = await leaderboard.saveName(hud.nameInput.value);
@@ -1476,6 +1729,7 @@ function start(world: World): void {
     hud.gapline.hidden = true;
     hideCountdown();
     flag('void', false);
+    if (coach) return finishBunny();
     const time = raceTime(state);
     const prevBest = best;
     hud.finishNote.textContent = '';

@@ -21,8 +21,9 @@ export interface RunTitles {
 const newId = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.floor(Math.random() * 1e9)}`).slice(0, 40);
 
 /** canCount: whether runs count right now (today's mountain, a name, a normal start). */
+/** logged: the server has a whole run (daily quests may have moved on). */
 /** paid: a title unlocked and the server has the run: collect its coins. */
-export function setupRunTitles(titles: TitlesState, day: string, track: string, sound: Sound, toast: HTMLElement, canCount: () => boolean, paid: () => void): RunTitles {
+export function setupRunTitles(titles: TitlesState, day: string, track: string, sound: Sound, toast: HTMLElement, canCount: () => boolean, paid: () => void, logged: () => void): RunTitles {
   const tracker = new RunTracker();
   let id = newId();
   let eligible = false;
@@ -57,7 +58,10 @@ export function setupRunTitles(titles: TitlesState, day: string, track: string, 
   const flush = () => {
     if (!eligible || !(tracker.stats.topSpeed > 0)) return;
     const done = send({ ...tracker.stats });
-    void done.then(() => titles.load()); // fresh totals for the next run
+    void done.then(() => {
+      void titles.load(); // fresh totals for the next run
+      logged();
+    });
   };
 
   return {

@@ -6,10 +6,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 // Public by design: these two ship inside the page. The database rules decide what they allow.
 const SUPABASE_URL = 'https://cfjevgajijccnodwqbqf.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_fO3VYOLwLA7ok7ldZBuhsQ_F3TcB1FN';
-
+
+import type { QuestStat } from '../questText.ts';
 export type Standing = { rank: number | null; time: number | null; total: number; rewards?: Reward[]; coins?: number | null };
 /** A coin reward the server paid (see coin_amount in schema.sql). */
-export type Reward = { reason: string; amount: number; days?: number; day?: string; rank?: number; of?: number; title?: string };
+export type Reward = { reason: string; amount: number; days?: number; day?: string; rank?: number; of?: number; title?: string; label?: string };
 export type BoardRow = { rank: number; name: string; title?: string | null; time: number; me: boolean };
 export type Board = { rows: BoardRow[]; me: Standing };
 
@@ -83,16 +84,35 @@ export function myCoins(): Promise<number | null> {
 }
 
 /** The case items you own (item keys, e.g. helmet.viking) and your pity count. Null if offline. */
-export function myShop(): Promise<{ items: string[]; finishes?: string[]; pity: number | null } | null> {
+export function myShop(): Promise<{ items: string[]; finishes?: string[]; pity: number | null; free?: number | null } | null> {
   return rpc('my_shop');
 }
 
 /** Open a case (the server rolls and pays). error: 'coins' (not enough), 'name' (pick a name first), 'empty'. */
 export type CaseResult =
-  | { ok: true; item: string; rarity: string; finish?: string | null; had?: boolean; duplicate: boolean; refund: number; coins: number; pity: number }
+  | { ok: true; item: string; rarity: string; finish?: string | null; had?: boolean; duplicate: boolean; refund: number; coins: number; pity: number; free?: number }
   | { ok: false; error: string; coins: number | null };
 export function openCase(): Promise<CaseResult | null> {
   return rpc<CaseResult>('open_case');
+}
+
+/** Today's quests and your progress; also pays what you've finished (rewards: just paid, globe: just
+ * earned the free one). named: you have a name (runs only count with one). */
+export interface DailyQuests {
+  quests: { stat: QuestStat; goal: number; coins: number; have: number; done: boolean }[];
+  rewards: { stat: QuestStat; goal: number; amount: number }[];
+  globe: boolean;
+  named: boolean;
+  free: number; // globes to open without paying
+  coins: number | null;
+}
+export function dailyQuests(): Promise<DailyQuests | null> {
+  return rpc('daily_quests');
+}
+
+/** The bunny hill's reward (a title and a free globe, once per player). Null: offline, or a database without it yet. */
+export function claimBunny(): Promise<{ ok: true; fresh: boolean; free: number } | { ok: false; error: string } | null> {
+  return rpc('claim_bunny');
 }
 
 /** Your title stats, the titles you've earned (ids) and the one you show. */

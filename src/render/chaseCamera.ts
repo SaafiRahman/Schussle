@@ -1,7 +1,7 @@
 // Lagging chase camera: swings round behind the direction of travel, pulls back
 // and widens its FOV with speed. Render-only, so Math.exp etc. are fine here.
 import * as THREE from 'three';
-import { CAMERA } from '../config.ts';
+import { BOOST_FX, CAMERA } from '../config.ts';
 import type { World } from '../sim/world.ts';
 
 /** A player's camera settings as slider positions, 0 … 100 (50 = as tuned; shake 100 = full). */
@@ -32,6 +32,7 @@ export class ChaseCamera {
   private trauma = 0; // 0 … 1, decays; shake offset grows with trauma²
   private shakeTime = 0;
   private fovNow = CAMERA.fovMin;
+  private kick = 0; // extra field of view from a jump boost (degrees), fading
 
   private readonly world: World;
 
@@ -55,7 +56,7 @@ export class ChaseCamera {
     this.lookY = this.look.y;
     this.base.copy(this.target);
     this.camera.position.copy(this.target);
-    this.trauma = 0;
+    this.trauma = this.kick = 0;
     this.fovNow = this.fovAt(speed);
     this.camera.fov = this.fovNow;
     this.camera.updateProjectionMatrix();
@@ -67,12 +68,17 @@ export class ChaseCamera {
     return this.look;
   }
   get fov(): number {
-    return this.fovNow;
+    return this.fovNow + this.kick;
   }
 
   /** Add camera shake (landings, crashes). amount 0 … 1, adds up to a max of 1. */
   shake(amount: number): void {
     this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  /** A jump boost: the view snaps wider and eases back. amount 0 … 1. */
+  boost(amount: number): void {
+    this.kick = Math.max(this.kick, BOOST_FX.fovKick * amount * this.mul.shake);
   }
 
   /** Portrait screens get a wider vertical field of view so the sides of the piste stay in view. */
@@ -125,7 +131,8 @@ export class ChaseCamera {
     this.camera.position.set(this.base.x + ox, this.base.y + oy, this.base.z + oz);
 
     this.fovNow += (this.fovAt(speed) - this.fovNow) * (1 - Math.exp(-dt / CAMERA.fovLag));
-    this.camera.fov = this.fovNow;
+    this.kick *= Math.exp(-dt / BOOST_FX.fovKickFade);
+    this.camera.fov = this.fovNow + this.kick;
     this.camera.updateProjectionMatrix();
     this.look.y += oy * 0.5; // tilt with the shake too, so it reads as a jolt not a slide
     this.camera.lookAt(this.look);

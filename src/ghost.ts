@@ -2,10 +2,10 @@
 // each of yours, drawn as a see-through skier with a faint line behind it. Also answers "how far
 // ahead or behind am I right now?" for the live gap readout.
 import * as THREE from 'three';
-import { CRASH, GHOST, SIM } from './config.ts';
+import { GHOST } from './config.ts';
 import { DT, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { newHit, type World } from './sim/world.ts';
-import { SkierView } from './render/skierView.ts';
+import { SkierView, crashOf } from './render/skierView.ts';
 import { defaultLoadout, ghostTrailPaint, type Loadout } from './cosmetics.ts';
 import { GHOST_TRACKS, SkiTracks } from './render/skiTracks.ts';
 
@@ -29,7 +29,6 @@ export class Ghost {
   private finishedAt = -1; // performance.now() when the ghost crossed the line
   private readonly view: SkierView;
   private readonly trail: SkiTracks;
-  private readonly tumbleTicks = Math.round(CRASH.tumbleTime * SIM.tickRate);
   // Per tick of the saved run: furthest route progress so far and race time (incl. penalties).
   private progress = new Float64Array(0);
   private times = new Float64Array(0);
@@ -120,9 +119,8 @@ export class Ghost {
     let dh = s.heading - p.heading;
     if (dh > Math.PI) dh -= 2 * Math.PI;
     if (dh < -Math.PI) dh += 2 * Math.PI;
-    const tumble = s.tumble > 0 ? 1 - s.tumble / this.tumbleTicks : 0;
     this.view.update(x, y, z, this.world.height(x, z), p.heading + dh * a, p.steer + (s.steer - p.steer) * a,
-      speedOf(s), s.tuck, s.carve, s.airborne, tumble, false);
+      speedOf(s), s.tuck, s.carve, s.airborne, crashOf(s, a), false);
     const near = Math.hypot(x - youX, z - youZ);
     const closeFade = Math.min(1, Math.max(0, (near - GHOST.fadeNear) / (GHOST.fadeFar - GHOST.fadeNear)));
     const finishFade = this.finishedAt < 0 ? 1 : Math.max(0, 1 - (now - this.finishedAt) / 1000 / GHOST.finishFade);

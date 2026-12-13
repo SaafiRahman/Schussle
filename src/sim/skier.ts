@@ -36,6 +36,10 @@ export interface SkierState {
   tumble: number; // ticks of tumbling left (0 = in control)
   immune: number; // ticks of crash immunity left after getting back up
   crashes: number;
+  crashTick: number; // tick of the last crash (−1 = none since the start or a respawn), and for drawing it:
+  crashHeading: number; // where you were pointing
+  crashX: number; // which way you were thrown (world, unit length)
+  crashZ: number;
   falling: number; // ticks of falling off a cliff left before the respawn (0 = not falling)
   falls: number;
   started: boolean;
@@ -80,6 +84,10 @@ export function createState(world: World): SkierState {
     tumble: 0,
     immune: 0,
     crashes: 0,
+    crashTick: -1,
+    crashHeading: 0,
+    crashX: 0,
+    crashZ: -1,
     falling: 0,
     falls: 0,
     started: false,
@@ -208,7 +216,7 @@ export function step(s: SkierState, input: number, world: World): void {
 
   if (s.tumble > 0) {
     s.tumble--;
-    if (s.tumble === 0) getUp(s);
+    if (s.tumble === 0) getUp(s, world);
   } else if (s.immune > 0) s.immune--;
   else checkCollisions(s, world);
 
@@ -443,7 +451,7 @@ function checkCollisions(s: SkierState, world: World): void {
   });
   if (!hit) return;
   const o: { x: number; z: number; r: number } = hit;
-  // Crash: push out of the obstacle, keep a little speed, tumble.
+  // Push out of the obstacle.
   let dx = s.x - o.x;
   let dz = s.z - o.z;
   let d = Math.sqrt(dx * dx + dz * dz);
@@ -455,20 +463,51 @@ function checkCollisions(s: SkierState, world: World): void {
   const out = o.r + CRASH.skierRadius + 0.05;
   s.x = o.x + (dx / d) * out;
   s.z = o.z + (dz / d) * out;
-  s.vx *= CRASH.keepSpeed;
-  s.vz *= CRASH.keepSpeed;
+  const nx = dx / d;
+  const nz = dz / d;
+  const speed = speedOf(s);
+  // Velocity along the side of the obstacle (what's left once the part going into it is gone).
+  let side = s.vx * nz - s.vz * nx;
+  if (speed < CRASH.minSpeed) {
+    // Slow: no crash. Slide round it, on the side you're already heading for (or steering to).
+    const dir = side > 0.05 ? 1 : side < -0.05 ? -1 : s.steer * nz < 0 ? 1 : s.steer * nz > 0 ? -1 : 1;
+    side = dir * Math.max(Math.abs(side), CRASH.nudgeSpeed);
+    s.vx = nz * side;
+    s.vz = -nx * side;
+    s.heading = turnTowards(s.heading, atan2(s.vx, s.vz), CRASH.nudgeTurn * DT);
+    if (!s.airborne) s.y = world.height(s.x, s.z);
+    return;
+  }
+  // Crash: thrown back off it, sliding a little along its side, and down you go.
+  side *= CRASH.keepSpeed;
+  const back = Math.max(CRASH.bounceMin, speed * CRASH.bounce);
+  s.vx = nz * side + nx * back;
+  s.vz = -nx * side + nz * back;
+  s.crashTick = s.tick;
+  s.crashHeading = s.heading;
+  s.crashX = nx;
+  s.crashZ = nz;
   s.tumble = Math.round(CRASH.tumbleTime * SIM.tickRate);
   s.crashes++;
   s.airborne = false;
   s.y = world.height(s.x, s.z);
 }
 
-/** Pop back up facing downhill, keeping what speed is left. */
-function getUp(s: SkierState): void {
-  const speed = speedOf(s);
-  s.heading = 0;
-  s.vx = 0;
-  s.vz = speed;
+function turnTowards(from: number, to: number, most: number): number {
+  return wrapAngle(from + clamp(wrapAngle(to - from), -most, most));
+}
+
+/** Pop back up facing downhill (the snow under you, leaning towards the course), and push off. */
+function getUp(s: SkierState, world: World): void {
+  const speed = Math.max(speedOf(s), CRASH.getUpSpeed);
+  const near = world.nearRoute(s.x, s.z, fenceHit);
+  const course = world.routeAt(near.s, lineHit);
+  world.gradient(s.x, s.z, grad);
+  const steep = Math.sqrt(grad.x * grad.x + grad.z * grad.z);
+  const k = steep > 1e-6 ? Math.min(1, steep / SKI.refGrade) / steep : 0; // the flatter it is, the more the course decides
+  s.heading = atan2(course.dx * 0.7 - grad.x * k, course.dz * 0.7 - grad.z * k);
+  s.vx = sin(s.heading) * speed;
+  s.vz = cos(s.heading) * speed;
   s.steer = 0;
   s.carveAmount = 0;
   s.immune = Math.round(0.6 * SIM.tickRate);
@@ -498,6 +537,7 @@ function placeAt(s: SkierState, world: World, x: number, z: number, dx: number, 
   s.airborne = false;
   s.airTicks = 0;
   s.tumble = 0;
+  s.crashTick = -1;
   s.steer = 0;
   s.carveAmount = 0;
   s.slide = 0;
