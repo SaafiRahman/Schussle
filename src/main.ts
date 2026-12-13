@@ -16,7 +16,7 @@ import { Speedometer, type SpeedoMode } from './speedometer.ts';
 import { adminEnabled, setupAdmin } from './admin.ts';
 import { nameCounter, setupLeaderboard, typing } from './leaderboard.ts';
 import { Snowfall, weatherLook } from './render/weather.ts';
-import { weatherLabel, weatherOf } from './track/weather.ts';
+import { weatherOf } from './track/weather.ts';
 import { gameDate, msToReset, type NextRun } from './net/online.ts';
 import { mountainName, shortDate } from './track/names.ts';
 import { LOOK, skyTexture } from './render/look.ts';
@@ -904,8 +904,6 @@ function start(world: World): void {
   function refreshMenu(): void {
     const facts = [plural(totalGates, 'gate')];
     if (track.shortcuts.length) facts.push(plural(track.shortcuts.length, 'shortcut'));
-    const conditions = weatherLabel(weatherOf(track));
-    if (conditions) facts.push(conditions);
     if (track.date === gameDate()) {
       const m = Math.max(0, Math.round(msToReset() / 60000));
       facts.push(`new mountain in ${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`);
