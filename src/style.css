@@ -284,6 +284,11 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #hud.night #speedo { color: #fff; text-shadow: var(--white-shadow); }
 #hud.night .speedo-bar { background: rgba(255, 255, 255, 0.25); }
 #hud.night .speedo-fill:not(.tuck), #hud.night .speedo-mark:not(.tuck) { background: #fff; }
+/* Restart, last gate and pause: white on the dark sky. */
+#hud.night #race-right button { color: #fff; background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.4); }
+#hud.night #race-right button:hover { background: rgba(255, 255, 255, 0.28) !important; }
+#hud.night #race-right .keypill kbd { background: #fff; color: var(--ink); }
+#hud.night #race-right .round i { background: #fff; }
 #hud.night .speedo-more { color: rgba(255, 255, 255, 0.8); }
 
 /* Start hint (after a restart, waiting for your first input). */
@@ -627,6 +632,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #respawn { position: absolute; left: 0; top: 0; width: 44px; height: 44px; padding: 0 !important; justify-content: center; border-radius: 50%; }
   #respawn span { display: none; }
   #respawn kbd { background: none; color: var(--ink); font-size: 17px; padding: 0; }
+  #hud.night #race-right #respawn kbd { background: none; color: #fff; }
   #race-right .round { width: 44px; height: 44px; }
   #hud[data-void] #respawn { display: flex; background: var(--red) !important; border-color: var(--red); animation: beckon 1.1s ease-in-out infinite; }
   #hud[data-void] #respawn kbd { color: #fff; }
