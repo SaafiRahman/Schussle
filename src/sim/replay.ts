@@ -10,10 +10,11 @@ export function encodeRLE(inputs: ArrayLike<number>): number[] {
   return out;
 }
 
+const MAX_TICKS = 60 * 900; // the longest run the leaderboard takes: a made-up one can't fill the memory
 export function decodeRLE(rle: ArrayLike<number>): number[] {
   const out: number[] = [];
   for (let i = 0; i + 1 < rle.length; i += 2) {
-    for (let n = 0; n < rle[i + 1]; n++) out.push(rle[i]);
+    for (let n = 0; n < rle[i + 1] && out.length < MAX_TICKS; n++) out.push(rle[i]);
   }
   return out;
 }

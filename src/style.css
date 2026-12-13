@@ -218,6 +218,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #gap-ref { font: 700 14px var(--body); color: #fff; text-shadow: 0 1px 6px rgba(10, 40, 120, 0.6); }
 #race-right { position: absolute; top: 28px; right: 40px; display: flex; align-items: center; gap: 8px; }
 .keypill { display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px 0 6px !important; border-radius: 999px; font: 700 13px var(--body) !important; }
+.keypill svg { display: none; }
 .keypill kbd { min-width: 14px; text-align: center; padding: 3px 7px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 11px; }
 #race-right .round { width: 40px; height: 40px; }
 .toast { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 999px; white-space: nowrap; font: 700 15px var(--body); margin-top: 12px; }
@@ -238,6 +239,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #void-banner { margin-top: 10px; padding: 8px 20px; border-radius: 999px; background: var(--red); color: #fff; font: italic 900 24px var(--display); letter-spacing: 0.02em; white-space: nowrap; box-shadow: 0 8px 22px rgba(229, 72, 77, 0.35); }
 #void-note { color: #fff; font: 700 13px var(--body); text-shadow: var(--white-shadow); }
 #void-back { display: flex; align-items: center; gap: 10px; height: 46px; margin-top: 12px; padding: 0 18px 0 7px !important; border-radius: 999px; font: 700 16px var(--body) !important; animation: beckon 1.1s ease-in-out infinite; }
+#hud #void-back { background: rgba(255, 255, 255, 0.88); color: var(--ink); }
 #void-back kbd { display: grid; place-items: center; width: 34px; height: 32px; padding: 0; border-radius: 999px; background: var(--red); color: #fff; font-size: 14px; }
 @keyframes beckon { 50% { box-shadow: 0 0 0 7px rgba(229, 72, 77, 0.28), 0 0 26px rgba(229, 72, 77, 0.55); } }
 #hud[data-void] #respawn { display: none; }
@@ -287,7 +289,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #speedo.detailed .speedo-more { display: flex; }
 .speedo-accel.up { color: var(--green); }
 .speedo-accel.down { color: var(--red); }
-#hud.night #speedo { color: #fff; text-shadow: var(--white-shadow); }
+#hud.night #speedo { color: #fff; text-shadow: 0 1px 3px rgba(8, 22, 66, 0.95), 0 0 12px rgba(8, 22, 66, 0.8); } /* also over lit snow */
 #hud.night .speedo-bar { background: rgba(255, 255, 255, 0.25); }
 #hud.night .speedo-fill:not(.tuck), #hud.night .speedo-mark:not(.tuck) { background: #fff; }
 /* Restart, last gate and pause: white on the dark sky. */
@@ -446,6 +448,16 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   span.touch-only { display: inline !important; }
   #hint .touch-msg { display: inline; }
   #debug { display: none; }
+}
+/* Race buttons on touch screens: round, solid enough to see on any sky. */
+@media (pointer: coarse) {
+  #hud:not(.night) #race-right button { background: rgba(255, 255, 255, 0.78); }
+  #race-right :is(#restart, #respawn, .round) { width: 44px; height: 44px; padding: 0 !important; justify-content: center; border-radius: 50%; }
+  #race-right :is(#restart, #respawn) > span, #restart kbd { display: none; }
+  #restart svg { display: block; }
+  #void-note { text-align: center; text-wrap: balance; }
+  #hud[data-void] #race-right #respawn { color: #fff; }
+  #race-right #respawn kbd { background: none !important; color: inherit !important; font-size: 17px; padding: 0; }
 }
 @media (pointer: fine) {
   #void-note, #cd-steer { display: none !important; }
@@ -637,7 +649,6 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #gap { font-size: 17px; }
   #gap-ref { display: none; }
   #race-right { top: calc(16px + var(--safe-t)); left: 16px; right: 16px; justify-content: flex-end; }
-  #restart { display: none; }
   #respawn { position: absolute; left: 0; top: 0; width: 44px; height: 44px; padding: 0 !important; justify-content: center; border-radius: 50%; }
   #respawn span { display: none; }
   #respawn kbd { background: none; color: var(--ink); font-size: 17px; padding: 0; }
@@ -825,7 +836,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 @media (max-aspect-ratio: 1/1) {
   #cases .top-row { display: none; }
   .cases-title { top: calc(70px + var(--safe-t)); left: 20px; }
-  .cases-title .mountain { font-size: 44px; }
+  .cases-title .mountain { font-size: 56px !important; }
   .cases-title .info { max-width: 68%; }
   .cases-title .info { font-size: 13px; }
   .globe { left: calc(100% - 114px); right: 4px; top: calc(78px + var(--safe-t)); bottom: calc(100% - 202px - var(--safe-t)); }
@@ -994,4 +1005,102 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #hud > section :is(.title-block > *, .card, .custom-cats, .settings-cards, .dock, .top-row, .back.round, #globe, #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar), #menu-name, :is(#welcome, #challenge) .card { animation: none !important; }
   #cases[data-opening] :is(.title-block, #cases-card, .dock, .top-row, .back.round) { opacity: 0; }
   #coins { transition: none; }
+}
+
+/* ---- Phones held sideways: everything smaller, the dock a slim bar along the bottom. ---- */
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  :root { --pad-x: max(24px, env(safe-area-inset-left, 0px)); --pad-r: max(16px, env(safe-area-inset-right, 0px)); }
+  .top-row { top: 14px; right: var(--pad-r); }
+  .logo { font-size: 22px; }
+  #corner { top: 12px; right: var(--pad-r); }
+  .title-block, #finish .title-block { top: 46px; gap: 5px; }
+  .eyebrow { font-size: 12px; }
+  .diff { padding: 2px 8px; font-size: 11px; }
+  .mountain, #hud .mountain.long { font-size: 60px !important; padding-bottom: 2px; }
+  .info { font-size: 13px; }
+  .medal { height: 26px; padding: 0 10px 0 4px; }
+  .medal b { font-size: 16px; }
+  .medal i { width: 17px; height: 17px; }
+  .reward { height: 26px; font-size: 12px; }
+  .badge { font-size: 17px; padding: 3px 11px; }
+  .dock { bottom: calc(8px + var(--safe-b)); padding: 6px; border-radius: 22px; }
+  .dock-stats { gap: 18px; padding: 0 16px 0 12px; }
+  .stat b { font-size: 21px; }
+  .stat b small { font-size: 14px; }
+  .cta, #hud .cta.share { height: 46px; border-radius: 16px; padding: 0 24px !important; font-size: 24px !important; }
+  #hud .cta.share { font-size: 19px !important; padding: 0 16px !important; }
+  .dock-actions button { height: 40px; padding: 0 11px !important; font-size: 14px !important; }
+  .gear { width: 42px; }
+  #pause .gear { width: auto; }
+  #pause .gear svg { display: none; }
+  /* Menu */
+  #menu-stage { left: 48%; right: 4%; top: 4%; bottom: 72px; }
+  #hud #menu-bunny { margin-top: 2px; padding: 7px 12px !important; font-size: 13px; }
+  #menu-bunny b { font-size: 18px; }
+  #quests { max-height: calc(100vh - 250px); overflow-y: auto; }
+  :is(#welcome, #challenge) { padding: 8px; }
+  :is(#welcome, #challenge) .card { max-height: 100%; overflow-y: auto; padding: 14px 22px 8px; gap: 6px; }
+  :is(#welcome, #challenge) h2 { font-size: 30px; }
+  :is(#welcome, #challenge) .cta { flex: none; }
+  .welcome-gets { margin: 2px 0; padding: 8px 14px; }
+  .welcome-gets > div { margin-top: 5px; }
+  #hud .popup-skip { padding: 7px !important; }
+  #challenge-time { padding: 8px 14px; font-size: 34px; }
+  /* Race */
+  #race-left { top: 14px; }
+  #race-right { top: 12px; right: var(--pad-r); }
+  #race-center { top: 8px; }
+  #timer { font-size: 54px; }
+  #countdown { top: 10px; gap: 8px; }
+  #cd-num { font-size: 104px; }
+  #cd-ghost { margin-top: 6px; }
+  #hud[data-countdown] #speedo { display: none; }
+  #speedo { bottom: 14px; }
+  .speedo-value { font-size: 36px; }
+  #hint { bottom: 14px; padding: 7px 16px; font-size: 13px; }
+  #coach { margin-top: 2px; padding: 7px 14px 9px; gap: 2px; }
+  /* Finish */
+  #finish .title-block { top: 14px; right: 340px; }
+  .bigtime { font-size: 96px; }
+  #finish .side { top: 66px; right: var(--pad-r); padding: 10px 14px; gap: 4px; }
+  #finish-card { width: 250px; }
+  .split-row { padding: 2px 0; }
+  #name-card { width: 310px; }
+  #name-card .name-help { display: none; }
+  .name-box { height: 44px; }
+  #finish-stage { left: 34%; right: 300px; top: 8%; bottom: 72px; }
+  /* Leaderboard, pause, settings */
+  #board .title-block { right: 500px; }
+  #board .mountain { font-size: 40px !important; }
+  .board-stats { gap: 18px; margin-top: 2px; }
+  .board-stats b { font-size: 24px; }
+  #board-card, #board-name { top: 12px; right: var(--pad-r); width: min(470px, 56vw); bottom: 70px; padding: 8px 10px; }
+  #board-name { bottom: auto; }
+  .board-row { padding: 3px 8px; gap: 10px; }
+  .board-row .gap { display: none; }
+  .settings-cards { top: 12px; right: var(--pad-r); bottom: 70px; }
+  #settings .mountain { font-size: 48px !important; }
+  /* Customize, globes, profile */
+  .custom-cats { top: 46px; bottom: 70px; width: 130px; gap: 4px; overflow-y: auto; scrollbar-width: none; touch-action: pan-y; }
+  .custom-cats button { flex: none; height: 32px; padding: 0 12px !important; font-size: 13px !important; }
+  #custom-preview { left: calc(var(--pad-x) + 140px); right: calc(49vw + 8px); top: 20px; bottom: 74px; }
+  #custom-preview .trail-bar { width: 70%; }
+  #custom-card, #cases-card, #profile-card { top: 62px; right: var(--pad-r); width: 47vw; max-height: none; bottom: 70px; padding: 10px 12px; gap: 8px; }
+  .custom-head h2 { font-size: 24px; }
+  .custom-colours { flex: none; padding-top: 0; }
+  #custom-swatches, #custom-finish-swatches { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 5px; margin: -5px; touch-action: pan-x; }
+  #custom-swatches button, #custom-finish-swatches button { flex: none; }
+  .cases-title .info { max-width: 200px; }
+  .cases-title .mountain { font-size: 40px !important; }
+  .globe { left: 220px; right: 49vw; bottom: 70px; }
+  #cases-card { overflow-y: auto; touch-action: pan-y; }
+  #profile .title-block { right: 52vw; }
+  #profile .mountain { font-size: 44px !important; }
+  #profile-preview { top: 130px; right: 52vw; bottom: 74px; }
+  #profile-trail, #profile-trail-label { display: none; }
+}
+/* Sideways touch screens have no Esc and no round back button: the dock's Back instead. */
+@media (pointer: coarse) and (min-aspect-ratio: 1/1) {
+  :is(#board, #custom) .dock-actions > :is(.back, i).keys-only { display: flex !important; }
+  :is(#board, #custom) .back.keys-only small { display: none; }
 }

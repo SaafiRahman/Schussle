@@ -12,6 +12,7 @@ interface Lesson {
   keys: string; // what to press: keyboard …
   touch: string; // … and touch
   text: string;
+  touchText?: string; // instead of text, on touch screens
   /** Progress 0 … 1 (1 = learned), called every tick while it's the current lesson. */
   tick(c: Counters, s: SkierState, mask: number): number;
   needsKey: boolean; // slow down until they press something for it
@@ -35,7 +36,8 @@ const LESSONS: Lesson[] = [
   },
   {
     id: 'tuck', name: 'Tuck', title: 'Tuck for speed', needsKey: true,
-    keys: `Hold ${key('↑')}`, touch: 'Hold and drag <b>up</b>',
+    keys: `Hold ${key('↑')}`, touch: 'Hold and drag <b>up</b> to go straight, fast',
+    touchText: 'Steer with your other thumb. Let go before a bend.',
     text: 'Great on straights. You turn much wider, so let go before a bend.',
     tick: (c) => c.tuck / COACH.tuckTime,
   },
@@ -93,7 +95,7 @@ export function setupCoach(el: HTMLElement, track: Track, onDone: () => void, on
     q('.coach-title').textContent = l?.title ?? "That's everything!";
     q('.coach-do.keys-only').innerHTML = l?.keys ?? 'Cross the finish line';
     q('.coach-do.touch-only').innerHTML = l?.touch ?? 'Cross the finish line';
-    q('.coach-text').textContent = l?.text ?? '';
+    q('.coach-text').textContent = (matchMedia('(pointer: coarse)').matches && l?.touchText) || (l?.text ?? '');
     q('.coach-bar').hidden = !l;
     bar(0);
     pips();

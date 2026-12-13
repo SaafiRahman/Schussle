@@ -1156,6 +1156,10 @@ function start(world: World): void {
     setMode('pause');
   }
   const resume = () => setMode('race');
+  // Switched to another app or tab mid-run (or in the 3-2-1): wait for them.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && (state.started || countdownEnd > 0)) pause();
+  });
 
   /** Race one skier from the leaderboard: their ghost takes the next skier's place (yours stays). */
   async function raceSkier(name: string, btn: HTMLElement): Promise<void> {

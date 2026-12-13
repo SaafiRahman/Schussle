@@ -43,7 +43,7 @@ export class Input {
     });
 
     // Touch: each finger steers by the half of the screen it's on; dragging it up from where it
-    // landed tucks, dragging it down carves. Buttons, panels and the dock are left alone.
+    // landed tucks (straight ahead), dragging it down carves. Buttons, panels and the dock are left alone.
     const onTouch = (e: TouchEvent) => {
       const el = e.target instanceof Element ? e.target : null;
       if (el?.closest('#respawn')) {
@@ -85,12 +85,17 @@ export class Input {
       this.respawn = false;
     }
 
-    // Touch: halves steer (both halves = straight), drag up = tuck, drag down = carve.
+    // Touch: halves steer (both halves = straight), drag down = carve too. A finger dragged up
+    // tucks and stops steering, so one thumb can tuck straight ahead; the other one steers.
     const drag = TOUCH.dragThreshold * window.innerHeight;
+    const up = TOUCH.tuckThreshold * window.innerHeight;
     for (const t of this.touches.values()) {
+      if (t.y0 - t.y > up) {
+        m |= INPUT.TUCK;
+        continue;
+      }
       m |= t.x < window.innerWidth / 2 ? INPUT.LEFT : INPUT.RIGHT;
       if (t.y - t.y0 > drag) m |= INPUT.CARVE;
-      else if (t.y0 - t.y > drag) m |= INPUT.TUCK;
     }
     return m;
   }

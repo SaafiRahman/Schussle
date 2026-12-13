@@ -12,6 +12,7 @@
     "check": "node --experimental-strip-types --no-warnings scripts/check-determinism.ts",
     "medals": "node --experimental-strip-types --no-warnings scripts/medals.ts",
     "bunny": "node --experimental-strip-types --no-warnings scripts/bunny-hill.ts",
+    "check:runs": "node --experimental-strip-types --no-warnings scripts/check-runs.ts",
     "check:scenery": "node --experimental-strip-types --no-warnings scripts/check-scenery.ts",
     "shop:sql": "node --experimental-strip-types --no-warnings scripts/shop-sql.ts",
     "medals:sql": "node --experimental-strip-types --no-warnings scripts/medals-sql.ts",

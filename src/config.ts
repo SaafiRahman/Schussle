@@ -396,7 +396,8 @@ export const AUDIO = {
 };
 
 export const TOUCH = {
-  dragThreshold: 0.06, // drag this share of the screen height up (tuck) or down (carve) from where the finger landed
+  dragThreshold: 0.06, // drag this share of the screen height down from where the finger landed to carve
+  tuckThreshold: 0.08, // … or up to tuck. That finger stops steering, so a bit more, to avoid doing it by accident
 };
 
 /** The crash, on screen only (how long you're out of control is CRASH.tumbleTime). Seconds from the hit. */
