@@ -64,7 +64,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 @keyframes fade-up { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
 #hud[data-mode='race'] #fade-top { display: block; }
 #hud:is([data-mode='menu'], [data-mode='finish'], [data-mode='board'], [data-mode='pause'], [data-mode='settings'], [data-mode='customize'], [data-mode='cases'], [data-mode='profile']) #fade-left { display: block; }
-#hud:is([data-mode='finish'], [data-mode='board'], [data-mode='pause'], [data-mode='settings'], [data-mode='cases']) #blur { display: block; }
+#hud:is([data-mode='board'], [data-mode='pause'], [data-mode='settings'], [data-mode='cases']) #blur { display: block; }
 #hud:is([data-mode='finish'], [data-mode='board'], [data-mode='pause'], [data-mode='settings']) #fade-left {
   background: linear-gradient(100deg, rgba(18, 70, 200, 0.5) 0%, rgba(18, 70, 200, 0.15) 45%, rgba(18, 70, 200, 0) 60%);
 }
@@ -113,6 +113,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 /* Medal reveal (finish screen): dims the screen, medal slams in at the centre. */
 .gold { --medal-dark: #a86c00; } .silver { --medal-dark: #5f6c7a; } .bronze { --medal-dark: #7c4119; }
 #finish { transition: opacity 0.35s; }
+#finish-stage { position: absolute; left: 34%; right: 340px; top: 12%; bottom: 130px; pointer-events: none; } /* where the skier stands behind the finish screen */
 #hud.revealing #finish { opacity: 0; transition-duration: 0.2s; }
 #medal-reveal { position: fixed; inset: 0; z-index: 50; pointer-events: auto; cursor: pointer; overflow: hidden; }
 #medal-reveal .mr-dim { position: absolute; inset: 0; background: radial-gradient(circle at 50% 38%, rgba(10, 30, 80, 0.2), rgba(8, 20, 60, 0.72) 70%); }
@@ -482,7 +483,17 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .custom-items button.on em { color: var(--green); }
 .custom-colours { display: flex; align-items: center; gap: 14px; padding-top: 4px; }
 /* Shop: locked items, the try-on buy bar, the unlock flash */
-.custom-items button.locked .thumb { filter: saturate(0.85); }
+.custom-items button.locked:not(.title-row) { background: rgba(20, 33, 61, 0.05) !important; }
+.custom-items button.locked .thumb { background: #dfe3ea; }
+.custom-items button.locked .thumb > * { filter: grayscale(1); opacity: 0.4; transition: filter 0.15s, opacity 0.15s; }
+.custom-items button.locked b { color: var(--muted); }
+.custom-items button.locked .rarity { opacity: 0.6; }
+/* Pointing at one or trying it on shows it as it is. */
+.custom-items button.locked:is(.on, :focus-visible) .thumb > * { filter: none; opacity: 1; }
+@media (hover: hover) { .custom-items button.locked:hover .thumb > * { filter: none; opacity: 1; } }
+.custom-items button.locked.on:not(.title-row) { background: #fff !important; }
+.custom-items button.locked.on b { color: var(--ink); }
+.custom-items button.locked.on em { color: var(--muted); }
 .custom-items em.price { color: var(--muted); font: 700 12px var(--body); }
 .custom-buy { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 16px; background: #fff; box-shadow: 0 6px 18px rgba(20, 33, 61, 0.12); }
 .custom-buy[hidden] { display: none; }
@@ -562,6 +573,15 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .pf-empty { margin: 0; font: 600 14px var(--body); color: var(--muted); }
 .pf-msg { font: 600 14px var(--body); color: var(--muted); }
 .pf-msg { padding: 20px 4px; line-height: 1.5; }
+.board-row .watch { width: 30px; flex: none; }
+#hud #board-list .watch { display: grid; place-items: center; height: 30px; border-radius: 50%; background: rgba(20, 33, 61, 0.08); color: var(--ink); transition: background 0.12s, transform 0.12s; }
+#board-list .watch svg { width: 12px; height: 12px; fill: currentColor; }
+#hud #board-list .watch:hover { background: var(--ink); color: #fff; }
+#board-list .watch:active { transform: scale(0.92); }
+#hud #board-list .watch.busy { opacity: 0.4; }
+.board-days { display: inline-flex; gap: 6px; }
+#hud .board-days button { width: 32px; height: 32px; border-radius: 50%; background: rgba(255, 255, 255, 0.9); color: var(--ink); font: 800 20px/28px var(--body); box-shadow: 0 2px 8px rgba(15, 45, 110, 0.2); }
+#hud .board-days button:disabled { opacity: 0.35; cursor: default; box-shadow: none; }
 #board-list li[data-name] { cursor: pointer; }
 #board-list li[data-name]:hover { background: rgba(20, 33, 61, 0.05); }
 #board-list li.me[data-name]:hover { background: rgba(255, 194, 26, 0.5); }
@@ -647,6 +667,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #finish .title-block { top: calc(64px + var(--safe-t)); right: 20px; }
   #finish .side { top: auto; left: 10px; right: 10px; width: auto; }
   #finish-card { bottom: calc(176px + var(--safe-b)); }
+  #finish-stage { left: 56%; right: 0; top: 15%; bottom: 50%; } /* beside the time, above the splits */
   #name-card { bottom: calc(172px + var(--safe-b)); padding: 12px 14px; gap: 6px; }
   #name-card .name-help { display: none; }
   #finish .dock-actions > i:not([hidden]) { display: none; }
@@ -659,7 +680,8 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #board-name { bottom: auto; }
   .board-head { display: none; }
   .board-row { gap: 10px; padding: 5px 8px; }
-  #board-foot { display: none; }
+  #board-foot:not(.note) { display: none; }
+  #board-foot .keys { display: none; }
   #board .dock { flex-direction: row; align-items: center; }
   #board .cta { flex: 1; height: 56px; font-size: 24px !important; padding: 0 12px !important; }
   #board .dock-actions { flex: none; }
@@ -776,15 +798,20 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 @keyframes won { 40% { transform: scale(1.08); } }
 
 /* The prize */
-.case-prize { position: absolute; left: 50%; top: 50%; z-index: 21; width: 480px; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; animation: prize-in 0.5s cubic-bezier(0.3, 1.5, 0.5, 1); }
-.prize-pic { width: 440px; height: 270px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--rc) 85%, transparent)) drop-shadow(0 10px 18px rgba(8, 20, 50, 0.35)); animation: prize-float 3s ease-in-out 0.5s infinite; }
+.case-prize { position: absolute; left: 50%; top: 50%; z-index: 21; width: 520px; --pic: min(340px, calc(100dvh - 230px)); transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; animation: prize-in 0.5s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.prize-pic { position: relative; width: 100%; height: var(--pic); display: flex; align-items: center; justify-content: center; animation: prize-float 3s ease-in-out 0.5s infinite; }
+.prize-pic canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.prize-pic canvas:active { cursor: grabbing; }
+.prize-hint { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 99px; background: rgba(8, 20, 50, 0.45); font: 700 12px var(--body); color: #fff; pointer-events: none; transition: opacity 0.25s; animation: fade-in 0.4s 0.9s both; }
+.prize-hint.gone { animation: none; opacity: 0; }
+.prize-pic.flat { filter: drop-shadow(0 0 22px color-mix(in srgb, var(--rc) 85%, transparent)) drop-shadow(0 10px 18px rgba(8, 20, 50, 0.35)); }
 .prize-pic img { max-width: 100%; max-height: 100%; }
 .prize-pic .trail-bar { width: 86%; height: 22px; border-radius: 22px; }
 @keyframes prize-float { 50% { transform: translateY(-8px); } }
 .prize-name { font: italic 900 46px/1 var(--display); color: #fff; text-shadow: 0 3px 0 rgba(8, 20, 50, 0.35), 0 0 24px color-mix(in srgb, var(--rc) 70%, transparent); }
 .case-prize[hidden] { display: none; }
 @keyframes prize-in { from { transform: translate(-50%, -50%) scale(0.6); opacity: 0; } }
-.case-prize .burst { position: absolute; left: 50%; top: 135px; width: 760px; height: 760px; margin: -380px 0 0 -380px; z-index: -1; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--rc) 55%, transparent) 0, transparent 45%), repeating-conic-gradient(color-mix(in srgb, var(--rc) 40%, transparent) 0 10deg, transparent 10deg 20deg); animation: spin-rays 12s linear infinite; -webkit-mask-image: radial-gradient(circle, #000 30%, transparent 70%); mask-image: radial-gradient(circle, #000 30%, transparent 70%); }
+.case-prize .burst { position: absolute; left: 50%; top: calc(var(--pic) / 2); width: 760px; height: 760px; margin: -380px 0 0 -380px; z-index: -1; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--rc) 55%, transparent) 0, transparent 45%), repeating-conic-gradient(color-mix(in srgb, var(--rc) 40%, transparent) 0 10deg, transparent 10deg 20deg); animation: spin-rays 12s linear infinite; -webkit-mask-image: radial-gradient(circle, #000 30%, transparent 70%); mask-image: radial-gradient(circle, #000 30%, transparent 70%); }
 @keyframes spin-rays { to { transform: rotate(360deg); } }
 .case-tile.big { width: 220px; }
 .case-tile.big .pic { height: 140px; }
@@ -814,11 +841,10 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #cases[data-opening] .globe { left: 0; right: 0; top: 0; bottom: 60px; }
   #cases-card { top: calc(250px + var(--safe-t)); left: 10px; right: 10px; width: auto; bottom: calc(118px + var(--safe-b)); max-height: none; padding: 16px 14px 14px; }
   #cases .dock-stats { display: none; }
-  .case-prize { width: calc(100% - 40px); }
-  .prize-pic { width: 300px; height: 190px; }
+  .case-prize { width: calc(100% - 40px); --pic: min(300px, calc(100dvh - 230px)); }
   .prize-name { font-size: 38px; }
 }
-@media (prefers-reduced-motion: reduce) { .globe, .case-prize .burst { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .globe, .case-prize .burst, .prize-pic { animation: none !important; } }
 
 /* ---- Bunny hill (tutorial) ---- */
 #hud #menu-bunny { align-self: flex-start; display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 12px 16px !important; border-radius: 16px; color: var(--ink); font: 700 16px var(--body); box-shadow: 0 8px 22px rgba(15, 45, 110, 0.2); transition: transform 0.15s; }
@@ -865,8 +891,11 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 /* Daily quests (menu) and the dot on Customize */
 #quests { align-self: flex-start; width: 360px; max-width: 100%; margin-top: 6px; padding: 12px 14px; background: rgba(255, 255, 255, 0.88); color: var(--ink); }
 #quests[hidden] { display: none; }
-#hud .q-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 0 !important; color: var(--ink); cursor: default; }
+#hud .q-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 0 !important; color: var(--ink); cursor: pointer; }
 .q-head b { font: italic 900 22px/1 var(--display); }
+.q-head b::after { content: '▾'; display: inline-block; margin-left: 7px; font: 700 15px/1 var(--body); color: var(--muted); transform: rotate(-90deg); transition: transform 0.15s; }
+#quests.open .q-head b::after { transform: none; }
+#quests:not(.open) .q-body { display: none; }
 .q-pips { display: flex; gap: 5px; }
 .q-pips i { width: 18px; height: 6px; border-radius: 3px; background: rgba(20, 33, 61, 0.15); }
 .q-pips i.done { background: var(--green); }
@@ -888,12 +917,9 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #customize, #custom-cases { position: relative; }
 #customize .dot, #custom-cases .dot { position: absolute; top: 5px; right: 5px; }
 @keyframes dot-in { from { transform: scale(0); } }
-@media (max-width: 600px), (max-height: 700px) { /* folded: tap to open */
+@media (max-width: 600px), (max-height: 700px) {
   #quests { width: auto; padding: 9px 13px; }
-  #quests:not(.open) .q-body { display: none; }
   #quests.open { align-self: stretch; background: #fff; }
-  #hud .q-head { cursor: pointer; }
-  .q-head b::after { content: ' ▾'; font: 700 14px var(--body); }
   .q-head b { font-size: 19px; }
 }
 @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }

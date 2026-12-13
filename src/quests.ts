@@ -18,6 +18,9 @@ export interface QuestHooks {
   coins: CoinsUI;
   shop: Shop;
   globe: string; // a little globe picture
+  /** Whether the card was left open last time (null = never touched), and remembering it. */
+  opened(): boolean | null;
+  setOpened(open: boolean): void;
   /** Where new rewards go right now: the finish screen or the menu, or null while racing. */
   host(): HTMLElement | null;
   /** Say it over the race (you'd already set off again). */
@@ -31,12 +34,13 @@ export function setupQuests(box: HTMLElement, h: QuestHooks): Quests {
   let asking = false;
   let again = false;
   let visible = false;
-  let open = false; // phones: the card starts folded
+  let open = h.opened() ?? !matchMedia('(max-width: 600px), (max-height: 700px)').matches; // starts folded on small screens
 
   box.addEventListener('click', (e) => {
     if ((e.target as Element).closest('.q-globe')) return h.openGlobes();
     if (!(e.target as Element).closest('.q-head')) return;
     open = !open;
+    h.setOpened(open);
     draw();
   });
 

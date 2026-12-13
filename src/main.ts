@@ -2,7 +2,7 @@
 // Screens (index.html, "Sunny dock" design): menu, race (with countdown, void and replay states),
 // finish, leaderboard, pause and settings.
 import * as THREE from 'three';
-import { AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, GHOST, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SPRAY, UI } from './config.ts';
+import { AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SPRAY, UI } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -175,16 +175,19 @@ async function main(): Promise<void> {
   if (!track.lessons) void setupAdmin(track.date);
 }
 
-/** Fills the menu's title block: day, difficulty pips, mountain name, course facts. */
-function fillMenu(track: Track, mountain: string): void {
+/** A mountain's heading: its day line and difficulty badge (menu and leaderboard). */
+function fillHead(track: Track, day: HTMLElement, el: HTMLElement): void {
   const s = track.settings;
-  $('menu-day').textContent = `DAY ${dayNumber(track.date, UI.dayOne)} · ${WEEKDAYS[s.weekday].toUpperCase()}`;
+  day.textContent = `DAY ${dayNumber(track.date, UI.dayOne)} · ${WEEKDAYS[s.weekday].toUpperCase()}`;
   const labels = UI.difficultyLabels;
   const level = s.weekday === 0 ? labels.length // Sunday is chaos day: the last level
     : Math.min(labels.length - 1, Math.max(1, Math.floor(s.difficulty * (labels.length - 1)) + 1));
-  const el = $('menu-diff');
   el.style.setProperty('--dc', UI.difficultyColours[level - 1]);
   el.innerHTML = `<span class="pips">${labels.map((_, i) => `<i class="${i < level ? 'on' : ''}"></i>`).join('')}</span>${labels[level - 1]}`;
+}
+/** Fills the menu's title block: day, difficulty pips, mountain name, course facts. */
+function fillMenu(track: Track, mountain: string): void {
+  fillHead(track, $('menu-day'), $('menu-diff'));
   $('menu-mountain').textContent = mountain;
   $('race-name').textContent = mountain;
   hud.cdName.textContent = mountain;
@@ -292,7 +295,7 @@ function start(world: World): void {
       if (mode === 'cases') cases.refresh();
     });
   }
-  const leaderboard = setupLeaderboard(track, mountain, () => best, (rewards, balance) => {
+  const leaderboard = setupLeaderboard(track, () => best, (t) => fillHead(t, $('board-day'), $('board-diff')), (rewards, balance) => {
     // After a run: under the result, with coins flying into the counter. When the game opens
     // (catch-up and closed days' podiums): on the menu. Mid-race: just the new balance.
     if (mode === 'finish') {
@@ -312,6 +315,8 @@ function start(world: World): void {
     coins,
     shop,
     globe: GLOBE,
+    opened: () => (stored('skidle.quests') === null ? null : stored('skidle.quests') === 'open'),
+    setOpened: (open) => store('skidle.quests', open ? 'open' : 'folded'),
     host: () => (mode === 'finish' ? $('finish-rewards') : mode === 'menu' ? $('menu-rewards') : null),
     toast: (html) => {
       const t = $('title-toast');
@@ -463,7 +468,7 @@ function start(world: World): void {
   });
 
   // --- Camera shots (see render/director.ts).
-  type Shot = 'menu' | 'chase' | 'custom' | 'profile' | 'overview';
+  type Shot = 'menu' | 'chase' | 'finish' | 'custom' | 'profile' | 'overview';
   let shot: Shot = 'menu';
   const director = new CameraDirector(cam.camera);
   const shotPose = newPose();
@@ -473,6 +478,11 @@ function start(world: World): void {
   let mode: Mode = 'menu';
   let returnTo: Mode = 'menu'; // where Back goes from the leaderboard / settings
   let finishShownAt = 0;
+  let finishShotAt = 0;
+  let finishAngle: number = FINISH_STOP.camAngles[0]; // the one of camAngles it's using
+  let finishTurn = finishAngle; // … eased
+  let finishSide = 0; // which side of the skier that camera is on (eases to the side they stopped facing)
+  const finishHeading = Math.atan2(track.finish.dx, track.finish.dz);
   function setMode(m: Mode): void {
     if (m !== 'finish') reveal.cancel();
     if (mode === 'customize' && m !== 'customize') customizer.close(); // a try-on comes off
@@ -480,10 +490,15 @@ function start(world: World): void {
     // Each screen has a camera shot; a new one is glided to. (Leaderboard, settings and pause keep
     // the shot behind them.)
     const next: Shot = m === 'menu' ? 'menu' : m === 'customize' || m === 'cases' ? 'custom' : m === 'profile' ? 'profile'
-      : m === 'race' || m === 'finish' ? raceShot() : shot;
+      : m === 'finish' ? 'finish' : m === 'race' ? raceShot() : shot;
     if (next !== shot) {
       shot = next;
-      director.glide(CAMERA.glideTime, performance.now());
+      // Just over the line: a slower swing round to the front while the skier pulls up.
+      director.glide(next === 'finish' && mode === 'race' && !replay ? FINISH_STOP.camTime : CAMERA.glideTime, performance.now());
+      if (next === 'finish') {
+        finishShotAt = performance.now();
+        finishAngle = finishTurn = FINISH_STOP.camAngles[0];
+      }
     }
     overviewScene(shot === 'overview');
     mode = m;
@@ -554,7 +569,7 @@ function start(world: World): void {
   /** Pick the shot for the current screen again (glide to it), and set the scene up for it. */
   function refreshShot(): void {
     const next = raceShot();
-    if (mode !== 'race' && mode !== 'finish') return;
+    if (mode !== 'race') return;
     if (next !== shot) {
       if (next === 'chase') cam.snap(state.x, state.y, state.z, state.heading); // its smoothing is stale
       if (next === 'overview') overCam.ok = false;
@@ -591,7 +606,7 @@ function start(world: World): void {
       put(i + 1);
     }
     path.length = inputs.length + 1;
-    const paint = ribbonPaint(customizer.loadout().trail);
+    const paint = ribbonPaint((replayOutfit ?? customizer.loadout()).trail);
     overTrail.build(path, paint);
     const c = [0, 0, 0];
     paint(0, c);
@@ -736,7 +751,7 @@ function start(world: World): void {
   }
   /** First visit: ask whether they want the tutorial before anything else. */
   function askWelcome(): void {
-    if (!newHere() || stored('skidle.welcomed') === '1') return;
+    if (!newHere() || stored('skidle.welcomed') === '1' || new URLSearchParams(location.search).has('watch')) return;
     $('welcome-title-tag').innerHTML = titleTag('snow_bunny');
     $('welcome').hidden = false;
   }
@@ -890,11 +905,6 @@ function start(world: World): void {
   function openBoard(): void {
     if (mode !== 'menu' && mode !== 'finish') return;
     returnTo = mode;
-    // The heading stays exactly as on the menu: same day line and difficulty badge.
-    $('board-day').textContent = $('menu-day').textContent;
-    const diff = $('board-diff');
-    diff.innerHTML = $('menu-diff').innerHTML;
-    diff.setAttribute('style', $('menu-diff').getAttribute('style') ?? '');
     setMode('board');
     void leaderboard.render();
   }
@@ -914,6 +924,7 @@ function start(world: World): void {
   }
   function closeBoard(): void {
     leaderboard.closeRename();
+    if (visiting) return goTo('/'); // came to watch a past day's run: back to today
     leave(() => {
       setMode(returnTo);
       if (returnTo === 'menu') refreshMenu();
@@ -990,6 +1001,18 @@ function start(world: World): void {
     overTrail.showTo(replayIndex);
     overMarker.place(x, y, z, window.innerHeight);
   }
+  /** Is a tree or rock between this camera pose and the skier (or right by the camera)? */
+  function blocked(p: Pose, x: number, z: number): boolean {
+    const d = Math.hypot(p.px, p.pz);
+    let hit = false;
+    for (let k = 1.5; k < d + 2 && !hit; k += 1) {
+      const px = x + (p.px / d) * k, pz = z + (p.pz / d) * k;
+      world.forNearbyObstacles(px, pz, (o) => {
+        if (Math.hypot(o.x - px, o.z - pz) < o.r + 1.6) hit = true;
+      });
+    }
+    return hit;
+  }
   function closeUp(out: Pose, stage: string, angle: number, fill: number, x: number, y: number, z: number, heading: number): Pose {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -1047,7 +1070,7 @@ function start(world: World): void {
 
   /** Race the day's #1 run as your ghost (G, or the button on the leaderboard). */
   async function raceTopGhost(): Promise<void> {
-    if (coach) return;
+    if (coach || (mode === 'board' && leaderboard.shownDay !== track.date)) return;
     const btn = $('board-ghost');
     btn.classList.add('busy');
     const top = await leaderboard.topRun();
@@ -1071,13 +1094,21 @@ function start(world: World): void {
     flashUntil = performance.now() + 1800;
     if (mode !== 'race') {
       // Off the slope there's no flash line: reuse the finish note or the leaderboard footer.
-      const host = mode === 'board' ? $('board-count') : hud.finishNote;
-      host.textContent = text;
+      if (mode === 'board') leaderboard.say(text);
+      else hud.finishNote.textContent = text;
     }
   }
 
   // --- Replay (10g).
+  // Watching someone's run from the leaderboard: they're dressed in what they wore, and Exit goes back to the board.
+  let replayOutfit: Loadout | null = null;
+  let replayFromBoard = false;
   function setReplay(r: Replay | null): void {
+    if (!r && replayOutfit) {
+      replayOutfit = null;
+      dressUp(customizer.loadout());
+    }
+    if (!r) replayFromBoard = false;
     replay = r;
     replayIndex = 0;
     replayPlaying = r !== null;
@@ -1091,9 +1122,10 @@ function start(world: World): void {
     hud.replayTicks.innerHTML = r.splitTicks.map((t) => `<i style="left:${(100 * t) / total}%"></i>`).join('');
     showReplaySpeed();
   }
-  function watchRun(inputs: number[], who: string, name: string, title: string | null): void {
+  function watchRun(inputs: number[], who: string, name: string, title: string | null, outfit: Loadout | null = null): void {
     const end = simulate(world, inputs);
     restart();
+    if (outfit) dressUp((replayOutfit = outfit));
     ghost.hidden = rival.hidden = true;
     hud.hint.hidden = true;
     nametag.set(name, title);
@@ -1105,10 +1137,56 @@ function start(world: World): void {
     if (!lastRun) return;
     watchRun(lastRun.inputs, lastRun.tag, lastRun.name, titles.current);
   }
+  /** Watch a run on the leaderboard (name null = yours). Past days are other mountains: the page reloads with that one. */
+  let watching = false;
+  async function watchFromBoard(name: string | null, btn?: HTMLElement): Promise<void> {
+    if (watching) return;
+    if (leaderboard.shownDay !== track.date) return goTo(`/?date=${leaderboard.shownDay}&watch=${encodeURIComponent(name ?? '')}`);
+    watching = true;
+    btn?.classList.add('busy');
+    const r = await leaderboard.watchRun(name);
+    btn?.classList.remove('busy');
+    watching = false;
+    if (mode !== 'board' || leaderboard.shownDay !== track.date) return; // moved on meanwhile
+    const run = r?.run;
+    const inputs = run ? checkInputs(run.inputs, run.time) : null;
+    if (!run || !inputs) {
+      flashMessage(run ? 'That run is from an older version of the game and no longer plays back.' : r ? 'That run is gone from the board.' : "Couldn't load that run.");
+      return;
+    }
+    const day = track.date === gameDate() ? '' : `Day ${dayNumber(track.date, UI.dayOne)}`;
+    watchRun(inputs, [run.name, `#${run.rank}`, fmt(run.time), day].filter(Boolean).join(' · '), run.name, run.title ?? null, cleanLoadout(run.loadout));
+    replayFromBoard = true;
+  }
+  function goTo(url: string): void {
+    location.href = url;
+  }
+  // Opened to watch a run on this (past) day: ?date=…&watch=name (empty = yours).
+  const watchName = coach ? null : new URLSearchParams(location.search).get('watch');
+  let visiting = false;
+  if (watchName !== null) {
+    visiting = track.date !== gameDate();
+    history.replaceState(null, '', '/'); // a refresh goes back to today
+    setTimeout(() => {
+      if (mode !== 'menu') return;
+      openBoard();
+      void watchFromBoard(watchName || null);
+    });
+  }
   function exitReplay(): void {
+    if (replayFromBoard) {
+      if (returnTo === 'finish') seekReplay(replay!.inputs.length);
+      else restart(); // back at the start, behind the board
+      setReplay(null);
+      refreshShot();
+      setMode('board');
+      return;
+    }
+    if (replay) seekReplay(replay.inputs.length); // at the finish, where the skier pulls up (not left skiing on behind the screen)
     setReplay(null);
     refreshShot();
-    setMode(lastRun ? 'finish' : 'menu');
+    if (lastRun) setMode('finish');
+    else showMenu();
   }
   function seekReplay(tick: number): void {
     if (!replay) return;
@@ -1184,7 +1262,9 @@ function start(world: World): void {
   });
   $('board-list').addEventListener('click', (e) => {
     const li = (e.target as Element).closest<HTMLElement>('li[data-name]');
-    if (li) openProfile(li.dataset.name || null);
+    const watch = (e.target as Element).closest<HTMLElement>('.watch');
+    if (li && watch) void watchFromBoard(li.dataset.name || null, watch);
+    else if (li) openProfile(li.dataset.name || null);
   });
   $('pause-button').addEventListener('click', () => pause());
   hud.voidBack.addEventListener('click', () => input.requestRespawn());
@@ -1299,6 +1379,7 @@ function start(world: World): void {
         break;
       case 'board':
         if (k === 'Escape' || k === 'KeyL') closeBoard();
+        else if (k === 'ArrowLeft' || k === 'ArrowRight') leaderboard.flip(k === 'ArrowLeft' ? -1 : 1);
         else if (k === 'KeyG') void raceTopGhost();
         else return;
         break;
@@ -1429,6 +1510,13 @@ function start(world: World): void {
       Object.assign(shotPose, { px: p.x - x, py: p.y - y, pz: p.z - z, lx: l.x - x, ly: l.y - y, lz: l.z - z, fov: cam.fov, ox: 0, oy: 0 });
     } else if (shot === 'overview') {
       overviewPose(x, y, z, state.vx, state.vz, frozen ? 0 : frameDt * (replay ? replaySpeed : 1));
+    } else if (shot === 'finish') {
+      finishSide += (Math.sign(Math.sin(heading - finishHeading)) - finishSide) * Math.min(1, frameDt * 2);
+      const sway = FINISH_STOP.camSway * Math.sin((now - finishShotAt) / 6000);
+      const pose = (angle: number) => closeUp(shotPose, 'finish-stage', angle * finishSide, FINISH_STOP.camFill, x, y, z, finishHeading);
+      if (blocked(pose(finishAngle), x, z)) finishAngle = FINISH_STOP.camAngles.find((a) => !blocked(pose(a), x, z)) ?? finishAngle;
+      finishTurn += (finishAngle - finishTurn) * Math.min(1, frameDt * 3);
+      pose(finishTurn + sway);
     } else if (shot === 'menu') closeUp(shotPose, 'menu-stage', CAMERA.menuAngle, CAMERA.menuFill, x, y, z, heading);
     else closeUp(shotPose, shot === 'profile' ? 'profile-preview' : 'custom-preview', orbit, COSMETICS.previewFill, x, y, z, heading);
     director.show(shotPose, x, y, z, now, window.innerWidth, window.innerHeight);
@@ -1449,7 +1537,7 @@ function start(world: World): void {
     spray.update(frozen ? 0 : frameDt, {
       x, y: ground, z, vx: state.vx, vz: state.vz, heading, steer,
       carve: state.carveAmount, slide: state.slide, speed,
-      grounded: !state.airborne && state.tumble === 0 && state.falling === 0 && state.started && !state.finished,
+      grounded: !state.airborne && state.tumble === 0 && state.falling === 0 && state.started && (!state.finished || speed > 2),
       powder: snowHere === 'powder',
       ice: snowHere === 'ice',
     });

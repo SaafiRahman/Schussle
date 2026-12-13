@@ -483,6 +483,21 @@ language sql stable security definer set search_path = public as $$
   ))
 $$;
 
+-- One skier's run on a day's leaderboard with its inputs, to watch it (default null = your own).
+-- {run: null} when they have none.
+create or replace function public.watch_run(p_day date, p_track text, p_name text default null) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('run', (
+    select json_build_object('name', p.name, 'title', p.title, 'time', ru.time, 'inputs', ru.inputs, 'loadout', ru.loadout,
+      'rank', (select count(*) + 1 from runs f where f.day = p_day and f.track = p_track
+        and (f.time, f.achieved_at) < (ru.time, ru.achieved_at)))
+    from runs ru join profiles p on p.id = ru.user_id
+    where ru.day = p_day and ru.track = p_track
+      and case when p_name is null then ru.user_id = auth.uid() else lower(p.name) = lower(p_name) end
+    limit 1
+  ))
+$$;
+
 -- Case price and pity (cases in a row without an epic or better, after which one is guaranteed).
 -- supabase/shop.sql replaces these with the values from config.ts.
 create or replace function public.case_price() returns int language sql immutable as $$ select 150 $$;
@@ -837,9 +852,9 @@ revoke execute on function public.today_et(), public.fold_name(text), public.is_
   public.coin_amount(text), public.streak_cap(), public.give_coins(uuid, date, text, int),
   public.run_rewards(uuid, date, text, double precision, jsonb) from public, anon, authenticated;
 revoke execute on function public.my_name(), public.set_name(text), public.submit_run(date, text, double precision, int, jsonb, jsonb, jsonb),
-  public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision) from public, anon;
+  public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) from public, anon;
 grant execute on function public.my_name(), public.set_name(text), public.submit_run(date, text, double precision, int, jsonb, jsonb, jsonb),
-  public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision) to authenticated;
+  public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) to authenticated;
 revoke execute on function public.my_coins(), public.settle_rewards() from public, anon;
 grant execute on function public.my_coins(), public.settle_rewards() to authenticated;
 revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;

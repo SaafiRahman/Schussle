@@ -9,6 +9,7 @@ import { COIN } from './coins.ts';
 import type { Shop } from './shop.ts';
 import type { Sound } from './audio.ts';
 import { Globe3D } from './render/globe3d.ts';
+import { Prize3D } from './render/prize3d.ts';
 import * as online from './net/online.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -72,6 +73,22 @@ export function setupCases(h: CasesHooks): CasesUI {
   // The 3D snow globe (render/globe3d.ts): made the first time the screen opens, drawn only while it's open.
   let globe3d: Globe3D | null = null;
   const globe = () => (globe3d ??= new Globe3D($('globe-canvas') as HTMLCanvasElement));
+  // The prize as a 3D model you can spin; null if the browser can't give us another canvas (a picture then).
+  let prize3d: Prize3D | null | undefined;
+  let spun = false; // has dragged a prize this visit (hides the hint)
+  const prizeView = (): Prize3D | null => {
+    if (prize3d === undefined) {
+      try {
+        prize3d = new Prize3D(() => {
+          spun = true;
+          prize.querySelector('.prize-hint')?.classList.add('gone');
+        });
+      } catch {
+        prize3d = null;
+      }
+    }
+    return prize3d;
+  };
   const prize = $('case-prize');
   const section = $('cases');
   const globeBox = $('globe');
@@ -135,6 +152,7 @@ export function setupCases(h: CasesHooks): CasesUI {
     const fin = finishOf(r.finish as FinishId | null);
     const colour = fin?.glow ?? RARITY_COLOUR[rar]; // a finish lights the cracks in its own colour
     globeBox.style.setProperty('--rc', hex(colour));
+    prizeView()?.load(won, fin?.id ?? null).catch(() => {}); // ready by the time the glass bursts
     let rattle = 0;
     const shakeRattle = (ms: number) => {
       rattle = window.setTimeout(() => {
@@ -172,17 +190,30 @@ export function setupCases(h: CasesHooks): CasesUI {
     prize.className = `case-prize ${r}${fin ? ' has-finish' : ''}`;
     if (fin) prize.style.setProperty('--rc', hex(fin.glow)); // the glow behind it
     else prize.style.removeProperty('--rc');
-    const pic = won.cat.id === 'trail'
+    const flat = won.cat.id === 'trail'
       ? `<div class="trail-bar" style="background:${trailCss({ item: won.item.id, colour: won.item.colours ? won.cat.colours[1] ?? won.cat.colours[0] : null, finish: fin?.id })}"></div>`
       : `<img alt="" data-thumb="${won.key}" data-finish="${fin?.id ?? ''}" />`;
-    prize.innerHTML = `<div class="burst"></div><div class="prize-pic">${pic}</div>` +
+    prize.innerHTML = `<div class="burst"></div><div class="prize-pic"></div>` +
       `<b class="prize-name">${esc(fin ? `${fin.name} ${won.item.name}` : won.item.name)}</b><div class="prize-rarity">${r} · ${esc(won.cat.name)}</div>` +
       (dup ? `<div class="prize-dup"><span>DUPLICATE</span><em>+<b data-refund="${refund}">0</b>${COIN} back</em></div>` : `<div class="prize-new">${fin ? (had ? 'NEW FINISH!' : 'NEW, WITH A FINISH!') : 'NEW!'}</div>`) +
       `<div class="prize-actions">${dup ? '' : '<button type="button" data-a="equip" class="cta-small">Equip</button>'}` +
       `<button type="button" data-a="again" class="again" ${again ? '' : 'disabled'}>Shake another ${shop.free > 0 ? '· free' : COIN + CASES.price}</button>` +
       `<button type="button" data-a="done">Done <small class="keys">Space</small></button></div>`;
-    fillThumbs(prize);
+    const box = prize.querySelector<HTMLElement>('.prize-pic')!;
+    const showFlat = () => {
+      if (!box.isConnected) return;
+      box.classList.add('flat');
+      box.innerHTML = flat;
+      fillThumbs(box);
+    };
+    const view = prizeView();
     prize.hidden = false;
+    if (view) {
+      box.append(view.canvas);
+      if (!spun) box.insertAdjacentHTML('beforeend', '<span class="prize-hint">Drag to spin</span>');
+      view.show(won, fin?.id ?? null).catch(showFlat);
+    } else showFlat();
+    setTimeout(() => prizeUp && globe3d?.stop(), 900); // the broken globe has faded out by now
     // A duplicate: count the refund up, a coin ping per step.
     const n = prize.querySelector<HTMLElement>('[data-refund]');
     if (n) {
@@ -206,6 +237,7 @@ export function setupCases(h: CasesHooks): CasesUI {
     delete section.dataset.revealed;
     if (!again) delete section.dataset.opening;
     globe().reset();
+    globe().start();
     render();
   }
 

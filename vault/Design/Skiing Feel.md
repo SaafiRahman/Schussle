@@ -34,6 +34,7 @@ updated: 2026-12-10
 | Tuck top speed | ~30% faster |
 | Restart to skiing | < 0.5 s |
 | Missed gate | every gate is mandatory (0.75 m of hidden grace beyond each pole, `GATES.grace`): a miss doesn't move you, it voids the run (red banner). **Backspace / ⚑** = back to the last gate passed (clock keeps running), which clears the void. A void finish shows VOID and saves nothing. The next gate has bigger flags and a yellow arrow over it (red when void) |
+| After the finish | the clock has stopped; the skier steers to the middle of the piste and hockey-stops (`FINISH_STOP`), and the camera swings round to their front |
 | Tree/rock crash | Flat on your belly in the snow, ~1 s lost, pop up facing downhill. Under 25 km/h: no crash, you slide round it |
 
 ## Game feel

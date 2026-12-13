@@ -1,7 +1,7 @@
 // Skier simulation: one fixed tick at a time, deterministic, no Three.js.
 // Coordinates: x across the slope, z downhill, y up; heading 0 = straight downhill,
 // direction = (sin h, cos h). Positive steer means "right on screen" (towards -x).
-import { AIR, CRASH, GATES, SIM, SKI, SNOW } from '../config.ts';
+import { AIR, CRASH, FINISH_STOP, GATES, SIM, SKI, SNOW } from '../config.ts';
 import { atan2, clamp, cos, sin, wrapAngle } from './math.ts';
 import { crossLine, newHit, type World } from './world.ts';
 import type { Line } from '../track/types.ts';
@@ -162,7 +162,7 @@ export function step(s: SkierState, input: number, world: World): void {
     respawn(s, world);
     return;
   }
-  if (s.finished) input = INPUT.CARVE; // auto-brake after the finish line
+  if (s.finished) input = speedOf(s) > 0.5 ? INPUT.CARVE : 0; // pulling up (finishStep)
   if (s.tumble > 0 || s.falling > 0) input = 0; // no control while tumbling or falling
 
   const left = (input & INPUT.LEFT) !== 0;
@@ -181,6 +181,7 @@ export function step(s: SkierState, input: number, world: World): void {
 
   const speed = speedOf(s);
   if (s.tumble > 0) tumbleStep(s, speed);
+  else if (s.finished) finishStep(s, speed, world);
   else if (s.airborne) airStep(s, speed);
   else groundStep(s, speed, world);
 
@@ -333,6 +334,49 @@ function groundStep(s: SkierState, speed: number, world: World): void {
   s.skidding = rest > SKI.skidThreshold;
   s.vx = vf * dx + vs * nx;
   s.vz = vf * dz + vs * nz;
+}
+
+/** Past the finish line: steer for the middle of the piste and pull up with a hockey stop, then stand there. */
+function finishStep(s: SkierState, speed: number, world: World): void {
+  // Braking harder if there isn't room to stop before a tree or an edge (v² = 2 × brake × distance).
+  const room = speed > 0 ? Math.max(0.5, clearAhead(s, s.vx / speed, s.vz / speed, world) - 1) : 1;
+  const left = Math.max(0, speed - clamp((speed * speed) / (2 * room), FINISH_STOP.brake, FINISH_STOP.hardBrake) * DT);
+  if (s.airborne) s.airTicks++;
+  s.boostTicks = 0;
+  s.slide = 0;
+  s.skidding = false;
+  if (left === 0) {
+    s.vx = s.vz = 0;
+    s.steer = 0;
+    return;
+  }
+  const near = world.nearRoute(s.x, s.z, fenceHit);
+  const aim = world.routeAt(near.s + FINISH_STOP.aimAhead, lineHit);
+  const dir = turnTowards(atan2(s.vx, s.vz), atan2(aim.x - s.x, aim.z - s.z), FINISH_STOP.aimTurn * DT);
+  s.vx = sin(dir) * left;
+  s.vz = cos(dir) * left;
+  // Skis along the way you're going, then swung across it (to the side they already lean to).
+  const side = wrapAngle(s.heading - dir) >= 0 ? 1 : -1;
+  const across = left < FINISH_STOP.sideFrom;
+  s.heading = turnTowards(s.heading, across ? dir + side * FINISH_STOP.sideAngle : dir, FINISH_STOP.sideTurn * DT);
+  s.steer = across ? -side * Math.min(1, left / 4) : 0;
+  s.slide = s.vx * cos(s.heading) - s.vz * sin(s.heading);
+  s.skidding = !s.airborne && Math.abs(s.slide) > SKI.skidThreshold;
+}
+
+/** Metres of clear snow ahead in direction (dx, dz), up to FINISH_STOP.lookAhead: no trees, rocks or edges. */
+function clearAhead(s: SkierState, dx: number, dz: number, world: World): number {
+  for (let d = 1.5; d < FINISH_STOP.lookAhead; d += 1.5) {
+    const x = s.x + dx * d;
+    const z = s.z + dz * d;
+    let hit = world.beyondEdge(x, z) > 0;
+    world.forNearbyObstacles(x, z, (o) => {
+      const r = o.r + CRASH.skierRadius + 0.6;
+      if ((o.x - x) ** 2 + (o.z - z) ** 2 < r * r) hit = true;
+    });
+    if (hit) return d - 1.5;
+  }
+  return FINISH_STOP.lookAhead;
 }
 
 /** In the air: speed is kept; steering turns the skis and your direction of travel. */

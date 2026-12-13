@@ -131,6 +131,7 @@
 
       <!-- Finish (9d, 10d–10f / 11e–11h) -->
       <section id="finish">
+        <div id="finish-stage"></div>
         <div class="title-block">
           <div id="finish-label" class="eyebrow"></div>
           <div id="finish-time" class="bigtime"></div>
@@ -170,18 +171,18 @@
         <button class="back round" type="button" aria-label="Back">←</button>
         <div class="top-row"><span class="logo">SCHUSSLE</span></div>
         <div class="title-block">
-          <div class="meta"><span id="board-day" class="eyebrow"></span><span id="board-diff" class="diff"></span></div>
+          <div class="meta"><span id="board-day" class="eyebrow"></span><span id="board-diff" class="diff"></span><span class="board-days"><button id="board-prev" type="button" title="Day before (←)" aria-label="Day before">‹</button><button id="board-next" type="button" title="Day after (→)" aria-label="Day after">›</button></span></div>
           <h1 id="board-mountain" class="mountain"></h1>
           <div class="board-stats">
-            <div><span>Skiers today</span><b id="board-total">–</b></div>
+            <div><span id="board-total-label">Skiers today</span><b id="board-total">–</b></div>
             <div><span id="board-closes-label">Board closes in</span><b id="board-closes">–</b></div>
           </div>
           <div id="board-stats-phone" class="info"></div>
         </div>
         <div id="board-card" class="card">
-          <div class="board-row board-head"><span class="rank">#</span><span class="name">SKIER</span><span class="gap">GAP</span><span class="time">TIME</span></div>
+          <div class="board-row board-head"><span class="rank">#</span><span class="name">SKIER</span><span class="gap">GAP</span><span class="time">TIME</span><span class="watch"></span></div>
           <ol id="board-list"></ol>
-          <div id="board-foot"><span id="board-count"></span><span class="keys">↑↓ scroll</span></div>
+          <div id="board-foot"><span id="board-count"></span><span class="keys">←→ other days</span></div>
         </div>
         <form id="board-name" class="card" hidden>
           <div class="card-head">YOUR NAME ON THE BOARD</div>

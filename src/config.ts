@@ -68,6 +68,23 @@ export const GATES = {
   grace: 0.75, // metres beyond each pole that still count as through the gate (forgives a near miss; the bot doesn't use it)
 };
 
+/** After the finish line: the skier pulls up with a hockey stop on the piste (the clock has already stopped). */
+export const FINISH_STOP = {
+  brake: 16, // slowing down (m/s per second), whatever the slope
+  hardBrake: 70, // … up to this when a tree or an edge is close ahead
+  lookAhead: 60, // how far ahead it looks for those (m)
+  aimAhead: 22, // steers for the middle of the piste this far ahead (m)
+  aimTurn: 1.8, // … turning at most this fast (radians/s)
+  sideAngle: 1.35, // how far the skis swing sideways (radians; 1.57 = straight across)
+  sideFrom: 15, // m/s: the skis start swinging sideways below this speed …
+  sideTurn: 3.5, // … this fast (radians/s)
+  // The camera swings round to the front of the skier meanwhile.
+  camTime: 3.2, // seconds to get there
+  camAngles: [0.5, 0.2, 0.8, -0.15, 1.1, -0.5, 1.4, -0.9, -1.3], // where it ends up: the first of these with no tree in the way (radians; 0 = straight in front, looking back up the hill)
+  camSway: 0.12, // then it drifts this far to each side, slowly (radians)
+  camFill: 0.62, // share of the free space's height the skier fills
+};
+
 export const CRASH = {
   skierRadius: 0.45, // collision radius of the skier (m)
   tumbleTime: 0.8, // seconds of tumbling with no control
@@ -410,6 +427,20 @@ export const CASES = {
   shakeTime: 1500, // ms the snow globe shakes before it first cracks
   crackGap: 600, // ms between cracks, and from the last crack to the burst
   cracks: 3, // cracks before the globe bursts
+};
+
+/** The 3D prize out of a snow globe (src/render/prize3d.ts). */
+export const PRIZE_VIEW = {
+  idleSpin: 0.6, // how fast it turns by itself (radians/s)
+  popSpin: 11, // how fast it's spinning as it bursts out, before it settles
+  settle: 2.2, // how quickly a spin dies down to the idle turn (higher = sooner)
+  dragSpeed: 0.011, // radians it turns per pixel dragged
+  maxSpin: 14, // fastest you can fling it (radians/s)
+  maxTilt: 1.25, // farthest it tips up or down (radians)
+  room: 1.04, // space round it (1 = touches the edge of its area when turned its widest way)
+  outline: 0.017, // outline thickness, as a share of the item's size
+  trackGap: 0.075, // trails: how far each groove is from the middle
+  trackWidth: 0.045, // trails: half the width of a groove
 };
 
 export const COSMETICS = {

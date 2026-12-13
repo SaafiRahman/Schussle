@@ -366,14 +366,19 @@ function hsl(h: number, out: number[]): void {
   }
 }
 
+/** Metres of a trail that show it off: one full pattern, or a few of the short ones. */
+export function trailSpan(slot: Slot): number {
+  const one = TRAIL_SPAN[slot.item] ?? 1;
+  return one * Math.max(1, Math.round(9 / one));
+}
+
 /** CSS gradient that previews a trail on the cards and under the skier. */
 export function trailCss(slot: Slot): string {
   const p = trailPaint(slot);
   const out = [0, 0, 0];
   const stops: string[] = [];
-  // One full pattern, or a few of the short ones. Both sides of every stop, so hard edges stay hard.
-  const one = TRAIL_SPAN[slot.item] ?? 1;
-  const span = one * Math.max(1, Math.round(9 / one));
+  // Both sides of every stop, so hard edges stay hard.
+  const span = trailSpan(slot);
   const N = 72;
   for (let i = 0; i < N; i++) {
     p(((i + 0.5) / N) * span, out);

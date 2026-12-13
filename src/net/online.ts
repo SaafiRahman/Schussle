@@ -6,7 +6,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 // Public by design: these two ship inside the page. The database rules decide what they allow.
 const SUPABASE_URL = 'https://cfjevgajijccnodwqbqf.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_fO3VYOLwLA7ok7ldZBuhsQ_F3TcB1FN';
-
+
+
 import type { QuestStat } from '../questText.ts';
 export type Standing = { rank: number | null; time: number | null; total: number; rewards?: Reward[]; coins?: number | null };
 /** A coin reward the server paid (see coin_amount in schema.sql). */
@@ -183,6 +184,12 @@ export interface NextRun { rank: number; name: string; title?: string | null; ti
  * run is null when nobody is ahead; null = couldn't ask. Needs next_run in schema.sql. */
 export function nextRun(day: string, track: string, time: number | null): Promise<{ run: NextRun | null } | null> {
   return rpc('next_run', { p_day: day, p_track: track, p_time: time });
+}
+
+/** A skier's run on a day's leaderboard, with inputs and outfit (untrusted), to watch it. name null = your own.
+ * run is null if they have none; null = couldn't ask. Needs watch_run in schema.sql. */
+export function watchRun(day: string, track: string, name: string | null): Promise<{ run: NextRun | null } | null> {
+  return rpc('watch_run', { p_day: day, p_track: track, p_name: name });
 }
 
 /** The game's date: days change at midnight US Eastern, the same moment worldwide. */

@@ -115,8 +115,7 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     if (titleTab) return renderTitles();
     items.classList.remove('titles');
     $('custom-title').textContent = cat.title;
-    const locked = cat.items.filter((i) => !owns(cat.id, i.id)).length;
-    $('custom-count').textContent = `${cat.items.length} ${cat.items.length === 1 ? 'style' : 'styles'}${locked ? ` · ${locked} in globes` : ''}`;
+    $('custom-count').textContent = `${cat.items.filter((i) => owns(cat.id, i.id)).length} of ${cat.items.length} owned`;
     const slot = look()[cat.id];
     items.innerHTML = cat.items.map((it) => {
       const on = it.id === slot.item;
