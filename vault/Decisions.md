@@ -6,6 +6,11 @@ updated: 2026-12-13
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-13: The overlay page is private
+- **Decision:** the page that makes the daily video is not part of the live site; it runs locally with `npm run video`.
+- **Options:** an unlisted page on the site; a password.
+- **Why:** user: not everyone needs to see it. A page that isn't there needs no protection.
+
 ## 2026-12-13: Overlay words use the game's own style
 - **Decision:** no outlined, gold or all-capitals lettering in the video: everything is styled as in the game's screens.
 - **Why:** user: it looked like a different, "AI" font.

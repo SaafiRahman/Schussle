@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "video": "vite --open /replay/",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "gen": "node --experimental-strip-types --no-warnings scripts/generate.ts",

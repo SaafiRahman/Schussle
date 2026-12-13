@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 
-// Only the game's own pages (the game, and the overlay video at /replay/): otherwise Vite also
-// scans the HTML pages in art/ and design/.
-const pages = ['index.html', 'replay/index.html'];
-export default defineConfig({ optimizeDeps: { entries: pages }, build: { rolldownOptions: { input: pages } } });
+// entries: only the game's own pages, otherwise Vite also scans the HTML pages in art/ and design/.
+// The overlay video page (/replay/, npm run video) is private: only the game goes into the build.
+export default defineConfig({
+  optimizeDeps: { entries: ['index.html', 'replay/index.html'] },
+  build: { rolldownOptions: { input: 'index.html' } },
+});
