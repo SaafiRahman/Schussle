@@ -383,3 +383,6 @@ Dated log: decision, options considered, why. Newest first.
 - **Decision:** the game sends inputs only; an Edge Function replays them and sets the time and stats itself. `npm run check:runs` stays for looking back.
 - **Why:** the user wants fake times closed before advertising. A replay takes a few milliseconds, so every run can be checked, not only the top ones.
 - **Consequence:** after any change to `src/sim` or its numbers, `npm run run:deploy` has to run before the site goes out. `npm run build` stops if it was forgotten.
+
+## 2026-12-14: Graphics drop by themselves on weak phones
+- **Decision:** Auto by default, with High and Low in Settings. Only things that can change mid-run without a stutter are lowered. **Why:** TikTok will bring players with cheaper phones than the user's.

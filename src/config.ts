@@ -246,6 +246,21 @@ export const SCENERY = {
   forest: 0x2d6e58, // valley-floor forest seen from above
 };
 
+export const GRAPHICS = {
+  // Graphics quality, best first (render/quality.ts). sharpness: most pixels drawn per screen pixel, each way.
+  levels: [
+    { sharpness: 2, treeShadows: true, treeOutlines: true },
+    { sharpness: 1.5, treeShadows: false, treeOutlines: true },
+    { sharpness: 1, treeShadows: false, treeOutlines: false },
+  ],
+  minFps: 45, // auto goes down a level when the frame rate stays below this
+  stretch: 2, // seconds of skiing per measurement
+  slowStretches: 2, // slow measurements in a row before it goes down
+  worthIt: 1.15, // the lowest level has to be this many times faster, or auto goes back to the best one
+  hiccup: 0.5, // a frame longer than this (s) isn't counted (another app was in front)
+  remember: 7, // days auto starts at the level it found last time
+};
+
 export const SPRAY = {
   maxBits: 1200, // most snow bits alive at once
   color: 0xe8f0fa, // snow colour (a touch bluer than the slope so it reads against it)

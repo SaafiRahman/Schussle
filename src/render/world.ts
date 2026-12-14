@@ -31,6 +31,8 @@ export interface WorldView {
   /** Recolour gates from the skier's per-gate results. */
   /** Gate colours, plus the highlighted next gate (red marker when the run is void). */
   updateGates(results: number[], next: number, voided: boolean, now: number): void;
+  /** Trees and rocks with or without their shadows and outlines (render/quality.ts). */
+  setTrees(shadows: boolean, outlines: boolean): void;
 }
 
 export function buildWorld(scene: THREE.Scene, world: World): WorldView {
@@ -38,7 +40,8 @@ export function buildWorld(scene: THREE.Scene, world: World): WorldView {
   scene.add(buildTerrain(world));
   scene.add(buildValleyFloor(world));
   scene.add(buildMountains(world, HALF_EXTENT));
-  scene.add(buildObstacles(world));
+  const props = buildObstacles(world);
+  scene.add(props);
   scene.add(buildPistePoles(world));
   for (const j of t.jumps) scene.add(j.kind === 'drop' ? buildCliffFace(world, j) : buildKicker(world, j));
   scene.add(buildShortcutSigns(world));
@@ -50,6 +53,12 @@ export function buildWorld(scene: THREE.Scene, world: World): WorldView {
   let last: number[] = [];
   let lastNext = -1;
   return {
+    setTrees(shadows, outlines) {
+      for (const m of props.children) {
+        if (m.userData.outline) m.visible = outlines;
+        else m.castShadow = shadows;
+      }
+    },
     updateGates(results, next, _voided, now) {
       for (let i = 0; i < gates.length; i++) {
         if (results[i] !== last[i] || (i === next) !== (i === lastNext)) gates[i].setState(results[i], i === next);
@@ -386,6 +395,7 @@ class PropBatch {
         edge.setMatrixAt(i, m);
       });
       body.castShadow = true;
+      edge.userData.outline = true;
       g.add(body, edge);
     }
     return g;

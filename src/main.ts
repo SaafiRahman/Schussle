@@ -39,6 +39,7 @@ import * as online from './net/online.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
 import { setupTitles } from './titles.ts';
 import { setupRunTitles } from './runTitles.ts';
+import { Quality } from './render/quality.ts';
 import { setupProfile } from './profile.ts';
 import { CameraDirector, newPose, type Pose } from './render/director.ts';
 import { cleanLoadout, ghostTrailPaint, packShown, trailPaint, type Loadout, type Paint, type Slot } from './cosmetics.ts';
@@ -207,7 +208,6 @@ function start(world: World): void {
   const track = world.track;
   const canvas = $<HTMLCanvasElement>('game');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -230,6 +230,10 @@ function start(world: World): void {
 
   const snowfall = weather.snowfall === 'none' ? null : new Snowfall(scene, weather.snowfall, night, matchMedia('(pointer: coarse)').matches);
   const worldView = buildWorld(scene, world);
+  const quality = new Quality((q) => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.sharpness));
+    worldView.setTrees(q.treeShadows, q.treeOutlines);
+  });
   const skierView = new SkierView(scene, { height: (x, z) => world.height(x, z) });
   const cam = new ChaseCamera(window.innerWidth / window.innerHeight, world);
   const speedo = new Speedometer($('speedo'));
@@ -471,6 +475,8 @@ function start(world: World): void {
       store('skidle.ghost', on ? '1' : '0');
       showBest();
     },
+    graphics: quality.mode,
+    onGraphics: (m) => quality.set(m),
     speedo: speedoMode,
     onSpeedo: (m) => {
       speedo.setMode(m);
@@ -1679,6 +1685,8 @@ function start(world: World): void {
   function frame(now: number): void {
     // rAF stamps a frame with when it began, which can be before `last` (the first frame after the
     // slow world build): never let time run backwards (it made the camera shake wildly at load).
+    if (mode === 'race' && state.started && !state.finished) quality.frame((now - last) / 1000);
+    else quality.rest();
     const frameDt = Math.max(0, Math.min((now - last) / 1000, 0.25));
     last = now;
     const frozen = mode === 'pause' || (mode === 'settings' && returnTo === 'pause') || (replay !== null && !replayPlaying);

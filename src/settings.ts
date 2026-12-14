@@ -3,6 +3,7 @@
 import type { Sound } from './audio.ts';
 import { AUDIO, TOUCH } from './config.ts';
 import { CAMERA_DEFAULTS, type CameraPrefs } from './render/chaseCamera.ts';
+import type { QualityMode } from './render/quality.ts';
 import type { SpeedoMode } from './speedometer.ts';
 
 export interface SettingsOptions {
@@ -12,6 +13,8 @@ export interface SettingsOptions {
   onGhost: (on: boolean) => void;
   speedo: SpeedoMode;
   onSpeedo: (mode: SpeedoMode) => void;
+  graphics: QualityMode;
+  onGraphics: (mode: QualityMode) => void;
   camera: CameraPrefs;
   onCamera: (p: CameraPrefs) => void;
   /** A camera slider is being dragged: show the view live (null = done). */
@@ -21,7 +24,7 @@ export interface SettingsOptions {
 }
 
 export interface SettingsUI {
-  /** Back to the defaults (sound 50 %, unmuted, ghosts on, compact speedometer, camera and touch buttons as tuned). */
+  /** Back to the defaults (sound 50 %, unmuted, ghosts on, compact speedometer, automatic graphics, camera and touch buttons as tuned). */
   reset(): void;
 }
 
@@ -75,6 +78,18 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
     const mode = b.dataset.v as SpeedoMode;
     showSeg(mode);
     opts.onSpeedo(mode);
+    b.blur();
+  });
+
+  const gfx = $('graphics-mode');
+  const showGfx = (mode: QualityMode) => gfx.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === mode));
+  showGfx(opts.graphics);
+  gfx.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest('button');
+    if (!b) return;
+    const mode = b.dataset.v as QualityMode;
+    showGfx(mode);
+    opts.onGraphics(mode);
     b.blur();
   });
 
@@ -141,6 +156,8 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
       opts.onRival(true);
       showSeg('compact');
       opts.onSpeedo('compact');
+      showGfx('auto');
+      opts.onGraphics('auto');
       camera = { ...CAMERA_DEFAULTS };
       showCamera();
       opts.onCamera(camera);
