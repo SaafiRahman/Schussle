@@ -15,6 +15,7 @@ A daily downhill ski speedrun game in the browser. One new mountain per day, the
 - [[Determinism]]: fixed timestep, input recording, math rules
 - [[Cosmetics and Economy]]: cosmetics, coins, cases, money rules (later)
 - [[Accounts]]: optional email sign-in, and its setup
+- [[Payments]]: the supporter pack, Stripe, and how to go live
 - [[Tech Stack]]
 
 ## Progress

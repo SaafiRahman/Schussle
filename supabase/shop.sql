@@ -90,6 +90,11 @@ insert into public.streak_gifts (day, item, globes) values
 on conflict (day) do update set item = excluded.item, globes = excluded.globes;
 create or replace function public.streak_globe_every() returns int language sql immutable as $$ select 7 $$;
 revoke execute on function public.streak_globe_every() from public, anon, authenticated;
+-- The supporter pack (SUPPORTER in src/config.ts): what's in it and what it costs.
+delete from public.pack_items where item not in ('helmet.phoenix', 'jacket.phoenix', 'skis.phoenix', 'trail.blaze');
+insert into public.pack_items (item) values ('helmet.phoenix'), ('jacket.phoenix'), ('skis.phoenix'), ('trail.blaze') on conflict do nothing;
+create or replace function public.pack_price() returns json language sql immutable as $$ select '{"price": 499, "currency": "usd"}'::json $$;
+revoke execute on function public.pack_price() from public, anon, authenticated;
 -- Titles (src/titles.ts). A removed title disappears from anyone showing it.
 delete from public.titles where id not in ('snow_bunny', 'rookie', 'regular', 'veteran', 'on_a_roll', 'iron_legs', 'unstoppable', 'shiny', 'gold_digger', 'golden_touch', 'sharp', 'podium_regular', 'champion', 'dynasty', 'lucky', 'pathfinder', 'trailblazer', 'cartographer', 'hang_time', 'moon_landing', 'frequent_flyer', 'astronaut', 'speed_demon', 'bullet', 'clean_sheet', 'flawless', 'no_brakes', 'grinder', 'yard_sale', 'cliff_diver', 'collector');
 update public.profiles set title = null where title is not null and title not in ('snow_bunny', 'rookie', 'regular', 'veteran', 'on_a_roll', 'iron_legs', 'unstoppable', 'shiny', 'gold_digger', 'golden_touch', 'sharp', 'podium_regular', 'champion', 'dynasty', 'lucky', 'pathfinder', 'trailblazer', 'cartographer', 'hang_time', 'moon_landing', 'frequent_flyer', 'astronaut', 'speed_demon', 'bullet', 'clean_sheet', 'flawless', 'no_brakes', 'grinder', 'yard_sale', 'cliff_diver', 'collector');

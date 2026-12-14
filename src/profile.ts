@@ -3,7 +3,7 @@
 // (tap a name on the leaderboard). Made to look good in a screenshot.
 import * as online from './net/online.ts';
 import { CATEGORIES, cleanLoadout, defaultLoadout, trailCss, type Loadout } from './cosmetics.ts';
-import { titleTag } from './titleTag.ts';
+import { supporterMark, titleTag } from './titleTag.ts';
 import { TITLES } from './titles.ts';
 import { shortDate } from './track/names.ts';
 
@@ -33,10 +33,10 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
   let mine = true;
   let token = 0;
 
-  function head(name: string, title: string | null, since: string | null): void {
+  function head(name: string, title: string | null, since: string | null, supporter = false): void {
     $('profile-eyebrow').textContent = since ? `SKIER · SINCE ${shortDate(since).toUpperCase()}` : 'SKIER';
     const n = $('profile-name');
-    n.textContent = name;
+    n.innerHTML = esc(name) + supporterMark(supporter);
     n.classList.toggle('long', [...name].length > 9);
     $('profile-title').innerHTML = titleTag(title);
   }
@@ -121,7 +121,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
         }
         mine = p.me;
         $('profile-cta').hidden = !mine;
-        head(p.name, p.title, p.since);
+        head(p.name, p.title, p.since, p.supporter);
         if (!mine) {
           const theirs = cleanLoadout(p.loadout) ?? defaultLoadout();
           hooks.wear(theirs);

@@ -546,8 +546,14 @@ export const STREAK_FX = {
 };
 
 /** The supporter pack (looks only, never coins, globes or speed). live: show it in the game. While it's
- * false, add ?supporter to the address of the local version to see and wear it. */
-export const SUPPORTER = { live: false };
+ * false, add ?supporter to the address of the local version to see and wear it, or ?supporter=buy to
+ * see it as someone who hasn't bought it. Price and items go to the server with npm run shop:sql. */
+export const SUPPORTER = {
+  live: false,
+  price: 499, // in cents
+  currency: 'usd',
+  items: ['helmet.phoenix', 'jacket.phoenix', 'skis.phoenix', 'trail.blaze'],
+};
 
 /**
  * The Phoenix jacket's wings (src/render/flameRig.ts). A pose, in degrees: up / fore = where the upper

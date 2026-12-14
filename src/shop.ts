@@ -13,6 +13,8 @@ export interface Shop {
   readonly pity: number;
   /** Globes you can open without paying. */
   free: number;
+  /** You bought the supporter pack. */
+  readonly supporter: boolean;
   /** Ask the server what you own. True if it answered. */
   load(): Promise<boolean>;
   /** Open a case: null = couldn't reach the server. */
@@ -23,6 +25,7 @@ export function setupShop(): Shop {
   const owned = new Set<string>();
   let pity = 0;
   let free = 0;
+  let supporter = false;
   try {
     for (const k of JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown[]) if (typeof k === 'string') owned.add(k);
   } catch {
@@ -30,7 +33,7 @@ export function setupShop(): Shop {
   }
   // Trying things out (local version with ?supporter): the pack, the streak rewards and everything in the globes are yours for this visit.
   const tryPack = () => {
-    if (!SUPPORTER.live && PACK_ITEMS.length) for (const p of [...PACK_ITEMS, ...STREAK_ITEMS, ...CASE_POOL]) owned.add(p.key);
+    if (!SUPPORTER.live && PACK_ITEMS.length && !['buy', null].includes(new URLSearchParams(location.search).get('supporter'))) for (const p of [...PACK_ITEMS, ...STREAK_ITEMS, ...CASE_POOL]) owned.add(p.key);
   };
   tryPack();
   const save = () => {
@@ -51,6 +54,9 @@ export function setupShop(): Shop {
     set free(n) {
       free = n;
     },
+    get supporter() {
+      return supporter;
+    },
     async load() {
       const r = await online.myShop();
       if (!r || !Array.isArray(r.items)) return false;
@@ -58,6 +64,7 @@ export function setupShop(): Shop {
       for (const k of [...r.items, ...(r.finishes ?? [])]) if (typeof k === 'string') owned.add(k);
       pity = r.pity ?? 0;
       free = r.free ?? 0;
+      supporter = r.supporter === true;
       save();
       tryPack();
       return true;

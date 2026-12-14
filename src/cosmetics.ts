@@ -20,7 +20,9 @@ export const FINISHES: Finish[] = [
 ];
 export const finishOf = (id: FinishId | null | undefined): Finish | null => FINISHES.find((f) => f.id === id) ?? null;
 /** The supporter pack's items are only in the game once it's on sale (or with ?supporter while developing). */
-const PACK = SUPPORTER.live || (import.meta.env?.DEV === true && typeof location !== 'undefined' && new URLSearchParams(location.search).has('supporter'));
+const PACK = SUPPORTER.live || (import.meta.env?.DEV === true && typeof location !== 'undefined' && /[?&](supporter|pack)\b/.test(location.search));
+/** The pack can be seen (and bought). */
+export const packShown = (): boolean => PACK;
 const pack = (i: Item): Item[] => (PACK ? [{ ...i, supporter: true }] : []);
 /** An item you get for a streak (STREAK in config.ts). */
 const streakItem = (cat: CategoryId, i: Item): Item => ({ ...i, streak: STREAK.gifts.find((g) => g.item === `${cat}.${i.id}`)?.day });

@@ -369,3 +369,8 @@ Dated log: decision, options considered, why. Newest first.
 - **Decision:** a streak popup after the first run of the day, a flame with the number at the top of the screen, and rewards: day 3 a free globe, day 7 Yeti helmet, day 10 Yeti jacket, day 14 Aurora trail; plus a free globe every 7th day of any streak. The skins only come from streaks. Coins per day unchanged.
 - The listed gifts are once per player, the weekly globe once per week of each streak. **Why:** if day 3 paid again in every new streak, breaking a streak on purpose would earn more globes than keeping it.
 - First built with Aurora at day 30; the user found that too long, so the last one is at two weeks. **Why:** user: wants an actual popup, a place on the screen for the streak, and real rewards "like a skin or a globe by day 7".
+
+## 2026-12-13: Stripe with Managed Payments
+- **Decision:** sell the supporter pack through Stripe Checkout with Managed Payments, $4.99 once, with a Supabase Edge Function as the server. See [[Payments]].
+- **Options:** plain Stripe (cheaper, but sales tax in every country is ours to handle), Paddle or Lemon Squeezy (about 13 cents more per sale).
+- **Why:** Stripe becomes the seller for tax, fraud and disputes. The user set up the Stripe account (Canada).

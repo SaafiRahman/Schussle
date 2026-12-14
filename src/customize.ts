@@ -1,9 +1,10 @@
 // The Customize screen (10k / 11l): pick a category, wear an item, choose its colour. Items you own
 // are worn and saved at once. Locked ones (they come from snow globes) are only shown, greyed out.
-import { CATEGORIES, FINISHES, finishKey, takesFinish, hexCss, isOwned, loadLoadout, ownedOnly, randomLoadout, saveLoadout, trailCss, type Category, type CategoryId, type FinishId, type Loadout } from './cosmetics.ts';
+import { SUPPORTER } from './config.ts';
+import { CATEGORIES, FINISHES, PACK_ITEMS, packShown, finishKey, takesFinish, hexCss, isOwned, loadLoadout, ownedOnly, randomLoadout, saveLoadout, trailCss, type Category, type CategoryId, type FinishId, type Loadout } from './cosmetics.ts';
 import { partThumb } from './render/thumbs.ts';
 import type { Shop } from './shop.ts';
-import { titleTag } from './titleTag.ts';
+import { supporterMark, titleTag } from './titleTag.ts';
 import { trailPic } from './trailShapes.ts';
 import { TITLES, statLabel, statValue, titleName, type TitlesState } from './titles.ts';
 
@@ -20,6 +21,11 @@ export interface Customizer {
   /** Wear an item you own (e.g. just won from a case). */
   wear(cat: CategoryId, item: string, finish?: FinishId | null): void;
   randomize(): void;
+  /** The supporter pack's tab. note: something to say there (its button comes back to life). */
+  showPack(note?: string): void;
+  readonly packOpen: boolean;
+  /** The screen is closing: the pack comes off again. */
+  leave(): void;
 }
 
 export interface ShopHooks {
@@ -27,6 +33,8 @@ export interface ShopHooks {
   titles: TitlesState;
   /** The shown title changed (update the name pill etc.). */
   titleChanged(): void;
+  /** The pack's button: go and pay. */
+  buyPack(): void;
 }
 
 /** onChange runs with the look to show every time something is picked. */
@@ -36,6 +44,8 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
   let cat: Category = CATEGORIES[0];
   let titleTab = false; // the Title tab instead of a gear category
   let titleNote = '';
+  let packTab = false; // the supporter pack's tab: the skier tries it on
+  let packNote = '';
   let token = 0;
 
   const cats = $('custom-cats');
@@ -78,14 +88,56 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     if (titleNote) noteBar.innerHTML = `<div><b>Title</b><span>${esc(titleNote)}</span></div>`;
   }
 
+  /** What you wear with the whole pack on. */
+  const inPack = (): Loadout => PACK_ITEMS.reduce<Loadout>((l, p) => ({ ...l, [p.cat.id]: { item: p.item.id, colour: p.cat.id === 'trail' ? loadout.trail.colour : null } }), loadout);
+
+  function renderPack(t: number): void {
+    const own = shop.supporter;
+    const price = `$${(SUPPORTER.price / 100).toFixed(2)}`;
+    $('custom-title').textContent = 'Supporter pack';
+    $('custom-count').textContent = own ? 'Yours' : '';
+    items.classList.add('pack');
+    items.innerHTML =
+      `<p>${own ? 'Thank you! You keep Schussle going.' : 'Schussle is free and has no ads. If you like it, this keeps it going.'}</p>` +
+      (own ? '<button type="button" class="cta pack-go" data-pack="wear"><span>WEAR THE SET</span></button>'
+        : `<button type="button" class="cta pack-go" data-pack="buy"><span>GET IT · ${price}</span></button>`) +
+      `<div class="pack-note" role="status">${esc(packNote)}</div>` +
+      `<div class="pack-items">${PACK_ITEMS.map((p) => `<div><div class="thumb">${p.cat.id === 'trail' ? trailPic({ item: p.item.id, colour: loadout.trail.colour }) : `<img alt="" data-thumb="${p.key}" />`}</div><b>${esc(p.item.name)}</b><small>${p.cat.name}</small></div>`).join('')}</div>` +
+      `<div class="pack-flame"><span>Your name${supporterMark(true)}</span><small>A flame by your name on the leaderboard</small></div>` +
+      (own ? '' : `<small class="pack-small">One payment in US dollars, plus tax in some countries. Looks only: it never makes you faster. Under 18? Ask a parent first. <a href="/terms.html" target="_blank" rel="noopener">Terms and refunds</a></small>`);
+    items.querySelectorAll<HTMLImageElement>('img[data-thumb]').forEach((img) => {
+      const p = PACK_ITEMS.find((x) => x.key === img.dataset.thumb)!;
+      void partThumb(p.cat.id, p.item.id, p.cat.materials, null, null).then((url) => {
+        if (t === token) img.src = url;
+      });
+    });
+    $('custom-colours').hidden = true;
+    $('custom-finishes').hidden = true;
+    noteBar.hidden = true;
+  }
+
+  /** Into or out of the pack's tab: the preview skier puts it on or takes it off. */
+  function openTab(pack: boolean): void {
+    if (pack !== packTab) onChange(pack ? inPack() : loadout);
+    packTab = pack;
+    packNote = '';
+  }
+
   function render(): void {
     const t = ++token;
     cats.innerHTML = CATEGORIES.map((c) => {
       const worn = c.items.find((i) => i.id === loadout[c.id].item)?.name ?? '';
-      return `<button type="button" data-c="${c.id}" class="${c === cat && !titleTab ? 'on' : ''}">${c.name}<small>${esc(worn)}</small></button>`;
-    }).join('') + `<button type="button" data-c="title" class="${titleTab ? 'on' : ''}">Title<small>${esc(titleName(hooks.titles.current) ?? 'None')}</small></button>`;
+      return `<button type="button" data-c="${c.id}" class="${c === cat && !titleTab && !packTab ? 'on' : ''}">${c.name}<small>${esc(worn)}</small></button>`;
+    }).join('') + `<button type="button" data-c="title" class="${titleTab ? 'on' : ''}">Title<small>${esc(titleName(hooks.titles.current) ?? 'None')}</small></button>` +
+      (packShown() ? `<button type="button" data-c="pack" class="pack-tab ${packTab ? 'on' : ''}">Supporter${supporterMark(true)}</button>` : '');
+    items.classList.remove('pack');
     if (titleTab) return renderTitles();
     items.classList.remove('titles');
+    const shown = packTab ? inPack() : loadout;
+    // Trail strip under the preview: the trail you're wearing.
+    $('custom-trail').style.background = trailCss(shown.trail);
+    $('custom-trail-label').textContent = `${CATEGORIES[0].items.find((i) => i.id === shown.trail.item)?.name ?? ''} trail`;
+    if (packTab) return renderPack(t);
     $('custom-title').textContent = cat.title;
     $('custom-count').textContent = `${cat.items.filter((i) => owns(cat.id, i.id)).length} of ${cat.items.length} owned`;
     const slot = loadout[cat.id];
@@ -124,16 +176,13 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     }).join('');
     noteBar.hidden = true;
     items.querySelector<HTMLElement>('button.on')?.scrollIntoView({ block: 'nearest' }); // keep the picked item in view
-    // Trail strip under the preview: the trail you're wearing.
-    const tr = loadout.trail;
-    $('custom-trail').style.background = trailCss(tr);
-    $('custom-trail-label').textContent = `${CATEGORIES[0].items.find((i) => i.id === tr.item)?.name ?? ''} trail`;
   }
 
   cats.addEventListener('click', (e) => {
     const b = (e.target as Element).closest('button');
     if (!b) return;
     titleTab = b.dataset.c === 'title';
+    openTab(b.dataset.c === 'pack');
     titleNote = '';
     if (titleTab) {
       void hooks.titles.load().then(() => titleTab && render());
@@ -145,6 +194,20 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
   items.addEventListener('click', (e) => {
     const b = (e.target as Element).closest('button');
     if (!b) return;
+    if (packTab) {
+      if (b.dataset.pack === 'wear') {
+        loadout = inPack();
+        saveLoadout(loadout);
+        onChange(loadout);
+        packNote = 'On you go.';
+        render();
+      } else if (b.dataset.pack === 'buy') {
+        (b as HTMLButtonElement).disabled = true;
+        items.querySelector('.pack-note')!.textContent = 'Opening the payment page…';
+        hooks.buyPack();
+      }
+      return;
+    }
     if (titleTab) {
       const id = b.dataset.t || null;
       if (id !== null && !hooks.titles.earned.has(id)) return;
@@ -156,6 +219,10 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
       return;
     }
     const item = b.dataset.i!;
+    if (cat.items.find((i) => i.id === item)?.supporter && !owns(cat.id, item)) { // locked: show where it comes from
+      openTab(true);
+      return render();
+    }
     const { colour, finish } = loadout[cat.id];
     // Keep the finish only if the new item has it too.
     pick(cat.id, item, colour, finish && takesFinish(cat.id, item) && ownsFinish(cat.id, item, finish) ? finish : null);
@@ -175,7 +242,20 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
   });
   return {
     loadout: () => loadout,
-    open: render,
+    open() {
+      openTab(false);
+      render();
+    },
+    showPack(note = '') {
+      titleTab = false;
+      openTab(true);
+      packNote = note;
+      render();
+    },
+    get packOpen() {
+      return packTab;
+    },
+    leave: () => openTab(false),
     wear(id, item, finish) {
       set(id, item, loadout[id].colour, finish);
     },
@@ -184,10 +264,11 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
       if (JSON.stringify(l) === JSON.stringify(loadout)) return render();
       loadout = l;
       saveLoadout(l);
-      onChange(loadout);
+      onChange(packTab ? inPack() : loadout);
       render();
     },
     randomize(): void {
+      packTab = false;
       loadout = randomLoadout(shop.owned);
       saveLoadout(loadout);
       onChange(loadout);

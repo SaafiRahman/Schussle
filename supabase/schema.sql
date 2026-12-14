@@ -155,6 +155,23 @@ create table if not exists public.streak_log (
   primary key (user_id, start, day)
 );
 
+-- The supporter pack: its items (SUPPORTER in src/config.ts, filled by supabase/shop.sql) and who paid
+-- for it. Written only by the payment function (supabase/functions/pay) through pay_done and pay_undone.
+create table if not exists public.pack_items (item text primary key);
+create table if not exists public.purchases (
+  session text primary key,         -- Stripe's checkout session: each one counts once
+  user_id uuid references public.profiles (id) on delete set null, -- the record stays if the account goes
+  payment text not null,            -- Stripe's payment, for refunds
+  amount int not null,              -- in cents, tax included
+  currency text not null,
+  test boolean not null,            -- paid with a test card
+  status text not null,             -- paid, refunded, duplicate (bought twice: refunded by itself)
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists purchases_user on public.purchases (user_id);
+create index if not exists purchases_payment on public.purchases (payment);
+
 -- No direct access from the browser; only through the functions below.
 alter table public.profiles enable row level security;
 alter table public.runs enable row level security;
@@ -169,9 +186,11 @@ alter table public.finishes enable row level security;
 alter table public.titles enable row level security;
 alter table public.run_stats enable row level security;
 alter table public.quests enable row level security;
+alter table public.pack_items enable row level security;
+alter table public.purchases enable row level security;
 alter table public.streak_gifts enable row level security;
 alter table public.streak_log enable row level security;
-revoke all on public.streak_gifts, public.streak_log, public.quests, public.profiles, public.runs, public.coin_log, public.day_medals, public.case_items, public.case_odds,
+revoke all on public.pack_items, public.purchases, public.streak_gifts, public.streak_log, public.quests, public.profiles, public.runs, public.coin_log, public.day_medals, public.case_items, public.case_odds,
   public.case_log, public.owned_items, public.owned_finishes, public.finishes, public.titles, public.run_stats from anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
@@ -499,7 +518,7 @@ begin
   if abs(p_ticks / 60.0 - p_time) > 1 then raise exception 'bad run'; end if;
   if jsonb_typeof(p_inputs) <> 'array' or jsonb_array_length(p_inputs) > 20000 then raise exception 'bad run'; end if;
   if p_loadout is not null and (jsonb_typeof(p_loadout) <> 'object' or length(p_loadout::text) > 2000) then p_loadout := null; end if;
-  -- Case items, streak items and finishes you don't own are dropped from the outfit (your ghost shows the default there).
+  -- Case items, streak items, pack items and finishes you don't own are dropped from the outfit (your ghost shows the default there).
   if p_loadout is not null then
     select coalesce(jsonb_object_agg(e.k, case
       when jsonb_typeof(e.v) = 'object' and not exists (select 1 from owned_finishes f
@@ -508,7 +527,8 @@ begin
     from jsonb_each(p_loadout) as e(k, v)
     where jsonb_typeof(e.v) <> 'object'
       or not (exists (select 1 from case_items s where s.item = e.k || '.' || (e.v->>'item'))
-        or exists (select 1 from streak_gifts g where g.item = e.k || '.' || (e.v->>'item')))
+        or exists (select 1 from streak_gifts g where g.item = e.k || '.' || (e.v->>'item'))
+        or exists (select 1 from pack_items k where k.item = e.k || '.' || (e.v->>'item')))
       or exists (select 1 from owned_items o where o.user_id = uid and o.item = e.k || '.' || (e.v->>'item'));
   end if;
 
@@ -522,14 +542,20 @@ begin
 end
 $$;
 
+-- Bought the supporter pack (and kept it)?
+create or replace function public.is_supporter(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from purchases where user_id = uid and status = 'paid')
+$$;
+
 -- The top of one day's leaderboard, plus your own standing.
 create or replace function public.board(p_day date, p_track text, p_limit int default 100) returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object(
     'rows', coalesce((
-      select json_agg(json_build_object('rank', r, 'name', name, 'title', title, 'time', time, 'me', me) order by r)
+      select json_agg(json_build_object('rank', r, 'name', name, 'title', title, 'supporter', is_supporter(user_id), 'time', time, 'me', me) order by r)
       from (
-        select row_number() over (order by ru.time, ru.achieved_at) as r, p.name, p.title, ru.time, ru.user_id = auth.uid() as me
+        select row_number() over (order by ru.time, ru.achieved_at) as r, p.name, p.title, ru.time, ru.user_id, ru.user_id = auth.uid() as me
         from runs ru join profiles p on p.id = ru.user_id
         where ru.day = p_day and ru.track = p_track
         order by ru.time, ru.achieved_at
@@ -543,7 +569,7 @@ $$;
 -- The day's fastest run with its inputs, so players can race its ghost ("Race #1's ghost").
 create or replace function public.top_run(p_day date, p_track text) returns json
 language sql stable security definer set search_path = public as $$
-  select json_build_object('name', p.name, 'title', p.title, 'time', ru.time, 'inputs', ru.inputs, 'loadout', ru.loadout)
+  select json_build_object('name', p.name, 'title', p.title, 'supporter', is_supporter(ru.user_id), 'time', ru.time, 'inputs', ru.inputs, 'loadout', ru.loadout)
   from runs ru join profiles p on p.id = ru.user_id
   where ru.day = p_day and ru.track = p_track
   order by ru.time, ru.achieved_at
@@ -555,7 +581,7 @@ $$;
 create or replace function public.next_run(p_day date, p_track text, p_time double precision default null) returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object('run', (
-    select json_build_object('name', p.name, 'title', p.title, 'time', ru.time, 'inputs', ru.inputs, 'loadout', ru.loadout,
+    select json_build_object('name', p.name, 'title', p.title, 'supporter', is_supporter(ru.user_id), 'time', ru.time, 'inputs', ru.inputs, 'loadout', ru.loadout,
       'rank', (select count(*) + 1 from runs f where f.day = p_day and f.track = p_track
         and f.user_id is distinct from auth.uid() and (f.time, f.achieved_at) < (ru.time, ru.achieved_at)))
     from runs ru join profiles p on p.id = ru.user_id
@@ -571,7 +597,7 @@ $$;
 create or replace function public.watch_run(p_day date, p_track text, p_name text default null) returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object('run', (
-    select json_build_object('name', p.name, 'title', p.title, 'time', ru.time, 'inputs', ru.inputs, 'loadout', ru.loadout,
+    select json_build_object('name', p.name, 'title', p.title, 'supporter', is_supporter(ru.user_id), 'time', ru.time, 'inputs', ru.inputs, 'loadout', ru.loadout,
       'rank', (select count(*) + 1 from runs f where f.day = p_day and f.track = p_track
         and (f.time, f.achieved_at) < (ru.time, ru.achieved_at)))
     from runs ru join profiles p on p.id = ru.user_id
@@ -671,6 +697,61 @@ begin
 end
 $$;
 
+-- --- The supporter pack. These four are for the payment function only (not callable from the browser).
+-- supabase/shop.sql replaces the price with the one in config.ts.
+create or replace function public.pack_price() returns json language sql immutable as $$ select '{"price": 499, "currency": "usd"}'::json $$;
+
+-- Someone wants to buy: {state: 'ok' | 'name' (no skier yet) | 'owned', price, currency}.
+create or replace function public.pay_start(p_user uuid) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'state', case when not exists (select 1 from profiles where id = p_user) then 'name' when is_supporter(p_user) then 'owned' else 'ok' end,
+    'price', (pack_price()->>'price')::int, 'currency', pack_price()->>'currency')
+$$;
+
+-- A payment came in: give the pack. Returns 'ok', 'again' (this one was counted before), 'duplicate'
+-- (they had the pack already: refund it) or 'nobody' (no such skier any more: refund it).
+create or replace function public.pay_done(p_session text, p_user uuid, p_payment text, p_amount int, p_currency text, p_test boolean) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  was text;
+begin
+  perform 1 from profiles where id = p_user for update; -- one at a time per player
+  if not found then
+    insert into purchases (session, user_id, payment, amount, currency, test, status)
+      values (p_session, null, p_payment, p_amount, p_currency, p_test, 'duplicate') on conflict (session) do nothing;
+    return to_json('nobody'::text);
+  end if;
+  select status into was from purchases where session = p_session;
+  if found then return to_json(case when was = 'duplicate' then was else 'again' end); end if; -- (a refund that failed is tried again)
+  if is_supporter(p_user) then
+    insert into purchases (session, user_id, payment, amount, currency, test, status)
+      values (p_session, p_user, p_payment, p_amount, p_currency, p_test, 'duplicate');
+    return to_json('duplicate'::text);
+  end if;
+  insert into purchases (session, user_id, payment, amount, currency, test, status)
+    values (p_session, p_user, p_payment, p_amount, p_currency, p_test, 'paid');
+  insert into owned_items (user_id, item, how) select p_user, item, 'pack' from pack_items on conflict do nothing;
+  return to_json('ok'::text);
+end
+$$;
+
+-- The money went back (refund, or a lost dispute): so does the pack. 'ok', 'duplicate' (the second of
+-- two payments: nothing to take) or 'unknown'.
+create or replace function public.pay_undone(p_payment text) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  r purchases%rowtype;
+begin
+  select * into r from purchases where payment = p_payment for update;
+  if not found then return to_json('unknown'::text); end if;
+  if r.status = 'duplicate' then return to_json(r.status); end if;
+  update purchases set status = 'refunded', updated_at = now() where payment = p_payment;
+  if not is_supporter(r.user_id) then delete from owned_items where user_id = r.user_id and how = 'pack'; end if;
+  return to_json('ok'::text);
+end
+$$;
+
 -- What you own from cases (starter items aren't listed: everyone has them), your pity count and free globes.
 create or replace function public.my_shop() returns json
 language sql stable security definer set search_path = public as $$
@@ -678,7 +759,8 @@ language sql stable security definer set search_path = public as $$
     'items', coalesce((select json_agg(item order by item) from owned_items where user_id = auth.uid()), '[]'::json),
     'finishes', coalesce((select json_agg(item || ':' || finish order by item, finish) from owned_finishes where user_id = auth.uid()), '[]'::json),
     'pity', (select pity from profiles where id = auth.uid()),
-    'free', (select free_globes from profiles where id = auth.uid()))
+    'free', (select free_globes from profiles where id = auth.uid()),
+    'supporter', is_supporter(auth.uid()))
 $$;
 
 -- What a player has done, for titles: days skied, longest daily streak, gold medals (days where the
@@ -914,6 +996,7 @@ begin
   return (select json_build_object(
     'name', p.name,
     'title', p.title,
+    'supporter', is_supporter(uid),
     'me', uid = auth.uid(),
     'since', (select min(day) from runs where user_id = uid),
     'loadout', (select loadout from runs where user_id = uid and loadout is not null order by achieved_at desc limit 1),
@@ -951,3 +1034,6 @@ revoke execute on function public.my_titles(), public.set_title(text), public.lo
 grant execute on function public.my_titles(), public.set_title(text), public.log_run(text, date, text, jsonb), public.claim_titles() to authenticated;
 revoke execute on function public.profile(text) from public, anon;
 grant execute on function public.profile(text) to authenticated;
+revoke execute on function public.is_supporter(uuid), public.pack_price(), public.pay_start(uuid),
+  public.pay_done(text, uuid, text, int, text, boolean), public.pay_undone(text) from public, anon, authenticated;
+grant execute on function public.pay_start(uuid), public.pay_done(text, uuid, text, int, text, boolean), public.pay_undone(text) to service_role;

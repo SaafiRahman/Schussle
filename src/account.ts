@@ -156,8 +156,13 @@ export function setupAccount(hooks: { reload: () => void; changed: () => void })
         '<p class="ac-small">No password: we email you a code. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></p>',
       go: 'EMAIL ME A CODE',
       run: () => void sendTo($<HTMLInputElement>('input').value.trim()),
-      links: [['Not now', close]],
+      links: [signingIn ? ['Save this skier instead', () => swap(false)] : ['Already have a skier? Sign in', () => swap(true)], ['Not now', close]],
     });
+    /** The same box does both; only the words change. */
+    function swap(to: boolean): void {
+      signingIn = to;
+      askEmail($<HTMLInputElement>('input').value.trim());
+    }
     form.noValidate = true; // our own message instead of the browser's bubble
   }
 

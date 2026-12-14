@@ -1033,6 +1033,28 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 }
 @media (prefers-reduced-motion: reduce) { #streak-pill.due .flame, .card.tick .st-flame, .card.tick .st-flame b { animation: none; } }
 
+/* ---- Supporter pack: its tab in Customize ---- */
+.custom-cats .pack-tab { background: linear-gradient(100deg, #ffd23a, #ff9a3d) !important; color: var(--ink) !important; }
+.custom-cats .pack-tab.on { box-shadow: 0 0 0 3px var(--ink); }
+.custom-cats .pack-tab .sup { font-size: 19px; }
+#custom-items.pack { display: flex; flex-direction: column; gap: 14px; }
+#custom-items.pack > * { flex: none; }
+.pack p { margin: 0; font: 600 16px/1.4 var(--body); color: var(--ink); text-wrap: pretty; }
+.pack-items { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.pack-items > div { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 6px 6px 8px; border-radius: 14px; background: #fff; }
+#custom-items .pack-items .thumb { width: 100%; height: 58px; padding: 0; background: none; }
+.pack-items .thumb img { object-fit: cover; }
+.pack-items b { font: 800 15px/1.1 var(--body); }
+.pack small { font: 600 13px/1.4 var(--body); color: var(--muted); }
+.pack-flame { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: #fff; }
+.pack-flame span { font: 800 20px var(--body); }
+#hud #custom-items .pack-go { display: flex; align-items: center; justify-content: center; width: 100%; height: 60px; padding: 0 !important; background: var(--yellow) !important; text-align: center; }
+#hud #custom-items .pack-go:hover { background: #ffcd3f !important; }
+#hud #custom-items .pack-go:disabled { opacity: 0.6; }
+.pack-note { font: 700 15px/1.35 var(--body); color: var(--ink); text-align: center; }
+.pack-note:empty { display: none; }
+.pack-small a { color: #1246c8; }
+
 /* ---- Motion: everything slides ----
    Every panel belongs to a side of the screen: titles left, cards right (from below on phones), docks
    at the bottom, the logo, coins and timer at the top. It glides in from there when its screen opens (or when

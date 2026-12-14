@@ -2,7 +2,7 @@
 // A page element moved every frame, so it's always sharp and draws the same badge as everywhere else.
 import * as THREE from 'three';
 import { NAMETAG } from './config.ts';
-import { titleTag } from './titleTag.ts';
+import { supporterMark, titleTag } from './titleTag.ts';
 
 export class NameTag {
   private readonly el: HTMLElement;
@@ -12,8 +12,8 @@ export class NameTag {
     this.el = el;
   }
 
-  set(name: string, title: string | null | undefined): void {
-    this.el.innerHTML = '<b></b>' + titleTag(title);
+  set(name: string, title: string | null | undefined, supporter = false): void {
+    this.el.innerHTML = '<b></b>' + supporterMark(supporter) + titleTag(title);
     this.el.firstElementChild!.textContent = name;
   }
 

@@ -138,8 +138,27 @@ export function myCoins(): Promise<number | null> {
 }
 
 /** The case items you own (item keys, e.g. helmet.viking) and your pity count. Null if offline. */
-export function myShop(): Promise<{ items: string[]; finishes?: string[]; pity: number | null; free?: number | null } | null> {
+export function myShop(): Promise<{ items: string[]; finishes?: string[]; pity: number | null; free?: number | null; supporter?: boolean } | null> {
   return rpc('my_shop');
+}
+
+/** The address of Stripe's payment page for the supporter pack, or why not: 'email' (no email saved yet),
+ * 'name' (pick a name first), 'owned', 'closed' (not for sale yet), 'offline'. See supabase/functions/pay. */
+export async function buyPack(): Promise<{ url: string } | { error: string }> {
+  const c = await client();
+  const { data } = (await c?.auth.getSession()) ?? { data: { session: null } };
+  if (!data.session) return { error: 'offline' };
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/pay/checkout`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${data.session.access_token}`, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    const r = (await res.json()) as { url?: string; error?: string };
+    return r.url?.startsWith('https://checkout.stripe.com/') ? { url: r.url } : { error: r.error ?? 'failed' };
+  } catch {
+    return { error: 'offline' };
+  }
 }
 
 /** Open a case (the server rolls and pays). error: 'coins' (not enough), 'name' (pick a name first), 'empty'. */
@@ -182,6 +201,7 @@ export function setTitle(id: string | null): Promise<{ ok: boolean; error?: stri
 export interface Profile {
   name: string;
   title: string | null;
+  supporter?: boolean;
   me: boolean;
   since: string | null; // first day skied (YYYY-MM-DD)
   loadout: unknown; // untrusted: pass through cleanLoadout
@@ -227,7 +247,7 @@ export function fetchBoard(day: string, track: string): Promise<Board | null> {
   return rpc<Board>('board', { p_day: day, p_track: track, p_limit: 100 });
 }
 
-export interface NextRun { rank: number; name: string; title?: string | null; time: number; inputs: number[]; loadout?: unknown }
+export interface NextRun { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; inputs: number[]; loadout?: unknown }
 /** The skier just ahead of a time (null = no time yet: the last one on the board), with their inputs.
  * run is null when nobody is ahead; null = couldn't ask. Needs next_run in schema.sql. */
 export function nextRun(day: string, track: string, time: number | null): Promise<{ run: NextRun | null } | null> {

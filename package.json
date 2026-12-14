@@ -18,6 +18,7 @@
     "medals:sql": "node --experimental-strip-types --no-warnings scripts/medals-sql.ts",
     "quests:sql": "node --experimental-strip-types --no-warnings scripts/quests-sql.ts",
     "db": "node --experimental-strip-types --no-warnings scripts/db-push.ts",
+    "pay:deploy": "node --experimental-strip-types --no-warnings scripts/pay-deploy.ts",
     "postgen": "npm run db"
   },
   "dependencies": {

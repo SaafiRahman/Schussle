@@ -2,7 +2,7 @@
 // odds, refunds, price and pity (CASES in config.ts), so the server rolls what the game shows. Run
 // after adding items or changing CASES (npm run shop:sql), then paste the file into Supabase.
 import { writeFileSync } from 'node:fs';
-import { CASES, STREAK } from '../src/config.ts';
+import { CASES, STREAK, SUPPORTER } from '../src/config.ts';
 import { CASE_POOL, FINISHES, STREAK_ITEMS, takesFinish } from '../src/cosmetics.ts';
 import { TITLES } from '../src/titles.ts';
 
@@ -32,6 +32,11 @@ ${STREAK.gifts.map((g) => `  (${g.day}, ${g.item ? `'${g.item}'` : 'null'}, ${g.
 on conflict (day) do update set item = excluded.item, globes = excluded.globes;
 create or replace function public.streak_globe_every() returns int language sql immutable as $$ select ${STREAK.globeEvery} $$;
 revoke execute on function public.streak_globe_every() from public, anon, authenticated;
+-- The supporter pack (SUPPORTER in src/config.ts): what's in it and what it costs.
+delete from public.pack_items where item not in (${SUPPORTER.items.map((i) => `'${i}'`).join(', ')});
+insert into public.pack_items (item) values ${SUPPORTER.items.map((i) => `('${i}')`).join(', ')} on conflict do nothing;
+create or replace function public.pack_price() returns json language sql immutable as $$ select '{"price": ${SUPPORTER.price}, "currency": "${SUPPORTER.currency}"}'::json $$;
+revoke execute on function public.pack_price() from public, anon, authenticated;
 -- Titles (src/titles.ts). A removed title disappears from anyone showing it.
 delete from public.titles where id not in (${TITLES.map((t) => `'${t.id}'`).join(', ')});
 update public.profiles set title = null where title is not null and title not in (${TITLES.map((t) => `'${t.id}'`).join(', ')});

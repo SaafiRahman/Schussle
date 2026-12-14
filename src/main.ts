@@ -36,12 +36,12 @@ import { setupQuests } from './quests.ts';
 import { setupCoach } from './coach.ts';
 import { NameTag } from './nametag.ts';
 import * as online from './net/online.ts';
-import { titleTag } from './titleTag.ts';
+import { supporterMark, titleTag } from './titleTag.ts';
 import { setupTitles } from './titles.ts';
 import { setupRunTitles } from './runTitles.ts';
 import { setupProfile } from './profile.ts';
 import { CameraDirector, newPose, type Pose } from './render/director.ts';
-import { cleanLoadout, ghostTrailPaint, trailPaint, type Loadout, type Paint, type Slot } from './cosmetics.ts';
+import { cleanLoadout, ghostTrailPaint, packShown, trailPaint, type Loadout, type Paint, type Slot } from './cosmetics.ts';
 import { OverviewMarker, OverviewTrail, newRunPath } from './render/overview.ts';
 import { MEDAL_NAME, medalFor, medalRank, medalRow, medalsOf, nextMedalNote, type Medal } from './medals.ts';
 import { setupMedalReveal } from './medalReveal.ts';
@@ -249,7 +249,7 @@ function start(world: World): void {
   let coinsUI: { balance: number | null; setBalance(c: number | null | undefined): void } | null = null;
   const titles = setupTitles();
   let hasName = false; // known once the leaderboard name loads (runs only count for titles with one)
-  const customizer = setupCustomize(dressUp, { shop, titles, titleChanged: () => refreshMenu() });
+  const customizer = setupCustomize(dressUp, { shop, titles, titleChanged: () => refreshMenu(), buyPack: () => void buyPack() });
   const cases = setupCases({
     shop,
     sound,
@@ -359,7 +359,7 @@ function start(world: World): void {
   let picked: string | null = null; // the skier you chose to race
   const showRival = () => (rival.visible = rivalPref || picked !== null);
   showRival();
-  let rivalInfo: { rank: number; name: string; title?: string | null; time: number } | null = null; // who is loaded
+  let rivalInfo: { rank: number; name: string; title?: string | null; supporter?: boolean; time: number } | null = null; // who is loaded
   let rivalNext: NextRun | null | undefined; // the latest answer, not loaded yet (null = nobody ahead)
   let rivalAt = Infinity; // when it was last asked (the first time is once the game is up and running)
   let rivalToken = 0;
@@ -398,7 +398,7 @@ function start(world: World): void {
   }
   /** The name tag and the live gap follow who you're racing. */
   function tagRival(): void {
-    if (rivalInfo) nametag.set(rivalInfo.name, rivalInfo.title);
+    if (rivalInfo) nametag.set(rivalInfo.name, rivalInfo.title, rivalInfo.supporter);
     showBest();
   }
   const rivalOn = () => rival.visible && rivalInfo !== null;
@@ -524,6 +524,7 @@ function start(world: World): void {
   function setMode(m: Mode): void {
     if (m !== 'finish') reveal.cancel();
     if (m !== mode) streak.close();
+    if (mode === 'customize' && m !== 'customize') customizer.leave();
     if (mode === 'profile' && m !== 'profile') dressUp(customizer.loadout()); // someone else's outfit comes off
     // Each screen has a camera shot; a new one is glided to. (Leaderboard, settings and pause keep
     // the shot behind them.)
@@ -967,8 +968,63 @@ function start(world: World): void {
     hud.cdSteer.hidden = false;
   }
 
+  // --- The supporter pack: its tab is in src/customize.ts, the payment in supabase/functions/pay.
+  /** Take a note out of this tab's memory (and put another in): it survives the page loading again. */
+  function sessionStore(key: string, v: string | null): string | null {
+    try {
+      const was = sessionStorage.getItem(key);
+      if (v === null) sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key, v);
+      return was;
+    } catch {
+      return null;
+    }
+  }
+  const PACK_ERRORS: Record<string, string> = {
+    name: 'Pick a name on the leaderboard first, then come back.',
+    owned: 'You have it already!',
+    closed: "It isn't for sale yet. Soon!",
+    offline: "Can't reach the server. Try again in a moment.",
+  };
+  async function buyPack(): Promise<void> {
+    const r = await online.buyPack();
+    if ('url' in r) {
+      location.href = r.url; // Stripe's page; it comes back to /?pack=thanks or /?pack=back
+      return;
+    }
+    if (mode !== 'customize' || !customizer.packOpen) return;
+    if (r.error === 'email' || r.error === 'signin') {
+      sessionStore('skidle.wantPack', '1');
+      customizer.showPack('Save your progress first, so you never lose the pack.');
+      account.open();
+    } else {
+      if (r.error === 'owned') await shop.load();
+      customizer.showPack(PACK_ERRORS[r.error] ?? 'Something went wrong. You were not charged.');
+    }
+  }
+  /** Back from paying. Stripe tells our server by itself, usually within seconds: wait for it. */
+  async function packReturned(how: string): Promise<void> {
+    openCustomize();
+    if (how !== 'thanks') return customizer.showPack();
+    customizer.showPack('Payment received. Getting your pack…');
+    for (let i = 0; i < 20 && !shop.supporter; i++) {
+      await new Promise((r) => setTimeout(r, i < 5 ? 1000 : 2500));
+      await shop.load();
+    }
+    if (shop.supporter) {
+      sound.medal('gold');
+      refreshMenu();
+    }
+    if (mode === 'customize' && customizer.packOpen) {
+      customizer.showPack(shop.supporter ? 'The pack is yours.' : "It's taking longer than usual. Your pack will be here soon: check back in a few minutes, or write to hello@schussle.com.");
+    }
+  }
+
   // --- Sign-in (src/account.ts): saves your progress, and brings it back on another device.
-  const account = setupAccount({ reload: () => goTo('/'), changed: () => void showAccount() });
+  const account = setupAccount({ reload: () => goTo('/'), changed: () => {
+    void showAccount();
+    if (sessionStore('skidle.wantPack', null) && mode === 'customize') customizer.showPack('Saved. Now you can get the pack.');
+  } });
   async function showAccount(): Promise<void> {
     if (!account.on) return;
     const email = await account.email();
@@ -1037,7 +1093,7 @@ function start(world: World): void {
         let hash = 0;
         for (const ch of n.toLowerCase()) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0;
         hud.menuName.innerHTML = `<span class="avatar" style="--av:${hash % 360}">${esc([...n][0].toUpperCase())}</span>` +
-          `<span class="who"><b>${esc(n)}</b>${titleTag(titles.current)}</span>`;
+          `<span class="who"><b>${esc(n)}${supporterMark(shop.supporter)}</b>${titleTag(titles.current)}</span>`;
       }
     });
   }
@@ -1286,13 +1342,13 @@ function start(world: World): void {
     hud.replayTicks.innerHTML = r.splitTicks.map((t) => `<i style="left:${(100 * t) / total}%"></i>`).join('');
     showReplaySpeed();
   }
-  function watchRun(inputs: number[], who: string, name: string, title: string | null, outfit: Loadout | null = null): void {
+  function watchRun(inputs: number[], who: string, name: string, title: string | null, outfit: Loadout | null = null, supporter = false): void {
     const end = simulate(world, inputs);
     restart();
     if (outfit) dressUp((replayOutfit = outfit));
     ghost.hidden = rival.hidden = true;
     hud.hint.hidden = true;
-    nametag.set(name, title);
+    nametag.set(name, title, supporter);
     buildOverview(inputs);
     setReplay({ inputs, who, splitTicks: end.splits.map((t) => Math.round(t * SIM.tickRate)) });
     refreshShot();
@@ -1319,7 +1375,7 @@ function start(world: World): void {
       return;
     }
     const day = track.date === gameDate() ? '' : shortDate(track.date);
-    watchRun(inputs, [run.name, `#${run.rank}`, fmt(run.time), day].filter(Boolean).join(' · '), run.name, run.title ?? null, cleanLoadout(run.loadout));
+    watchRun(inputs, [run.name, `#${run.rank}`, fmt(run.time), day].filter(Boolean).join(' · '), run.name, run.title ?? null, cleanLoadout(run.loadout), run.supporter);
     replayFromBoard = true;
   }
   const goTo = (url: string): void => leaveFor(url);
@@ -1580,9 +1636,13 @@ function start(world: World): void {
     try {
       const straightIn = sessionStorage.getItem('skidle.go');
       sessionStorage.removeItem('skidle.go');
+      const pack = new URLSearchParams(location.search).get('pack');
+      if (pack) history.replaceState(null, '', location.pathname); // not again when the page is refreshed
       if (account.resume()) {
         // Back from reading the email with the code: that popup first.
-      } else if (challengeAsked) whenShown(() => void askChallenge().then((shown) => shown || askWelcome()));
+      } else if (pack && packShown()) whenShown(() => void packReturned(pack));
+      else if (packShown() && sessionStore('skidle.wantPack', null)) whenShown(() => void packReturned('back')); // signed in on the way to buying it
+      else if (challengeAsked) whenShown(() => void askChallenge().then((shown) => shown || askWelcome()));
       else if (straightIn) {
         whenShown(() => setTimeout(() => mode === 'menu' && startRun(), 900));
       } else whenShown(askWelcome);
