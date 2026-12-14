@@ -29,6 +29,13 @@ export class Sound {
   private hissGain!: GainNode;
   private hissFilter!: BiquadFilterNode;
   private readonly samples = new Map<SoundFile, AudioBuffer>();
+  private trail: string | null = null; // the special trail being worn, if it has sounds (AUDIO.trail.kinds)
+  private trailBus!: GainNode;
+  private readonly trailFiles = new Map<string, AudioBuffer | null>(); // null: still loading, or failed
+  private trailLoop: { kind: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private trailNext: number[] = []; // per group of single sounds: how far to the next one (1 = due)
+  private trailOff = 0; // seconds since the trail was last on the snow
+  private trailTry = 0; // until when (audio clock) it's being tried on
   private flop: AudioBufferSourceNode | null = null; // the second half of a crash, still to come
   muted = false;
   volume: number = AUDIO.defaultVolume; // effects volume setting, 0 … 1 (beeps, gates, crashes)
@@ -123,7 +130,11 @@ export class Sound {
     this.ambienceBus = ctx.createGain();
     this.ambienceBus.gain.value = this.ambience;
     this.ambienceBus.connect(this.master);
+    this.trailBus = ctx.createGain();
+    this.trailBus.gain.value = AUDIO.trail.level;
+    this.trailBus.connect(this.effectsBus);
     void this.loadSamples(ctx);
+    this.loadTrail();
 
     // Two seconds of white noise, looped: the raw material for wind, hiss and thumps.
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -172,6 +183,103 @@ export class Sound {
     const hiss = s.grounded && s.running ? AUDIO.hiss * Math.min(1, v * 1.6) * (0.18 + 0.82 * edge) : 0;
     this.hissGain.gain.setTargetAtTime(hiss, t, 0.06);
     this.hissFilter.frequency.setTargetAtTime(s.skidding ? 900 + 700 * v : 1500 + 1500 * v, t, 0.1);
+  }
+
+  /** The trail you wear: the special ones (fire, lightning, crystal …) have their own sounds. */
+  setTrail(kind: string | null): void {
+    const k = kind && kind in AUDIO.trail.kinds ? kind : null;
+    if (k === this.trail) return;
+    this.trail = k;
+    this.trailNext = [];
+    this.loadTrail();
+  }
+
+  /** Let the player hear the trail they just picked. */
+  tryTrail(): void {
+    if (this.ctx && this.trail) this.trailTry = this.ctx.currentTime + AUDIO.trail.preview;
+  }
+
+  /** Load the worn trail's files (only those, and only once). */
+  private loadTrail(): void {
+    const ctx = this.ctx;
+    const K = this.trail ? AUDIO.trail.kinds[this.trail] : null;
+    if (!ctx || !K) return;
+    const names = [...(K.loop ? [K.loop] : []), ...K.hits.flatMap((h) => h.files), ...K.land].map(([n]) => n);
+    for (const n of names) {
+      if (this.trailFiles.has(n)) continue;
+      this.trailFiles.set(n, null);
+      void fetch(`${import.meta.env.BASE_URL}sounds/trail/${n}.wav`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((b) => ctx.decodeAudioData(b))
+        .then((b) => this.trailFiles.set(n, b))
+        .catch(() => this.trailFiles.delete(n)); // offline: silent, tried again next time it's put on
+    }
+  }
+
+  private trailShot(name: string, vol: number, rate = 1): void {
+    const buffer = this.trailFiles.get(name);
+    if (!this.ctx || !buffer) return;
+    const src = this.ctx.createBufferSource();
+    const g = this.ctx.createGain();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    g.gain.value = vol;
+    src.connect(g).connect(this.trailBus);
+    src.start();
+  }
+
+  /** Every frame. laying: the trail is being drawn (on the snow, not in the air or on ice). */
+  updateTrail(dt: number, laying: boolean, speed: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const T = AUDIO.trail;
+    const K = this.trail ? T.kinds[this.trail] : null;
+    const trying = ctx.currentTime < this.trailTry;
+    const on = K !== null && (laying || trying);
+    const v = trying && !laying ? 0.7 : Math.min(1, speed / T.full);
+    const loud = on ? Math.min(1, v * 8) * (T.quiet + (1 - T.quiet) * v) : 0; // nothing while standing still
+    // The steady sound: a loop that swells with speed and rises a little in pitch.
+    if (this.trailLoop && this.trailLoop.kind !== this.trail) {
+      const old = this.trailLoop;
+      old.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+      old.src.stop(ctx.currentTime + 0.3);
+      this.trailLoop = null;
+    }
+    const loop = K?.loop ? this.trailFiles.get(K.loop[0]) : null;
+    if (!this.trailLoop && loop && on) {
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = loop;
+      src.loop = true;
+      gain.gain.value = 0;
+      src.connect(gain).connect(this.trailBus);
+      src.start();
+      this.trailLoop = { kind: this.trail!, src, gain };
+    }
+    if (this.trailLoop && K?.loop) {
+      this.trailLoop.gain.gain.setTargetAtTime(K.loop[1] * loud, ctx.currentTime, on ? T.fadeIn : T.fadeOut);
+      this.trailLoop.src.playbackRate.setTargetAtTime(0.92 + 0.16 * v, ctx.currentTime, 0.2);
+    }
+    if (!K || dt <= 0) return;
+    if (!on) {
+      this.trailOff += dt;
+      return;
+    }
+    const any = <X>(list: X[]): X => list[Math.floor(Math.random() * list.length)];
+    if (laying && K.land.length && this.trailOff > T.landAfter && speed > 5) {
+      const [file, vol] = any(K.land);
+      this.trailShot(file, vol * (0.5 + 0.5 * v));
+    }
+    this.trailOff = 0;
+    // Single sounds (snaps, taps) at uneven moments, more of them the faster you go.
+    if (loud === 0) return;
+    K.hits.forEach((h, i) => {
+      this.trailNext[i] = (this.trailNext[i] ?? Math.random()) + dt * (h.every[0] + (h.every[1] - h.every[0]) * v);
+      if (this.trailNext[i] < 1) return;
+      this.trailNext[i] = Math.random() * 0.8 - 0.4;
+      const [file, vol] = any(h.files);
+      this.trailShot(file, vol * loud * (0.6 + 0.4 * Math.random()), 1 + (Math.random() * 2 - 1) * h.pitch);
+    });
   }
 
   /** Landing thump; impact in m/s. */

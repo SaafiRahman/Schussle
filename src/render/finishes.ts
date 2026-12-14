@@ -3,7 +3,7 @@
 // It's our toon material with the final colour worked out differently. Hard-edged bands rather than real reflections, so a gold helmet
 // still looks drawn. Plain materials don't change at all. Render-only.
 import * as THREE from 'three';
-import type { FinishId } from '../cosmetics.ts';
+import { phoenixColours, type FinishId } from '../cosmetics.ts';
 import { animNow } from './clock.ts';
 import { LOOK } from './look.ts';
 
@@ -39,6 +39,16 @@ const FIRE = /* glsl */ `
 export type LookId = FinishId | 'fire' | 'core';
 /** Materials that always burn (or shine, the set's gold), by the end of their name. */
 export const burning = (name: string): LookId | null => (name.endsWith('_phoenix_fire') ? 'fire' : name.endsWith('_phoenix_core') ? 'core' : name.endsWith('_phoenix_gold') ? 'gold' : null);
+/** The colours a burning material gets when its item has a colour (undefined = as designed; the gold stays gold). */
+export function burningColours(look: LookId, colour: number | null): number[] | undefined {
+  return colour !== null && (look === 'fire' || look === 'core') ? phoenixColours(colour)[look] : undefined;
+}
+/** A plain material's colour on an item wearing `colour`, or null to leave it: Phoenix cloth is a dark
+ * version so the flames stand out, and its feathers change too. main: one of the category's colour materials. */
+export function plainColour(name: string, item: string, colour: number, main: boolean): number | null {
+  if (item === 'phoenix') return main ? phoenixColours(colour).cloth : name.endsWith('_phoenix_plume') ? phoenixColours(colour).plume : null;
+  return main ? colour : null;
+}
 const LOOKS: Record<LookId, string> = {
   fire: FIRE,
   core: FIRE,
@@ -101,8 +111,14 @@ export function markBand(m: THREE.Mesh): void {
 export interface FinishTint { colour: THREE.Color; amount: { value: number } }
 
 /** Give a toon material a finish, or take it off (null). band: only on the part's painted band
- * (markBand), the rest keeps the material's colour. Cheap when nothing changes. */
-export function setFinish(mat: THREE.MeshToonMaterial, finish: LookId | null, band = false, ghost?: FinishTint): void {
+ * (markBand), the rest keeps the material's colour. palette: other colours than the look's own. Cheap when nothing changes. */
+export function setFinish(mat: THREE.MeshToonMaterial, finish: LookId | null, band = false, ghost?: FinishTint, palette?: number[]): void {
+  // One set of colours per material, repainted on every change: three.js keeps the shader of a finish this
+  // material had before and doesn't call onBeforeCompile again, so colours given there would be the last new one's.
+  if (finish) {
+    const set: THREE.Color[] = (mat.userData.finishColours ??= LOOK.finishes[finish].map(() => new THREE.Color()));
+    (palette ?? LOOK.finishes[finish]).forEach((h, i) => set[i].setHex(h));
+  }
   const key = finish ? `finish-${finish}${band ? '-band' : ''}` : '';
   if ((mat.userData.finish ?? '') === key) return;
   mat.userData.finish = key;
@@ -112,10 +128,7 @@ export function setFinish(mat: THREE.MeshToonMaterial, finish: LookId | null, ba
     mat.customProgramCacheKey = () => '';
     return;
   }
-  // One set of colours per material, repainted on every change: three.js keeps the shader of a finish this
-  // material had before and doesn't call onBeforeCompile again, so colours given there would be the last new one's.
-  const colours: THREE.Color[] = (mat.userData.finishColours ??= LOOK.finishes[finish].map(() => new THREE.Color()));
-  LOOK.finishes[finish].forEach((h, i) => colours[i].setHex(h));
+  const colours = mat.userData.finishColours as THREE.Color[];
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = clock;
     sh.uniforms.uC = { value: colours };

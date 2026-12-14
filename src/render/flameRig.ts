@@ -471,6 +471,8 @@ export class FlameRigs {
   private readonly rigs = new Map<string, { cat: string; rig: Rig }>(); // by item category and bone
   private sparks: THREE.InstancedMesh | null = null;
   private readonly bits: Spark[] = [];
+  private readonly hot = new THREE.Color(0xffe04a);
+  private readonly warm = new THREE.Color(0xff7a1a);
   private owed = 0;
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -498,6 +500,13 @@ export class FlameRigs {
     out.bind(r.rig.skeleton, new THREE.Matrix4());
     out.frustumCulled = false;
     return out;
+  }
+
+  /** The wing sparks' colours (null = fire). */
+  setSparks(colours: [number, number] | null): void {
+    const [hot, warm] = colours ?? SPARKS;
+    this.hot.setHex(hot);
+    this.warm.setHex(warm);
   }
 
   /** The skier was put somewhere else. */
@@ -550,7 +559,7 @@ export class FlameRigs {
       this.bits[n] = b;
       this.m.compose(b.p, this.q, this.s.setScalar(b.size * (1 - (b.age / b.life) ** 2)));
       this.sparks.setMatrixAt(n, this.m);
-      this.sparks.setColorAt(n++, b.hot ? HOT : WARM);
+      this.sparks.setColorAt(n++, b.hot ? this.hot : this.warm);
     }
     this.bits.length = n;
     this.sparks.count = n;
@@ -558,4 +567,4 @@ export class FlameRigs {
     this.sparks.instanceColor!.needsUpdate = true;
   }
 }
-const HOT = new THREE.Color(0xffe04a), WARM = new THREE.Color(0xff7a1a);
+const SPARKS: [number, number] = [0xffe04a, 0xff7a1a]; // hot, warm

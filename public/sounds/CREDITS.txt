@@ -4,3 +4,8 @@ boost-thud-fast.wav  Kenney, Sci-Fi Sounds (explosionCrunch_003), kenney.nl
 boost-rocket.wav     opengameart.org/content/rocket-launch
 crash-hit.wav        opengameart.org/content/37-hitspunches (hit24)
 crash-flop.wav       opengameart.org/content/41-snow-shoe-steps (34)
+trail/fire-*, trail/storm-land   made for Schussle with plinkfx
+trail/storm-loop, storm-snap   faxcorp, Electricity Game Sound Pack, opengameart.org/node/150369
+trail/crystal-tap-*    Krank game, Atmospheric Interaction Sound Pack, opengameart.org/content/atmospheric-interaction-sound-pack
+trail/crystal-crunch-1 opengameart.org/content/ice-spells (coldsnap)
+trail/crystal-crunch-2, crystal-land-*   opengameart.org/content/ice-breakingshattering

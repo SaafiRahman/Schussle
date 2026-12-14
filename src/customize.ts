@@ -32,6 +32,7 @@ export interface ShopHooks {
   shop: Shop;
   titles: TitlesState;
   /** The shown title changed (update the name pill etc.). */
+  tryTrail(): void; // hear a trail you just picked
   titleChanged(): void;
   /** The pack's button: go and pay. */
   buyPack(): void;
@@ -226,6 +227,7 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     const { colour, finish } = loadout[cat.id];
     // Keep the finish only if the new item has it too.
     pick(cat.id, item, colour, finish && takesFinish(cat.id, item) && ownsFinish(cat.id, item, finish) ? finish : null);
+    if (cat.id === 'trail' && owns('trail', item)) hooks.tryTrail();
   });
   swatches.addEventListener('click', (e) => {
     const b = (e.target as Element).closest('button');

@@ -10,8 +10,8 @@ import type { SkierState } from '../sim/skier.ts';
 import { animNow } from './clock.ts';
 import { FlameRigs } from './flameRig.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
-import { burning, isTrim, markBand, setFinish, type FinishTint, type LookId } from './finishes.ts';
-import { GEAR_CATEGORIES, takesFinish, type Loadout } from '../cosmetics.ts';
+import { burning, burningColours, isTrim, markBand, plainColour, setFinish, type FinishTint, type LookId } from './finishes.ts';
+import { GEAR_CATEGORIES, phoenixColours, takesFinish, type Loadout } from '../cosmetics.ts';
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/skier/skidle_rig.glb`;
 const partUrl = (cat: string, item: string) => `${import.meta.env.BASE_URL}models/skier/${cat}.${item}.glb`;
@@ -243,10 +243,21 @@ export class SkierView {
   private paint(): void {
     for (const [name, mat] of this.materials) mat.color.setHex(this.original.get(name) ?? 0xffffff);
     const finishes = new Map<string, { id: LookId; band: boolean }>(); // by material
+    const palettes = new Map<string, number[]>(); // Phoenix fire in another colour, by material
     if (this.loadout) {
       for (const c of GEAR_CATEGORIES) {
         const { item, colour, finish } = this.loadout[c.id];
-        if (colour !== null) for (const name of c.materials) this.materials.get(name)?.color.setHex(colour);
+        if (colour !== null) {
+          const worn = new Set([...c.materials, ...(this.parts.get(c.id) ?? []).map((m) => (m.material as THREE.Material).name)]);
+          for (const name of worn) {
+            const look = burning(name);
+            const own = look ? burningColours(look, item === 'phoenix' ? colour : null) : undefined;
+            if (own) palettes.set(name, own);
+            const plain = plainColour(name, item, colour, c.materials.includes(name));
+            if (plain !== null) this.materials.get(name)?.color.setHex(plain);
+          }
+        }
+        if (c.id === 'jacket') this.flames.setSparks(colour === null ? null : phoenixColours(colour).sparks);
         if (!finish || !takesFinish(c.id, item)) continue;
         const trim = (this.parts.get(c.id) ?? []).map((m) => (m.material as THREE.Material).name).filter((n) => isTrim(n, c.materials));
         for (const name of trim.length ? trim : c.materials) finishes.set(name, { id: finish, band: trim.length === 0 });
@@ -255,7 +266,7 @@ export class SkierView {
     for (const [name, mat] of this.materials) {
       const fire = burning(name);
       const f = fire ? { id: fire, band: false } : finishes.get(name) ?? null;
-      setFinish(mat, f?.id ?? null, f?.band, this.ghost ? this.finishTint : undefined);
+      setFinish(mat, f?.id ?? null, f?.band, this.ghost ? this.finishTint : undefined, palettes.get(name));
       if (f && !f.band) mat.color.setHex(0xffffff); // the finish reads the plain light off it
     }
     this.finishTint.amount.value = this.tint;

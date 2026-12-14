@@ -285,6 +285,19 @@ export function flameHeart(colour: number): number {
   const [x, y, z] = lighter([r, g, b], 0.72).map((v) => Math.round(v * 255));
   return (x << 16) | (y << 8) | z;
 }
+/** Everything on a Phoenix piece in the colour you picked: cloth, feathers, flames, their hot core and the sparks. */
+export function phoenixColours(colour: number): { cloth: number; plume: number; fire: number[]; core: number[]; sparks: [number, number] } {
+  const c = rgb(colour), heart = rgb(flameHeart(colour));
+  const hex = (v: number[]) => v.reduce((a, x) => (a << 8) | Math.round(Math.min(1, Math.max(0, x)) * 255), 0);
+  const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
+  const dark = (by: number) => hex(c.map((v) => v * by));
+  return {
+    cloth: dark(0.34), plume: dark(0.62),
+    fire: [hex(mix(c, heart, 0.6)), colour, dark(0.76), dark(0.55)], // streak, body, licks, edge (as LOOK.finishes.fire)
+    core: [hex(lighter(heart, 0.75)), hex(heart), hex(mix(heart, c, 0.35)), hex(mix(heart, c, 0.65))],
+    sparks: [hex(heart), hex(mix(c, heart, 0.2))],
+  };
+}
 const lighter = (c: number[], by: number) => c.map((v) => v + (1 - v) * by);
 /** Metres before a trail's pattern repeats. */
 const TRAIL_SPAN: Record<string, number> = {

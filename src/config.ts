@@ -394,6 +394,8 @@ export const COUNTDOWN = {
   goTime: 0.6, // seconds the GO! stays on screen
 };
 
+type SoundFile = [file: string, volume: number]; // in public/sounds/trail
+interface TrailSounds { loop?: SoundFile; hits: { files: SoundFile[]; every: [number, number]; pitch: number }[]; land: SoundFile[] }
 export const AUDIO = {
   master: 0.7, // overall volume at 100 % on the settings slider (M mutes)
   defaultVolume: 0.5, // starting position of the ambience and effects sliders (0 … 1) until the player changes them
@@ -416,6 +418,34 @@ export const AUDIO = {
     slow: 18, // m/s (65 km/h)
     fast: 36, // m/s (130 km/h)
     duck: 0.3, // how far wind and ski hiss drop for a moment so the hit stands out (1 = not at all)
+  },
+  // Special trails (files in public/sounds/trail). They follow your speed and stop in the air and on ice.
+  trail: {
+    level: 0.5, // all trail sounds together
+    fadeIn: 0.08, // seconds
+    fadeOut: 0.12,
+    full: 32, // m/s at which they are at their loudest (and busiest)
+    quiet: 0.3, // share of the volume left when you're slow
+    landAfter: 0.35, // seconds off the snow before touching down sets off the landing sound
+    preview: 1.6, // seconds you hear when you pick the trail in Customize
+    // The user picked Storm's and Crystal's by ear. loop: the steady sound. hits: single sounds at uneven moments,
+    // `every` = how many per second [slow, fast], one of the files at random, pitch up or down by up to `pitch` (0.1 = 10 %).
+    // land: touching down after a jump (one of them). Each file comes with its volume.
+    kinds: {
+      flame: { loop: ['fire-loop', 1], hits: [], land: [['fire-land', 1]] },
+      storm: { // a soft crackle with a snap now and then; a loud thunderclap when you land
+        loop: ['storm-loop', 0.45],
+        hits: [{ files: [['storm-snap', 0.73]], every: [0.35, 0.9], pitch: 0.17 }],
+        land: [['storm-land', 1.05]],
+      },
+      crystal: { // light glass taps over crunching snow; ice cracks when you land
+        hits: [
+          { files: [['crystal-tap-1', 0.31], ['crystal-tap-2', 0.34], ['crystal-tap-3', 0.36]], every: [0.7, 1.8], pitch: 0.13 },
+          { files: [['crystal-crunch-1', 0.59], ['crystal-crunch-2', 0.35]], every: [1.2, 3], pitch: 0.14 },
+        ],
+        land: [['crystal-land-1', 0.73], ['crystal-land-2', 0.96]],
+      },
+    } as Record<string, TrailSounds>,
   },
   gate: 0.12, // gate and split blip volume
   missed: 0.08, // missed gate buzz volume
@@ -630,8 +660,8 @@ export const TRAIL_FX = {
     glitter: { perMetre: 4, life: 0.8, size: 0.07, length: 11 },
     mist: { perMetre: 2.5, life: 0.8, size: 0.07, length: 11 },
     flame: { perMetre: 7, life: 0.5, size: 0.17, length: 11 },
-    crystal: { perMetre: 3.2, life: 1.1, size: 0.155, length: 16 },
-    storm: { perMetre: 0, life: 0.17, size: 0.27, length: 14 }, // strikes by time: stormRate
+    crystal: { perMetre: 2.8, life: 0.9, size: 0.105, length: 11 },
+    storm: { perMetre: 0, life: 0.17, size: 0.175, length: 10 }, // strikes by time: stormRate
     bloom: { perMetre: 2.6, life: 1.6, size: 0.17, length: 16 },
     bubble: { perMetre: 4.5, life: 1.1, size: 0.13, length: 14 },
     confetti: { perMetre: 8, life: 1.1, size: 0.075, length: 14 },
@@ -652,7 +682,7 @@ export const TRAIL_FX = {
   emberShare: 0.28, // how many flames are sparks that fly up instead
   emberRise: 1.5, // m/s
   emberLife: 0.75, // seconds
-  stormRate: 110, // lightning strikes per second along the trail
+  stormRate: 75, // lightning strikes per second along the trail
   bubbleRise: 0.75, // m/s
   confettiUp: 3.4, // m/s the paper is thrown up
   confettiFall: 6.5, // m/s² it falls back with

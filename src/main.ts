@@ -42,7 +42,7 @@ import { setupRunTitles } from './runTitles.ts';
 import { Quality } from './render/quality.ts';
 import { setupProfile } from './profile.ts';
 import { CameraDirector, newPose, type Pose } from './render/director.ts';
-import { cleanLoadout, ghostTrailPaint, packShown, trailPaint, type Loadout, type Paint, type Slot } from './cosmetics.ts';
+import { cleanLoadout, ghostTrailPaint, packShown, trailEffect, trailPaint, type Loadout, type Paint, type Slot } from './cosmetics.ts';
 import { OverviewMarker, OverviewTrail, newRunPath } from './render/overview.ts';
 import { MEDAL_NAME, medalFor, medalRank, medalRow, medalsOf, nextMedalNote, type Medal } from './medals.ts';
 import { setupMedalReveal } from './medalReveal.ts';
@@ -242,18 +242,19 @@ function start(world: World): void {
   const skiTracks = new SkiTracks(scene, world);
   const iceTracks = new SkiTracks(scene, world, ICE_TRACKS); // thin scratches on ice instead of grooves
   const trailFx = new TrailFx(scene, world); // sparkles and mist over the trail (Glitter, Frostbreath)
-  // Cosmetics: the outfit on the skier and the colour of your trail (looks only).
+  const sound = new Sound();
+  // Cosmetics: the outfit on the skier, and the colour and sound of your trail (no effect on skiing).
   const dressUp = (l: Loadout) => {
     skierView.wear(l);
     skiTracks.setPaint(trailPaint(l.trail));
     trailFx.setTrail(l.trail);
+    sound.setTrail(trailEffect(l.trail));
   };
-  const sound = new Sound();
   const shop = setupShop();
   let coinsUI: { balance: number | null; setBalance(c: number | null | undefined): void } | null = null;
   const titles = setupTitles();
   let hasName = false; // known once the leaderboard name loads (runs only count for titles with one)
-  const customizer = setupCustomize(dressUp, { shop, titles, titleChanged: () => refreshMenu(), buyPack: () => void buyPack() });
+  const customizer = setupCustomize(dressUp, { shop, titles, tryTrail: () => sound.tryTrail(), titleChanged: () => refreshMenu(), buyPack: () => void buyPack() });
   const cases = setupCases({
     shop,
     sound,
@@ -1777,10 +1778,9 @@ function start(world: World): void {
     skiTracks.commit();
     iceTracks.commit();
     const snowHere = world.snowAt(x, z);
-    trailFx.update(frozen ? 0 : frameDt, {
-      x, z, heading,
-      laying: !state.airborne && state.tumble === 0 && state.falling === 0 && state.started && snowHere !== 'ice',
-    }, cam.camera);
+    const laying = !state.airborne && state.tumble === 0 && state.falling === 0 && state.started && snowHere !== 'ice';
+    trailFx.update(frozen ? 0 : frameDt, { x, z, heading, laying }, cam.camera);
+    sound.updateTrail(frozen ? 0 : frameDt, laying && !frozen, speed);
     spray.update(frozen ? 0 : frameDt, {
       x, y: ground, z, vx: state.vx, vz: state.vz, heading, steer,
       carve: state.carveAmount, slide: state.slide, speed,
