@@ -25,6 +25,6 @@ updated: 2026-12-12
 - Cases cost earned coins only. **Real money never buys a spin, coins or anything random.** Real money only buys specific known items (premium outfits, trail packs, supporter bundle). Reason: paid loot boxes are restricted in many places and can force a 16+ rating.
 - No cash trading or marketplace.
 - Rarity tiers with odds shown in the case UI. Duplicates → coins. Pity counter (guaranteed rare+ every N cases). CS-style reel opening animation.
-- Some items never appear in cases: podium and streak rewards are earned only. **Streak rewards (built 2026-12-13, not live):** the list is `STREAK` in `src/config.ts`; `npm run shop:sql` writes it to the server's list, `claim_streak()` gives each once. Streak skins take no finishes and don't count for Collector.
+- Some items never appear in cases: podium and streak rewards are earned only. **Streak rewards (live 2026-12-13):** the list is `STREAK` in `src/config.ts`; `npm run shop:sql` writes it to the server's list, `claim_streak()` gives each once. Streak skins take no finishes and don't count for Collector.
 
 See [[Concept]].

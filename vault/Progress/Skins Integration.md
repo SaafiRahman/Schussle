@@ -61,7 +61,7 @@ Found while checking:
 - **User's changes (2026-12-12):** Foam finger mitten dropped ("really bad"); Lobster is now epic, Boxing rare. Pool = 59 (21 common, 22 rare, 12 epic, 4 legendary).
 - **Live (2026-12-12):** pool of 59 pushed with `npm run db`, committed. Review screenshots stay out of git (local only). Next: globe finishes.
 
-## Batch 5: the supporter pack (2026-12-13, waiting for approval)
+## Batch 5: the supporter pack (2026-12-13, hidden until it's for sale)
 - **Phoenix** helmet, jacket, skis (`phoenix` in `build_skins.py`; 1,960 / 7,260 / 3,160 triangles, over the usual budget because of the feathers; moving and drawing it measured about 0.1 ms more per frame on the user's PC) and the **Blaze** trail. Screenshots: `art/skins_new/batch5_supporter/`.
 - **See it:** local version with `?supporter` in the address (you own the pack for that visit). On the real site it doesn't exist until `SUPPORTER.live` is true.
 - Pack items have `supporter: true` in `CATEGORIES`: kept out of `CASE_POOL`, finishes and `shop.sql` (still 59 items).
@@ -72,13 +72,13 @@ Found while checking:
 - `?supporter` also lets you try everything from the globes for that visit.
 - **Still to do after approval:** payments and the server side, badge on profile and name tags, terms and refunds, privacy page.
 
-## Batch 6: free effect trails (2026-12-13, waiting for approval)
+## Batch 6: free effect trails (live 2026-12-13)
 - Crystal, Storm, Bloom, Bubbles, Confetti. Shapes in `src/trailShapes.ts` (shared by the race, globe prizes and cards), behaviour in `trailFx.ts`, numbers in `TRAIL_FX.kinds`. All recolourable except Confetti. Screenshots: `art/skins_new/batch6_trails/`.
 - Cards for trails with an effect now show the effect, not only a colour bar.
 - **When publishing:** the site first, then `npm run db`, so nobody wins a trail their game doesn't know. `npm run gen` pushes the database by itself, so don't run it before the site is out.
 - The Collector title goes from 59 to 64 items, so anyone who has it (the user's account was given all 59) loses it until they get the five new trails.
 
-## Batch 7: older items reworked, with motion (2026-12-13, waiting for approval)
+## Batch 7: older items reworked, with motion (live 2026-12-13)
 - User: the Phoenix wings are great, make the older cosmetics dynamic like that; many "don't look great". Same ids, names, rarities and recolourable parts, so nobody's outfit changes and the database doesn't need this batch.
 - **Redesigned:** Viking (big horns, fur, plaits), Beanie, Mohawk, Arrow (chevrons, scarf), Bell (a real poncho), Baggy (cargo), Genie, Twin tip, Powder, Galleon (sails, flag), Tuxedo tails.
 - **Gained motion:** Bandana, Tricorn (plume), Chef, Unicorn (mane), Teapot (lid, steam), Archmage hat and coat, Hoodie strings, Hero cape, Captain coat and epaulettes, Bell-bottoms, Sword ribbons, Starglide stars, Lobster claws (snap), Clown and Pixie boots, Bauble ribbon, Broom, Snorkel, Braid, Ponytail, Puffs, Mullet.
