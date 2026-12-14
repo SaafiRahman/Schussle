@@ -370,7 +370,12 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #board-list li:nth-child(2) .rank { background: #d5dbe6; }
 #board-list li:nth-child(3) .rank { background: #f0b48a; }
 #board-list li .name { font: 700 16px var(--body); }
-#board-list li .name small { margin-left: 6px; font: 800 10px var(--body); letter-spacing: 0.1em; color: var(--muted); }
+/* A title that doesn't fit next to the name goes under it. */
+#board-list li .name { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
+#board-list li .name .nm { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#board-list li .name:has(.sup) .nm { max-width: calc(100% - 28px); } /* room for the flame */
+#board-list li .name :is(.tt, .sup) { margin: 0; flex: none; }
+#board-list li .name small { font: 800 10px var(--body); letter-spacing: 0.1em; color: var(--muted); }
 #board-list li .gap { font: 700 12px var(--body); color: var(--muted); font-variant-numeric: tabular-nums; }
 #board-list li .time { font: 800 22px var(--display); font-variant-numeric: tabular-nums; }
 #board-list li.me { background: rgba(255, 194, 26, 0.38); }
