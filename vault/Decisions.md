@@ -1,10 +1,14 @@
 ---
 tags: [log]
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 # Decisions
 
 Dated log: decision, options considered, why. Newest first.
+
+## 2026-12-14: The supporter pack goes on sale
+- **Decision:** live at $4.99, right after Stripe verified the account. A "Coming soon" button was considered for the wait and dropped.
+- **Key:** a restricted Stripe key that can't move money out, instead of full access.
 
 ## 2026-12-13: More effect trails, free in the globes
 - **Decision:** Crystal and Storm (legendary), Bloom, Bubbles and Confetti (epic) join the globe pool (59 → 64). Blaze stays in the supporter pack.
@@ -13,7 +17,7 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-13: Supporter pack = the Phoenix set
 - **Decision:** one payment of about $5: a flame by your name, the Blaze trail (real flames) and the Phoenix outfit (helmet, winged jacket, skis). Never in snow globes, never coins or speed. Look first, payments after the user approves it.
 - **Why:** user: "go ahead, make it flashy". Fire stands out most on white snow and nothing from the globes looks like it. The wings fold while skiing so they don't block the view, and open in the air.
-- **Status:** built, waiting for the user's verdict. Hidden in the real game (`SUPPORTER.live`).
+- **Status:** on sale since 2026-12-14 ([[Payments]]).
 
 ## 2026-12-13: The overlay page is private
 - **Decision:** the page that makes the daily video is not part of the live site; it runs locally with `npm run video`.

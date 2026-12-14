@@ -1,6 +1,6 @@
 ---
 tags: [log]
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 # Open Questions
 
@@ -14,4 +14,3 @@ When answered, move to [[Decisions]].
 - **Performance before launch (raised 2026-12-10):** the background mountains (`src/render/mountains.ts`) add ~70k triangles on top of the terrain. Fine on desktop; untested on phones. Options: raise `SCENERY.cell` (10 m → 15–20 m) on phones, a lower `SCENERY.reach`, or merge/simplify far cells. Terrain build sped up 2026-12-11 (18 s → ~2 s in Node); still measure on a real phone.
 
 - **Before advertising: delete the dev account "Bud" and all its records** (user, 2026-12-12). Bud is the user's localhost test account, so odd data there (e.g. its 2026-12-12 run no longer replays) is expected. Don't delete it until the user says so. "Bubby" is the user's real account on schussle.com: a normal account, never gift it items, finishes or coins; "star" is a friend.
-- **Supporter pack:** does the user like the Phoenix look ([[Skins Integration]])? Then: exact price, a payment account in the user's name (a parent's if under 18), terms / refunds, privacy page.

@@ -4,7 +4,7 @@
 //   SUPABASE_ACCESS_TOKEN=sbp_...
 //   STRIPE_SECRET_KEY=sk_test_...      test key: only PAY_TESTERS can "buy", with Stripe's test cards
 //   PAY_TESTERS=you@example.com        (test only) emails with a saved skier, comma separated
-// A live key (sk_live_) is refused unless you add --live, so real sales never start by accident.
+// A live key (sk_live_ or rk_live_) is refused unless you add --live, so real sales never start by accident.
 //
 // Usage: npm run pay:deploy
 import { existsSync, readFileSync } from 'node:fs';
@@ -17,9 +17,9 @@ const stop = (why: string): never => {
   process.exit(1);
 };
 if (!token || !key) stop('SUPABASE_ACCESS_TOKEN and STRIPE_SECRET_KEY have to be in .env.local.');
-const live = key.startsWith('sk_live_');
+const live = /^(sk|rk)_live_/.test(key);
 if (live && !process.argv.includes('--live')) stop('that is a live Stripe key: real money. Add --live if you mean it.');
-if (!live && !key.startsWith('sk_test_')) stop('STRIPE_SECRET_KEY should start with sk_test_ (or sk_live_).');
+if (!live && !/^(sk|rk)_test_/.test(key)) stop('STRIPE_SECRET_KEY should start with sk_test_ or rk_test_ (or sk_live_ / rk_live_).');
 if (!live && !testers) stop('add PAY_TESTERS=your@email to .env.local: the only one who may buy with test cards.');
 
 const ref = /https:\/\/([a-z0-9]+)\.supabase\.co/.exec(readFileSync('src/net/online.ts', 'utf8'))![1];

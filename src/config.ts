@@ -549,7 +549,7 @@ export const STREAK_FX = {
  * false, add ?supporter to the address of the local version to see and wear it, or ?supporter=buy to
  * see it as someone who hasn't bought it. Price and items go to the server with npm run shop:sql. */
 export const SUPPORTER = {
-  live: false,
+  live: true,
   price: 499, // in cents
   currency: 'usd',
   items: ['helmet.phoenix', 'jacket.phoenix', 'skis.phoenix', 'trail.blaze'],

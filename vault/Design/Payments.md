@@ -1,10 +1,10 @@
 ---
 tags: [design]
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 # Payments (supporter pack)
 
-**Status (2026-12-13):** online in Stripe's test mode, hidden from players. A test purchase by hand gave the pack, and its refund took it away again. `SUPPORTER.live` in `src/config.ts` is off, so players see nothing.
+**Status (2026-12-14):** on sale with real money (`SUPPORTER.live` is on). Stripe's account is verified: payments and payouts active. In test mode a purchase gave the pack and its refund took it away again; a first real purchase is still to be done.
 
 - $4.99 once (`SUPPORTER.price`): Phoenix helmet, jacket and skis, Blaze trail, a flame by your name. Never coins, globes or speed.
 - **Stripe Checkout with Managed Payments:** Stripe is the seller and handles tax, fraud and disputes (3.5 % on top of the normal fee). The receipt says Link. Stripe may refund within 60 days by itself.
@@ -18,6 +18,7 @@ updated: 2026-12-13
 ## Putting it online
 0. The Supabase token needs read and write for Database, Edge Functions and Edge function secrets (it expires; make a new one when a command says it isn't allowed).
 1. `npm run db`, then `npm run pay:deploy` (needs `STRIPE_SECRET_KEY` and `PAY_TESTERS` in `.env.local`). Try it locally with `?supporter=buy` and card 4242 4242 4242 4242.
-2. Going live: finish Stripe's live account, put the `sk_live_` key in `.env.local`, delete test purchases, `npm run pay:deploy -- --live`, set `SUPPORTER.live` to true, push.
+2. Going live: finish Stripe's live account, put the live key (`sk_live_` or `rk_live_`) in `.env.local`, delete test purchases, `npm run pay:deploy -- --live`, set `SUPPORTER.live` to true, push. Done 2026-12-14, with a restricted key ("full access, except sensitive operations": it can't pay out or move money).
+3. To stop selling: set `SUPPORTER.live` to false and push. This also hides the pack's items from people who bought it.
 
 See [[Cosmetics and Economy]], [[Decisions]], [[Skins Integration]].
