@@ -198,10 +198,9 @@ function fillMenu(track: Track, mountain: string): void {
   $('menu-mountain').textContent = mountain;
   $('race-name').textContent = mountain;
   hud.cdName.textContent = mountain;
-  document.title = `Schussle · ${mountain}`;
 }
 
-type Mode = 'menu' | 'race' | 'finish' | 'board' | 'pause' | 'settings' | 'customize' | 'cases' | 'profile';
+type Mode = 'menu' | 'race' | 'finish' | 'board' | 'pause' | 'settings' | 'customize' | 'cases' | 'profile' | 'howto';
 type FinishKind = 'void' | 'practice' | 'first' | 'best' | 'slower';
 
 function start(world: World): void {
@@ -508,12 +507,12 @@ function start(world: World): void {
   /** The old screen slides out while the new one slides in ("Motion" in style.css). */
   function slideOver(from: Mode, to: Mode): void {
     const pair = (...list: Mode[]) => list.includes(from) && list.includes(to);
-    const blurred = (m: Mode) => ['board', 'pause', 'settings', 'cases'].includes(m);
+    const blurred = (m: Mode) => ['board', 'pause', 'settings', 'cases', 'howto'].includes(m);
     document.querySelectorAll('#hud > section.leaving').forEach((s) => s.classList.remove('leaving'));
     if (!(from === 'race' && leftReplay)) screen(from).classList.add('leaving');
     leftReplay = false;
     flag('same-title', pair('menu', 'board'));
-    flag('same-logo', pair('menu', 'board', 'customize', 'cases', 'profile', 'settings'));
+    flag('same-logo', pair('menu', 'board', 'customize', 'cases', 'profile', 'settings', 'howto'));
     flag('unblur', blurred(from) && !blurred(to));
     flag('unfade', to === 'race');
     clearTimeout(slideTimer);
@@ -1260,6 +1259,16 @@ function start(world: World): void {
   function closeSettings(): void {
     setMode(returnTo);
   }
+  let howtoFrom: Mode = 'menu';
+  function openHowto(): void {
+    howtoFrom = mode;
+    document.querySelectorAll<HTMLElement>('.how-week li').forEach((d) => {
+      const today = Number(d.dataset.day) === track.settings.weekday;
+      d.classList.toggle('today', today);
+      if (today) d.setAttribute('aria-current', 'date');
+    });
+    setMode('howto');
+  }
   function pause(): void {
     if (mode !== 'race' || replay || state.finished) return;
     const next = Math.min(state.nextGate + 1, totalGates);
@@ -1515,6 +1524,9 @@ function start(world: World): void {
   document.querySelectorAll('#board .back').forEach((b) => b.addEventListener('click', () => closeBoard()));
   document.querySelectorAll('#settings .back').forEach((b) => b.addEventListener('click', () => closeSettings()));
   $('settings-done').addEventListener('click', () => closeSettings());
+  for (const id of ['menu-howto', 'settings-howto']) $(id).addEventListener('click', () => openHowto());
+  document.querySelectorAll('#howto .back, #howto-done').forEach((b) => b.addEventListener('click', () => setMode(howtoFrom)));
+  $('howto-bunny').addEventListener('click', () => goBunny());
   document.querySelectorAll('.settings-reset').forEach((b) => b.addEventListener('click', () => settings.reset())); // in the dock; on phones in the card
   $('pause-resume').addEventListener('click', () => resume());
   $('pause-restart').addEventListener('click', () => restart());
@@ -1623,6 +1635,10 @@ function start(world: World): void {
         if (k === 'Escape') closeSettings();
         else return;
         break;
+      case 'howto':
+        if (k === 'Escape' || k === 'Enter') setMode(howtoFrom);
+        else return;
+        break;
     }
     e.preventDefault();
   });
@@ -1690,7 +1706,7 @@ function start(world: World): void {
     else quality.rest();
     const frameDt = Math.max(0, Math.min((now - last) / 1000, 0.25));
     last = now;
-    const frozen = mode === 'pause' || (mode === 'settings' && returnTo === 'pause') || (replay !== null && !replayPlaying);
+    const frozen = mode === 'pause' || ((mode === 'settings' || (mode === 'howto' && howtoFrom === 'settings')) && returnTo === 'pause') || (replay !== null && !replayPlaying);
     if (frozen) {
       if (countdownEnd > 0) countdownEnd += frameDt * 1000; // the 3-2-1 waits too
     } else acc += frameDt * (replay ? replaySpeed : coach && mode === 'race' ? coach.pace(frameDt) : 1);

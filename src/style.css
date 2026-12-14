@@ -39,7 +39,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #hud > section { position: absolute; inset: 0; display: none; }
 #hud[data-mode='menu'] #menu, #hud[data-mode='race'] #race, #hud[data-mode='finish'] #finish,
 #hud[data-mode='board'] #board, #hud[data-mode='pause'] #pause, #hud[data-mode='settings'] #settings, #hud[data-mode='customize'] #custom,
-#hud[data-mode='cases'] #cases, #hud[data-mode='profile'] #profile { display: block; }
+#hud[data-mode='cases'] #cases, #hud[data-mode='profile'] #profile, #hud[data-mode='howto'] #howto { display: block; }
 
 /* Scene legibility: a blue fade behind big white type (left), a softer one behind the HUD (top),
    and a blur over the scene on the screens that sit on top of a run. */
@@ -49,9 +49,9 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #hud[data-void] #fade-top { height: 220px; background: linear-gradient(180deg, rgba(229, 72, 77, 0.38), rgba(229, 72, 77, 0)); }
 #blur { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); animation: fade-in 0.35s ease both; }
 #hud[data-mode='race'] #fade-top { display: block; }
-#hud:is([data-mode='menu'], [data-mode='finish'], [data-mode='board'], [data-mode='pause'], [data-mode='settings'], [data-mode='customize'], [data-mode='cases'], [data-mode='profile']) #fade-left { display: block; }
-#hud:is([data-mode='board'], [data-mode='pause'], [data-mode='settings'], [data-mode='cases']) #blur { display: block; }
-#hud:is([data-mode='finish'], [data-mode='board'], [data-mode='pause'], [data-mode='settings']) #fade-left {
+#hud:is([data-mode='menu'], [data-mode='finish'], [data-mode='board'], [data-mode='pause'], [data-mode='settings'], [data-mode='customize'], [data-mode='cases'], [data-mode='profile'], [data-mode='howto']) #fade-left { display: block; }
+#hud:is([data-mode='board'], [data-mode='pause'], [data-mode='settings'], [data-mode='cases'], [data-mode='howto']) #blur { display: block; }
+#hud:is([data-mode='finish'], [data-mode='board'], [data-mode='pause'], [data-mode='settings'], [data-mode='howto']) #fade-left {
   background: linear-gradient(100deg, rgba(18, 70, 200, 0.5) 0%, rgba(18, 70, 200, 0.15) 45%, rgba(18, 70, 200, 0) 60%);
 }
 
@@ -392,6 +392,39 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 
 /* ---- Settings (10j) ---- */
 #settings .mountain { font-size: 112px; }
+/* How to play: Settings' layout with one wide card */
+#howto { --card: min(780px, 60vw); }
+#howto .mountain { font-size: min(112px, 9vw); }
+#howto .title-block { right: calc(var(--card) + 64px); }
+#howto .info { line-height: 1.4; }
+.howto-card { background: rgba(255, 255, 255, 0.82); width: var(--card); padding: 22px 24px; display: flex; flex-direction: column; gap: 22px; overflow-y: auto; touch-action: pan-y; scrollbar-width: thin; }
+.howto-card > * { flex: none; }
+.howto-card h2 { margin: 0 0 10px; }
+.howto-card h2 small { display: inline; margin-left: 8px; font: 600 12px var(--body); letter-spacing: 0; }
+.howto-card :is(b, small) { display: block; }
+.howto-card b { font: 800 15px/1.25 var(--body); }
+.howto-card small { font: 600 13px/1.3 var(--body); color: var(--muted); text-wrap: balance; }
+.how-keys { display: flex; gap: 8px; }
+.how-key { flex: 1; min-width: 0; padding: 12px 6px 10px; border-radius: 14px; background: rgba(20, 33, 61, 0.05); text-align: center; }
+.how-key span { display: flex; justify-content: center; gap: 4px; margin-bottom: 8px; }
+.how-key kbd { min-width: 36px; height: 36px; padding: 0 9px; box-sizing: border-box; display: grid; place-items: center; border-radius: 9px; background: var(--ink); color: #fff; font: 800 16px var(--body); box-shadow: 0 3px 0 rgba(20, 33, 61, 0.35); }
+/* The week: a bar per day, as tall as it's hard, in the colours of the difficulty badge */
+.how-week { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.how-week li { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 8px 2px; border-radius: 14px; border: 2px solid transparent; }
+.how-week li.today { border-color: var(--ink); background: #fff; }
+.how-week i { width: 100%; max-width: 44px; height: 72px; display: flex; align-items: flex-end; }
+.how-week i::after { content: ''; width: 100%; height: calc(var(--n) * 12px); border-radius: 7px; background: repeating-linear-gradient(to top, var(--dc) 0 10px, transparent 10px 12px); }
+.how-week b { margin-top: 8px; }
+.how-week span { font: 700 13px var(--body); color: var(--muted); }
+.how-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 20px; }
+.how-tile :is(img, svg) { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; border-radius: 12px; margin-bottom: 8px; }
+.how-meter { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; font: 600 13px var(--body); color: var(--muted); }
+.how-meter i { width: 68px; height: 8px; background: linear-gradient(to right, var(--ink) calc(var(--n) * 20%), rgba(20, 33, 61, 0.15) 0); -webkit-mask: repeating-linear-gradient(to right, #000 0 11.6px, transparent 11.6px 14.1px); mask: repeating-linear-gradient(to right, #000 0 11.6px, transparent 11.6px 14.1px); }
+.how-tips ol { margin: 0; padding: 0; list-style: none; counter-reset: n; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; }
+.how-tips li { counter-increment: n; display: flex; align-items: center; gap: 10px; font: 600 14px/1.35 var(--body); }
+.how-tips li::before { content: counter(n); flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--yellow); font: italic 900 18px var(--display); }
+.how-foot { margin: 0; padding-top: 14px; border-top: 1px solid rgba(20, 33, 61, 0.1); font: 600 13px/1.45 var(--body); color: var(--muted); }
+#hud .ask { width: 44px; padding: 0 !important; justify-content: center; font: italic 900 27px var(--display) !important; }
 .settings-cards { position: absolute; top: 40px; right: 40px; bottom: calc(150px + var(--safe-b)); display: flex; gap: 14px; }
 .settings-card { width: 400px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; touch-action: auto; }
 .controls-card { width: 230px; padding: 18px 16px; display: flex; flex-direction: column; gap: 10px; }
@@ -731,8 +764,17 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #pause-menu { color: var(--muted) !important; }
 
   /* Settings */
-  #settings .top-row, #settings .dock { display: none; }
-  #settings .title-block { top: calc(70px + var(--safe-t)); }
+  #settings .top-row, #settings .dock, #howto .top-row, #howto .dock { display: none; }
+  #settings .title-block, #howto .title-block { top: calc(70px + var(--safe-t)); }
+  #howto .title-block { right: 20px; }
+  #howto .info { display: none; }
+  .howto-card { width: 100%; padding: 18px 16px; }
+  .how-tiles { grid-template-columns: 1fr 1fr; }
+  .how-tips ol { grid-template-columns: 1fr; }
+  .how-week { gap: 2px; }
+  .how-week b { font-size: 12px; }
+  .how-keys { gap: 6px; }
+  .howto-card h2 small { display: block; margin: 4px 0 0; }
   .settings-cards { top: calc(170px + var(--safe-t)); left: 10px; right: 10px; bottom: auto; max-height: calc(100% - 190px); }
   .settings-card { width: 100%; }
   .slider { width: auto; flex: 2; }
@@ -1207,7 +1249,11 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   .board-row { padding: 3px 8px; gap: 10px; }
   .board-row .gap { display: none; }
   .settings-cards { top: 12px; right: var(--pad-r); bottom: 70px; }
-  #settings .mountain { font-size: 48px !important; }
+  #settings .mountain, #howto .mountain { font-size: 48px !important; }
+  #howto .info { font-size: 13px; }
+  .howto-card { padding: 14px 16px; gap: 16px; }
+  .how-week { gap: 2px; }
+  .how-week b { font-size: 12px; }
   /* Customize, globes, profile */
   .custom-cats { top: 46px; bottom: 70px; width: 130px; gap: 4px; overflow-y: auto; scrollbar-width: none; touch-action: pan-y; }
   .custom-cats button { flex: none; height: 32px; padding: 0 12px !important; font-size: 13px !important; }

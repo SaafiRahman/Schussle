@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>Schussle</title>
-    <meta name="description" content="A new mountain every day, the same one for everyone. Race it, beat your ghost and climb the leaderboard. Free, in your browser, no download." />
+    <title>Schussle: Daily Ski Racing Game, Free in Your Browser</title>
+    <meta name="description" content="A free online ski game with one new mountain every day, the same for everyone. Race it, beat your ghost and climb the leaderboard. No download, no sign-up." />
     <link rel="canonical" href="https://schussle.com/" />
     <!-- What a shared link looks like (the picture must be a full address) -->
     <meta property="og:type" content="website" />
@@ -17,6 +17,8 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A cartoon skier in a red cape racing down a snowy mountain" />
     <meta name="twitter:card" content="summary_large_image" />
+    <!-- What the game is, for search engines -->
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Schussle","url":"https://schussle.com/"},{"@type":["VideoGame","WebApplication"],"name":"Schussle","url":"https://schussle.com/","image":"https://schussle.com/preview.jpg","description":"A free online ski game with one new mountain every day, the same for everyone. Race it, beat your ghost and climb the leaderboard. No download, no sign-up.","genre":["Racing","Sports","Skiing"],"applicationCategory":"GameApplication","operatingSystem":"Any","gamePlatform":["Web browser","Phone","Desktop"],"playMode":"SinglePlayer","inLanguage":"en","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}]}</script>
     <link rel="icon" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -65,6 +67,7 @@
         s.setProperty('--p', '0.3');
       }));
     </script>
+    <noscript>Schussle is a free daily ski racing game. It needs JavaScript to run.</noscript>
     <canvas id="game"></canvas>
     <!-- Screens (data-mode): menu, race, finish, board, pause, settings. The race screen also has
          data-countdown, data-void and data-replay states. -->
@@ -105,6 +108,7 @@
             <i></i>
             <button id="customize" type="button">Customize <small class="keys">C</small><i class="dot" title="You can open a snow globe" hidden></i></button>
             <i></i>
+            <button id="menu-howto" class="ask" type="button" aria-label="How to play" title="How to play">?</button>
             <button id="menu-settings" class="gear" type="button" aria-label="Settings"></button>
           </div>
         </div>
@@ -363,6 +367,75 @@
         </div>
       </section>
 
+      <!-- How to play. Also what search engines read about the game, so keep it in full sentences and up to date. -->
+      <section id="howto">
+        <button class="back round" type="button" aria-label="Back">←</button>
+        <div class="top-row"><span class="logo">SCHUSSLE</span></div>
+        <div class="title-block">
+          <h1 class="mountain">How to play</h1>
+          <div class="info">A free daily ski racing game. One new mountain every day, the same one for every player in the world. Ski it as often as you like and climb the leaderboard.</div>
+        </div>
+        <div class="settings-cards">
+          <div class="card howto-card">
+            <div>
+              <h2 class="card-head">CONTROLS</h2>
+              <div class="keys-only how-keys">
+                <div class="how-key"><span><kbd>A</kbd><kbd>D</kbd></span><b>Steer</b><small>or arrow keys</small></div>
+                <div class="how-key"><span><kbd>W</kbd></span><b>Tuck</b><small>faster, wider turns</small></div>
+                <div class="how-key"><span><kbd>S</kbd></span><b>Carve</b><small>tighter turns, slower</small></div>
+                <div class="how-key"><span><kbd>R</kbd></span><b>Restart</b><small>from the top</small></div>
+                <div class="how-key"><span><kbd>⌫</kbd></span><b>Go back</b><small>to the last gate</small></div>
+              </div>
+              <div class="touch-only how-keys">
+                <div class="how-key"><span><kbd>◀</kbd><kbd>▶</kbd></span><b>Steer</b><small>left thumb</small></div>
+                <div class="how-key"><span><kbd>Tuck</kbd></span><b>Faster</b><small>wider turns</small></div>
+                <div class="how-key"><span><kbd>Carve</kbd></span><b>Tighter turns</b><small>but slower</small></div>
+                <div class="how-key"><span><kbd>⌫</kbd></span><b>Go back</b><small>to the last gate</small></div>
+              </div>
+            </div>
+            <div>
+              <h2 class="card-head">THE WEEK <small>A new mountain every midnight, US Eastern time</small></h2>
+              <ol class="how-week">
+                <li data-day="1" style="--dc:#1fae55;--n:1"><i></i><b>Easy</b><span>Mon</span></li>
+                <li data-day="2" style="--dc:#7cbf2a;--n:2"><i></i><b>Medium</b><span>Tue</span></li>
+                <li data-day="3" style="--dc:#e2a400;--n:3"><i></i><b>Tricky</b><span>Wed</span></li>
+                <li data-day="4" style="--dc:#f2760a;--n:4"><i></i><b>Hard</b><span>Thu</span></li>
+                <li data-day="5" style="--dc:#e2a400;--n:3"><i></i><b>Tricky</b><span>Fri</span></li>
+                <li data-day="6" style="--dc:#e2332b;--n:5"><i></i><b>Expert</b><span>Sat</span></li>
+                <li data-day="0" style="--dc:#9b2fd0;--n:6"><i></i><b>Chaos</b><span>Sun</span></li>
+              </ol>
+            </div>
+            <div>
+              <h2 class="card-head">THE RUN</h2>
+              <div class="how-tiles">
+                <div class="how-tile"><img src="/howto/gate.jpg" width="400" height="250" loading="lazy" alt="Skiing towards a red gate" /><b>Gates</b><small>Miss one and the run doesn't count</small></div>
+                <div class="how-tile"><img src="/howto/jump.jpg" width="400" height="250" loading="lazy" alt="A skier in the air after a jump" /><b>Jumps</b><small>Land cleanly for a speed boost</small></div>
+                <div class="how-tile"><svg viewBox="0 0 400 250" aria-hidden="true"><rect width="400" height="250" fill="#e9eef6"/><path d="M60 265C60 150 320 190 320 105S200 40 200-10" fill="none" stroke="#fff" stroke-width="54"/><path d="M60 265C60 150 320 190 320 105S200 40 200-10" fill="none" stroke="#9fb4d6" stroke-width="5"/><path d="M84 196C110 120 150 70 222 30" fill="none" stroke="#ffc21a" stroke-width="11" stroke-linecap="round" stroke-dasharray="4 22"/><g fill="#1f9a5b" stroke="#14213d" stroke-width="4" stroke-linejoin="round"><path d="M190 168l24-46 24 46z"/><path d="M226 140l20-40 20 40z"/><path d="M70 110l22-44 22 44z"/><path d="M340 226l22-44 22 44z"/></g></svg><b>Shortcuts</b><small>Faster, if you can find them</small></div>
+                <div class="how-tile"><img src="/howto/trees.jpg" width="400" height="250" loading="lazy" alt="A skier passing close to a snowy pine tree" /><b>Trees and rocks</b><small>Don't hit them</small></div>
+              </div>
+            </div>
+            <div>
+              <h2 class="card-head">SNOW</h2>
+              <div class="how-tiles">
+                <div class="how-tile"><img src="/howto/plain.jpg" width="400" height="250" loading="lazy" alt="A slope of smooth white snow" /><b>Plain</b><span class="how-meter" role="img" aria-label="Speed 3 out of 5">Speed<i style="--n:3"></i></span><span class="how-meter" role="img" aria-label="Grip 3 out of 5">Grip<i style="--n:3"></i></span></div>
+                <div class="how-tile"><img src="/howto/lined.jpg" width="400" height="250" loading="lazy" alt="The same slope with groomed lines in the snow" /><b>Lined</b><span class="how-meter" role="img" aria-label="Speed 4 out of 5">Speed<i style="--n:4"></i></span><span class="how-meter" role="img" aria-label="Grip 2 out of 5">Grip<i style="--n:2"></i></span></div>
+                <div class="how-tile"><img src="/howto/powder.jpg" width="400" height="250" loading="lazy" alt="The same slope covered in soft blue-grey powder" /><b>Powder</b><span class="how-meter" role="img" aria-label="Speed 2 out of 5">Speed<i style="--n:2"></i></span><span class="how-meter" role="img" aria-label="Grip 4 out of 5">Grip<i style="--n:4"></i></span></div>
+                <div class="how-tile"><img src="/howto/ice.jpg" width="400" height="250" loading="lazy" alt="The same slope covered in bright blue ice" /><b>Ice</b><span class="how-meter" role="img" aria-label="Speed 3 out of 5">Speed<i style="--n:3"></i></span><span class="how-meter" role="img" aria-label="Grip 1 out of 5">Grip<i style="--n:1"></i></span></div>
+              </div>
+            </div>
+            <div class="how-tips">
+              <h2 class="card-head">GO FASTER</h2>
+              <ol><li>Point your skis straight down the slope.</li><li>Tuck on the straights, let go before the turn.</li><li>Carve in short bursts.</li><li>Race your own ghost, or anyone's from the leaderboard.</li></ol>
+            </div>
+            <p class="how-foot">Schussle is free to play in your browser, on a computer or a phone, with no download and no account. Nothing you buy or earn makes you faster. A "schuss" is a fast run straight down the slope.</p>
+          </div>
+        </div>
+        <div class="dock glass">
+          <button id="howto-done" class="cta" type="button"><span>GOT IT</span><kbd class="keys">Esc</kbd></button>
+          <div class="dock-actions"><button id="howto-bunny" type="button">Practise on the bunny hill</button></div>
+        </div>
+      </section>
+
       <section id="settings">
         <button class="back round" type="button" aria-label="Back">←</button>
         <div class="top-row"><span class="logo">SCHUSSLE</span></div>
@@ -400,6 +473,7 @@
             <div id="settings-account-head" class="card-head sep" hidden>ACCOUNT</div>
             <div id="settings-account" class="set-row" hidden><span>Your progress<small class="sub" id="settings-account-sub">Only on this device</small></span><button id="settings-account-go" class="set-go" type="button">Save or sign in</button></div>
             <div class="card-head sep">LEARN</div>
+            <div class="set-row"><span>How to play<small class="sub">Controls, snow types and tips</small></span><button id="settings-howto" class="set-go" type="button">Read it</button></div>
             <div class="set-row"><span>Bunny hill<small class="sub"><span id="settings-bunny-sub">A short run that teaches the controls</span></small></span><button id="settings-bunny" class="set-go" type="button">Ski it</button></div>
             <div class="set-links"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a></div>
             <button id="settings-reset-card" class="settings-reset" type="button">Reset to defaults</button>
