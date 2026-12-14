@@ -25,6 +25,6 @@ The database key can't change sign-in settings (403), so this is by hand.
      `<h2>Your Schussle code</h2><p style="font-size:32px;font-weight:800;letter-spacing:4px">{{ .Token }}</p><p>Type it into the game. It works for one hour. If you didn't ask for it, ignore this email.</p>`
 4. Email provider settings: code length 6, expiry 3600 seconds. Rate limits: raise emails per hour before advertising.
 
-All done 2026-12-13. **Before advertising:** raise the emails per hour (Supabase → Authentication → Rate Limits).
+All done 2026-12-13. **Before advertising:** raise the emails per hour (Supabase → Authentication → Rate Limits; 30 by default with your own email service). Resend's free plan also stops at 100 emails a day and 3,000 a month.
 
 See [[Cosmetics and Economy]] (the supporter pack needs this), [[Decisions]].

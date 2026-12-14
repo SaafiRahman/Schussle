@@ -1,6 +1,5 @@
 // What you own from cases. The server is the truth (my_shop, open_case in schema.sql); a copy is
 // kept on this device so your outfit stays on while offline or before the server answers.
-import { SUPPORTER } from './config.ts';
 import { CASE_POOL, PACK_ITEMS, STREAK_ITEMS } from './cosmetics.ts';
 import * as online from './net/online.ts';
 
@@ -33,7 +32,7 @@ export function setupShop(): Shop {
   }
   // Trying things out (local version with ?supporter): the pack, the streak rewards and everything in the globes are yours for this visit.
   const tryPack = () => {
-    if (!SUPPORTER.live && PACK_ITEMS.length && !['buy', null].includes(new URLSearchParams(location.search).get('supporter'))) for (const p of [...PACK_ITEMS, ...STREAK_ITEMS, ...CASE_POOL]) owned.add(p.key);
+    if (import.meta.env?.DEV === true && PACK_ITEMS.length && !['buy', null].includes(new URLSearchParams(location.search).get('supporter'))) for (const p of [...PACK_ITEMS, ...STREAK_ITEMS, ...CASE_POOL]) owned.add(p.key);
   };
   tryPack();
   const save = () => {

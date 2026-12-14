@@ -224,7 +224,7 @@
           <div class="name-box"><input id="name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" /><span id="name-count">0/16</span></div>
           <div class="name-help"><span>3–16 characters</span></div>
           <div id="name-err"></div>
-          <div class="name-sub">No account. Saved on this device; change it any time from the leaderboard.</div>
+          <div class="name-sub">Everyone can see it, so don't use your real name. Change it any time from the leaderboard.</div>
         </form>
         <div class="dock glass">
           <div class="cta-row">
@@ -266,7 +266,7 @@
           <div class="name-box"><input id="board-name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" /><span id="board-name-count">0/16</span></div>
           <div class="name-help"><span>3–16 characters · Enter to save · Esc to cancel</span></div>
           <div id="board-name-err"></div>
-          <div class="name-sub">No account. Saved on this device.</div>
+          <div class="name-sub">Everyone can see it, so don't use your real name.</div>
         </form>
         <div class="dock glass">
           <div class="dock-actions">
@@ -398,6 +398,7 @@
             <div id="settings-account" class="set-row" hidden><span>Your progress<small class="sub" id="settings-account-sub">Only on this device</small></span><button id="settings-account-go" class="set-go" type="button">Save or sign in</button></div>
             <div class="card-head sep">LEARN</div>
             <div class="set-row"><span>Bunny hill<small class="sub"><span id="settings-bunny-sub">A short run that teaches the controls</span></small></span><button id="settings-bunny" class="set-go" type="button">Ski it</button></div>
+            <div class="set-links"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a></div>
             <button id="settings-reset-card" class="settings-reset" type="button">Reset to defaults</button>
           </div>
           <div class="card controls-card keys-only">
@@ -421,5 +422,18 @@
       <div id="debug"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
+    <script>
+      // Visitor counts (Vercel Web Analytics), only on the live site. The address is sent without its
+      // ?parts: share links have a player's name in them, so they're counted as /shared-link.
+      if (/^(www\.)?schussle\.com$/.test(location.hostname)) {
+        window.va = function () { (window.vaq = window.vaq || []).push(arguments); };
+        const shared = new URLSearchParams(location.search).has('race');
+        window.va('beforeSend', (e) => ({ ...e, url: location.origin + (shared ? '/shared-link' : new URL(e.url, location.origin).pathname) }));
+        const s = document.createElement('script');
+        s.src = '/_vercel/insights/script.js';
+        s.defer = true;
+        document.head.append(s);
+      }
+    </script>
   </body>
 </html>

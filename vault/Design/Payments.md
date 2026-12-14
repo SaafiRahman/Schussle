@@ -4,7 +4,7 @@ updated: 2026-12-14
 ---
 # Payments (supporter pack)
 
-**Status (2026-12-14):** on sale with real money (`SUPPORTER.live` is on). Stripe's account is verified: payments and payouts active. In test mode a purchase gave the pack and its refund took it away again; a first real purchase is still to be done.
+**Status (2026-12-14):** on sale with real money (`SUPPORTER.live` is on). Stripe's account is verified: payments and payouts active. In test mode a purchase gave the pack and its refund took it away again; the user's first real purchase worked.
 
 - $4.99 once (`SUPPORTER.price`): Phoenix helmet, jacket and skis, Blaze trail, a flame by your name. Never coins, globes or speed.
 - **Stripe Checkout with Managed Payments:** Stripe is the seller and handles tax, fraud and disputes (3.5 % on top of the normal fee). The receipt says Link. Stripe may refund within 60 days by itself.

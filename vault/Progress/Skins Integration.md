@@ -61,9 +61,10 @@ Found while checking:
 - **User's changes (2026-12-12):** Foam finger mitten dropped ("really bad"); Lobster is now epic, Boxing rare. Pool = 59 (21 common, 22 rare, 12 epic, 4 legendary).
 - **Live (2026-12-12):** pool of 59 pushed with `npm run db`, committed. Review screenshots stay out of git (local only). Next: globe finishes.
 
-## Batch 5: the supporter pack (2026-12-13, hidden until it's for sale)
+## Batch 5: the supporter pack (on sale since 2026-12-14)
 - **Phoenix** helmet, jacket, skis (`phoenix` in `build_skins.py`; 1,960 / 7,260 / 3,160 triangles, over the usual budget because of the feathers; moving and drawing it measured about 0.1 ms more per frame on the user's PC) and the **Blaze** trail. Screenshots: `art/skins_new/batch5_supporter/`.
-- **See it:** local version with `?supporter` in the address (you own the pack for that visit). On the real site it doesn't exist until `SUPPORTER.live` is true.
+- **Reworked 2026-12-14** (all but the wings): new helmet, armour and skis; 2,868 / 10,332 / 5,520 triangles. Materials ending `_phoenix_gold` shine like the Gold finish. Not measured on a phone.
+- **See it:** local version with `?supporter` in the address (you own the pack for that visit).
 - Pack items have `supporter: true` in `CATEGORIES`: kept out of `CASE_POOL`, finishes and `shop.sql` (still 59 items).
 - Materials ending `_phoenix_fire` / `_phoenix_core` burn (`finishes.ts`). The body is recolourable, the fire isn't. The trail's fire takes the trail colours.
 - **Motion (second version, after the user asked for more dynamic wings):** `Chains` in `skinlib.py` marks which vertices belong to which feather or flame; `src/render/flameRig.ts` gives each chain three joints and moves them with springs. Wings have an upper arm, forearm and ten feathers each. Poses (stand, ski, tuck, brake, air, crash) and flapping are in `WINGS` (config.ts). Flaps in the air, slicks back in a tuck, opens as air brakes in a carve, outside wing opens in a turn, flares on landing, sparks off the tips.

@@ -1009,17 +1009,25 @@ def flames(u, n, seed=0):
     t = k / 0.62 if k < 0.62 else (1 - k) / 0.38
     return t ** 1.5 * (1 if (i + seed) % 2 else 0.62)
 
+CRIMSON = "#B3202C"
+def plume(p, d, L, r, n, droop=0.0, seg=5, bow=0.25):
+    """A flat pointed feather lying on something: from p towards d, its face along n, the tip lifting off by bow."""
+    p, d, n = Vector(p), Vector(d).normalized(), Vector(n).normalized()
+    P = [p + d * L * t + n * L * bow * (t * t - 0.35 * t) + Vector((0, 0, -droop * L * t * t)) for t in (0, 0.2, 0.45, 0.7, 0.88, 1)]
+    return tube(P, [r * k for k in (0.6, 0.92, 1, 0.82, 0.5, 0.05)], seg, (1, 0.3), n, cap=1)
+def on_body(deg, z, lift=0.0, r=0.19, sx=1.05, sy=0.8):
+    """Point and outward normal on the classic body. deg 0 = front, 90 = left."""
+    a = math.radians(deg); dz = max(0, abs(z - 1.11) - 0.12); rr = math.sqrt(max(1e-4, r * r - dz * dz))
+    n = Vector((math.sin(a) / sx, -math.cos(a) / sy, (z - 1.11) / r * 0.8 if dz else 0)).normalized()
+    return Vector((sx * rr * math.sin(a), -sy * rr * math.cos(a), z)) + n * lift, n
+
 @item("jacket", "phoenix")
 def _():
     C = Chains(); fire, core = [], []
-    def ring(z0, h, r, n, sx=1.05, sy=0.8, seed=0):
-        return lambda u, v: (sx * r * math.sin(TAU * u), sy * r * math.cos(TAU * u), z0 - 0.05 * (1 - v) + (0.045 + h * flames(u, n, seed)) * v)
-    cuff = lambda z0, h, r, n: sheet(lambda u, v: (r * math.sin(TAU * u), r * math.cos(TAU * u), z0 - 0.02 + (0.03 + h * flames(u, n)) * v), 20, 2, 0.016, True)
     def collar(u, v):
         a = (u - 0.5) * 2 * math.radians(125); r = 0.112 + 0.075 * v
         return (r * math.sin(a), 0.015 + r * math.cos(a), 1.385 + (0.05 + 0.1 * abs(((u * 7) % 1) * 2 - 1) + 0.035 * math.cos(a / 1.5)) * v)
-    fire += [sheet(ring(0.9, 0.25, 0.206, 8), 40, 3, 0.02, True), sheet(collar, 28, 2, 0.024)]
-    core += [sheet(ring(0.885, 0.12, 0.222, 8), 40, 2, 0.02, True)]
+    fire += [sheet(collar, 28, 2, 0.024)]
     # The wings, spread: upper arm S-E, forearm E-W, long feathers on the hand, shorter ones back along the arm.
     S, E, W, T = Vector((0.045, 0.165, 1.22)), Vector((0.23, 0.2, 1.4)), Vector((0.5, 0.215, 1.45)), Vector((0.62, 0.22, 1.5))
     wf, wc = [], []
@@ -1036,26 +1044,65 @@ def _():
     for i, (k, L) in enumerate(((1, 0.44), (-1, 0.44), (0, 0.58))):
         o, h = burn(C, "tail", (k * 0.05, 0.15, 0.95), (k * 0.4, 0.62, -0.8), L, 0.052, (0, 0.3, 0.16), (0, 0.8, 0.6), i=i, side=k, inner=0.55, out=(0, 0.022, 0.015))
         fire.append(o); core.append(h)
-    heart = [(0, -0.075), (0.05, -0.045), (0.062, 0.005), (0.038, 0.05), (0.03, 0.015), (0.008, 0.1), (-0.022, 0.035), (-0.04, 0.06), (-0.062, 0.005), (-0.05, -0.045)]
-    core.append(chest(puff([(x * 1.15, z * 1.15 + 1.225) for x, z in heart], 0.024, 0.02, 0.88, centre=(0, 1.21)), 0.002))
+    # The armour: a mantle of feathers round the shoulders, a gold phoenix on the chest, a belt with feathers.
+    dark, gold = [], []
+    for z, n, span, L, r in ((1.25, 10, 112, 0.17, 0.056), (1.325, 8, 108, 0.12, 0.05)):
+        for i in range(n):
+            deg = -span + 2 * span * i / (n - 1); p, m = on_body(deg, z, 0.004)
+            if z < 1.3 and abs(deg) < 40: continue  # room for the emblem
+            (dark if z < 1.3 else gold).append(plume(p, Vector((0.35 * m.x, 0.2 * m.y, -1)), L * (1 - 0.18 * abs(deg) / span), r, m, bow=0.16))
+    for i in range(13):
+        deg = -150 + 300 * i / 12; p, m = on_body(deg, 0.955, 0.012); front = max(0, math.cos(math.radians(deg)))
+        (fire if i % 2 else dark).append(plume(p, m * 0.55 + Vector((0, 0, -1)), 0.2 - 0.09 * front, 0.05, m, bow=0.12))
+    belt = lambda z, r, k: [(1.05 * k * math.sin(TAU * i / 28), -0.8 * k * math.cos(TAU * i / 28), z - 0.018 * max(0, math.cos(TAU * i / 28)) ** 6) for i in range(28)]
+    gold.append(tube(belt(0.972, 0, 0.202), 0.019, 6, (0.7, 1.35), closed=True))
+    emblem = [chest(tube([(x, 0, z) for x, z in curve(P, 6)], R, 6, (1, 0.5), (0, 1, 0), cap=1), 0.026) for P, R in (
+        ([(0.012, 1.1), (0.07, 1.115), (0.12, 1.165), (0.128, 1.235)], [0.02, 0.027, 0.029, 0.026, 0.018, 0.003]),
+        ([(0.01, 1.06), (0.05, 1.062), (0.092, 1.085), (0.12, 1.13)], [0.016, 0.022, 0.024, 0.02, 0.013, 0.003]))]
+    gold += emblem + [mirror(g) for g in emblem]
+    gold.append(chest(tube([(0, 0, 1.2), (0, 0, 1.16), (0, 0, 1.1), (0, 0, 1.015)], [0.014, 0.03, 0.03, 0.004], 6, (1, 0.6), (0, 1, 0), cap=1), 0.032))
+    gem = lambda z, r: chest(puff([(0, z - 1.3 * r), (r * 0.8, z), (0, z + 1.3 * r), (-r * 0.8, z)], 0.02, 0.01, 0.7, centre=(0, z)), 0.046)
+    core += [gem(1.128, 0.03), at(gem(0.965, 0.032), (0, -0.012, 0))]
+    # Shoulders: three feathers laid over each other down the arm. Forearms: a gold cuff with fins swept back.
+    out = Vector((math.cos(math.radians(10.3)), 0, math.sin(math.radians(10.3))))
+    def pad(d, L, r, lift, spread):
+        g = [plume((0.062 * math.sin(math.radians(q)) + 0, 0.062 * math.cos(math.radians(q)), -d), (0.3 * math.sin(math.radians(q)), 0.3 * math.cos(math.radians(q)), -1), L, r, (math.sin(math.radians(q)), math.cos(math.radians(q)), 0.1), bow=lift) for q in spread]
+        return arm_at(join(*g), 0.0)
+    shoulder_dark = pad(0.03, 0.17, 0.05, 0.2, (20, 62, 104, 146)); shoulder_gold = join(pad(-0.025, 0.13, 0.05, 0.16, (35, 90, 145)), arm_at(at(sphere(0.07, 12, 7), scale=(1, 1, 0.75)), 0.005))
+    fins = arm_at(join(*[plume((0.056 * math.cos(q), 0.056 * math.sin(q), -0.05 + 0.02 * k), (0.62 * math.cos(q), 0.62 * math.sin(q), 1), 0.2 - 0.025 * k, 0.034, (math.cos(q), math.sin(q), 0), bow=0.1) for k, q in ((0, 0.0), (1, 0.75), (1, -0.75), (2, 1.5), (2, -1.5))]), 0.37)
+    cuffs = join(arm_at(torus(0.058, 0.015, 14, 6, 1.5), 0.425), arm_at(torus(0.061, 0.011, 14, 6, 1.3), 0.3))
     return [trunk(PLUM), (*B("jacket_body_fire", "jacket_phoenix_fire", FIRE, jn(*fire)), C), (*B("jacket_body_core", "jacket_phoenix_core", CORE, jn(*core)), C),
-            *sleeves(PLUM, 0.068, 0.06), ("sleeve_lower_fire_L", "elbow_L", "jacket_phoenix_fire", FIRE, arm_at(at(cuff(-0.08, 0.16, 0.069, 6), (0, 0, 0), (180, 0, 0)), 0.37))]
+            B("jacket_body_plumes", "jacket_phoenix_plume", CRIMSON, join(*dark)), B("jacket_body_gold", "jacket_phoenix_gold", GOLD, join(*gold)),
+            *sleeves(PLUM, 0.068, 0.06), ("sleeve_upper_plumes_L", "shoulder_L", "jacket_phoenix_plume", CRIMSON, shoulder_dark), ("sleeve_upper_gold_L", "shoulder_L", "jacket_phoenix_gold", GOLD, shoulder_gold),
+            ("sleeve_lower_fire_L", "elbow_L", "jacket_phoenix_fire", FIRE, fins), ("sleeve_lower_gold_L", "elbow_L", "jacket_phoenix_gold", GOLD, cuffs)]
 
 @item("helmet", "phoenix")
 def _():
+    # A raptor's war helmet: gold brows running into a short hooked beak, narrow burning eyes, a swept-back crest.
     C = Chains(); fire, core = [], []
-    for i, (lat, L, r) in enumerate([(128, 0.17, 0.05), (106, 0.26, 0.06), (82, 0.34, 0.066), (56, 0.35, 0.064), (30, 0.28, 0.054)]):
-        p, n = on_dome(lat, 0, -0.03); o, h = burn(C, "crest", p, n + Vector((0, 0.9, 0.25)), L, r, (0, 0.05, 0.22), (1, 0, 0), 0.55, i=i, inner=0.62); fire.append(o); core.append(h)
+    for i, (lat, lon, L, r, up) in enumerate([(66, 180, 0.3, 0.05, 0.62), (88, 0, 0.42, 0.06, 0.5), (64, 0, 0.47, 0.062, 0.3), (40, 0, 0.42, 0.058, 0.06), (16, 0, 0.32, 0.05, -0.2)]):
+        p, n = on_dome(lat, lon, -0.03); o, h = burn(C, "crest", p, (0, 1, up), L, r, (0, 0.04, 0.26), (1, 0, 0), 0.55, i=i, inner=0.6); fire.append(o); core.append(h)
     first = len(C.list); side = []
-    for i, (lat, z, L) in enumerate(((34, 0.5, 0.22), (12, 0.12, 0.19))):
-        b = on_dome(lat, 100, -0.012)[0]; path = lick_path(b, (0.34, 1, z), L, (0.1, 0, 0.3))
-        side.append(C.chain(lick(b, (0.34, 1, z), L, 0.036, (0.1, 0, 0.3), (1, 0, 0), 0.6), "crest", [path[0], path[2], path[4], path[6]], i + 5, 1))
+    for i, (lat, lon, z, L, r) in enumerate(((52, 62, 0.42, 0.33, 0.044), (30, 66, 0.16, 0.3, 0.042))):
+        b = on_dome(lat, lon, -0.016)[0]; d = (0.3, 1, z); bend = (0.06, 0, 0.26); path = lick_path(b, d, L, bend)
+        side.append(C.chain(lick(b, d, L, r, bend, (1, 0, 0), 0.6), "crest", [path[0], path[2], path[4], path[6]], i + 5, 1))
     fire += side + C.flip(side, first)
-    beak = tube([(0, -0.13, 1.725), (0, -0.19, 1.725), (0, -0.235, 1.695), (0, -0.25, 1.65)], [0.05, 0.046, 0.03, 0.006], 8, (1, 0.85), (0, 0, 1), cap=2)
-    eye = on_dome(48, 148, -0.004)[0]
+    # Gold: the brow ridge (from the beak up and back over the eye), the keel up the middle, three blades at the temple.
+    def along_dome(P, lift=0.0): return [(*on_dome(lat, lon, lift)[0], r) for lat, lon, r in P]
+    brow = strand(along_dome([(17, 178, 0.026), (22, 163, 0.03), (33, 145, 0.029), (43, 122, 0.022), (48, 96, 0.006)], 0.008), 10, 7, (1, 0.75), cap=1)
+    blades = []
+    for lat, L, up in ((34, 0.25, 0.36), (19, 0.23, 0.14), (4, 0.18, -0.08)):
+        p, n = on_dome(lat, 112, 0.006); blades.append(plume(p, (0.2, 1, up), L, 0.036, n, bow=0.22))
+    keel = strand(along_dome([(20, 180, 0.03), (40, 180, 0.027), (62, 180, 0.021), (82, 180, 0.006)], 0.004), 8, 7, (1, 0.8), (0, 1, 1), cap=1)
+    bx, by, bz = on_dome(15, 180, -0.02)[0]
+    beak = strand([(0, by + 0.01, bz + 0.014, 0.046), (0, by - 0.04, bz + 0.006, 0.037), (0, by - 0.07, bz - 0.014, 0.022), (0, by - 0.078, bz - 0.044, 0.003)], 8, 8, (1, 0.8), (0, 0, 1), cap=2)
+    def eye(u, v):
+        lat = -1 + 20 * u; h = 13 * math.sin(PI * min(1, u * 0.96 + 0.04)) ** 0.7
+        return on_dome(lat + h * (v - 0.35), 165 - 42 * u, 0.008)[0]
+    socket = lambda u, v: on_dome(-1 + 21 * u + 24 * (v - 0.4), 170 - 52 * u, 0.002)[0]
     return [H("helmet", "helmet", PLUM, dome()), (*H("helmet_crest", "helmet_phoenix_fire", FIRE, jn(*fire)), C), (*H("helmet_crestcore", "helmet_phoenix_core", CORE, jn(*core)), C),
-            H("helmet_beak", "helmet_phoenix_beak", GOLD, beak),
-            H("helmet_eye_L", "helmet_phoenix_eye", WHITE, at(sphere(0.03, 10, 6), eye)), H("helmet_pupil_L", "helmet_phoenix_pupil", NAVY, at(sphere(0.017, 8, 5), eye + Vector((0.006, -0.022, 0.002))))]
+            H("helmet_gold", "helmet_phoenix_gold", GOLD, join(keel, beak)), H("helmet_brow_L", "helmet_phoenix_gold", GOLD, join(brow, *blades)),
+            H("helmet_socket_L", "helmet_phoenix_socket", "#1B0514", sheet(socket, 8, 2, 0.008)), H("helmet_eye_L", "helmet_phoenix_core", CORE, sheet(eye, 9, 2, 0.012))]
 
 @item("skis", "phoenix")
 def _():
@@ -1066,7 +1113,16 @@ def _():
         o, q = burn(C, "ski", (LEG, y, z(y) - 0.012), (0, 0.8, 1), L, 0.034, (0, 0.2, 0.2), (1, 0, 0), 0.6, i=i + 3); fire.append(o); core.append(q)
     lay = lambda x, y, L, r: tube([(LEG + x * (1 + 0.5 * t), y + L * t, z(y + L * t) + 0.001) for t in (0, 0.25, 0.5, 0.75, 1)], [r * k for k in (0.7, 1, 0.85, 0.5, 0.06)], 6, (1, 0.4), cap=1)
     fire += [lay(0, -0.74, 0.5, 0.04), lay(0.036, -0.66, 0.36, 0.026), lay(-0.036, -0.66, 0.36, 0.026)]; core.append(lay(0, -0.71, 0.26, 0.02))
-    return [A("ski", "ski_L", PLUM, g), (*A("ski_fire", "skis_phoenix_fire", FIRE, jn(*fire)), C), (*A("ski_core", "skis_phoenix_core", CORE, jn(*core)), C)]
+    # Gold along both edges meeting at the tip, and feathers laid down the board in front of the boot.
+    e = lambda y: 0.052 * math.sqrt(max(0.0, 1 - max(0, (-0.76 - y) / 0.095) ** 2))
+    side = lambda k: [(LEG + k * e(y), y, z(y) + 0.002) for y in [-0.852 + 1.55 * (i / 22) ** 1.4 for i in range(23)]]
+    gold = [tube(side(k), [0.011] * 20 + [0.009, 0.007, 0.003], 5, (1, 0.8), cap=1) for k in (1, -1)]
+    dark = []
+    for i in range(5):
+        y = -0.2 - 0.1 * i
+        for k in (1, -1): (dark if i % 2 else gold).append(plume((LEG + 0.006 * k, y, z(y) + 0.003), (0.3 * k, 1, (z(y + 0.1) - z(y)) / 0.1), 0.13, 0.021, (0, 0, 1), bow=0.03))
+    for k in (1, -1): dark.append(plume((LEG + 0.02 * k, 0.5, z(0.5)), (0.12 * k, -1, (z(0.4) - z(0.5)) / 0.1), 0.3, 0.02, (0, 0, 1), bow=0.02))
+    return [A("ski", "ski_L", PLUM, g), A("ski_gold", "skis_phoenix_gold", GOLD, join(*gold)), A("ski_plumes", "skis_phoenix_plume", CRIMSON, join(*dark)), (*A("ski_fire", "skis_phoenix_fire", FIRE, jn(*fire)), C), (*A("ski_core", "skis_phoenix_core", CORE, jn(*core)), C)]
 
 only = globals().get("ONLY")
 for key, fn in ITEMS.items():

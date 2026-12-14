@@ -545,8 +545,8 @@ export const STREAK_FX = {
   grace: 600, // keys and taps don't close it yet (you may still be steering)
 };
 
-/** The supporter pack (looks only, never coins, globes or speed). live: show it in the game. While it's
- * false, add ?supporter to the address of the local version to see and wear it, or ?supporter=buy to
+/** The supporter pack (looks only, never coins, globes or speed). live: show it in the game.
+ * Add ?supporter to the address of the local version to see and wear it, or ?supporter=buy to
  * see it as someone who hasn't bought it. Price and items go to the server with npm run shop:sql. */
 export const SUPPORTER = {
   live: true,

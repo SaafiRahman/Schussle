@@ -37,8 +37,8 @@ const FIRE = /* glsl */ `
   c *= n.y < -0.35 ? 0.86 : 1.0;`;
 /** Looks a material can have: a globe's finish, or the Phoenix set's own fire. */
 export type LookId = FinishId | 'fire' | 'core';
-/** Materials that always burn, by the end of their name. */
-export const burning = (name: string): LookId | null => (name.endsWith('_phoenix_fire') ? 'fire' : name.endsWith('_phoenix_core') ? 'core' : null);
+/** Materials that always burn (or shine, the set's gold), by the end of their name. */
+export const burning = (name: string): LookId | null => (name.endsWith('_phoenix_fire') ? 'fire' : name.endsWith('_phoenix_core') ? 'core' : name.endsWith('_phoenix_gold') ? 'gold' : null);
 const LOOKS: Record<LookId, string> = {
   fire: FIRE,
   core: FIRE,
@@ -112,7 +112,10 @@ export function setFinish(mat: THREE.MeshToonMaterial, finish: LookId | null, ba
     mat.customProgramCacheKey = () => '';
     return;
   }
-  const colours = LOOK.finishes[finish].map((h) => new THREE.Color(h));
+  // One set of colours per material, repainted on every change: three.js keeps the shader of a finish this
+  // material had before and doesn't call onBeforeCompile again, so colours given there would be the last new one's.
+  const colours: THREE.Color[] = (mat.userData.finishColours ??= LOOK.finishes[finish].map(() => new THREE.Color()));
+  LOOK.finishes[finish].forEach((h, i) => colours[i].setHex(h));
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = clock;
     sh.uniforms.uC = { value: colours };
