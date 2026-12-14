@@ -378,3 +378,8 @@ Dated log: decision, options considered, why. Newest first.
 - **Decision:** sell the supporter pack through Stripe Checkout with Managed Payments, $4.99 once, with a Supabase Edge Function as the server. See [[Payments]].
 - **Options:** plain Stripe (cheaper, but sales tax in every country is ours to handle), Paddle or Lemon Squeezy (about 13 cents more per sale).
 - **Why:** Stripe becomes the seller for tax, fraud and disputes. The user set up the Stripe account (Canada).
+
+## 2026-12-14: The server skis every run again
+- **Decision:** the game sends inputs only; an Edge Function replays them and sets the time and stats itself. `npm run check:runs` stays for looking back.
+- **Why:** the user wants fake times closed before advertising. A replay takes a few milliseconds, so every run can be checked, not only the top ones.
+- **Consequence:** after any change to `src/sim` or its numbers, `npm run run:deploy` has to run before the site goes out. `npm run build` stops if it was forgotten.

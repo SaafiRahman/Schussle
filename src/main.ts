@@ -1064,6 +1064,7 @@ function start(world: World): void {
     if (coach) return leaveBunny();
     restart();
     setMode('menu');
+    runTitles.end(); // send the run you left (quests and titles on the menu count it)
     refreshMenu();
   }
 
@@ -1268,6 +1269,7 @@ function start(world: World): void {
   // Switched to another app or tab mid-run (or in the 3-2-1): wait for them.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && (state.started || countdownEnd > 0)) pause();
+    if (document.hidden) runTitles.end(true); // they may not come back: send what's waiting
   });
 
   /** Race one skier from the leaderboard: their ghost takes the next skier's place (yours stays). */

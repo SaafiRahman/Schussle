@@ -45,7 +45,7 @@ create table if not exists public.coin_log (
   unique (user_id, day, reason)
 );
 -- Each day's medal times (from the track file). Filled by supabase/medals.sql (npm run medals:sql);
--- a day missing there takes the times the first player's game sends (sanity-checked).
+-- runs on a day missing there can't be posted.
 create table if not exists public.day_medals (
   day date not null,
   track text not null,
@@ -95,7 +95,7 @@ create table if not exists public.titles (
 );
 alter table public.titles add column if not exists coins int not null default 0; -- paid once, when earned
 alter table public.profiles add column if not exists title text;
--- Per-run stats for titles (airtime, speed, shortcuts …), sent by the game during and after a run.
+-- Per-run stats for titles (airtime, speed, shortcuts …), worked out by the run checker from the inputs.
 -- One row per run attempt; a run can be sent again as it goes on, and each value only ever grows.
 create table if not exists public.run_stats (
   user_id uuid not null references public.profiles(id) on delete cascade,
@@ -114,6 +114,8 @@ create table if not exists public.run_stats (
   updated_at timestamptz not null default now(),
   primary key (user_id, run_id)
 );
+alter table public.run_stats add column if not exists ticks int not null default 0; -- how long it was (60 Hz)
+alter table public.run_stats add column if not exists hash text;                    -- of its inputs: the same run counts once
 create index if not exists run_stats_user_day on public.run_stats (user_id, day);
 -- Daily quests: three per day (slot 1 easy … 3 hard), from supabase/quests.sql (npm run quests:sql).
 create table if not exists public.quests (
@@ -226,11 +228,13 @@ declare
     'slut', 'bitch', 'rapist', 'nazi', 'hitler', 'penis', 'vagina', 'pussy', 'porn', 'dildo', 'jizz',
     'boob', 'tranny', 'kike', 'wetback', 'beaner', 'gook', 'molest', 'pedophil', 'incest', 'blowjob',
     'handjob', 'horny', 'milf', 'twat', 'wanker', 'bollock', 'asshole', 'arsehole', 'motherf', 'kkk',
-    'killyourself'
+    'killyourself',
+    'schussle', 'shussle' -- nobody can pass for the game
   ];
   words text[] := array[
     'ass', 'arse', 'cock', 'dick', 'sex', 'spic', 'chink', 'tit', 'tits', 'fag', 'nig', 'hoe', 'cuck',
-    'cum', 'coon', 'paki', 'rape', 'pedo', 'anal', 'anus', 'wank', 'heil', 'isis', 'kys'
+    'cum', 'coon', 'paki', 'rape', 'pedo', 'anal', 'anus', 'wank', 'heil', 'isis', 'kys',
+    'admin', 'administrator', 'moderator', 'mod', 'official', 'support', 'staff', 'developer', 'dev'
   ];
 begin
   foreach w in array parts loop
@@ -245,18 +249,23 @@ begin
 end
 $$;
 
--- Your rank, the number of players and your time for one day's mountain.
-create or replace function public.standing(p_day date, p_track text) returns json
+-- A player's rank and time on one day's mountain, and the number of players.
+create or replace function public.standing_of(uid uuid, p_day date, p_track text) returns json
 language sql stable security definer set search_path = public as $$
   with ranked as (
     select user_id, time, row_number() over (order by time, achieved_at) as r
     from runs where day = p_day and track = p_track
   )
   select json_build_object(
-    'rank', (select r from ranked where user_id = auth.uid()),
-    'time', (select time from ranked where user_id = auth.uid()),
+    'rank', (select r from ranked where user_id = uid),
+    'time', (select time from ranked where user_id = uid),
     'total', (select count(*) from ranked)
   )
+$$;
+-- Yours.
+create or replace function public.standing(p_day date, p_track text) returns json
+language sql stable security definer set search_path = public as $$
+  select standing_of(auth.uid(), p_day, p_track)
 $$;
 
 -- ---------------------------------------------------------------------------------------------
@@ -324,7 +333,7 @@ end
 $$;
 
 -- Rewards for a posted run: first run of the day (+ streak) and each medal its time reaches.
-create or replace function public.run_rewards(uid uuid, p_day date, p_track text, p_time double precision, p_medals jsonb)
+create or replace function public.run_rewards(uid uuid, p_day date, p_track text, p_time double precision)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -335,23 +344,8 @@ declare
   d date := p_day;
   tier text;
   lim double precision;
-  g double precision;
-  sv double precision;
-  b double precision;
 begin
   select * into m from day_medals where day = p_day and track = p_track;
-  if not found and p_medals is not null and jsonb_typeof(p_medals) = 'object' then
-    begin
-      g := (p_medals->>'gold')::double precision;
-      sv := (p_medals->>'silver')::double precision;
-      b := (p_medals->>'bronze')::double precision;
-      if g >= 5 and g <= sv and sv <= b and b <= 900 then
-        insert into day_medals values (p_day, p_track, g, sv, b) on conflict do nothing;
-      end if;
-    exception when others then null; -- not numbers: no medal times
-    end;
-    select * into m from day_medals where day = p_day and track = p_track;
-  end if;
 
   got := give_coins(uid, p_day, 'first', coin_amount('first'));
   if got > 0 then
@@ -468,7 +462,7 @@ begin
   -- Catch up: the run rewards (first run, streak, medals) for your stored bests of the last week,
   -- e.g. a best posted before coins existed, or before that day's medal times were uploaded.
   for r in select day, track, time from runs where user_id = uid and day >= closed - 7 order by day loop
-    for x in select * from jsonb_array_elements(run_rewards(uid, r.day, r.track, r.time, null)) loop
+    for x in select * from jsonb_array_elements(run_rewards(uid, r.day, r.track, r.time)) loop
       res := res || (x || jsonb_build_object('day', r.day));
     end loop;
   end loop;
@@ -494,53 +488,119 @@ begin
 end
 $$;
 
--- Post a finished run. Only today's mountain counts (plus 15 minutes of grace after midnight for
--- runs that finished just before it), and only if it beats your best. Pays the run's coins.
--- Returns your standing plus the rewards paid and your coins.
-drop function if exists public.submit_run(date, text, double precision, int, jsonb); -- old versions
-drop function if exists public.submit_run(date, text, double precision, int, jsonb, jsonb);
-create or replace function public.submit_run(p_day date, p_track text, p_time double precision, p_ticks int, p_inputs jsonb,
-  p_loadout jsonb default null, p_medals jsonb default null)
+-- An outfit from a player's game, without the case, streak and pack items and the finishes they don't own
+-- (their ghost shows the default there). Null if it isn't one.
+create or replace function public.own_loadout(uid uuid, p_loadout jsonb) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select case when p_loadout is null or jsonb_typeof(p_loadout) <> 'object' or length(p_loadout::text) > 2000 then null else (
+    select coalesce(jsonb_object_agg(e.k, case
+      when not exists (select 1 from owned_finishes f
+        where f.user_id = uid and f.item = e.k || '.' || (e.v->>'item') and f.finish = e.v->>'finish') then e.v - 'finish'
+      else e.v end), '{}'::jsonb)
+    from jsonb_each(case when jsonb_typeof(p_loadout) = 'object' then p_loadout else '{}'::jsonb end) as e(k, v)
+    where jsonb_typeof(e.v) = 'object' and (
+      not (exists (select 1 from case_items s where s.item = e.k || '.' || (e.v->>'item'))
+        or exists (select 1 from streak_gifts g where g.item = e.k || '.' || (e.v->>'item'))
+        or exists (select 1 from pack_items k where k.item = e.k || '.' || (e.v->>'item')))
+      or exists (select 1 from owned_items o where o.user_id = uid and o.item = e.k || '.' || (e.v->>'item')))
+  ) end
+$$;
+
+-- Runs a player skied, checked: only the run checker (supabase/functions/run) may call this, after
+-- skiing each one again. p_runs: [{id, hash, time (null: not finished, or a gate missed), ticks, inputs, stats}].
+-- Counts their stats. p_board: also keeps the best finished one on the leaderboard and pays its coins (the
+-- game asks for that apart, so the finish screen can show what was paid).
+-- Only today's mountain (plus 15 minutes of grace after midnight). Refused, one by one:
+--   copied: someone else has exactly this time, which only happens when their run was sent again;
+--   time: more skiing than the day has had time for; limit: 3000 runs a day; bad: shorter than 5 s or over 15 min.
+-- Returns your standing plus the rewards paid, your coins and refused: [{id, why}], or {error}.
+create or replace function public.post_runs(p_user uuid, p_day date, p_track text, p_runs jsonb, p_board boolean, p_loadout jsonb default null)
 returns json
 language plpgsql security definer set search_path = public as $$
 declare
-  uid uuid := auth.uid();
   today date := today_et();
-  paid jsonb;
+  r jsonb;
+  st jsonb;
+  rid text;
+  t double precision;
+  best double precision;
+  why text;
+  refused jsonb := '[]';
+  skied bigint;  -- ticks of the day so far
+  len int;
+  n int;
+  had int;
+  paid jsonb := '[]';
 begin
-  if uid is null then raise exception 'not signed in'; end if;
-  if not exists (select 1 from profiles where id = uid) then raise exception 'pick a name first'; end if;
+  perform 1 from profiles where id = p_user for update; -- one at a time per player
+  if not found then return json_build_object('error', 'name'); end if;
   if p_day <> today and not (p_day = today - 1 and (now() at time zone 'America/New_York')::time < time '00:15') then
-    raise exception 'that day is over';
+    return json_build_object('error', 'day');
   end if;
-  if p_track is null or char_length(p_track) > 64 then raise exception 'bad run'; end if;
-  if p_time is null or p_time < 5 or p_time > 900 or p_ticks < 1 or p_ticks > 60 * 900 then raise exception 'bad run'; end if;
-  if abs(p_ticks / 60.0 - p_time) > 1 then raise exception 'bad run'; end if;
-  if jsonb_typeof(p_inputs) <> 'array' or jsonb_array_length(p_inputs) > 20000 then raise exception 'bad run'; end if;
-  if p_loadout is not null and (jsonb_typeof(p_loadout) <> 'object' or length(p_loadout::text) > 2000) then p_loadout := null; end if;
-  -- Case items, streak items, pack items and finishes you don't own are dropped from the outfit (your ghost shows the default there).
-  if p_loadout is not null then
-    select coalesce(jsonb_object_agg(e.k, case
-      when jsonb_typeof(e.v) = 'object' and not exists (select 1 from owned_finishes f
-        where f.user_id = uid and f.item = e.k || '.' || (e.v->>'item') and f.finish = e.v->>'finish') then e.v - 'finish'
-      else e.v end), '{}'::jsonb) into p_loadout
-    from jsonb_each(p_loadout) as e(k, v)
-    where jsonb_typeof(e.v) <> 'object'
-      or not (exists (select 1 from case_items s where s.item = e.k || '.' || (e.v->>'item'))
-        or exists (select 1 from streak_gifts g where g.item = e.k || '.' || (e.v->>'item'))
-        or exists (select 1 from pack_items k where k.item = e.k || '.' || (e.v->>'item')))
-      or exists (select 1 from owned_items o where o.user_id = uid and o.item = e.k || '.' || (e.v->>'item'));
-  end if;
+  if not exists (select 1 from day_medals where day = p_day and track = p_track) then return json_build_object('error', 'track'); end if;
+  select coalesce(sum(ticks), 0), count(*) into skied, n from run_stats where user_id = p_user and day = p_day;
 
-  insert into runs (user_id, day, track, time, ticks, inputs, loadout)
-    values (uid, p_day, p_track, p_time, p_ticks, p_inputs, p_loadout)
-    on conflict (user_id, day, track) do update
-      set time = excluded.time, ticks = excluded.ticks, inputs = excluded.inputs, loadout = excluded.loadout, achieved_at = now()
-      where excluded.time < runs.time;
-  paid := run_rewards(uid, p_day, p_track, p_time, p_medals); -- before reading the balance, so it includes them
-  return (standing(p_day, p_track)::jsonb || jsonb_build_object('rewards', paid, 'coins', (select coins from profiles where id = uid)))::json;
+  for r in select * from jsonb_array_elements(p_runs) loop
+    rid := left(r->>'id', 40);
+    st := r->'stats';
+    t := (r->>'time')::double precision;
+    len := (r->>'ticks')::int;
+    had := (select ticks from run_stats where user_id = p_user and run_id = rid);
+    why := case
+      when t is not null and (t < 5 or t > 900) then 'bad'
+      when t is not null and exists (select 1 from runs where day = p_day and track = p_track and time = t and user_id <> p_user) then 'copied'
+      when had is null and n >= 3000 then 'limit'
+      when skied - coalesce(had, 0) + len > 60 * (extract(epoch from now() - (p_day::timestamp at time zone 'America/New_York')) + 120)
+        and not exists (select 1 from run_stats where user_id = p_user and day = p_day and hash = r->>'hash') then 'time'
+    end;
+    if why is not null then
+      refused := refused || jsonb_build_object('id', rid, 'why', why);
+      continue;
+    end if;
+
+    if exists (select 1 from run_stats where user_id = p_user and day = p_day and hash = r->>'hash' and run_id <> rid) then
+      -- Counted already (a best is sent by itself too). What was sent of it while it was going on goes.
+      delete from run_stats where user_id = p_user and run_id = rid and day = p_day;
+      if found then
+        skied := skied - had;
+        n := n - 1;
+      end if;
+    else
+      insert into run_stats as s (user_id, run_id, day, track, finished, shortcuts, longest_air, total_air, top_speed, crashes, falls, respawns, braked, ticks, hash)
+      values (p_user, rid, p_day, p_track, t is not null, (st->>'shortcuts')::int, (st->>'longestAir')::real, (st->>'totalAir')::real,
+        (st->>'topSpeed')::real, (st->>'crashes')::int, (st->>'falls')::int, (st->>'respawns')::int, (st->>'braked')::boolean, len, r->>'hash')
+      on conflict (user_id, run_id) do update set
+        finished = excluded.finished, shortcuts = excluded.shortcuts, longest_air = excluded.longest_air, total_air = excluded.total_air,
+        top_speed = excluded.top_speed, crashes = excluded.crashes, falls = excluded.falls, respawns = excluded.respawns,
+        braked = excluded.braked, ticks = excluded.ticks, hash = excluded.hash, updated_at = now()
+        where s.day = excluded.day and s.track = excluded.track and excluded.ticks >= s.ticks; -- the same run, further on
+      if found then
+        skied := skied - coalesce(had, 0) + len;
+        if had is null then n := n + 1; end if;
+      end if;
+    end if;
+
+    if t is not null and p_board then
+      insert into runs (user_id, day, track, time, ticks, inputs, loadout)
+        values (p_user, p_day, p_track, t, len, r->'inputs', own_loadout(p_user, p_loadout))
+        on conflict (user_id, day, track) do update
+          set time = excluded.time, ticks = excluded.ticks, inputs = excluded.inputs, loadout = excluded.loadout, achieved_at = now()
+          where excluded.time < runs.time;
+      best := least(best, t);
+    end if;
+  end loop;
+
+  if best is not null then paid := run_rewards(p_user, p_day, p_track, best); end if; -- before reading the balance, so it includes them
+  return (standing_of(p_user, p_day, p_track)::jsonb
+    || jsonb_build_object('rewards', paid, 'coins', (select coins from profiles where id = p_user), 'refused', refused))::json;
 end
 $$;
+-- The old ways in, which believed whatever time and stats the game sent.
+drop function if exists public.submit_run(date, text, double precision, int, jsonb);
+drop function if exists public.submit_run(date, text, double precision, int, jsonb, jsonb);
+drop function if exists public.submit_run(date, text, double precision, int, jsonb, jsonb, jsonb);
+drop function if exists public.log_run(text, date, text, jsonb);
+drop function if exists public.run_rewards(uuid, date, text, double precision, jsonb);
 
 -- Bought the supporter pack (and kept it)?
 create or replace function public.is_supporter(uid uuid) returns boolean
@@ -804,57 +864,6 @@ language sql stable security definer set search_path = public as $$
   where r.user_id = uid and r.shortcuts & (1 << b.i) <> 0
 $$;
 
--- Record a run's stats so far (during the run when a title unlocks, and when it ends). Today's
--- mountain only; values are capped to what the game can do; sending a run again keeps the highest.
-create or replace function public.log_run(p_run text, p_day date, p_track text, p_stats jsonb) returns json
-language plpgsql security definer set search_path = public as $$
-declare
-  uid uuid := auth.uid();
-  today date := today_et();
-  n int := 0;
-  num double precision;
-begin
-  if uid is null or not exists (select 1 from profiles where id = uid) then return json_build_object('ok', false, 'error', 'name'); end if;
-  if p_day <> today and not (p_day = today - 1 and (now() at time zone 'America/New_York')::time < time '00:15') then
-    return json_build_object('ok', false, 'error', 'day');
-  end if;
-  if p_run is null or char_length(p_run) > 40 or p_track is null or char_length(p_track) > 64 or jsonb_typeof(p_stats) <> 'object' then
-    return json_build_object('ok', false, 'error', 'bad');
-  end if;
-  -- At most 3000 runs a day per player (a run every ~30 s, all day).
-  select count(*) into n from run_stats where user_id = uid and day = p_day;
-  if n >= 3000 and not exists (select 1 from run_stats where user_id = uid and run_id = p_run) then
-    return json_build_object('ok', false, 'error', 'limit');
-  end if;
-  insert into run_stats as r (user_id, run_id, day, track, finished, shortcuts, longest_air, total_air, top_speed, crashes, falls, respawns, braked)
-  values (uid, p_run, p_day, p_track,
-    coalesce((p_stats->>'finished')::boolean, false),
-    least(greatest(coalesce((p_stats->>'shortcuts')::int, 0), 0), 65535),
-    least(greatest(coalesce((p_stats->>'longestAir')::real, 0), 0), 8),
-    least(greatest(coalesce((p_stats->>'totalAir')::real, 0), 0), 120),
-    least(greatest(coalesce((p_stats->>'topSpeed')::real, 0), 0), 70),
-    least(greatest(coalesce((p_stats->>'crashes')::int, 0), 0), 50),
-    least(greatest(coalesce((p_stats->>'falls')::int, 0), 0), 50),
-    least(greatest(coalesce((p_stats->>'respawns')::int, 0), 0), 100),
-    coalesce((p_stats->>'braked')::boolean, false))
-  on conflict (user_id, run_id) do update set
-    finished = r.finished or excluded.finished,
-    shortcuts = r.shortcuts | excluded.shortcuts,
-    longest_air = greatest(r.longest_air, excluded.longest_air),
-    total_air = greatest(r.total_air, excluded.total_air),
-    top_speed = greatest(r.top_speed, excluded.top_speed),
-    crashes = greatest(r.crashes, excluded.crashes),
-    falls = greatest(r.falls, excluded.falls),
-    respawns = greatest(r.respawns, excluded.respawns),
-    braked = r.braked or excluded.braked,
-    updated_at = now()
-  where r.track = excluded.track;
-  return json_build_object('ok', true);
-exception when invalid_text_representation or numeric_value_out_of_range then
-  return json_build_object('ok', false, 'error', 'bad');
-end
-$$;
-
 -- Your stats, the titles you've earned, and the one you show.
 create or replace function public.my_titles() returns json
 language sql stable security definer set search_path = public as $$
@@ -1015,11 +1024,13 @@ $$;
 -- Who may call what
 -- ---------------------------------------------------------------------------------------------
 revoke execute on function public.today_et(), public.fold_name(text), public.is_bad_name(text), public.standing(date, text),
-  public.coin_amount(text), public.streak_cap(), public.give_coins(uuid, date, text, int),
-  public.run_rewards(uuid, date, text, double precision, jsonb) from public, anon, authenticated;
-revoke execute on function public.my_name(), public.set_name(text), public.submit_run(date, text, double precision, int, jsonb, jsonb, jsonb),
+  public.coin_amount(text), public.streak_cap(), public.give_coins(uuid, date, text, int), public.standing_of(uuid, date, text),
+  public.own_loadout(uuid, jsonb), public.post_runs(uuid, date, text, jsonb, boolean, jsonb),
+  public.run_rewards(uuid, date, text, double precision) from public, anon, authenticated;
+grant execute on function public.post_runs(uuid, date, text, jsonb, boolean, jsonb) to service_role;
+revoke execute on function public.my_name(), public.set_name(text),
   public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) from public, anon;
-grant execute on function public.my_name(), public.set_name(text), public.submit_run(date, text, double precision, int, jsonb, jsonb, jsonb),
+grant execute on function public.my_name(), public.set_name(text),
   public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) to authenticated;
 revoke execute on function public.streak_globe_every() from public, anon, authenticated;
 revoke execute on function public.my_coins(), public.my_streak(), public.claim_streak(), public.settle_rewards() from public, anon;
@@ -1030,8 +1041,8 @@ grant execute on function public.open_case(), public.my_shop(), public.claim_bun
 revoke execute on function public.title_stats(uuid), public.found_shortcuts(uuid), public.day_stats(uuid, date) from public, anon, authenticated;
 revoke execute on function public.daily_quests() from public, anon;
 grant execute on function public.daily_quests() to authenticated;
-revoke execute on function public.my_titles(), public.set_title(text), public.log_run(text, date, text, jsonb), public.claim_titles() from public, anon;
-grant execute on function public.my_titles(), public.set_title(text), public.log_run(text, date, text, jsonb), public.claim_titles() to authenticated;
+revoke execute on function public.my_titles(), public.set_title(text), public.claim_titles() from public, anon;
+grant execute on function public.my_titles(), public.set_title(text), public.claim_titles() to authenticated;
 revoke execute on function public.profile(text) from public, anon;
 grant execute on function public.profile(text) to authenticated;
 revoke execute on function public.is_supporter(uuid), public.pack_price(), public.pay_start(uuid),

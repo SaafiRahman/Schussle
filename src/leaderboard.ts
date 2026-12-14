@@ -6,7 +6,6 @@ import { saveBest, type Best } from './best.ts';
 import { NAME_ERRORS, nameProblem, tidyName } from './net/names.ts';
 import * as online from './net/online.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
-import { decodeRLE } from './sim/replay.ts';
 import type { Track } from './track/types.ts';
 import { mountainName } from './track/names.ts';
 import { UI } from './config.ts';
@@ -67,7 +66,6 @@ export function nameCounter(input: HTMLInputElement, count: HTMLElement): void {
 /** head: fill the screen's heading (day, difficulty) for a mountain. onCoins: the server paid rewards and/or told us the balance (after posting a run, or when the game opens). */
 export function setupLeaderboard(track: Track, getBest: () => Best | null, head: (t: Track) => void,
   onCoins: (rewards: online.Reward[], coins: number | null | undefined) => void = () => {}): LeaderboardUI {
-  const medals = medalsOf(track);
   const day = track.date;
   const keyOf = (t: Track) => `${t.seed}.${t.reroll}.${t.generatorVersion}`;
   const trackKey = keyOf(track);
@@ -129,7 +127,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   async function postBest(): Promise<online.Standing | null> {
     const best = getBest();
     if (best?.inputs && !best.posted) {
-      const st = await online.submitRun(day, trackKey, best.time, decodeRLE(best.inputs).length, best.inputs, best.loadout, medals);
+      const st = await online.submitRun(day, trackKey, best.inputs, best.loadout);
       if (st) {
         best.posted = true;
         saveBest(track, best);

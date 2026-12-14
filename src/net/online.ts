@@ -122,14 +122,35 @@ export async function setName(name: string): Promise<string> {
   return (await rpc<string>('set_name', { p_name: name })) ?? 'offline';
 }
 
-/** Post a run with what the skier wore and the day's medal times (the server keeps the run only
- * if it beats your best for the day, and pays its coins). */
-export async function submitRun(day: string, track: string, time: number, ticks: number, inputs: number[], loadout: unknown, medals: unknown): Promise<Standing | null> {
-  const args = { p_day: day, p_track: track, p_time: time, p_ticks: ticks, p_inputs: inputs };
-  return (await rpc<Standing>('submit_run', { ...args, p_loadout: loadout ?? null, p_medals: medals ?? null }))
-    // An older database (schema.sql not re-run yet): post the run with less.
-    ?? (await rpc<Standing>('submit_run', { ...args, p_loadout: loadout ?? null }))
-    ?? rpc<Standing>('submit_run', args);
+/** A run for the server: what was pressed, run-length encoded. It skis the run again by itself
+ * (supabase/functions/run) and takes the time and the stats from that. */
+export interface SentRun { id: string; inputs: number[] }
+/** Post runs of today's mountain for their stats (titles, quests). board: also put the best one on the leaderboard,
+ * in this outfit, and pay its coins. leaving: the page may be closing. Null: not posted (offline, no name, the day is over). */
+export async function postRuns(day: string, track: string, runs: SentRun[], { board, leaving = false }: { board?: { loadout: unknown }; leaving?: boolean } = {}): Promise<(Standing & { refused?: { id: string; why: string }[] }) | null> {
+  const c = await client();
+  const { data } = (await c?.auth.getSession()) ?? { data: { session: null } };
+  if (!data.session) return null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/run`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${data.session.access_token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ day, track, runs, board: !!board, loadout: board?.loadout ?? null }),
+      keepalive: leaving,
+    });
+    const r = (await res.json()) as Standing & { error?: string; refused?: { id: string; why: string }[] };
+    if (r.error || !res.ok) throw new Error(r.error ?? String(res.status));
+    if (r.refused?.length) console.warn('Runs refused:', r.refused);
+    return r;
+  } catch (e) {
+    console.warn('Posting runs failed:', e);
+    return null;
+  }
+}
+/** Post one finished run: your standing, or null if it didn't get on the board. */
+export async function submitRun(day: string, track: string, inputs: number[], loadout: unknown): Promise<Standing | null> {
+  const r = await postRuns(day, track, [{ id: `best-${Date.now().toString(36)}`, inputs }], { board: { loadout } });
+  return r && !r.refused?.length ? r : null;
 }
 
 /** Your coins (null if offline or you haven't picked a name). */
@@ -231,11 +252,6 @@ export async function profile(name: string | null): Promise<Profile | 'none' | '
 /** Get paid for titles you've earned and haven't been paid for (each title pays once). */
 export function claimTitles(): Promise<{ rewards: Reward[]; coins: number | null } | null> {
   return rpc('claim_titles');
-}
-
-/** Record a run's stats so far (for titles). The same run can be sent again; the highest values are kept. */
-export function logRun(run: string, day: string, track: string, stats: object): Promise<{ ok: boolean; error?: string } | null> {
-  return rpc('log_run', { p_run: run, p_day: day, p_track: track, p_stats: stats });
 }
 
 /** Collect podium / top-10 % rewards for days that have closed. */

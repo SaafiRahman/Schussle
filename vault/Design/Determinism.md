@@ -20,3 +20,6 @@ Replays store only inputs, so the simulation must give identical results in ever
 - Verified 2026-12-10: a 2186-tick run recorded in Chrome replayed to 36.42692643669945 s exactly, on save, after a reload and in the watch-replay view.
 
 Related: [[Track Generation]], [[Tech Stack]].
+
+## Runs are checked on the server
+`supabase/functions/run` packs `src/sim` and skis every posted run again: the time, medals and title stats come from there, never from the player's game. After changing the simulation or its numbers: `npm run run:deploy`, then publish the site (`npm run build` refuses until it's done).

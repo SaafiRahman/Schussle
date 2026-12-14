@@ -8,11 +8,13 @@ const PARTS = [
   'boob', 'tranny', 'kike', 'wetback', 'beaner', 'gook', 'molest', 'pedophil', 'incest', 'blowjob',
   'handjob', 'horny', 'milf', 'twat', 'wanker', 'bollock', 'asshole', 'arsehole', 'motherf', 'kkk',
   'killyourself',
+  'schussle', 'shussle', // nobody can pass for the game
 ];
 // Blocked only as a whole word (they appear inside innocent names otherwise).
 const WORDS = [
   'ass', 'arse', 'cock', 'dick', 'sex', 'spic', 'chink', 'tit', 'tits', 'fag', 'nig', 'hoe', 'cuck',
   'cum', 'coon', 'paki', 'rape', 'pedo', 'anal', 'anus', 'wank', 'heil', 'isis', 'kys',
+  'admin', 'administrator', 'moderator', 'mod', 'official', 'support', 'staff', 'developer', 'dev',
 ];
 
 // Accents removed for comparing (é → e, ø → o, æ → ae). Keep in sync with fold_name in the SQL.
