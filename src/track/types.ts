@@ -8,7 +8,7 @@
 // Directions: (dx, dz) is a unit vector along the direction of travel. The "across" unit
 // vector is (dz, -dx); a positive across offset is the +x side when heading straight down.
 
-export type SnowKind = 'groomed' | 'powder' | 'ice';
+export type SnowKind = 'groomed' | 'corduroy' | 'powder' | 'ice';
 export type Twist = 'none' | 'fog' | 'night'; // old single twist (generator ≤ 11); see Weather
 
 // The day's weather (generator 12+). Snowfall and fog change what you can see; snowy days also
@@ -165,6 +165,7 @@ export interface Track {
   gates: Gate[];
   jumps: Jump[];
   shortcuts: Shortcut[];
+  corduroy?: boolean; // the piste is lined snow today: faster, a little less grip
   obstacles: Obstacle[];
   ice: IceZone[];
   powder?: PowderPatch[]; // fresh snow on the piste (snowy days, generator 12+)

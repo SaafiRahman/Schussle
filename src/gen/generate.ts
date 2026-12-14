@@ -255,6 +255,13 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
       const dirz = cz / c;
       if (Math.abs(atan2(dirx, dirz)) > S.maxHeading) continue;
       if (dirx * p0.dx + dirz * p0.dz < cos(S.maxBranch) || dirx * p1.dx + dirz * p1.dz < cos(S.maxBranch)) continue;
+      // Never straight ahead: the piste clearly carries on another way before and after the split.
+      let aside = true;
+      for (let s = s0 - S.branchBefore; s <= s0 + S.branchAfter && aside; s += 5) {
+        const p = at(s);
+        if (dirx * p.dx + dirz * p.dz > cos(S.minBranch)) aside = false;
+      }
+      if (!aside) continue;
       // The line must stay clear of every other part of the route.
       let clear = true;
       for (let i = 0; i < route.x.length && clear; i += 2) {
@@ -277,6 +284,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     if (spans.some((sp) => c.s0 < sp.s1 + S.gap && c.s1 > sp.s0 - S.gap)) continue;
     spans.push({ s0: c.s0, s1: c.s1 });
   }
+  if (spans.length < S.minCount) throw new Error(`only ${spans.length} shortcut(s)`);
   spans.sort((p, q) => p.s0 - q.s0);
   for (const sp of spans) {
     const kinds: ShortcutKind[] = ['trees', 'gully', 'cliff'];
@@ -302,7 +310,6 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
       decide: lineAt(path, len / 2, halfWidth + 6),
     });
   }
-  const inShortcutSpan = (s: number, margin: number) => shortcuts.some((sc) => s > sc.s0 - margin && s < sc.s1 + margin);
 
   // --- Jumps: kickers where the route runs fairly straight downhill, plus the cliffs.
   const J = GEN.jumps;
@@ -312,7 +319,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
   const jumpHeight = r2(byDiff(J.height));
   const spots: number[] = [];
   for (let s = startS + 90; s < finishS - 80; s += 10) {
-    if (inShortcutSpan(s, 15)) continue;
+    if (shortcuts.some((sc) => Math.abs(s - sc.s0) < J.shortcutClear || Math.abs(s - sc.s1) < J.shortcutClear)) continue;
     const zk = zoneAt(s, 40);
     if (zk === 'moguls' || zk === 'ridge' || zk === 'chute') continue;
     const a = idx(s - jumpHeight * J.lengthPerHeight - 4);
@@ -331,6 +338,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     jumps.push({ x: r2(p.x), z: r2(p.z), dx: r4(p.dx), dz: r4(p.dz), width: J.width, length: r2(h * J.lengthPerHeight), height: h, kind: 'kicker' });
     kickerS.push(s);
   }
+  if (kickerS.length < J.minCount) throw new Error(`only ${kickerS.length} ramp(s)`);
   for (const sc of shortcuts) {
     if (sc.kind !== 'cliff') continue;
     const len = polyLength(sc.path);
@@ -523,6 +531,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     obstacles: [],
     ice,
     powder,
+    corduroy: mulberry32(hashString(`${date}:groomed`))() < GEN.corduroyChance,
     checkpoints,
     edges: walled,
     zones,
@@ -625,7 +634,14 @@ function placeObstacles(track: Track, rand: () => number): Obstacle[] {
       for (let i = 0; i < track.shortcuts.length; i++) {
         const sc = track.shortcuts[i];
         const h = world.nearShortcut(i, x, z, hitS);
-        if (h.d > sc.halfWidth + 2 || h.s <= 0 || h.s >= polyLength(sc.path)) continue;
+        if (h.s <= 0 || h.s >= polyLength(sc.path)) continue;
+        if (h.d > sc.halfWidth + 2) {
+          if (h.d < sc.halfWidth + GEN.shortcuts.screenWidth && !onPiste) {
+            density = Math.max(density, GEN.shortcuts.screenDensity);
+            treesOnly = true;
+          }
+          continue;
+        }
         if (sc.kind === 'trees' && h.d > GEN.shortcuts.treeRunClear) {
           density = GEN.shortcuts.treeDensity; // a tree run, with a narrow clear line down the middle
           treesOnly = true;
@@ -722,6 +738,15 @@ function repairAndRun(track: Track): { res: ReturnType<typeof runBotClean>; repa
   }
 }
 
+/** Share of the course where the line has to be skied slower than GEN.bot.cornerSpeed. */
+export function cornerShare(track: Track): number {
+  const v = planLine(track).vmax;
+  const n = Math.min(v.length, Math.round((track.finishS - track.startS) / track.route.step));
+  let slow = 0;
+  for (let i = 0; i < n; i++) if (v[i] < GEN.bot.cornerSpeed) slow++;
+  return slow / n;
+}
+
 /** Generate, run the bot, fix the length once, and reroll until the track passes. */
 export function generateValidated(date: string, firstReroll = 0): Validation {
   const B = GEN.bot;
@@ -734,6 +759,12 @@ export function generateValidated(date: string, firstReroll = 0): Validation {
         track = generateTrack(date, reroll, scale);
       } catch (e) {
         log.push(`reroll ${reroll}: ${e instanceof Error ? e.message : String(e)}`);
+        break;
+      }
+      const corners = cornerShare(track);
+      const need = B.minCorners[0] + (B.minCorners[1] - B.minCorners[0]) * track.settings.difficulty;
+      if (corners < need) {
+        log.push(`reroll ${reroll}: dull (corners on ${Math.round(corners * 100)} % of it)`);
         break;
       }
       const { res, repaired } = repairAndRun(track);
@@ -756,7 +787,7 @@ export function generateValidated(date: string, firstReroll = 0): Validation {
           const save = res.time - r.time;
           saves.push(save);
           const clean = r.clean;
-          if (!clean || save < B.shortcutMinSave) shortcutsOk = false;
+          if (!clean || save < B.shortcutMinSave || save > B.shortcutMaxSave) shortcutsOk = false;
           const how = !r.finished ? 'bot did not finish' : !clean ? `bot crashed ${r.state.crashes}×, fell ${r.state.falls}×, missed ${r.state.missed}` : `saves ${save.toFixed(2)} s`;
           notes.push(`shortcut ${i + 1} (${sc.kind}, ${Math.round(polyLength(sc.path))} m): ${how}`);
         });

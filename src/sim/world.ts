@@ -483,7 +483,7 @@ export function createWorld(track: Track): World {
       if (c.s >= p.s0 && c.s <= p.s1 && c.e * p.side >= p.from * (hasZones ? zones.halfWidth(c.s) : HW)) return 'powder';
     }
     for (const ice of track.ice) if (c.s >= ice.s0 && c.s <= ice.s1) return 'ice';
-    return 'groomed';
+    return track.corduroy ? 'corduroy' : 'groomed';
   };
 
   // Obstacle grid for quick collision lookups.

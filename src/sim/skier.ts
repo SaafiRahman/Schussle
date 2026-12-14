@@ -305,7 +305,7 @@ function groundStep(s: SkierState, speed: number, world: World): void {
   vf += push * DT;
 
   // Drag (∝ speed²), snow friction, carve brake.
-  let dragK = s.tuck ? SKI.drag * SKI.tuckDragMul : SKI.drag;
+  let dragK = (s.tuck ? SKI.drag * SKI.tuckDragMul : SKI.drag) * snow.drag;
   if (s.boostTicks > 0) {
     // Boost carry after a jump: less drag, fading back to normal, so the landing boost lasts.
     const left = s.boostTicks / (AIR.boostCarry * SIM.tickRate);

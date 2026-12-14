@@ -38,11 +38,12 @@ export const SKI = {
   carveGripMul: 0.8, // full carve multiplies grip by this, so carving slides more
 };
 
-// Snow types: friction (m/s² of constant slowdown) and grip multiplier.
+// Snow types: friction (m/s² of constant slowdown), grip multiplier and air-drag multiplier (lower = higher top speed).
 export const SNOW = {
-  groomed: { friction: 0.4, grip: 1.0 }, // on the piste: fast and predictable
-  powder: { friction: 3.0, grip: 1.25 }, // off-piste and tree runs: slower, more grip
-  ice: { friction: 0.15, grip: 0.55 }, // patches on fast sections: fast, slides easily
+  groomed: { friction: 0.4, grip: 1.0, drag: 1 }, // on the piste: fast and predictable
+  corduroy: { friction: 0.3, grip: 0.85, drag: 0.9 }, // the piste on lined days: higher top speed, a little less grip
+  powder: { friction: 3.0, grip: 1.25, drag: 1 }, // off-piste and tree runs: slower, more grip
+  ice: { friction: 0.15, grip: 0.55, drag: 1 }, // patches on fast sections: fast, slides easily
 };
 
 export const AIR = {
@@ -205,7 +206,18 @@ export const VISUAL = {
   leanFullSpeed: 26, // speed (m/s) at which steering leans the skier fully into the carve pose
   decorSpacing: 7, // metres between chances of edge decoration (saplings, buried pines, scree)
   decorChance: 0.45, // chance per side per step that a decoration is placed
-  poleSpacing: 25, // metres between piste-edge marker poles
+  poleSpacing: 14, // metres between piste-edge marker poles
+  poleHeight: 1.9, // metres
+  groomSpacing: 1.3, // metres between the groomed lines along the piste (corduroy days only)
+  groomStrength: 0.055, // how much darker those lines are (0…1)
+  turnSigns: {
+    // Arrow boards on the outside of sharp corners (looks only, nothing to hit).
+    minTurn: 0.6, // rad: corners that turn less get none
+    sharp: 45, // metres: what counts as sharp (radius)
+    spacing: 9, // metres between boards
+    most: 6, // per corner
+    off: 2.2, // metres outside the piste edge
+  },
   gateBannerHeight: 4.6, // metres above the snow to the bottom of a gate's banner (keep clear of the camera, ~4+)
   gatePulseSpeed: 1.6, // pulses per second of the next gate's hologram
   holoOpacity: 0.85, // gate hologram strength (0…1): lower = more see-through

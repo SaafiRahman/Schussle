@@ -386,3 +386,11 @@ Dated log: decision, options considered, why. Newest first.
 
 ## 2026-12-14: Graphics drop by themselves on weak phones
 - **Decision:** Auto by default, with High and Low in Settings. Only things that can change mid-run without a stutter are lowered. **Why:** TikTok will bring players with cheaper phones than the user's.
+
+## 2026-12-14: No more dull days (generatorVersion 14)
+- **Why:** the user found today's track too easy, with a shortcut that looked like the main path and a main path that didn't look like one. Both times on the board (23.13 and 23.51) were skied 93-94 % in tuck without braking once: no corner forced you out of the tuck.
+- **Layout:** easiest day is now difficulty 0.18 (was 0.1). Tighter corners, pistes 25-27 m wide (was 30-34), 30-50 % of the course must be real corners, at least 2 ramps and 2 shortcuts a day. Shortcuts leave the piste sideways through trees, never straight ahead, and save 0.5-4 s.
+- **Lined snow (corduroy)** is its own snow type on about 1 day in 4-5 (`GEN.corduroyChance`, `track.corduroy`, `SNOW.corduroy`), Dec 14 included: 10 % less drag, 15 % less grip. Plain white stays the default. **Rule from the user: if snow looks different, it plays different.** So shortcuts are drawn as the snow they ski as, too. (generatorVersion 15)
+- **Look (every day, old tracks too):** bluer off-piste, taller and closer edge poles, yellow arrow boards on sharp corners.
+- Dec 14 to Jan 31 regenerated. Dec 14's old times needn't be deleted: the board only shows runs on the current version of the day's track.
+- **Week (the user's pick):** Mon Easy 0.18, Tue Medium 0.35, Wed Tricky 0.46, Thu Hard 0.68, Fri Tricky 0.55, Sat Expert 0.9, Sun Chaos 0.65. Dec 14 is a one-off Medium Monday the user played and liked: never regenerate it.

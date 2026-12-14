@@ -18,7 +18,7 @@ export const LOOK = {
   hemiIntensity: 1.15,
   bands: [60, 160, 255], // toon light steps (0…255): shade side, half-lit, lit
   // Ground.
-  snow: { groomed: 0xffffff, powder: 0xeaf1ff, ice: 0x9fe6ff },
+  snow: { groomed: 0xffffff, powder: 0xd2e0f8, ice: 0x9fe6ff },
   rockFace: 0x56668a, // cliff faces in the terrain
   patch: 0.05, // how much darker the soft snow patches are (0…1)
   gateMarker: 0xffd21f, // light beam over the next gate (turns red when the run is void)

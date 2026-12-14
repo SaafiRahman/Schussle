@@ -17,6 +17,7 @@ const HALF_EXTENT = 110; // mesh reaches this far from the route
 
 const COLORS = {
   groomed: new THREE.Color(LOOK.snow.groomed),
+  corduroy: new THREE.Color(LOOK.snow.groomed), // the lines come from groomTexture
   powder: new THREE.Color(LOOK.snow.powder),
   ice: new THREE.Color(LOOK.snow.ice),
   rock: new THREE.Color(LOOK.rockFace),
@@ -43,6 +44,8 @@ export function buildWorld(scene: THREE.Scene, world: World): WorldView {
   const props = buildObstacles(world);
   scene.add(props);
   scene.add(buildPistePoles(world));
+  const signs = buildTurnSigns(world);
+  if (signs) scene.add(signs);
   for (const j of t.jumps) scene.add(j.kind === 'drop' ? buildCliffFace(world, j) : buildKicker(world, j));
   scene.add(buildShortcutSigns(world));
   t.checkpoints.forEach((cp, i) => scene.add(buildSplit(world, cp, i)));
@@ -202,6 +205,8 @@ function buildTerrain(world: World): THREE.Mesh {
   const vid = new Map<number, number>();
   const pos: number[] = [];
   const col: number[] = [];
+  const uv: number[] = [];
+  const near = newHit();
   const c = new THREE.Color();
   const sun = new THREE.Vector3(...LOOK.sunDir).normalize();
   const shadeE = 0.35; // metres: finite-difference step for the mogul shading
@@ -220,8 +225,11 @@ function buildTerrain(world: World): THREE.Mesh {
     offPiste.push(smoothstep(world.track.terrain.pisteHalfWidth + 4, world.track.terrain.pisteHalfWidth + 12, sc.last.d));
     pos.push(x, g.heightAt(fx, fz), z);
     const past = world.beyondEdge(x, z);
+    const snow = world.snowAt(x, z);
+    world.nearRoute(x, z, near);
+    uv.push(near.d < 1e5 ? near.e / VISUAL.groomSpacing : 0, snow === 'corduroy' ? 0.25 : 0.75);
     if (past > 1) c.copy(COLORS.rock).offsetHSL(0, 0, Math.min(0.08, past * 0.004) - 0.04 * valueNoise(x, z, 4, 79));
-    else c.copy(COLORS[world.snowAt(x, z)]);
+    else c.copy(COLORS[snow]); // always the colour of the snow you'd ski on, shortcuts too
     // Soft blue-grey patches so speed and bumps read on the white snow.
     const patch = valueNoise(x, z, 7, 77) * 0.6 + valueNoise(x, z, 2.5, 78) * 0.4;
     c.offsetHSL(0, 0, -LOOK.patch * patch);
@@ -259,6 +267,7 @@ function buildTerrain(world: World): THREE.Mesh {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   // Scenery (beyond the fence or over the cliff): rock on steep faces, snow on gentle ones.
@@ -288,9 +297,32 @@ function buildTerrain(world: World): THREE.Mesh {
     if (mountain > 0.01) c.lerp(mountainColour(x, y, z, nrm.getY(i), pisteOf[i], wildC), mountain);
     colA.setXYZ(i, c.r, c.g, c.b);
   }
-  const mesh = new THREE.Mesh(geo, toon(0xffffff, { vertexColors: true }));
+  const mesh = new THREE.Mesh(geo, toon(0xffffff, world.track.corduroy ? { vertexColors: true, map: groomTexture() } : { vertexColors: true }));
   mesh.receiveShadow = true;
   return mesh;
+}
+
+/** Groomed lines, for corduroy days: across = distance from the middle of the piste; bottom half striped (piste), top half plain. */
+function groomTexture(): THREE.Texture {
+  const w = 64;
+  const h = 32;
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const line = y < h / 2 ? smoothstep(0.62, 0.86, Math.abs((x / w) * 2 - 1)) : 0;
+      const v = 1 - VISUAL.groomStrength * line;
+      data.set([255 * v, 255 * (1 - (1 - v) * 0.75), 255 * (1 - (1 - v) * 0.35), 255], (y * w + x) * 4);
+    }
+  }
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
 }
 
 /** A big hazy slope far below the course, so cliff drops read as height instead of sky. */
@@ -490,7 +522,7 @@ function buildPistePoles(world: World): THREE.InstancedMesh {
   const ss: number[] = [];
   for (let s = t.startS; s <= t.finishS; s += VISUAL.poleSpacing) ss.push(s);
   const mesh = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.07, 0.07, 1.4, 6).translate(0, 0.7, 0),
+    new THREE.CylinderGeometry(0.1, 0.1, VISUAL.poleHeight, 6).translate(0, VISUAL.poleHeight / 2, 0),
     toon(0xffffff),
     ss.length * 2,
   );
@@ -510,6 +542,87 @@ function buildPistePoles(world: World): THREE.InstancedMesh {
     }
   }
   return mesh;
+}
+
+/**
+ * Yellow arrow boards on the outside of sharp corners, facing you as you come in: the piste goes
+ * this way. Anything straight on past them is off-piste or a shortcut.
+ */
+function buildTurnSigns(world: World): THREE.Object3D | null {
+  const t = world.track;
+  const T = VISUAL.turnSigns;
+  const R = t.route;
+  const dir = (i: number) => Math.atan2(R.x[i + 1] - R.x[i], R.z[i + 1] - R.z[i]);
+  const p = newHit();
+  const h = newHit();
+  const spots: { x: number; z: number; yaw: number; side: number }[] = [];
+  const last = Math.min(R.x.length - 2, Math.floor(t.finishS / R.step));
+  for (let i = Math.ceil(t.startS / R.step); i < last; ) {
+    const bend = dir(i + 1) - dir(i);
+    if (Math.abs(bend) < R.step / T.sharp) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < last && Math.sign(dir(j + 1) - dir(j)) === Math.sign(bend) && Math.abs(dir(j + 1) - dir(j)) >= R.step / T.sharp) j++;
+    const turn = dir(j) - dir(i);
+    if (Math.abs(turn) >= T.minTurn) {
+      // Heading grows towards +x, which is the across vector's + side: the outside is the other one.
+      const side = -Math.sign(turn);
+      const len = (j - i) * R.step;
+      const n = Math.min(T.most, Math.max(2, Math.round(len / T.spacing)));
+      const facing = dir(i) + turn * 0.35; // all boards of a corner face the way you come in
+      for (let k = 0; k < n; k++) {
+        const s = i * R.step + (len * (k + 0.5)) / n;
+        polyAt(R, s, p);
+        const off = side * (world.zones.halfWidth(s) + T.off);
+        const x = p.x + p.dz * off;
+        const z = p.z - p.dx * off;
+        if (world.beyondEdge(x, z) > -1.5) continue;
+        if (world.nearRoute(x, z, h).d < world.zones.halfWidth(h.s) + 1) continue; // on another part of the piste
+        if (t.shortcuts.some((sc, q) => world.nearShortcut(q, x, z, h).d < sc.halfWidth + 1.8)) continue;
+        if (t.obstacles.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 1.4) ** 2)) continue;
+        spots.push({ x, z, yaw: facing, side: -side });
+      }
+    }
+    i = j + 1;
+  }
+  if (spots.length === 0) return null;
+  const W = 2.6;
+  const H = 1.3;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const yellow = new THREE.Color(LOOK.gateMarker);
+  const dark = new THREE.Color(LOOK.outline);
+  const tri = (c: THREE.Color, pts: number[][]) => {
+    for (const q of pts) {
+      pos.push(q[0], q[1], q[2]);
+      col.push(c.r, c.g, c.b);
+    }
+  };
+  const quad = (c: THREE.Color, a: number[], b: number[], d: number[], e: number[]) => tri(c, [a, b, d, a, d, e]);
+  const m = new THREE.Matrix4();
+  const v = new THREE.Vector3();
+  for (const s of spots) {
+    // Board-local: x across as you see it (right = +), y up, z towards you.
+    m.makeRotationY(s.yaw + Math.PI);
+    m.setPosition(s.x, world.height(s.x, s.z), s.z);
+    const P = (x: number, y: number, z: number) => v.set(x, y, z).applyMatrix4(m).toArray();
+    const box = (c: THREE.Color, x0: number, x1: number, y0: number, y1: number, z: number) => quad(c, P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z));
+    for (const x of [-W * 0.32, W * 0.32]) box(dark, x - 0.07, x + 0.07, -0.4, 1.1, 0);
+    box(dark, -W / 2 - 0.09, W / 2 + 0.09, 1.0 - 0.09, 1.0 + H + 0.09, 0.02);
+    box(yellow, -W / 2, W / 2, 1.0, 1.0 + H, 0.05);
+    const f = -s.side; // + side is on your left
+    for (const c of [-0.62, 0.18]) {
+      const y = 1.0 + H / 2;
+      const a = 0.4;
+      for (const u of [-1, 1]) quad(dark, P(f * c, y + u * a, 0.08), P(f * (c + 0.34), y + u * a, 0.08), P(f * (c + 0.78), y, 0.08), P(f * (c + 0.44), y, 0.08));
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 }
 
 /** A chunky downward arrow that floats over the next gate. */

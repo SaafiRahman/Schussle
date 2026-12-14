@@ -4,17 +4,17 @@
 // "easy"/"hard" pairs are blended by the day's difficulty (0 … 1).
 
 export const GEN = {
-  version: 13, // 13: longer runs on the easy days (bot targets 36–56 s, so players land ~25–45 s), splits re-banded. 12: weather (snow, blizzard, fog, night, combined) + powder patches on snowy days; courses unchanged. 11: every gate is mandatory (no penalties): one per ~5 s, none beside shortcuts, a gate before each split and after each rejoin. 10: 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
+  version: 15, // 15: lined snow (corduroy) days ski differently. 14: no more dull days: easy days are harder, narrower pistes, at least 2 ramps and 2 shortcuts a day, none of them straight ahead (they leave sideways, between trees), a minimum of real corners. 13: longer runs on the easy days (bot targets 36–56 s, so players land ~25–45 s), splits re-banded. 12: weather (snow, blizzard, fog, night, combined) + powder patches on snowy days; courses unchanged. 11: every gate is mandatory (no penalties): one per ~5 s, none beside shortcuts, a gate before each split and after each rejoin. 10: 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
 
   // Day settings by weekday (0 = Sunday … 6 = Saturday). seconds = target run length.
   weekdays: [
     // seconds are bot times: a good player with shortcuts finishes ~20–25 % faster.
-    { difficulty: 0.6, seconds: 44, twist: 'chaos' }, // Sunday: chaos day (heavy weather, extra ice)
-    { difficulty: 0.1, seconds: 36, twist: 'none' }, // Monday: easiest
-    { difficulty: 0.25, seconds: 38, twist: 'none' },
-    { difficulty: 0.4, seconds: 41, twist: 'none' },
-    { difficulty: 0.55, seconds: 44, twist: 'none' },
-    { difficulty: 0.7, seconds: 48, twist: 'none' },
+    { difficulty: 0.65, seconds: 46, twist: 'chaos' }, // Sunday: chaos day (heavy weather, extra ice)
+    { difficulty: 0.18, seconds: 39, twist: 'none' }, // Monday: easy (2026-12-14 was made at 0.35 and the user likes it: don't regenerate it)
+    { difficulty: 0.35, seconds: 41, twist: 'none' }, // Tuesday: medium
+    { difficulty: 0.46, seconds: 43, twist: 'none' }, // Wednesday: tricky
+    { difficulty: 0.68, seconds: 47, twist: 'none' }, // Thursday: hard
+    { difficulty: 0.55, seconds: 46, twist: 'none' }, // Friday: tricky
     { difficulty: 0.9, seconds: 56, twist: 'none' }, // Saturday: the long, hard run
   ],
   secondsJitter: 3, // ± random seconds added to the weekday's target length
@@ -33,16 +33,16 @@ export const GEN = {
     xMax: 200, // routes wandering further sideways are rejected
     separation: 12, // extra metres between corridor edges of route parts that aren't neighbours
     // Chance of each section type, [easy, hard].
-    weights: { straight: [0.3, 0.12], sweeper: [0.4, 0.2], scurve: [0.22, 0.36], hairpin: [0.12, 0.4] },
+    weights: { straight: [0.2, 0.14], sweeper: [0.26, 0.2], scurve: [0.34, 0.36], hairpin: [0.32, 0.42] },
     straight: { length: [40, 90] }, // straights also ease the heading back towards the fall line
-    sweeper: { radius: [100, 60], heading: [0.6, 1.05] }, // long constant bend to a new heading (rad)
-    scurve: { radius: [40, 24], heading: [0.75, 1.1], arcs: [2, 3], gap: [10, 22] }, // alternating bends
-    hairpin: { radius: [26, 18], heading: [1.2, 1.4], entryRadius: 30, traverse: [40, 70] }, // traverse, tight turn through the fall line, traverse back
+    sweeper: { radius: [64, 50], heading: [0.75, 1.05] }, // long constant bend to a new heading (rad)
+    scurve: { radius: [28, 22], heading: [0.85, 1.1], arcs: [2, 3], gap: [10, 22] }, // alternating bends
+    hairpin: { radius: [21, 17], heading: [1.15, 1.35], entryRadius: 30, traverse: [40, 70] }, // traverse, tight turn through the fall line, traverse back
   },
 
   terrain: {
     grade: [0.27, 0.33], // [easy, hard] base slope (drop per metre)
-    pisteHalfWidth: [17, 15], // [easy, hard] groomed corridor half-width (keep > gate offset + width/2 + ~5)
+    pisteHalfWidth: [13.5, 12.5], // [easy, hard] groomed corridor half-width (keep > gate offset + width/2 + ~5)
     bank: 10, // metres beyond the piste over which the benched corridor blends into the mountain
     pisteNoise: 2.0, // bump height on the piste (m)
     offPisteNoise: 5.0, // bump height off-piste (m)
@@ -92,7 +92,9 @@ export const GEN = {
   },
 
   jumps: {
-    count: [2, 5], // [easy, hard] (±1 at random per day)
+    count: [3, 5], // [easy, hard] (±1 at random per day)
+    minCount: 2, // days with fewer ramps are rerolled
+    shortcutClear: 35, // metres kept clear around where a shortcut leaves or rejoins (between them the main route may have ramps)
     lengthPerHeight: 6.5, // ramp length = height × this (keeps the kick gentle enough to land clean)
     height: [1.0, 1.6], // [easy, hard] typical lip height (m), each jump varies -20…+15 %
     width: 11,
@@ -103,13 +105,17 @@ export const GEN = {
   },
 
   shortcuts: {
-    count: [1, 3], // [easy, hard]
+    count: [2, 3], // [easy, hard]
+    minCount: 2, // days with fewer are rerolled
     // A shortcut is a straight line cutting a corner: it leaves the route at s0 and rejoins at s1.
     routeSpan: [70, 320], // metres of route it cuts out
     minSave: 40, // route metres saved at least (route span − shortcut length)
     minRatio: 1.4, // route span ÷ shortcut length at least
     maxHeading: 0.6, // the shortcut line points at most this far (rad) from the fall line
-    maxBranch: 1.15, // and at most this far (rad) from the route's direction where it leaves and rejoins
+    maxBranch: 1.35, // and at most this far (rad) from the route's direction where it leaves and rejoins
+    minBranch: 0.5, // it leaves the route at least this far (rad) to the side, so it never looks like the way on…
+    branchBefore: 30, // …measured from this many metres before it splits off…
+    branchAfter: 20, // …to this many after
     branchClear: 40, // the shortcut may pass close to the route within this distance (m) of where it leaves/rejoins
     gap: 40, // metres of route between shortcuts
     halfWidth: { trees: 6, gully: 4, cliff: 5 },
@@ -117,6 +123,8 @@ export const GEN = {
     cliffHeight: 2.4, // drop at the cliff edge (m)
     cliffRecover: 60, // metres after the edge over which the ground recovers to the normal slope
     treeDensity: 1 / 70, // trees per m² inside a tree-run shortcut
+    screenWidth: 9, // trees this far (m) either side of a shortcut…
+    screenDensity: 1 / 24, // …this dense (per m²), so you see a gap in the trees and not a second piste
     treeRunClear: 3, // metres either side of a tree run's centre line kept free of trees
   },
 
@@ -168,6 +176,8 @@ export const GEN = {
     },
   },
 
+  corduroyChance: 0.2, // share of days with lined snow on the piste (SNOW.corduroy: faster, a little less grip); the rest are plain white
+
   ice: {
     count: [0, 2], // [easy, hard] ice patches on the route
     chaosExtra: 2, // extra patches on chaos day
@@ -180,12 +190,15 @@ export const GEN = {
   },
 
   bot: {
-    maxRerolls: 30, // attempts before giving up on a date
+    maxRerolls: 600, // attempts before giving up on a date
     clearPasses: 4, // times the bot skis each line removing obstacles it hits (keeps a clean line open)
     minSeconds: 30, // bot time must land in [minSeconds, maxSeconds]
     maxSeconds: 64,
+    cornerSpeed: 38, // m/s: a real corner is one that can't be taken faster than this (you have to leave the tuck)
+    minCorners: [0.3, 0.5], // [easy, hard] share of the course that has to be real corners, or it's a dull day (reroll)
     tolerance: [0.9, 1.1], // and within this factor of the day's target seconds
     shortcutMinSave: 0.5, // each shortcut must be clean for the bot and save at least this many seconds
+    shortcutMaxSave: 4, // and at most this many, or there'd be no point in the main route
     repairRounds: 3, // times a missed gate may be moved towards the bot's line before rerolling
     repairShare: 0.5, // how far (share of the gap) a missed gate moves towards where the bot crossed
   },

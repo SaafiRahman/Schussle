@@ -23,7 +23,7 @@ Daily reset time: undecided, see [[Open Questions]].
 A bot skis the main route through every gate. If unfinishable, a gate is unreachable, or the bot's time is out of range → reroll with a new sub-seed. Never ship a broken mountain.
 
 ## Difficulty by weekday
-Monday easiest, building through the week. Saturday = long, hard run. Sunday = chaos (fog/ice/twist).
+Mon Easy, Tue Medium, Wed Tricky, Thu Hard, Fri Tricky, Sat Expert (long), Sun Chaos (weather, extra ice). Set in `GEN.weekdays`; labels in `UI.difficultyLabels`.
 
 All generator numbers (gate spacing, bend tightness, tree density…) go in a config. Must follow [[Determinism]] (seeded PRNG).
 
@@ -60,3 +60,7 @@ Each track file has `medals` (gold/silver/bronze seconds) from the bot: gold = t
 
 ## Scenery check (2026-12-11)
 After generating, run `npm run check:scenery`: the drawn terrain must equal the sim's ground wherever a skier can stand (a mismatch let you ski on thin air over a drawn cliff on Dec 8). Scenery only takes over past the fence or past a cliff's point of no return.
+
+## Generator 14 (2026-12-14)
+See [[Decisions]]. Knobs: `weekdays`, `route` radii, `terrain.pisteHalfWidth`, `jumps.minCount`, `shortcuts.minCount/minBranch/branchBefore/branchAfter/screenDensity`, `bot.cornerSpeed/minCorners/shortcutMaxSave`. Look: `VISUAL.groomSpacing/groomStrength/poleSpacing/turnSigns`.
+**Careful:** `npm run gen` also runs `npm run db` (postgen), which pushes medals and quests to the live database straight away. Medals are per track version, so that's safe; quests are overwritten per day.
