@@ -26,6 +26,7 @@ import { ICE_TRACKS, SkiTracks } from './render/skiTracks.ts';
 import { TrailFx } from './render/trailFx.ts';
 import { Sound } from './audio.ts';
 import { setupSettings } from './settings.ts';
+import { setupAccount } from './account.ts';
 import { loadBest, saveBest, type Best } from './best.ts';
 import { Ghost, progressOf, simulate } from './ghost.ts';
 import { setupCustomize } from './customize.ts';
@@ -965,6 +966,42 @@ function start(world: World): void {
     hud.cdSteer.hidden = false;
   }
 
+  // --- Sign-in (src/account.ts): saves your progress, and brings it back on another device.
+  const account = setupAccount({ reload: () => goTo('/'), changed: () => void showAccount() });
+  async function showAccount(): Promise<void> {
+    if (!account.on) return;
+    const email = await account.email();
+    $('settings-account-head').hidden = $('settings-account').hidden = email === undefined;
+    $('settings-account-sub').textContent = email ? `Saved with ${email}` : 'Only on this device';
+    $('settings-account-go').textContent = email ? 'Account' : 'Save or sign in';
+    if (email) document.getElementById('finish-save')?.remove();
+  }
+  $('settings-account-go').addEventListener('click', () => account.open());
+  $('welcome-signin').hidden = !account.on;
+  $('welcome-signin').addEventListener('click', () => account.open(true));
+  /** After a run that paid coins: offer to save your progress, once a day until you do. */
+  async function offerSave(token: number): Promise<void> {
+    const today = gameDate();
+    if (!account.on || stored('skidle.ageFrom') || stored('skidle.saveAsked') === today) return;
+    if ((await account.email()) !== null || token !== finishToken || mode !== 'finish') return;
+    store('skidle.saveAsked', today);
+    $('finish-rewards').insertAdjacentHTML('beforeend', '<button id="finish-save" class="reward" type="button">Save your progress</button>');
+    $('finish-save').addEventListener('click', () => account.open());
+  }
+  /** Signed in: if your best on this mountain was skied on another device, bring it here (time, ghost and splits). */
+  async function fetchBest(): Promise<void> {
+    if (coach || visit || !(await account.email())) return;
+    const run = (await leaderboard.watchRun(null))?.run;
+    if (!run || mode !== 'menu' || (best && best.time <= run.time + 1e-6)) return;
+    const inputs = checkInputs(run.inputs, run.time);
+    if (!inputs) return;
+    const end = simulate(world, inputs);
+    best = { time: raceTime(end), splits: end.splits.slice(), inputs: run.inputs, loadout: cleanLoadout(run.loadout) ?? undefined, posted: true };
+    saveBest(track, best);
+    useBestInputs(best.inputs, best.time);
+    refreshMenu();
+  }
+
   /** The main menu, with the skier back at the start behind it. */
   function showMenu(): void {
     if (coach) return leaveBunny();
@@ -1139,6 +1176,7 @@ function start(world: World): void {
   window.addEventListener('pointerup', () => (dragX = null));
 
   function openSettings(): void {
+    void showAccount();
     returnTo = mode;
     setMode('settings');
   }
@@ -1416,6 +1454,10 @@ function start(world: World): void {
 
   // --- Keyboard (game controls themselves are in input.ts).
   window.addEventListener('keydown', (e) => {
+    if (account.isOpen) {
+      if (e.code === 'Escape') account.close();
+      return; // the popup has the keys
+    }
     if (typing(e)) {
       if (e.code === 'Escape') {
         (e.target as HTMLElement).blur();
@@ -1521,7 +1563,9 @@ function start(world: World): void {
     try {
       const straightIn = sessionStorage.getItem('skidle.go');
       sessionStorage.removeItem('skidle.go');
-      if (challengeAsked) whenShown(() => void askChallenge().then((shown) => shown || askWelcome()));
+      if (account.resume()) {
+        // Back from reading the email with the code: that popup first.
+      } else if (challengeAsked) whenShown(() => void askChallenge().then((shown) => shown || askWelcome()));
       else if (straightIn) {
         whenShown(() => setTimeout(() => mode === 'menu' && startRun(), 900));
       } else whenShown(askWelcome);
@@ -1529,7 +1573,7 @@ function start(world: World): void {
       whenShown(askWelcome); // storage blocked
     }
   }
-  setTimeout(() => void findRival(), 1800);
+  setTimeout(() => void fetchBest().then(() => findRival()), 1800);
   setTimeout(refreshMenu, 1600); // rank and name once the leaderboard has signed in
   refreshMenu();
 
@@ -1936,6 +1980,7 @@ function start(world: World): void {
     const top = document.getElementById('finish-top');
     if (top) top.innerHTML = `Top <b>${Math.max(1, Math.ceil((st.rank / st.total) * 100))}%</b>`;
     void leaderboard.standing(); // remember this rank for the next "up from"
+    if (finishKind !== 'slower') void offerSave(token);
   }
   function setRankBadge(text: string, cls: string): void {
     let b = document.getElementById('rank-badge');

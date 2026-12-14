@@ -180,8 +180,12 @@
           <div class="welcome-gets"><span>Finish it and you get</span><div><span id="welcome-title-tag"></span><b><svg class="mini-globe" viewBox="0 0 48 52" aria-hidden="true"><path d="M9 42h30l4 9H5z" fill="#14213d"/><circle cx="24" cy="23" r="21" fill="#bfe6ff"/><path d="M4 30a21 21 0 0 0 40 0c-7-4-12 1-20-1s-13-2-20 1z" fill="#fff"/><path d="M24 9l8 12h-4l6 9H14l6-9h-4z" fill="#1c9a5b"/><circle cx="11" cy="17" r="1.8" fill="#fff"/><circle cx="36" cy="13" r="1.8" fill="#fff"/><circle cx="38" cy="24" r="1.5" fill="#fff"/><circle cx="17" cy="8" r="1.5" fill="#fff"/><circle cx="24" cy="23" r="21" fill="none" stroke="#14213d" stroke-width="2.5"/></svg>Free snow globe</b></div></div>
           <button id="welcome-go" class="cta" type="button"><span>SKI THE BUNNY HILL</span><kbd class="keys">Space</kbd></button>
           <button id="welcome-skip" class="popup-skip" type="button">Skip to today's mountain <small class="keys">Esc</small></button>
+          <button id="welcome-signin" class="popup-skip" type="button" hidden>Already have a skier? Sign in</button>
         </div>
       </div>
+
+      <!-- Sign-in with an email (src/account.ts fills it in) -->
+      <div id="account" role="dialog" aria-modal="true" aria-labelledby="account-title" hidden><form class="card"></form></div>
 
       <!-- Opened from a shared link (/?race=Name): race that skier's ghost -->
       <div id="challenge" role="dialog" aria-modal="true" aria-labelledby="challenge-title" hidden>
@@ -387,6 +391,8 @@
               <div><b>Carve</b><span>Turn tighter, slow down</span></div>
               <div><b>⌫ top-left</b><span>Back to last gate</span></div>
             </div>
+            <div id="settings-account-head" class="card-head sep" hidden>ACCOUNT</div>
+            <div id="settings-account" class="set-row" hidden><span>Your progress<small class="sub" id="settings-account-sub">Only on this device</small></span><button id="settings-account-go" class="set-go" type="button">Save or sign in</button></div>
             <div class="card-head sep">LEARN</div>
             <div class="set-row"><span>Bunny hill<small class="sub"><span id="settings-bunny-sub">A short run that teaches the controls</span></small></span><button id="settings-bunny" class="set-go" type="button">Ski it</button></div>
             <button id="settings-reset-card" class="settings-reset" type="button">Reset to defaults</button>

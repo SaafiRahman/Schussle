@@ -57,6 +57,49 @@ export function myStreak(): Promise<StreakInfo | null> {
   return rpc('my_streak');
 }
 
+// --- Optional sign-in with an email and a code (src/account.ts). The email goes on the anonymous
+// account the player already has ('save'); on another device the same email signs in to it ('signin').
+export type CodeKind = 'save' | 'signin';
+
+const authProblem = (e: { code?: string; status?: number } | null): string => {
+  switch (e?.code) {
+    case 'email_exists': case 'user_already_exists': return 'exists';
+    case 'email_address_invalid': case 'validation_failed': return 'email';
+    case 'over_email_send_rate_limit': case 'over_request_rate_limit': return 'wait';
+    case 'otp_expired': return 'code'; // wrong or too old: the server doesn't say which
+    default: return e?.status ? 'unknown' : 'offline';
+  }
+};
+async function auth(run: (c: SupabaseClient) => Promise<{ error: { code?: string; status?: number } | null }>, ok: string): Promise<string> {
+  const c = await client();
+  if (!c) return 'offline';
+  try {
+    const { error } = await run(c);
+    if (error) console.warn('Account:', error);
+    return error ? authProblem(error) : ok;
+  } catch (e) {
+    console.warn('Account:', e);
+    return 'offline';
+  }
+}
+
+/** The email on this account: null = none yet, undefined = couldn't ask. */
+export async function accountEmail(): Promise<string | null | undefined> {
+  const c = await client();
+  if (!c) return undefined;
+  const { data } = await c.auth.getSession();
+  return data.session ? data.session.user.email || null : undefined;
+}
+/** Put an email on this account: 'sent' (a code is on its way), 'exists' (it has an account already) or a problem. */
+export const saveWithEmail = (email: string): Promise<string> => auth((c) => c.auth.updateUser({ email }), 'sent');
+/** Email a code to sign in to an account that exists: 'sent' or a problem. */
+export const emailCode = (email: string): Promise<string> => auth((c) => c.auth.signInWithOtp({ email, options: { shouldCreateUser: false } }), 'sent');
+/** Type in the code: 'ok' or a problem. */
+export const confirmCode = (email: string, token: string, kind: CodeKind): Promise<string> =>
+  auth((c) => c.auth.verifyOtp({ email, token, type: kind === 'save' ? 'email_change' : 'email' }), 'ok');
+/** Sign out on this device only. */
+export const signOut = async (): Promise<boolean> => (await auth((c) => c.auth.signOut({ scope: 'local' }), 'ok')) === 'ok';
+
 /** Start loading the library and signing in, in the background. */
 export function warmUp(): void {
   void client();

@@ -926,18 +926,18 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
 
 /* First visit popup, and the bunny hill's rewards */
-:is(#welcome, #challenge) { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; box-sizing: border-box; background: rgba(12, 34, 90, 0.5); pointer-events: auto; }
-:is(#welcome, #challenge)[hidden] { display: none; }
-:is(#welcome, #challenge) .card { width: min(460px, 100%); padding: 28px 30px 18px; background: #fff; color: var(--ink); display: flex; flex-direction: column; gap: 10px; }
-:is(#welcome, #challenge) .eyebrow { color: var(--muted); text-shadow: none; }
-:is(#welcome, #challenge) h2 { margin: 0; font: italic 900 44px/0.95 var(--display); text-wrap: balance; }
-:is(#welcome, #challenge) p { margin: 0; font: 600 16px/1.45 var(--body); color: var(--muted); }
+:is(#welcome, #challenge, #account) { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; box-sizing: border-box; background: rgba(12, 34, 90, 0.5); pointer-events: auto; }
+:is(#welcome, #challenge, #account)[hidden] { display: none; }
+:is(#welcome, #challenge, #account) .card { width: min(460px, 100%); padding: 28px 30px 18px; background: #fff; color: var(--ink); display: flex; flex-direction: column; gap: 10px; }
+:is(#welcome, #challenge, #account) .eyebrow { color: var(--muted); text-shadow: none; }
+:is(#welcome, #challenge, #account) h2 { margin: 0; font: italic 900 44px/0.95 var(--display); text-wrap: balance; }
+:is(#welcome, #challenge, #account) p { margin: 0; font: 600 16px/1.45 var(--body); color: var(--muted); }
 .welcome-gets { margin: 8px 0 10px; padding: 14px 16px; border-radius: 14px; background: #eaf4ff; font: 700 14px var(--body); }
 .welcome-gets > div { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 10px; }
 .welcome-gets .tt { font-size: 23px; }
 .welcome-gets b { display: inline-flex; align-items: center; gap: 9px; font: italic 900 22px/1 var(--display); }
 .mini-globe { width: 38px; height: 42px; flex: none; }
-:is(#welcome, #challenge) .cta { width: 100%; }
+:is(#welcome, #challenge, #account) .cta { width: 100%; }
 #hud .popup-skip { padding: 12px !important; font: 700 15px var(--body); color: var(--muted); }
 #hud .popup-skip:hover { color: var(--ink); }
 .reward .mini-globe { width: 20px; height: 22px; }
@@ -946,7 +946,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #hud button.reward:hover { background: var(--yellow) !important; }
 #challenge-time { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px; background: #eaf4ff; font: italic 900 44px/1 var(--display); font-variant-numeric: tabular-nums; }
 #challenge-time small { font: 700 14px var(--body); color: var(--muted); }
-@media (max-width: 600px) { :is(#welcome, #challenge) .card { padding: 22px 20px 12px; } :is(#welcome, #challenge) h2 { font-size: 36px; } }
+@media (max-width: 600px) { :is(#welcome, #challenge, #account) .card { padding: 22px 20px 12px; } :is(#welcome, #challenge, #account) h2 { font-size: 36px; } }
 
 /* ---- Motion: everything slides ----
    Every panel belongs to a side of the screen: titles left, cards right (from below on phones), docks
@@ -995,13 +995,13 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 /* Behind the loading screen: everything waits off the page */
 #hud[data-waiting] > :is(section, #corner) { visibility: hidden; }
 /* The welcome popup comes up from below, and drops away again */
-:is(#welcome, #challenge) { animation: fade-in 0.35s ease both; }
-:is(#welcome, #challenge) .card { --off: 0 100vh; animation: slide-in 0.75s var(--glide) backwards; }
-:is(#welcome, #challenge).leaving { pointer-events: none; animation: fade-out 0.32s ease both; }
-:is(#welcome, #challenge).leaving .card { animation: slide-away 0.32s cubic-bezier(0.55, 0, 0.9, 0.4) both; }
+:is(#welcome, #challenge, #account) { animation: fade-in 0.35s ease both; }
+:is(#welcome, #challenge, #account) .card { --off: 0 100vh; animation: slide-in 0.75s var(--glide) backwards; }
+:is(#welcome, #challenge, #account).leaving { pointer-events: none; animation: fade-out 0.32s ease both; }
+:is(#welcome, #challenge, #account).leaving .card { animation: slide-away 0.32s cubic-bezier(0.55, 0, 0.9, 0.4) both; }
 @media (prefers-reduced-motion: reduce) {
   #hud > section.leaving { display: none; }
-  #hud > section :is(.title-block > *, .card, .custom-cats, .settings-cards, .dock, .top-row, .back.round, #globe, #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar), #menu-name, :is(#welcome, #challenge) .card { animation: none !important; }
+  #hud > section :is(.title-block > *, .card, .custom-cats, .settings-cards, .dock, .top-row, .back.round, #globe, #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar), #menu-name, :is(#welcome, #challenge, #account) .card { animation: none !important; }
   #cases[data-opening] :is(.title-block, #cases-card, .dock, .top-row, .back.round) { opacity: 0; }
   #coins { transition: none; }
 }
@@ -1037,10 +1037,10 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #hud #menu-bunny { margin-top: 2px; padding: 7px 12px !important; font-size: 13px; }
   #menu-bunny b { font-size: 18px; }
   #quests { max-height: calc(100vh - 250px); overflow-y: auto; }
-  :is(#welcome, #challenge) { padding: 8px; }
-  :is(#welcome, #challenge) .card { max-height: 100%; overflow-y: auto; padding: 14px 22px 8px; gap: 6px; }
-  :is(#welcome, #challenge) h2 { font-size: 30px; }
-  :is(#welcome, #challenge) .cta { flex: none; }
+  :is(#welcome, #challenge, #account) { padding: 8px; }
+  :is(#welcome, #challenge, #account) .card { max-height: 100%; overflow-y: auto; padding: 14px 22px 8px; gap: 6px; }
+  :is(#welcome, #challenge, #account) h2 { font-size: 30px; }
+  :is(#welcome, #challenge, #account) .cta { flex: none; }
   .welcome-gets { margin: 2px 0; padding: 8px 14px; }
   .welcome-gets > div { margin-top: 5px; }
   #hud .popup-skip { padding: 7px !important; }
@@ -1133,3 +1133,24 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 @media (max-width: 350px) {
   #timer { font-size: 42px; }
 }
+
+/* ---- Sign-in popup ---- */
+#account { z-index: 45; }
+#hud:has(#account:not([hidden])) #welcome { visibility: hidden; }
+#account b { color: var(--ink); overflow-wrap: anywhere; }
+#account .name-box { margin-top: 6px; }
+#account .name-box input { font: 700 20px var(--body); }
+#account .name-box .ac-code { font: 800 30px var(--display); letter-spacing: 0.16em; font-variant-numeric: tabular-nums; }
+#account .ac-code::placeholder { letter-spacing: 0; }
+#account .ac-small { font-size: 14px; }
+#account a { color: var(--ink); }
+#account .cta { margin-top: 6px; justify-content: center; }
+#account .cta:disabled { opacity: 0.55; }
+.ac-err { font: 700 14px var(--body); color: var(--red); }
+.ac-err:empty { display: none; }
+.ac-ok { color: #0f7a40; }
+.ac-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; }
+.ac-links:empty { display: none; }
+.ac-born { display: flex; gap: 10px; margin-top: 6px; }
+.ac-born select { flex: 1; min-width: 0; height: 54px; padding: 0 12px; border: 3px solid var(--yellow); border-radius: 16px; background: #fff; color: var(--ink); font: 700 18px var(--body); pointer-events: auto; }
+#settings-account-sub { overflow-wrap: anywhere; }

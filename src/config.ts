@@ -395,6 +395,13 @@ export const AUDIO = {
   beep: 0.16, // countdown and finish beeps
 };
 
+/** Optional sign-in with an email (src/account.ts). */
+export const ACCOUNT = {
+  live: true, // offered on the live site; off = only in npm run dev, or with ?account in the address
+  minAge: 13, // younger players can play but not give an email
+  codeMinutes: 60, // how long a code works (keep the same as Supabase's "Email OTP expiration")
+};
+
 export const TOUCH = {
   padSize: 84, // size (px) of the on-screen ◀ ▶ / Tuck / Carve buttons with the Button size setting at 50
   padMin: 60, // … at 0

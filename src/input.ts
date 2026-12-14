@@ -21,7 +21,7 @@ export class Input {
 
   constructor(onRestart: () => void) {
     window.addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement | null)?.closest?.('input, textarea')) return; // typing a name
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, #account')) return; // typing a name, or signing in
       if (e.code === 'KeyR') {
         if (!e.repeat) onRestart();
         e.preventDefault();

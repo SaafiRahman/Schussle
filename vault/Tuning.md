@@ -162,4 +162,4 @@ _No playtest feedback yet._
 
 ## Touch controls (2026-12-13)
 - Drag up = tuck straight ahead (before: tuck and turn). `tuckThreshold` 0.08 of the height, carve stays at 0.06. Awaiting a playtest on a real phone.
-- Later that day: user: phone controls still really difficult. Drags removed, four buttons instead: `TOUCH.padSize` 84 px, Button size slider in Settings (`padMin` 60, `padMax` 120, 50 = 84 px), `padFill` 0.5 (0.34 was too faint on day snow). Awaiting a real-phone playtest.
+- Later that day: user: phone controls still really difficult. Drags removed, four buttons instead: `TOUCH.padSize` 84 px, Button size slider in Settings (`padMin` 60, `padMax` 120, 50 = 84 px), `padFill` 0.5 (0.34 was too faint on day snow). User after trying it live: "100 times better than it was before". Keep this scheme.

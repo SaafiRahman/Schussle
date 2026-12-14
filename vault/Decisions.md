@@ -351,3 +351,7 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-13: Four touch buttons on phones
 - **Decision:** ◀ ▶ under the left thumb, Tuck and Carve under the right, replacing hold-a-half plus drag up / down.
 - **Why:** user: phone controls still really hard after the one-thumb tuck. Considered slide-to-steer (gentle turns); the user pointed out the keyboard has no gentle turn either. The real gap was that tuck and brake were drags and shared a thumb with steering. Physics and replays unchanged.
+
+## 2026-12-13: Optional email sign-in instead of a transfer code
+- **Decision:** save progress with an email and a code (no password); Google maybe later. Playing stays account-free. 13+ only, asked neutrally. See [[Accounts]].
+- **Why:** a lost transfer code means lost progress, and the supporter pack has to survive a new phone. Google sign-in usually fails inside TikTok's browser, where most players will come from.

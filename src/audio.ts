@@ -50,7 +50,7 @@ export class Sound {
     window.addEventListener('touchstart', unlock);
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyM' && !e.repeat && !(e.target as HTMLElement | null)?.closest?.('input, textarea')) this.toggleMute();
+      if (e.code === 'KeyM' && !e.repeat && !(e.target as HTMLElement | null)?.closest?.('input, textarea, #account')) this.toggleMute();
     });
   }
 
