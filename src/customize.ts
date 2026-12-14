@@ -4,6 +4,7 @@ import { CATEGORIES, FINISHES, finishKey, takesFinish, hexCss, isOwned, loadLoad
 import { partThumb } from './render/thumbs.ts';
 import type { Shop } from './shop.ts';
 import { titleTag } from './titleTag.ts';
+import { trailPic } from './trailShapes.ts';
 import { TITLES, statLabel, statValue, titleName, type TitlesState } from './titles.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -91,12 +92,12 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     items.innerHTML = cat.items.map((it) => {
       const on = it.id === slot.item;
       const own = owns(cat.id, it.id);
-      const tag = !own ? '<em class="price">🔒 In globes</em>' : `<em>${on ? 'Equipped' : 'Wear'}</em>`;
+      const tag = !own ? `<em class="price">🔒 ${it.supporter ? 'Supporter pack' : it.streak ? `${it.streak}-day streak` : 'In globes'}</em>` : `<em>${on ? 'Equipped' : 'Wear'}</em>`;
       const thumb = cat.id === 'trail'
-        ? `<div class="trail-bar" style="background:${trailCss({ item: it.id, colour: it.colours ? slot.colour : null, finish: on ? slot.finish : null })}"></div>`
+        ? trailPic({ item: it.id, colour: it.colours ? slot.colour : null, finish: on ? slot.finish : null })
         : '<img alt="" />';
       return `<button type="button" data-i="${it.id}" class="${on ? 'on' : ''} ${own ? '' : 'locked'}"${own ? '' : ' aria-disabled="true"'}><div class="thumb">${thumb}</div>` +
-        `<b>${esc(it.name)}</b><span class="rarity ${it.rarity}">${it.rarity}</span>${tag}</button>`;
+        `<b>${esc(it.name)}</b><span class="rarity ${it.supporter ? 'supporter' : it.rarity}">${it.supporter ? 'supporter' : it.rarity}</span>${tag}</button>`;
     }).join('');
     // Gear pictures: rendered from the part models, in the colour you'd get.
     if (cat.id !== 'trail') {

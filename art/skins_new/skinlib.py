@@ -163,7 +163,7 @@ def join(*gs):
         n = len(V); V += g[0]; F += [[i + n for i in f] for f in g[1]]
     return V, F
 
-def mirror(g): return [Vector((-v.x, v.y, v.z)) for v in g[0]], [list(reversed(f)) for f in g[1]]
+def mirror(g): return ([Vector((-v.x, v.y, v.z)) for v in g[0]], [list(reversed(f)) for f in g[1]], *g[2:])
 
 def pole(d, loc, up=(0, 0, 1)):
     """Matrix taking +Z to direction d at loc (for spikes sticking out of something)."""
@@ -187,9 +187,71 @@ def material(name, hexcol, item):
     m.diffuse_color = (*lin(hexcol), 1)
     return m
 
-def add(coll, objname, joint, mat, g):
+class Chains:
+    """Moving parts of an item (cloth, hair, flames, feathers): which vertices belong to which chain of
+    joints. The game moves them (src/render/flameRig.ts, where every setting is explained). Points and
+    directions are stored the game's way round: y up, z forward."""
+    def __init__(self): self.list = []
+    def chain(self, g, role, pts, i=0, side=0, on="", **k):
+        way = lambda p: [round(p[0], 4), round(p[2], 4), round(-p[1], 4)]
+        for n in ("out", "axis"):
+            if n in k: k[n] = way(k[n])
+        self.list.append({"role": role, "i": i, "side": side, "on": on, "pts": [way(p) for p in pts], **k})
+        return g[0], g[1], [len(self.list)] * len(g[0])
+    def same(self, g): return g[0], g[1], [len(self.list)] * len(g[0])
+    def soft(self, g, pts, **k): return self.chain(g, "soft", pts, **k)
+    def cloth(self, f, cols, joints, gs, ring=False, out=None, v0=0.0, **k):
+        """Geometry gs lying on the cloth f(u, v) (v 0 = where it's attached), hung on cols chains side by
+        side. ring: closed round (the last column is the first again). out: f(u) -> away from the body."""
+        first = len(self.list) + 1
+        for c in range(cols):
+            u = c / (cols - 1); extra = {"out": out(u)} if out else {}
+            self.chain(([], []), "soft", cloth=first, ring=ring, pts=[f(u, v0 + (1 - v0) * j / joints) for j in range(joints + 1)], i=0 if ring and c == cols - 1 else c, **extra, **k)
+        grid = [(a / 72, Vector(f(a / 72, b / 10))) for a in range(73) for b in range(11)]
+        def near(v): return min(grid, key=lambda q: (q[1] - v).length_squared)[0]
+        out_ = []
+        for V, F, *_ in gs:
+            ids = []
+            for v in V:
+                u = near(v)
+                ids.append(first + u * (cols - 1))
+            out_.append((V, F, ids))
+        return out_
+    def flip(self, g, first):
+        """The same on the right: g's chains (from number first on) again, mirrored."""
+        n = len(self.list); m = [c for c in self.list[first:n]]
+        for c in m:
+            r = {**c, "side": -c["side"], "pts": [[-p[0], p[1], p[2]] for p in c["pts"]]}
+            if "cloth" in c: r["cloth"] = c["cloth"] + n - first
+            if "out" in c: r["out"] = [-c["out"][0], *c["out"][1:]]
+            if "axis" in c: r["axis"] = [c["axis"][0], -c["axis"][1], -c["axis"][2]]
+            self.list.append(r)
+        return [(*mirror(x[:2]), [k + n - first for k in x[2]]) for x in g]
+
+def decal(f, u0, v0, radius, lift=0.02, seg=20, rings=4, spin=0.0):
+    """A flat shape laid on the sheet f, following its folds. radius(a) = how far out, a = angle."""
+    e = 0.01; du = (Vector(f(u0 + e, v0)) - Vector(f(u0 - e, v0))).length / (2 * e); dv = (Vector(f(u0, v0 + e)) - Vector(f(u0, v0 - e))).length / (2 * e)
+    def g(s, t):
+        a = TAU * s; r = radius(a) * (0.02 + 0.98 * t); u = u0 + r * math.sin(a + spin) / du; v = max(0.01, min(0.99, v0 - r * math.cos(a + spin) / dv))
+        p = Vector(f(u, v)); n = (Vector(f(u + e, v)) - Vector(f(u - e, v))).cross(Vector(f(u, v + e)) - Vector(f(u, v - e))).normalized()
+        return p + n * (lift if n.dot(Vector((p.x, p.y, 0))) > 0 else -lift)
+    return sheet(g, seg, rings, 0.012, True)
+def starry(R, k=0.5):
+    """radius() for a five-pointed star."""
+    def r(a):
+        s = PI / 5; t = abs((a + s) % (2 * s) - s); q = k * R
+        return R * q * math.sin(s) / (q * math.sin(s - t) + R * math.sin(t))
+    return r
+
+def jn(*gs):
+    """join, keeping chain numbers (0 = doesn't move)."""
+    V, F = join(*[g[:2] for g in gs])
+    return V, F, [k for g in gs for k in (g[2] if len(g) > 2 else [0] * len(g[0]))]
+
+def add(coll, objname, joint, mat, g, chains=None):
     me = bpy.data.meshes.new(objname)
     me.from_pydata([tuple(v) for v in g[0]], [], g[1]); me.validate()
+    if len(g) > 2: me.attributes.new("_LICK", "FLOAT", "POINT").data.foreach_set("value", [float(k) for k in g[2]])
     bm = bmesh.new(); bm.from_mesh(me)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -198,6 +260,7 @@ def add(coll, objname, joint, mat, g):
     for p in me.polygons: p.use_smooth = True
     me.materials.append(mat)
     ob = bpy.data.objects.new(objname, me); coll.objects.link(ob)
+    if chains: ob["chains"] = json.dumps(chains.list, separators=(",", ":"))
     arm = rig(); bone = arm.data.bones[joint]
     ob.parent = arm; ob.parent_type = "BONE"; ob.parent_bone = joint
     ob.matrix_parent_inverse = (arm.matrix_world @ bone.matrix_local @ Matrix.Translation((0, bone.length, 0))).inverted()
@@ -216,11 +279,11 @@ def build(slot, iid, shapes):
     coll = bpy.data.collections.new(name); root.children.link(coll)
     tris, obs = 0, []
     R = lambda s: s[:-2] + "_R" if s.endswith("_L") else s
-    for piece, joint, mat, hexcol, g in shapes:
+    for piece, joint, mat, hexcol, g, *chains in shapes:
         todo = [(piece, joint, mat, g)]
         if piece.endswith("_L"): todo.append((R(piece), R(joint), R(mat), mirror(g)))
         for p, j, m, gg in todo:
-            ob, n = add(coll, f"{slot}.{iid}.{p}", j, material(m, hexcol, iid), gg)
+            ob, n = add(coll, f"{slot}.{iid}.{p}", j, material(m, hexcol, iid), gg, *chains)
             obs.append(ob); tris += n
     size = export(slot, iid, obs)
     coll.hide_viewport = coll.hide_render = True
@@ -233,7 +296,8 @@ def export(slot, iid, obs):
     bpy.context.view_layer.objects.active = arm
     path = os.path.join(OUT, f"{slot}.{iid}.glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=False, export_animations=False,
-                              export_skins=False, export_morph=False, export_texcoords=False, export_normals=True, export_yup=True)
+                              export_skins=False, export_morph=False, export_texcoords=False, export_normals=True, export_yup=True,
+                              export_extras=True, export_attributes=True)
     arm.data.pose_position = "POSE"
     # Material names carry the item ("helmet|teapot") so they don't clash in Blender: strip it.
     b = open(path, "rb").read(); n = struct.unpack("<I", b[12:16])[0]

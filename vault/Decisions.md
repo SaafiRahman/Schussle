@@ -6,6 +6,15 @@ updated: 2026-12-13
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-13: More effect trails, free in the globes
+- **Decision:** Crystal and Storm (legendary), Bloom, Bubbles and Confetti (epic) join the globe pool (59 → 64). Blaze stays in the supporter pack.
+- **Why:** user, about Blaze: "that's an insane looking trail. We need more trails in the game like that, just for free."
+
+## 2026-12-13: Supporter pack = the Phoenix set
+- **Decision:** one payment of about $5: a flame by your name, the Blaze trail (real flames) and the Phoenix outfit (helmet, winged jacket, skis). Never in snow globes, never coins or speed. Look first, payments after the user approves it.
+- **Why:** user: "go ahead, make it flashy". Fire stands out most on white snow and nothing from the globes looks like it. The wings fold while skiing so they don't block the view, and open in the air.
+- **Status:** built, waiting for the user's verdict. Hidden in the real game (`SUPPORTER.live`).
+
 ## 2026-12-13: The overlay page is private
 - **Decision:** the page that makes the daily video is not part of the live site; it runs locally with `npm run video`.
 - **Options:** an unlisted page on the site; a password.
@@ -355,3 +364,8 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-13: Optional email sign-in instead of a transfer code
 - **Decision:** save progress with an email and a code (no password); Google maybe later. Playing stays account-free. 13+ only, asked neutrally. See [[Accounts]].
 - **Why:** a lost transfer code means lost progress, and the supporter pack has to survive a new phone. Google sign-in usually fails inside TikTok's browser, where most players will come from.
+
+## 2026-12-13: Streak rewards
+- **Decision:** a streak popup after the first run of the day, a flame with the number at the top of the screen, and rewards: day 3 a free globe, day 7 Yeti helmet, day 10 Yeti jacket, day 14 Aurora trail; plus a free globe every 7th day of any streak. The skins only come from streaks. Coins per day unchanged.
+- The listed gifts are once per player, the weekly globe once per week of each streak. **Why:** if day 3 paid again in every new streak, breaking a streak on purpose would earn more globes than keeping it.
+- First built with Aurora at day 30; the user found that too long, so the last one is at two weeks. **Why:** user: wants an actual popup, a place on the screen for the streak, and real rewards "like a skin or a globe by day 7".

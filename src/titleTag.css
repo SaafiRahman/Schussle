@@ -65,3 +65,12 @@
   .board-row .name .tt { display: flex; width: max-content; max-width: 100%; margin: 2px 0 1px 1px; font-size: 13px; }
   .board-row .name:has(.tt) small { display: none; }
   #profile-title .tt { font-size: 22px; } #nametag b { font-size: 23px; } #nametag .tt { font-size: 15px; } }
+
+/* The supporter's flame, next to a name. Sized by font-size. */
+.sup { display: inline-block; width: 1.3em; height: 1.3em; margin: 0 0.32em 0 0.28em; vertical-align: -0.24em; transform-origin: 50% 92%; animation: sup-lick 1.1s ease-in-out infinite alternate; }
+.sup svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 0.28em rgba(255, 106, 20, 0.65)); }
+.sup .a { fill: #ff5a14; stroke: #14213d; stroke-width: 1.6; stroke-linejoin: round; }
+.sup .b { fill: #ffd23a; transform-origin: 12px 21px; animation: sup-heart 0.7s ease-in-out infinite alternate; }
+@keyframes sup-lick { from { transform: rotate(-4deg) scale(0.97, 1.04); } to { transform: rotate(4deg) scale(1.04, 0.96); } }
+@keyframes sup-heart { from { transform: scale(0.9, 0.82); } to { transform: scale(1.05, 1.12); } }
+@media (prefers-reduced-motion: reduce) { .sup, .sup .b { animation: none; } }

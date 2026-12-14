@@ -43,3 +43,7 @@ export function titleTag(title: Title | string | null | undefined, locked = fals
   if (!t) return '';
   return `<mark class="tt ${t.rarity} t-${t.id}${locked ? ' locked' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${titleIcon(t)}"/></svg>${esc(t.name)}</mark>`;
 }
+
+/** The flame next to a supporter's name ('' for everyone else). */
+export const supporterMark = (on: boolean | undefined): string =>
+  on ? '<i class="sup" role="img" aria-label="Supporter" title="Supporter"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="a" d="M12.6 1c.9 4.3 7.4 7 7.4 13.6A7.9 7.9 0 0 1 12 22.8a7.9 7.9 0 0 1-8-8.2c0-3.4 2-5.6 3-8.6 1.6.9 2.5 2.2 2.8 3.9C11.500 7.700 12.800 5 12.600 1z"/><path class="b" d="M12.300 11c.5 2.300 3.500 3.500 3.500 6.500a3.800 3.800 0 0 1-7.600 0c0-1.800 1-2.700 1.500-4.200.9.5 1.300 1.100 1.500 1.900.7-1 1.300-2.300 1.100-4.200z"/></svg></i>' : '';

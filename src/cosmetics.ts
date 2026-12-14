@@ -1,11 +1,12 @@
 // Cosmetics: what the skier wears and how their trail looks. Looks only: nothing here ever reaches
 // the simulation. Everyone has the starter outfit; every other item only comes from cases (CASES in
 // config.ts; the server keeps the same pool and odds, see scripts/shop-sql.ts).
-import { COSMETICS, TRACKS } from './config.ts';
+import { COSMETICS, STREAK, SUPPORTER, TRACKS } from './config.ts';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 export type CategoryId = 'trail' | 'helmet' | 'goggles' | 'jacket' | 'pants' | 'skis' | 'poles' | 'mittens' | 'boots' | 'head';
-export interface Item { id: string; name: string; rarity: Rarity; colours?: boolean }
+/** supporter: only in the supporter pack; streak: only from a streak of this many days. Neither is in snow globes. */
+export interface Item { id: string; name: string; rarity: Rarity; colours?: boolean; supporter?: boolean; streak?: number }
 /** Special looks that only come from snow globes, for the trim of one item (render/finishes.ts); the
  * main colour stays yours. `trail`: the colours of the glints on a trail, in turn; `css`: its swatch; `glow`: the globe's light. */
 export type FinishId = 'gold' | 'chrome' | 'midnight' | 'frost' | 'neon';
@@ -18,9 +19,16 @@ export const FINISHES: Finish[] = [
   { id: 'neon', name: 'Neon', trail: [0xff1fa8, 0x12c9ff], glow: 0xff4fc0, css: 'linear-gradient(135deg, #ff1fa8 15%, #12e6ff 85%)' },
 ];
 export const finishOf = (id: FinishId | null | undefined): Finish | null => FINISHES.find((f) => f.id === id) ?? null;
+/** The supporter pack's items are only in the game once it's on sale (or with ?supporter while developing). */
+const PACK = SUPPORTER.live || (import.meta.env?.DEV === true && typeof location !== 'undefined' && new URLSearchParams(location.search).has('supporter'));
+const pack = (i: Item): Item[] => (PACK ? [{ ...i, supporter: true }] : []);
+/** An item you get for a streak (STREAK in config.ts). */
+const streakItem = (cat: CategoryId, i: Item): Item => ({ ...i, streak: STREAK.gifts.find((g) => g.item === `${cat}.${i.id}`)?.day });
+const isPack = (cat: CategoryId, item: string) => CATEGORIES.find((c) => c.id === cat)?.items.find((i) => i.id === item)?.supporter === true;
+const isStreak = (cat: CategoryId, item: string) => STREAK.gifts.some((g) => g.item === `${cat}.${item}`);
 /** True if an item can have finishes: everything from globes, except trails whose colours are fixed. */
 export const takesFinish = (cat: CategoryId, item: string): boolean =>
-  !isStarter(cat, item) && (cat !== 'trail' || CATEGORIES[0].items.find((i) => i.id === item)?.colours === true);
+  !isStarter(cat, item) && !isPack(cat, item) && !isStreak(cat, item) && (cat !== 'trail' || CATEGORIES[0].items.find((i) => i.id === item)?.colours === true);
 /** What a finish on an item is called in `owned` (e.g. helmet.viking:gold). */
 export const finishKey = (cat: CategoryId, item: string, finish: FinishId) => `${itemKey(cat, item)}:${finish}`;
 export interface Category { id: CategoryId; name: string; title: string; items: Item[]; colours: (number | null)[]; materials: string[] }
@@ -28,7 +36,7 @@ export interface Category { id: CategoryId; name: string; title: string; items: 
 const GEAR = [null, 0xe0600a, 0xe5484d, 0xffc21a, 0x18b25e, 0x1e8fff, 0x7b4fe0, 0xff6fb5, 0x14213d, 0xf2f4f8];
 const LENS = [null, 0xffa31a, 0x1e8fff, 0xe5484d, 0x18b25e, 0xb04fe0, 0x2b2f3d];
 const SKIN = [null, 0xf7d7bb, 0xeab48c, 0xc68642, 0x8d5524, 0x5a3825];
-const TRAIL = [0xe0600a, 0xe5484d, 0x1e8fff, 0x1fc6e8, 0x7b4fe0, 0xff6fb5, 0x18b25e, 0xffc21a];
+export const TRAIL = [0xe0600a, 0xe5484d, 0x1e8fff, 0x1fc6e8, 0x7b4fe0, 0xff6fb5, 0x18b25e, 0xffc21a];
 
 /** Categories in screen order. Item ids of gear match the part files (helmet.dome.glb …). `materials`
  * are the model's material names that the colour swatches paint. null colour = as modelled. */
@@ -48,7 +56,14 @@ export const CATEGORIES: Category[] = [
       { id: 'rainbow', name: 'Rainbow', rarity: 'epic' },
       { id: 'sunset', name: 'Sunset', rarity: 'epic' },
       { id: 'glitter', name: 'Glitter', rarity: 'epic', colours: true },
+      { id: 'bubbles', name: 'Bubbles', rarity: 'epic', colours: true },
+      { id: 'confetti', name: 'Confetti', rarity: 'epic' },
+      { id: 'bloom', name: 'Bloom', rarity: 'epic', colours: true },
       { id: 'frostbreath', name: 'Frostbreath', rarity: 'legendary', colours: true },
+      { id: 'crystal', name: 'Crystal', rarity: 'legendary', colours: true },
+      { id: 'storm', name: 'Storm', rarity: 'legendary', colours: true },
+      streakItem('trail', { id: 'aurora', name: 'Aurora', rarity: 'legendary' }),
+      ...pack({ id: 'blaze', name: 'Blaze', rarity: 'legendary', colours: true }),
     ],
   },
   {
@@ -65,6 +80,8 @@ export const CATEGORIES: Category[] = [
       { id: 'viking', name: 'Viking', rarity: 'epic' },
       { id: 'teapot', name: 'Teapot', rarity: 'epic' },
       { id: 'archmage', name: 'Archmage', rarity: 'legendary' },
+      streakItem('helmet', { id: 'yeti', name: 'Yeti', rarity: 'epic' }),
+      ...pack({ id: 'phoenix', name: 'Phoenix', rarity: 'legendary' }),
     ],
   },
   {
@@ -92,6 +109,8 @@ export const CATEGORIES: Category[] = [
       { id: 'hero', name: 'Hero', rarity: 'rare' },
       { id: 'captain', name: 'Captain', rarity: 'epic' },
       { id: 'archmage', name: 'Archmage', rarity: 'legendary' },
+      streakItem('jacket', { id: 'yeti', name: 'Yeti', rarity: 'legendary' }),
+      ...pack({ id: 'phoenix', name: 'Phoenix', rarity: 'legendary' }),
     ],
   },
   {
@@ -117,6 +136,7 @@ export const CATEGORIES: Category[] = [
       { id: 'sword', name: 'Sword', rarity: 'rare' },
       { id: 'galleon', name: 'Galleon', rarity: 'epic' },
       { id: 'starglide', name: 'Starglide', rarity: 'legendary' },
+      ...pack({ id: 'phoenix', name: 'Phoenix', rarity: 'legendary' }),
     ],
   },
   {
@@ -173,7 +193,11 @@ export function isOwned(cat: CategoryId, item: string, owned: ReadonlySet<string
 }
 export interface PoolItem { cat: Category; item: Item; key: string }
 /** Everything a case can give. */
-export const CASE_POOL: PoolItem[] = CATEGORIES.flatMap((c) => c.items.filter((i) => !isStarter(c.id, i.id)).map((i) => ({ cat: c, item: i, key: itemKey(c.id, i.id) })));
+export const CASE_POOL: PoolItem[] = CATEGORIES.flatMap((c) => c.items.filter((i) => !isStarter(c.id, i.id) && !i.supporter && !i.streak).map((i) => ({ cat: c, item: i, key: itemKey(c.id, i.id) })));
+/** Everything a streak can give. */
+export const STREAK_ITEMS: PoolItem[] = CATEGORIES.flatMap((c) => c.items.filter((i) => i.streak).map((i) => ({ cat: c, item: i, key: itemKey(c.id, i.id) })));
+/** Everything in the supporter pack (empty until it's on sale). */
+export const PACK_ITEMS: PoolItem[] = CATEGORIES.flatMap((c) => c.items.filter((i) => i.supporter).map((i) => ({ cat: c, item: i, key: itemKey(c.id, i.id) })));
 /** Your loadout with anything you don't own swapped for that category's default. */
 export function ownedOnly(l: Loadout, owned: ReadonlySet<string>): Loadout {
   const d = defaultLoadout();
@@ -252,15 +276,24 @@ const mix = (a: number[], b: number[], t: number, out: number[]) => {
 };
 
 
+/** The hot middle of a flame of this colour: yellow for warm fire, a pale version of the colour otherwise. */
+export function flameHeart(colour: number): number {
+  const [r, g, b] = rgb(colour);
+  if (r >= g && b < r * 0.5) return 0xffe04a;
+  const [x, y, z] = lighter([r, g, b], 0.72).map((v) => Math.round(v * 255));
+  return (x << 16) | (y << 8) | z;
+}
 const lighter = (c: number[], by: number) => c.map((v) => v + (1 - v) * by);
 /** Metres before a trail's pattern repeats. */
 const TRAIL_SPAN: Record<string, number> = {
   candy: COSMETICS.stripeLength * 2, pulse: COSMETICS.fadeLength, rainbow: COSMETICS.rainbowLength,
   duotone: COSMETICS.duotoneLength * 2, morse: COSMETICS.morse.reduce((a, b) => a + b, 0), wake: COSMETICS.wakeLength,
-  toonstep: COSMETICS.toonLength * 3, ombre: COSMETICS.ombreLength, sunset: COSMETICS.sunsetLength, frostbreath: COSMETICS.frostLength,
+  toonstep: COSMETICS.toonLength * 3, ombre: COSMETICS.ombreLength, sunset: COSMETICS.sunsetLength, frostbreath: COSMETICS.frostLength, blaze: COSMETICS.blazeLength, bubbles: 3, confetti: 4.8, bloom: 4, crystal: 3.2, storm: 4.4, aurora: 7,
 };
 /** The floating effect a trail has, if any (src/render/trailFx.ts). */
-export const trailEffect = (slot: Slot): 'glitter' | 'mist' | null => (slot.item === 'glitter' ? 'glitter' : slot.item === 'frostbreath' ? 'mist' : null);
+export const trailEffect = (slot: Slot): TrailEffect | null => EFFECTS[slot.item] ?? null;
+export type TrailEffect = 'glitter' | 'mist' | 'flame' | 'crystal' | 'storm' | 'bloom' | 'bubble' | 'confetti' | 'aurora';
+const EFFECTS: Record<string, TrailEffect> = { glitter: 'glitter', frostbreath: 'mist', blaze: 'flame', crystal: 'crystal', storm: 'storm', bloom: 'bloom', bubbles: 'bubble', confetti: 'confetti', aurora: 'aurora' };
 
 export function trailPaint(slot: Slot): Paint {
   const fin = finishOf(slot.finish);
@@ -328,8 +361,42 @@ export function trailPaint(slot: Slot): Paint {
     }
     case 'sunset':
       return loop([rgb(0xff8a1f), rgb(0xff4f7b), rgb(0x8a4fe0)].map(ink));
+    case 'aurora':
+      return loop([rgb(0x12c97f), rgb(0x1fa6e8), rgb(0x8b3dff), rgb(0x1fa6e8)].map(ink));
     case 'frostbreath':
       return loop([ink(lighter(full, 0.6)), tinted, deep, tinted]);
+    case 'crystal': { // splinters: hard edges from near white to deep
+      const steps = [ink(lighter(full, 0.75)), tinted, ink(lighter(full, 0.4)), deep, ink(lighter(full, 0.6))];
+      const cuts = [0.16, 0.38, 0.58, 0.72, 1];
+      return (d, out) => flat(steps[cuts.findIndex((c) => at(d) < c)] ?? tinted, out);
+    }
+    case 'storm': { // dark cloud with short flashes
+      const dark = deep.map((v) => v * 0.8), flash = ink(lighter(full, 0.82));
+      return (d, out) => {
+        const t = at(d);
+        flat((t > 0.2 && t < 0.25) || (t > 0.29 && t < 0.32) || (t > 0.74 && t < 0.8) ? flash : t < 0.55 ? dark : tinted, out);
+      };
+    }
+    case 'bloom': { // a green vine with dabs of your colour
+      const vine = ink(rgb(0x3fae5a));
+      return (d, out) => flat((at(d) * 4) % 1 < 0.42 ? tinted : vine, out);
+    }
+    case 'bubbles': { // soft water ripples
+      const light = ink(lighter(full, 0.6));
+      return (d, out) => mix(light, tinted, 0.5 - 0.5 * Math.cos(at(d) * Math.PI * 2), out);
+    }
+    case 'confetti': { // a paper streamer in every colour
+      const all = [0xe5484d, 0xffc21a, 0x18b25e, 0x1e8fff, 0x7b4fe0, 0xff6fb5].map((c) => ink(rgb(c)));
+      return (d, out) => flat(all[Math.floor(at(d) * all.length) % all.length], out);
+    }
+    case 'blaze': {
+      // Burning: its hot heart licking into your colour, into deep embers, unevenly.
+      const hot = ink(rgb(flameHeart(slot.colour ?? TRAIL[0])).map((v) => v * 0.94));
+      return (d, out) => {
+        const w = 0.5 + 0.3 * Math.sin(at(d) * Math.PI * 2) + 0.2 * Math.sin(at(d) * Math.PI * 10);
+        flat(w > 0.72 ? hot : w > 0.34 ? tinted : deep, out);
+      };
+    }
     case 'pulse':
       return (d, out) => mix(plain, tinted, 0.5 - 0.5 * Math.cos(at(d) * Math.PI * 2), out);
     case 'rainbow':

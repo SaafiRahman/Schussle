@@ -3,8 +3,9 @@
 // across it. Its own canvas/renderer, made for the first prize; only draws while visible. Render-only.
 import * as THREE from 'three';
 import { PRIZE_VIEW } from '../config.ts';
-import { trailEffect, trailPaint, trailSpan, type FinishId, type PoolItem, type Slot } from '../cosmetics.ts';
+import { trailEffect, trailPaint, trailSpan, TRAIL, type FinishId, type PoolItem, type Slot } from '../cosmetics.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
+import { CONFETTI, effectColours, TRAIL_SHAPES, type Pt } from '../trailShapes.ts';
 import { buildPart, PART_LEAN, partTilt, partTurn } from './thumbs.ts';
 
 interface Model {
@@ -154,7 +155,7 @@ export class Prize3D {
 function fit(g: THREE.Group): THREE.Group {
   const box = new THREE.Box3();
   g.updateMatrixWorld(true);
-  g.traverse((o) => (o as THREE.Mesh).isMesh && box.expandByObject(o, true));
+  g.traverse((o) => (o as THREE.Mesh).isMesh && !(o instanceof THREE.InstancedMesh) && box.expandByObject(o, true));
   const centre = box.getCenter(new THREE.Vector3());
   // The farthest point from the middle (tighter than the box's corners, so round things fill the space too).
   let r = 0;
@@ -162,7 +163,7 @@ function fit(g: THREE.Group): THREE.Group {
   const meshes: THREE.Mesh[] = [];
   g.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
+    if (!m.isMesh || o instanceof THREE.InstancedMesh) return; // a trail's floating bits don't count
     meshes.push(m);
     const pos = m.geometry.getAttribute('position');
     for (let i = 0; i < pos.count; i++) r = Math.max(r, v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).distanceTo(centre));
@@ -241,7 +242,43 @@ function slope(slot: Slot): Model {
   // The floating effects: glints that twinkle over Glitter, drifting puffs over Frostbreath.
   const fx = trailEffect(slot);
   let tick: Model['tick'];
-  if (fx) {
+  if (fx && fx !== 'glitter' && fx !== 'mist') {
+    // The same shapes as in the race, cut thick, popping up and bobbing along the ribbon.
+    const shape = TRAIL_SHAPES[fx], [outer, inner] = effectColours(fx, slot.colour ?? TRAIL[0]);
+    const solid = (pts: Pt[], depth: number, hole?: Pt[]) => {
+      const s = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+      if (hole) s.holes.push(new THREE.Path(hole.map(([x, y]) => new THREE.Vector2(x, y))));
+      return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
+    };
+    const n = fx === 'confetti' ? 26 : 15;
+    const parts = [[solid(shape.outer, 0.3, shape.hole), outer], [solid(shape.inner, 0.42), inner]] as const;
+    const meshes = parts.map(([geo, colour]) => {
+      const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: fx === 'confetti' ? 0xffffff : colour }), n);
+      m.userData = { own: true, plain: true };
+      m.frustumCulled = false;
+      return m;
+    });
+    if (fx === 'confetti') meshes.pop(); // one colour each
+    const r = (i: number, k: number) => ((Math.sin((i + 1) * k) * 43758.5453) % 1 + 1) % 1; // scattered, the same every time
+    if (fx === 'confetti') for (let i = 0; i < n; i++) meshes[0].setColorAt(i, new THREE.Color(CONFETTI[i % CONFETTI.length]));
+    const at = new THREE.Object3D();
+    tick = (t) => {
+      for (let i = 0; i < n; i++) {
+        const [x, z] = path((i + 0.5) / n);
+        const w = Math.sin(t * (fx === 'storm' ? 19 : 2.6) + i * 2.1);
+        const size = (shape.stands ? 0.055 : fx === 'confetti' ? 0.035 : 0.06) * (0.75 + r(i, 91.3) * 0.5);
+        const px = x + (r(i, 12.9) - 0.5) * 0.24, pz = z * 0.93;
+        at.position.set(px, height(px, pz) + (shape.stands ? 0 : fx === 'bloom' ? size : 0.08 + r(i, 78.2) * 0.2 + w * 0.02), pz);
+        at.rotation.set(fx === 'confetti' ? t * 2 + i : 0, r(i, 37.7) * 0.8 - 0.4, (r(i, 55.1) - 0.5) * 0.6 + (fx === 'flame' ? w * 0.15 : fx === 'confetti' ? i : 0));
+        at.scale.set(size, size * (fx === 'storm' ? (w > -0.2 ? 1 : 0.01) : shape.stands ? 0.85 + 0.15 * w : 1), size);
+        at.updateMatrix();
+        for (const m of meshes) m.setMatrixAt(i, at.matrix);
+      }
+      for (const m of meshes) m.instanceMatrix.needsUpdate = true;
+    };
+    tick(0);
+    g.add(...meshes);
+  } else if (fx) {
     const mist = fx === 'mist';
     const n = mist ? 14 : 34;
     const bits = Array.from({ length: n }, (_, i) => {

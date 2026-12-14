@@ -74,6 +74,7 @@
       <div id="blur"></div>
       <!-- Top right on the menu and finish screens: coins, and your name (menu only) -->
       <div id="corner">
+        <button id="streak-pill" class="pill" type="button" hidden></button>
         <span id="coins" class="pill coin-pill" title="Coins" hidden><i class="coin" aria-hidden="true"></i><b id="coins-n">0</b></span>
         <button id="menu-name" class="profile-chip glass" type="button" title="Your profile (P)" hidden></button>
       </div>
@@ -97,7 +98,6 @@
           <div class="dock-stats">
             <div class="stat"><span>Your best</span><b id="menu-best">–</b></div>
             <div class="stat" id="menu-rank-stat" hidden><span>Today</span><b id="menu-rank"></b></div>
-            <div class="stat" id="menu-streak-stat" hidden><span>Streak</span><b id="menu-streak"></b></div>
           </div>
           <button id="menu-cta" class="cta" type="button"><span>SCHUSS</span><kbd class="keys">Space</kbd></button>
           <div class="dock-actions">
@@ -186,6 +186,9 @@
 
       <!-- Sign-in with an email (src/account.ts fills it in) -->
       <div id="account" role="dialog" aria-modal="true" aria-labelledby="account-title" hidden><form class="card"></form></div>
+
+      <!-- Your streak and its rewards (src/streak.ts fills it in) -->
+      <div id="streak" role="dialog" aria-modal="true" aria-labelledby="streak-title" hidden><div class="card"></div></div>
 
       <!-- Opened from a shared link (/?race=Name): race that skier's ghost -->
       <div id="challenge" role="dialog" aria-modal="true" aria-labelledby="challenge-title" hidden>

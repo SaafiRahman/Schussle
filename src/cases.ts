@@ -4,6 +4,7 @@
 // prize's colour for epics and up) and bursts to show what you got. Duplicates turn back into coins.
 import { CASES } from './config.ts';
 import { CASE_POOL, FINISHES, finishKey, finishOf, trailCss, type Finish, type FinishId, type CategoryId, type PoolItem, type Rarity } from './cosmetics.ts';
+import { trailPic } from './trailShapes.ts';
 import { partThumb } from './render/thumbs.ts';
 import { COIN } from './coins.ts';
 import type { Shop } from './shop.ts';
@@ -50,7 +51,7 @@ export interface CasesUI {
 /** A tile picture: the gear model, or a strip for trails. */
 function tile(p: PoolItem, big = false): string {
   const pic = p.cat.id === 'trail'
-    ? `<div class="trail-bar" style="background:${trailCss({ item: p.item.id, colour: p.item.colours ? p.cat.colours[1] ?? p.cat.colours[0] : null })}"></div>`
+    ? trailPic({ item: p.item.id, colour: p.item.colours ? p.cat.colours[1] ?? p.cat.colours[0] : null })
     : `<img alt="" data-thumb="${p.key}" />`;
   return `<div class="case-tile ${p.item.rarity}${big ? ' big' : ''}"><div class="pic">${pic}</div><b>${esc(p.item.name)}</b><span>${esc(p.cat.name)}</span></div>`;
 }

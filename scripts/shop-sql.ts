@@ -2,10 +2,11 @@
 // odds, refunds, price and pity (CASES in config.ts), so the server rolls what the game shows. Run
 // after adding items or changing CASES (npm run shop:sql), then paste the file into Supabase.
 import { writeFileSync } from 'node:fs';
-import { CASES } from '../src/config.ts';
-import { CASE_POOL, FINISHES, takesFinish } from '../src/cosmetics.ts';
+import { CASES, STREAK } from '../src/config.ts';
+import { CASE_POOL, FINISHES, STREAK_ITEMS, takesFinish } from '../src/cosmetics.ts';
 import { TITLES } from '../src/titles.ts';
 
+for (const g of STREAK.gifts) if (g.item && !STREAK_ITEMS.some((i) => i.key === g.item)) throw new Error(`STREAK: no item ${g.item}`);
 const items = CASE_POOL.map((p) => `  ('${p.key}', '${p.item.rarity}', ${takesFinish(p.cat.id, p.item.id)})`);
 const odds = Object.entries(CASES.odds).map(([r, w]) => `  ('${r}', ${w}, ${CASES.refund[r as keyof typeof CASES.refund]})`);
 writeFileSync('supabase/shop.sql', `-- Cases: pool, odds, price. Made by npm run shop:sql; pushed by npm run db (or paste into Supabase → SQL Editor).
@@ -24,6 +25,13 @@ create or replace function public.finish_chance() returns double precision langu
 create or replace function public.case_price() returns int language sql immutable as $$ select ${CASES.price} $$;
 create or replace function public.case_pity() returns int language sql immutable as $$ select ${CASES.pity} $$;
 revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;
+-- Streak rewards (STREAK in src/config.ts).
+delete from public.streak_gifts where day not in (${STREAK.gifts.map((g) => g.day).join(', ')});
+insert into public.streak_gifts (day, item, globes) values
+${STREAK.gifts.map((g) => `  (${g.day}, ${g.item ? `'${g.item}'` : 'null'}, ${g.globes})`).join(',\n')}
+on conflict (day) do update set item = excluded.item, globes = excluded.globes;
+create or replace function public.streak_globe_every() returns int language sql immutable as $$ select ${STREAK.globeEvery} $$;
+revoke execute on function public.streak_globe_every() from public, anon, authenticated;
 -- Titles (src/titles.ts). A removed title disappears from anyone showing it.
 delete from public.titles where id not in (${TITLES.map((t) => `'${t.id}'`).join(', ')});
 update public.profiles set title = null where title is not null and title not in (${TITLES.map((t) => `'${t.id}'`).join(', ')});

@@ -5,7 +5,7 @@
 import { saveBest, type Best } from './best.ts';
 import { NAME_ERRORS, nameProblem, tidyName } from './net/names.ts';
 import * as online from './net/online.ts';
-import { titleTag } from './titleTag.ts';
+import { supporterMark, titleTag } from './titleTag.ts';
 import { decodeRLE } from './sim/replay.ts';
 import type { Track } from './track/types.ts';
 import { mountainName } from './track/names.ts';
@@ -193,8 +193,8 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     el.total.textContent = String(total);
     closesText();
     const first = board.rows[0]?.time;
-    const row = (r: { rank: number; name: string; title?: string | null; time: number; me: boolean }) =>
-      `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name">${esc(r.name)}${titleTag(r.title)}${r.me ? '<small>YOU</small>' : ''}</span>` +
+    const row = (r: { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean }) =>
+      `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name">${esc(r.name)}${supporterMark(r.supporter)}${titleTag(r.title)}${r.me ? '<small>YOU</small>' : ''}</span>` +
       `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}</span>${here !== track ? '' : r.me ? '<span class="race"></span>' : '<button type="button" class="race"></button>'}<button type="button" class="watch" title="Watch this run" aria-label="Watch ${r.me ? 'your' : `${esc(r.name)}'s`} run">${PLAY}</button></li>`;
     let html = board.rows.map(row).join('');
     const me = board.me;

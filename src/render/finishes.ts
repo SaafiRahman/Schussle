@@ -28,7 +28,20 @@ const METAL = /* glsl */ `
   }
   c = mix(c, uC[0], min(1.0, sweep(p, 3.2, 0.045)));
   c *= 0.45 + 0.6 * light;`;
-const LOOKS: Record<FinishId, string> = {
+// Flames that run up, out and back along the part. Lit from inside, so they glow on night days.
+const FIRE = /* glsl */ `
+  float along = p.y + abs(p.x) * 1.1 - p.z * 0.7;
+  float w = sin(along * 13.0 - uTime * 7.0 + sin(p.x * 17.0 + p.z * 11.0 + uTime * 2.2) * 1.2);
+  c = w > 0.86 ? uC[0] : w > -0.62 ? uC[1] : uC[2];
+  c = mix(c, uC[3], step(0.74, rim));
+  c *= n.y < -0.35 ? 0.86 : 1.0;`;
+/** Looks a material can have: a globe's finish, or the Phoenix set's own fire. */
+export type LookId = FinishId | 'fire' | 'core';
+/** Materials that always burn, by the end of their name. */
+export const burning = (name: string): LookId | null => (name.endsWith('_phoenix_fire') ? 'fire' : name.endsWith('_phoenix_core') ? 'core' : null);
+const LOOKS: Record<LookId, string> = {
+  fire: FIRE,
+  core: FIRE,
   gold: METAL,
   chrome: METAL,
   // Night sky: deep blue to violet, with stars that twinkle.
@@ -65,19 +78,15 @@ const LOOKS: Record<FinishId, string> = {
 };
 
 // Secondary materials that stay as they are: parts too big or too plain to count as trim.
-const NOT_TRIM = new Set(['goggles_strap']);
+const NOT_TRIM = new Set(['goggles_strap', 'jacket_bell_shirt', 'helmet_teapot_steam', 'helmet_viking_fur', 'helmet_viking_plait']);
 /** Is this material the trim of its item (what a finish goes on)? `main`: the category's colour materials. */
 export const isTrim = (name: string, main: string[]): boolean => !main.includes(name) && !NOT_TRIM.has(name);
 
 // Items that are all one colour have no trim of their own: a finish paints a band on them instead.
-// By the start of the piece's name (no dots): below = everything under this height, ends = everything
-// farther than this from the middle of a ski (both in metres, in the piece's own space).
-const BANDS: [string, { below?: number; ends?: number }][] = [
+// By the start of the piece's name (no dots): below = everything under this height (metres, in the piece's
+// own space).
+const BANDS: [string, { below: number }][] = [
   ['jacketquiltsleeve_lower', { below: 0.9 }], ['jacketquiltjacket_body_collar', { below: 9 }], ['jacketquiltjacket_body', { below: 0.87 }],
-  ['jacketarrowsleeve_lower', { below: -0.085 }], ['jacketarrowjacket_body', { below: -0.2 }],
-  ['jacketbellsleeve_lower', { below: -0.085 }], ['jacketbelljacket_body', { below: -0.27 }],
-  ['pantsbaggyshin', { below: -0.1 }],
-  ['skistwin', { ends: 0.5 }], ['skispowder', { ends: 0.45 }],
 ];
 /** Note on a part mesh where its painted band goes (does nothing for items with real trim). */
 export function markBand(m: THREE.Mesh): void {
@@ -85,7 +94,7 @@ export function markBand(m: THREE.Mesh): void {
   if (!b || m.geometry.hasAttribute('band')) return;
   const n = m.geometry.getAttribute('position').count;
   const data = new Float32Array(n * 2);
-  for (let i = 0; i < n; i++) data.set(b.ends !== undefined ? [b.ends, 2] : [b.below!, 1], i * 2);
+  for (let i = 0; i < n; i++) data.set([b.below, 1], i * 2);
   m.geometry.setAttribute('band', new THREE.BufferAttribute(data, 2));
 }
 
@@ -93,7 +102,7 @@ export interface FinishTint { colour: THREE.Color; amount: { value: number } }
 
 /** Give a toon material a finish, or take it off (null). band: only on the part's painted band
  * (markBand), the rest keeps the material's colour. Cheap when nothing changes. */
-export function setFinish(mat: THREE.MeshToonMaterial, finish: FinishId | null, band = false, ghost?: FinishTint): void {
+export function setFinish(mat: THREE.MeshToonMaterial, finish: LookId | null, band = false, ghost?: FinishTint): void {
   const key = finish ? `finish-${finish}${band ? '-band' : ''}` : '';
   if ((mat.userData.finish ?? '') === key) return;
   mat.userData.finish = key;
@@ -122,7 +131,7 @@ export function setFinish(mat: THREE.MeshToonMaterial, finish: FinishId | null, 
   float light = clamp(max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) / max(0.004, max(diffuse.r, max(diffuse.g, diffuse.b))), 0.0, 1.0);
   vec3 c;
   ${LOOKS[finish]}
-  float on = ${band ? 'vBand.y > 1.5 ? step(vBand.x, abs(p.z)) : vBand.y > 0.5 ? step(p.y, vBand.x) * step(vDown, 0.6) : /* not the underside */ 0.0' : '1.0'};
+  float on = ${band ? 'vBand.y > 0.5 ? step(p.y, vBand.x) * step(vDown, 0.6) : /* not the underside */ 0.0' : '1.0'};
   outgoingLight = mix(outgoingLight, mix(c, uGhost, uGhostAmt), on);
 }
 #include <opaque_fragment>`);

@@ -519,23 +519,108 @@ export const COSMETICS = {
   ombreLength: 16, // metres for one light-to-dark-and-back cycle of the Ombre trail
   sunsetLength: 15, // metres for one orange-pink-violet cycle of the Sunset trail
   finishGlint: [4, 0.9], // a trail with a finish (Gold, Chrome …): metres from one glint to the next, length of a glint
+  blazeLength: 5, // metres before the Blaze trail's flicker pattern repeats
   frostLength: 12, // metres for one icy-light-to-deep cycle of the Frostbreath trail
 };
 
-/** The Glitter and Frostbreath trail effects (looks only). */
+/** Streak rewards: what finishing a run N days in a row gives (the server pays, scripts/shop-sql.ts sends it
+ * this list). Each gift is given once per player; on top, every `globeEvery`th day of any streak is a free
+ * globe. Skins here are never in snow globes. */
+export interface StreakGift { day: number; item?: string; globes: number }
+export const STREAK: { gifts: StreakGift[]; globeEvery: number } = {
+  gifts: [
+    { day: 3, globes: 1 },
+    { day: 7, item: 'helmet.yeti', globes: 0 },
+    { day: 10, item: 'jacket.yeti', globes: 0 },
+    { day: 14, item: 'trail.aurora', globes: 0 },
+  ],
+  globeEvery: 7,
+};
+
+/** The streak popup, in milliseconds. */
+export const STREAK_FX = {
+  after: 1300, // after the result (the coins fly first)
+  tickAt: 450, // the number goes up
+  giftAt: 1150, // the rewards pop in
+  grace: 600, // keys and taps don't close it yet (you may still be steering)
+};
+
+/** The supporter pack (looks only, never coins, globes or speed). live: show it in the game. While it's
+ * false, add ?supporter to the address of the local version to see and wear it. */
+export const SUPPORTER = { live: false };
+
+/**
+ * The Phoenix jacket's wings (src/render/flameRig.ts). A pose, in degrees: up / fore = where the upper
+ * arm / forearm points (0 = straight out, 90 = up), fan 0 … 1 = feathers spread … closed, dir = where
+ * closed feathers point (−90 = down your back), spread = how far apart closed feathers stay,
+ * back = swept back, lift = held off your back.
+ */
+export const WINGS = {
+  stand: { up: 56, fore: 6, fan: 0.3, dir: -62, spread: 8, back: 22, lift: 0 },
+  ski: { up: 46, fore: -38, fan: 0.72, dir: -74, spread: 6, back: 34, lift: 8 },
+  tuck: { up: -58, fore: -86, fan: 1, dir: -91, spread: 1.2, back: 4, lift: 7 }, // slicked back along you
+  brake: { up: 58, fore: 24, fan: 0, dir: -70, spread: 8, back: -4, lift: -8 }, // thrown open as air brakes
+  air: { up: 30, fore: 14, fan: 0, dir: -70, spread: 8, back: 8, lift: 4 }, // the middle of a stroke
+  crash: { up: -8, fore: -24, fan: 0.15, dir: -70, spread: 9, back: 12, lift: 0 },
+  flapUp: 40, // how far a stroke goes each way
+  flapRate: 2.3, // strokes per second in the air
+  landFlare: 0.45, // seconds they stay thrown open after a landing
+  turnOpen: 14, // how much the outside wing opens in a turn
+  snap: 17, // how quickly they change pose (higher = snappier)
+  drag: 0.045, // how much the feathers bend against a stroke
+  shiver: 2.6, // how much the feathers shiver in the wind
+  maxSparks: 90, // sparks off the wing tips: most at once, and how many a second …
+  sparksAir: 55,
+  sparksTuck: 34,
+  sparksStanding: 3,
+};
+
+/** Capes, coat tails, hair, plumes and other loose things on the skier (src/render/flameRig.ts). How stiff
+ * or heavy each one is is set where it's modelled (art/skins_new/build_skins.py). */
+export const CLOTH = {
+  gravity: 11, // m/s²
+  wind: 0.75, // how hard the wind of your own speed pulls (m/s² per m/s)
+  tuckWind: 1.7, // … times this in a tuck: everything streams out straight behind
+  topWind: 20, // m/s: faster than this pulls no harder
+  ripple: 0.3, // how much it flutters in that wind
+  breeze: 4, // m/s of wind when you stand still
+  weave: 4, // how strongly a piece of cloth holds together (passes)
+  inertia: 0.55, // how much it's thrown about when you take off, land, turn or stop
+};
+
+/** The trail effects (looks only): what appears in the air and on the snow right behind you. */
 export const TRAIL_FX = {
-  maxBits: 160, // most sparkles or flakes alive at once
-  length: 11, // metres behind the skier where the effect has faded out
-  life: 0.8, // seconds a sparkle or flake lives
-  spread: 0.32, // metres each side of the trail's centre they appear in
-  sparklesPerMetre: 4,
-  sparkleSize: 0.07, // radius (m) of a sparkle, tip to centre
-  flakesPerMetre: 2.5,
-  flakeSize: 0.07, // radius (m) of a flake
+  maxBits: 280, // most shapes alive at once
+  // perMetre: how many appear per metre skied, life: seconds, size: radius or half-width (m; upright ones
+  // are three times as tall), length: metres behind the skier where it has faded out
+  kinds: {
+    glitter: { perMetre: 4, life: 0.8, size: 0.07, length: 11 },
+    mist: { perMetre: 2.5, life: 0.8, size: 0.07, length: 11 },
+    flame: { perMetre: 7, life: 0.5, size: 0.17, length: 11 },
+    crystal: { perMetre: 3.2, life: 1.1, size: 0.155, length: 16 },
+    storm: { perMetre: 0, life: 0.17, size: 0.27, length: 14 }, // strikes by time: stormRate
+    bloom: { perMetre: 2.6, life: 1.6, size: 0.17, length: 16 },
+    bubble: { perMetre: 4.5, life: 1.1, size: 0.13, length: 14 },
+    confetti: { perMetre: 8, life: 1.1, size: 0.075, length: 14 },
+    aurora: { perMetre: 1.6, life: 1.1, size: 0.06, length: 20 }, // the stars in it
+  },
+  spread: 0.32, // metres each side of the trail's centre that loose things appear in
   mistColour: 0xcff6ff,
   mistTint: 0.55, // how much of your trail colour is in the mist (0 … 1)
   mistOpacity: 0.8, // at its thickest
   mistWidth: 1.0, // metres
   mistHeight: 0.2, // metres above the snow
-  mistPoints: 32, // points along the mist (more = smoother curves)
+  mistPoints: 32, // points along the trail behind you (more = smoother curves)
+  auroraHeight: 1.25, // metres the curtains stand above the snow
+  auroraLean: 0.75, // metres they fan outwards at the top, so you see them from behind
+  auroraOpacity: 1,
+  auroraColours: [0x00e08a, 0x0a9dff, 0x9b2bff], // from the snow up
+  flameRise: 0.35, // m/s a flame climbs
+  emberShare: 0.28, // how many flames are sparks that fly up instead
+  emberRise: 1.5, // m/s
+  emberLife: 0.75, // seconds
+  stormRate: 110, // lightning strikes per second along the trail
+  bubbleRise: 0.75, // m/s
+  confettiUp: 3.4, // m/s the paper is thrown up
+  confettiFall: 6.5, // m/s² it falls back with
 };

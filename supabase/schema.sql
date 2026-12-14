@@ -139,6 +139,22 @@ create table if not exists public.owned_finishes (
   primary key (user_id, item, finish)
 );
 
+-- Streak rewards (STREAK in src/config.ts, filled by supabase/shop.sql): given once per player.
+create table if not exists public.streak_gifts (
+  day int primary key,
+  item text,                        -- a skin that only comes from streaks, or null
+  globes int not null default 0     -- free snow globes
+);
+-- What was given. Gifts from the list: start = -infinity, so once ever. The weekly globe: start = the
+-- streak's first day, so once per streak and week.
+create table if not exists public.streak_log (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  start date not null,
+  day int not null,
+  given_at timestamptz not null default now(),
+  primary key (user_id, start, day)
+);
+
 -- No direct access from the browser; only through the functions below.
 alter table public.profiles enable row level security;
 alter table public.runs enable row level security;
@@ -153,7 +169,9 @@ alter table public.finishes enable row level security;
 alter table public.titles enable row level security;
 alter table public.run_stats enable row level security;
 alter table public.quests enable row level security;
-revoke all on public.quests, public.profiles, public.runs, public.coin_log, public.day_medals, public.case_items, public.case_odds,
+alter table public.streak_gifts enable row level security;
+alter table public.streak_log enable row level security;
+revoke all on public.streak_gifts, public.streak_log, public.quests, public.profiles, public.runs, public.coin_log, public.day_medals, public.case_items, public.case_odds,
   public.case_log, public.owned_items, public.owned_finishes, public.finishes, public.titles, public.run_stats from anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
@@ -366,6 +384,48 @@ begin
 end
 $$;
 
+-- Every how many days of a streak a globe is given. supabase/shop.sql replaces it with the number in config.ts.
+create or replace function public.streak_globe_every() returns int language sql immutable as $$ select 7 $$;
+
+-- Your streak (as my_streak), after giving every streak reward you've reached and not had yet. Looks
+-- at all your streaks, so one that was reached on a day you didn't open the game again still counts.
+-- Adds gifts: [{day, item, new, globes}], had: [days of the list you've been given], free: globes waiting.
+create or replace function public.claim_streak() returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  gifts jsonb := '[]';
+  r record;
+  fresh boolean;
+begin
+  if uid is null then return null; end if;
+  perform 1 from profiles where id = uid for update; -- one at a time per player
+  if not found then return null; end if;
+  for r in
+    with d as (select distinct runs.day from runs where user_id = uid),
+    i as (select d.day, d.day - (row_number() over (order by d.day))::int as grp from d),
+    s as (select min(i.day) as start, count(*)::int as len from i group by grp)
+    select '-infinity'::date as start, g.day as goal, g.item, g.globes from streak_gifts g where g.day <= (select max(len) from s)
+    union all
+    select s.start, w.goal, null, 1 from s cross join lateral generate_series(streak_globe_every(), s.len, streak_globe_every()) as w(goal)
+    order by goal, start
+  loop
+    insert into streak_log (user_id, start, day) values (uid, r.start, r.goal) on conflict do nothing;
+    continue when not found;
+    fresh := false;
+    if r.item is not null then
+      insert into owned_items (user_id, item, how) values (uid, r.item, 'streak') on conflict do nothing;
+      fresh := found;
+    end if;
+    update profiles set free_globes = free_globes + r.globes where id = uid;
+    gifts := gifts || jsonb_build_object('day', r.goal, 'item', r.item, 'new', fresh, 'globes', r.globes);
+  end loop;
+  return (my_streak()::jsonb || jsonb_build_object('gifts', gifts,
+    'had', (select coalesce(jsonb_agg(l.day order by l.day), '[]'::jsonb) from streak_log l where l.user_id = uid and l.start = '-infinity'),
+    'free', (select free_globes from profiles where id = uid)))::json;
+end
+$$;
+
 -- Your coins.
 create or replace function public.my_coins() returns int
 language sql stable security definer set search_path = public as $$
@@ -439,7 +499,7 @@ begin
   if abs(p_ticks / 60.0 - p_time) > 1 then raise exception 'bad run'; end if;
   if jsonb_typeof(p_inputs) <> 'array' or jsonb_array_length(p_inputs) > 20000 then raise exception 'bad run'; end if;
   if p_loadout is not null and (jsonb_typeof(p_loadout) <> 'object' or length(p_loadout::text) > 2000) then p_loadout := null; end if;
-  -- Case items and finishes you don't own are dropped from the outfit (your ghost shows the default there).
+  -- Case items, streak items and finishes you don't own are dropped from the outfit (your ghost shows the default there).
   if p_loadout is not null then
     select coalesce(jsonb_object_agg(e.k, case
       when jsonb_typeof(e.v) = 'object' and not exists (select 1 from owned_finishes f
@@ -447,7 +507,8 @@ begin
       else e.v end), '{}'::jsonb) into p_loadout
     from jsonb_each(p_loadout) as e(k, v)
     where jsonb_typeof(e.v) <> 'object'
-      or not exists (select 1 from case_items s where s.item = e.k || '.' || (e.v->>'item'))
+      or not (exists (select 1 from case_items s where s.item = e.k || '.' || (e.v->>'item'))
+        or exists (select 1 from streak_gifts g where g.item = e.k || '.' || (e.v->>'item')))
       or exists (select 1 from owned_items o where o.user_id = uid and o.item = e.k || '.' || (e.v->>'item'));
   end if;
 
@@ -877,8 +938,9 @@ revoke execute on function public.my_name(), public.set_name(text), public.submi
   public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) from public, anon;
 grant execute on function public.my_name(), public.set_name(text), public.submit_run(date, text, double precision, int, jsonb, jsonb, jsonb),
   public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) to authenticated;
-revoke execute on function public.my_coins(), public.my_streak(), public.settle_rewards() from public, anon;
-grant execute on function public.my_coins(), public.my_streak(), public.settle_rewards() to authenticated;
+revoke execute on function public.streak_globe_every() from public, anon, authenticated;
+revoke execute on function public.my_coins(), public.my_streak(), public.claim_streak(), public.settle_rewards() from public, anon;
+grant execute on function public.my_coins(), public.my_streak(), public.claim_streak(), public.settle_rewards() to authenticated;
 revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;
 revoke execute on function public.open_case(), public.my_shop(), public.claim_bunny() from public, anon;
 grant execute on function public.open_case(), public.my_shop(), public.claim_bunny() to authenticated;

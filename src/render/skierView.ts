@@ -8,9 +8,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CRASH, CRASH_LOOK, GHOST, SIM, SKIER_POSE, VISUAL } from '../config.ts';
 import type { SkierState } from '../sim/skier.ts';
 import { animNow } from './clock.ts';
+import { FlameRigs } from './flameRig.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
-import { isTrim, markBand, setFinish, type FinishTint } from './finishes.ts';
-import { GEAR_CATEGORIES, takesFinish, type FinishId, type Loadout } from '../cosmetics.ts';
+import { burning, isTrim, markBand, setFinish, type FinishTint, type LookId } from './finishes.ts';
+import { GEAR_CATEGORIES, takesFinish, type Loadout } from '../cosmetics.ts';
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/skier/skidle_rig.glb`;
 const partUrl = (cat: string, item: string) => `${import.meta.env.BASE_URL}models/skier/${cat}.${item}.glb`;
@@ -117,6 +118,12 @@ export class SkierView {
   private neck: THREE.Object3D | null = null;
   private pelvis: THREE.Object3D | null = null;
   private knees: THREE.Object3D[] = [];
+  private readonly flames: FlameRigs; // wings, feathers and flames that move by themselves
+  private lastHeading = 0;
+  private readonly lastAt = new THREE.Vector3();
+  private readonly vel = new THREE.Vector3();
+  private readonly acc = new THREE.Vector3();
+  private readonly newVel = new THREE.Vector3();
   private kick = 0; // crash: how far the shins whip up as you hit the snow (radians)
   private readonly tq1 = new THREE.Quaternion();
   private readonly tq2 = new THREE.Quaternion();
@@ -139,6 +146,7 @@ export class SkierView {
     this.ghost = opts.ghost ?? false;
     if (opts.ghostColor !== undefined) this.tintColor.set(opts.ghostColor);
     if (this.ghost) this.tint = 1; // all blue until it's told what the run wore
+    this.flames = new FlameRigs(this.ghost ? null : scene);
     this.height = opts.height ?? null;
     this.root.rotation.order = 'YXZ'; // heading, then tilt along the skis, then across
     this.root.add(this.spin);
@@ -204,7 +212,12 @@ export class SkierView {
     m.material = mat;
     if (this.ghost) return; // no shadow, no outline
     m.castShadow = true;
-    m.add(new THREE.Mesh(outlineGeometry(m.geometry), outlineMaterial(LOOK.outlineThin)));
+    if (m instanceof THREE.SkinnedMesh) {
+      const line = new THREE.SkinnedMesh(outlineGeometry(m.geometry), outlineMaterial(LOOK.outlineThin, LOOK.outline, true));
+      line.bind(m.skeleton, m.bindMatrix);
+      line.frustumCulled = false;
+      m.add(line);
+    } else m.add(new THREE.Mesh(outlineGeometry(m.geometry), outlineMaterial(LOOK.outlineThin)));
   }
 
   /** Put on an outfit: swaps part models (loaded on demand) and paints the colours. */
@@ -229,7 +242,7 @@ export class SkierView {
   /** Colour every material: modelled colour, the outfit's colour on top, a finish on the trim, then the ghost tint. */
   private paint(): void {
     for (const [name, mat] of this.materials) mat.color.setHex(this.original.get(name) ?? 0xffffff);
-    const finishes = new Map<string, { id: FinishId; band: boolean }>(); // by material
+    const finishes = new Map<string, { id: LookId; band: boolean }>(); // by material
     if (this.loadout) {
       for (const c of GEAR_CATEGORIES) {
         const { item, colour, finish } = this.loadout[c.id];
@@ -240,7 +253,8 @@ export class SkierView {
       }
     }
     for (const [name, mat] of this.materials) {
-      const f = finishes.get(name) ?? null;
+      const fire = burning(name);
+      const f = fire ? { id: fire, band: false } : finishes.get(name) ?? null;
       setFinish(mat, f?.id ?? null, f?.band, this.ghost ? this.finishTint : undefined);
       if (f && !f.band) mat.color.setHex(0xffffff); // the finish reads the plain light off it
     }
@@ -259,13 +273,14 @@ export class SkierView {
     }
     if (this.wearing.get(cat) !== item) return; // changed again while loading
     for (const m of this.parts.get(cat) ?? []) m.removeFromParent();
+    this.flames.drop(cat);
     const fresh: THREE.Mesh[] = [];
     file.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || !o.parent) return;
       const bone = this.bones.find((b) => b.name === o.parent!.name);
       if (!bone) return;
-      const copy = new THREE.Mesh(m.geometry, m.material);
+      const copy = this.flames.mesh(cat, m, bone) ?? new THREE.Mesh(m.geometry, m.material);
       copy.name = m.name;
       copy.position.copy(m.position);
       copy.quaternion.copy(m.quaternion);
@@ -466,6 +481,26 @@ export class SkierView {
       this.spin.position.y = 0;
     }
     this.applyPose();
+    const turned = Math.atan2(Math.sin(heading - this.lastHeading), Math.cos(heading - this.lastHeading));
+    const step = Math.max(dt, 1 / 240);
+    const at = this.root.position;
+    const jumped = at.distanceTo(this.lastAt) > 6; // put somewhere else, didn't ski there
+    if (jumped) {
+      this.vel.set(0, 0, 0);
+      this.acc.set(0, 0, 0);
+      this.flames.settle();
+    } else if (dt > 0) {
+      this.newVel.subVectors(at, this.lastAt).divideScalar(step);
+      this.vel.lerp(this.newVel.clampLength(0, 60), 1 - Math.exp(-dt * 25)); // frames and ticks don't line up: smooth it
+      this.acc.lerp(this.newVel.sub(this.vel).multiplyScalar(25), 1 - Math.exp(-dt * 30)).clampLength(0, 60);
+    }
+    this.lastAt.copy(at);
+    this.flames.update({
+      dt, t: (now / 1000) % 3600, tuck: this.w.tuck, brake: this.w.brake, left: this.w.left, right: this.w.right, air: this.w.air, crash: this.w.crash,
+      speed: Math.min(1, speed / VISUAL.leanFullSpeed), turnRate: jumped ? 0 : turned / step, climb: this.vel.y,
+      vel: this.vel, acc: this.acc, at,
+    });
+    this.lastHeading = heading;
     if (crash && this.kick) for (const b of this.knees) b.rotateX(-this.kick);
     this.root.visible = !blink;
     const h = Math.max(0, y - groundY);

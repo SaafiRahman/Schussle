@@ -12,7 +12,7 @@ import type { QuestStat } from '../questText.ts';
 export type Standing = { rank: number | null; time: number | null; total: number; rewards?: Reward[]; coins?: number | null };
 /** A coin reward the server paid (see coin_amount in schema.sql). */
 export type Reward = { reason: string; amount: number; days?: number; day?: string; rank?: number; of?: number; title?: string; label?: string };
-export type BoardRow = { rank: number; name: string; title?: string | null; time: number; me: boolean };
+export type BoardRow = { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean };
 export type Board = { rows: BoardRow[]; me: Standing };
 
 let clientP: Promise<SupabaseClient | null> | null = null;
@@ -51,10 +51,13 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 }
 
 /** Days in a row with a finish, up to today (or yesterday, if you haven't skied today); next: the
- * coins for the next day of it. Needs my_streak in schema.sql. */
-export interface StreakInfo { days: number; today: boolean; next: number }
-export function myStreak(): Promise<StreakInfo | null> {
-  return rpc('my_streak');
+ * coins for the next day of it; had: the days of STREAK's gifts you've been given; gifts: just now; free: globes waiting. */
+export interface StreakInfo { days: number; today: boolean; next: number; gifts?: StreakPaid[]; had?: number[]; free?: number }
+/** A streak reward: a skin (new: you didn't have it) and/or free globes. */
+export interface StreakPaid { day: number; item: string | null; new: boolean; globes: number }
+/** Your streak, and any rewards it has reached (claim_streak in schema.sql gives each one once). */
+export async function myStreak(): Promise<StreakInfo | null> {
+  return (await rpc<StreakInfo>('claim_streak')) ?? rpc('my_streak'); // (a database without streak rewards yet)
 }
 
 // --- Optional sign-in with an email and a code (src/account.ts). The email goes on the anonymous

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { fixPart, loadPart, modelled } from './skierView.ts';
 import { LOOK, toon } from './look.ts';
-import { isTrim, markBand, setFinish } from './finishes.ts';
+import { burning, isTrim, markBand, setFinish } from './finishes.ts';
 import type { FinishId } from '../cosmetics.ts';
 
 const W = 440; // twice the card size
@@ -44,7 +44,11 @@ export async function buildPart(cat: string, item: string, materials: string[], 
     if (single && m.name.endsWith('_R')) return;
     const src = m.material as THREE.MeshStandardMaterial;
     const mat = toon(colour !== null && materials.includes(src.name) ? colour : modelled(src));
-    if (finish && trim === isTrim(src.name, materials)) {
+    const fire = burning(src.name);
+    if (fire) {
+      mat.color.setHex(0xffffff);
+      setFinish(mat, fire);
+    } else if (finish && trim === isTrim(src.name, materials)) {
       if (trim) mat.color.setHex(0xffffff);
       markBand(m);
       setFinish(mat, finish, !trim);

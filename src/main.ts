@@ -47,7 +47,7 @@ import { MEDAL_NAME, medalFor, medalRank, medalRow, medalsOf, nextMedalNote, typ
 import { setupMedalReveal } from './medalReveal.ts';
 import { setupCoins, summarize } from './coins.ts';
 import { shareRun } from './share.ts';
-import { loadStreak, streakNote, streakStat, type Streak } from './streak.ts';
+import { setupStreak, streakNote } from './streak.ts';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const GEAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -523,6 +523,7 @@ function start(world: World): void {
   }
   function setMode(m: Mode): void {
     if (m !== 'finish') reveal.cancel();
+    if (m !== mode) streak.close();
     if (mode === 'profile' && m !== 'profile') dressUp(customizer.loadout()); // someone else's outfit comes off
     // Each screen has a camera shot; a new one is glided to. (Leaderboard, settings and pause keep
     // the shot behind them.)
@@ -1041,12 +1042,24 @@ function start(world: World): void {
     });
   }
   setInterval(() => mode === 'menu' && refreshMenu(), 60_000);
-  async function refreshStreak(): Promise<Streak | null> {
-    if (!leaderboard.live() || coach) return null;
-    const s = await loadStreak();
-    $('menu-streak-stat').hidden = !s || s.days < 1;
-    if (s) $('menu-streak').innerHTML = streakStat(s);
-    return s;
+  const streak = setupStreak({
+    sound,
+    shop,
+    globe: GLOBE,
+    today: gameDate,
+    stored,
+    store,
+    clear: () => (mode === 'finish' || mode === 'menu') && !reveal.active && !account.isOpen && hud.nameCard.hidden
+      && $('welcome').hidden && $('challenge').hidden && !('waiting' in hud.root.dataset) && !document.querySelector('.fly-coin'),
+    changed: () => {
+      customizer.sync();
+      globeDot();
+    },
+    wear: (cat, item) => customizer.wear(cat, item),
+    openGlobes: () => openCases(),
+  });
+  async function refreshStreak() {
+    return leaderboard.live() && !coach ? streak.refresh() : null;
   }
 
   // --- Leaderboard, pause, settings.
@@ -1466,6 +1479,10 @@ function start(world: World): void {
       return;
     }
     if (e.repeat) return;
+    if (e.code !== 'KeyR' && streak.key(e.code)) { // (R still restarts)
+      e.preventDefault();
+      return;
+    }
     if (reveal.active) {
       // The medal reveal swallows keys. Only a deliberate key skips it (not racing keys still being
       // tapped after the line), and not in the first moment either.
@@ -1967,6 +1984,7 @@ function start(world: World): void {
       if (token !== finishToken || !s?.today) return;
       $('finish-streak').innerHTML = streakNote(s);
       $('finish-streak').hidden = false;
+      streak.celebrate();
     });
     if (token !== finishToken || !st || st.rank === null) return;
     shareStanding = { rank: st.rank, total: st.total };

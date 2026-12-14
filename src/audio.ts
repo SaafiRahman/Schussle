@@ -308,6 +308,13 @@ export class Sound {
     this.tone(660 * 2 ** (Math.min(i, 6) * 2 / 12), 0.12, AUDIO.beep * 0.45, 'triangle', undefined);
   }
 
+  /** The streak going up: a whoosh and a rising trio, higher the longer it is. */
+  streak(days: number): void {
+    const k = 2 ** (Math.min(days, 14) / 24);
+    this.thump(AUDIO.beep * 1.3, 700, 0.3);
+    [523, 784, 1046].forEach((f, i) => this.tone(f * k, i === 2 ? 0.45 : 0.13, AUDIO.beep * 0.8, 'triangle', undefined, i * 0.08));
+  }
+
   /** Medal reveal impact: a metal clang, then a rising chime (grander for better medals). */
   medal(kind: 'gold' | 'silver' | 'bronze'): void {
     this.thump(AUDIO.beep * 1.6, 900, 0.25);

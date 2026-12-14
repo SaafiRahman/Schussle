@@ -1,6 +1,6 @@
 -- Cases: pool, odds, price. Made by npm run shop:sql; pushed by npm run db (or paste into Supabase → SQL Editor).
 -- Items taken out of the pool are removed from it (players who have them keep them).
-delete from public.case_items where item not in ('trail.tint', 'trail.duotone', 'trail.morse', 'trail.ombre', 'trail.candy', 'trail.pulse', 'trail.wake', 'trail.toonstep', 'trail.rainbow', 'trail.sunset', 'trail.glitter', 'trail.frostbreath', 'helmet.beanie', 'helmet.bandana', 'helmet.bucket', 'helmet.mohawk', 'helmet.tricorn', 'helmet.chef', 'helmet.unicorn', 'helmet.viking', 'helmet.teapot', 'helmet.archmage', 'goggles.round', 'goggles.cateye', 'goggles.bugeye', 'goggles.visor', 'goggles.wrap', 'goggles.hearts', 'goggles.snorkel', 'jacket.quilt', 'jacket.hoodie', 'jacket.arrow', 'jacket.bell', 'jacket.tuxedo', 'jacket.hero', 'jacket.captain', 'jacket.archmage', 'pants.baggy', 'pants.bells', 'pants.knickers', 'pants.genie', 'pants.greaves', 'skis.twin', 'skis.stubby', 'skis.swallow', 'skis.powder', 'skis.banana', 'skis.sword', 'skis.galleon', 'skis.starglide', 'poles.bauble', 'poles.trident', 'poles.broom', 'mittens.boxing', 'mittens.lobster', 'boots.moonboot', 'boots.sneaker', 'boots.pixie', 'boots.clown');
+delete from public.case_items where item not in ('trail.tint', 'trail.duotone', 'trail.morse', 'trail.ombre', 'trail.candy', 'trail.pulse', 'trail.wake', 'trail.toonstep', 'trail.rainbow', 'trail.sunset', 'trail.glitter', 'trail.bubbles', 'trail.confetti', 'trail.bloom', 'trail.frostbreath', 'trail.crystal', 'trail.storm', 'helmet.beanie', 'helmet.bandana', 'helmet.bucket', 'helmet.mohawk', 'helmet.tricorn', 'helmet.chef', 'helmet.unicorn', 'helmet.viking', 'helmet.teapot', 'helmet.archmage', 'goggles.round', 'goggles.cateye', 'goggles.bugeye', 'goggles.visor', 'goggles.wrap', 'goggles.hearts', 'goggles.snorkel', 'jacket.quilt', 'jacket.hoodie', 'jacket.arrow', 'jacket.bell', 'jacket.tuxedo', 'jacket.hero', 'jacket.captain', 'jacket.archmage', 'pants.baggy', 'pants.bells', 'pants.knickers', 'pants.genie', 'pants.greaves', 'skis.twin', 'skis.stubby', 'skis.swallow', 'skis.powder', 'skis.banana', 'skis.sword', 'skis.galleon', 'skis.starglide', 'poles.bauble', 'poles.trident', 'poles.broom', 'mittens.boxing', 'mittens.lobster', 'boots.moonboot', 'boots.sneaker', 'boots.pixie', 'boots.clown');
 insert into public.case_items (item, rarity, takes_finish) values
   ('trail.tint', 'common', true),
   ('trail.duotone', 'common', true),
@@ -13,7 +13,12 @@ insert into public.case_items (item, rarity, takes_finish) values
   ('trail.rainbow', 'epic', false),
   ('trail.sunset', 'epic', false),
   ('trail.glitter', 'epic', true),
+  ('trail.bubbles', 'epic', true),
+  ('trail.confetti', 'epic', false),
+  ('trail.bloom', 'epic', true),
   ('trail.frostbreath', 'legendary', true),
+  ('trail.crystal', 'legendary', true),
+  ('trail.storm', 'legendary', true),
   ('helmet.beanie', 'common', true),
   ('helmet.bandana', 'common', true),
   ('helmet.bucket', 'common', true),
@@ -75,6 +80,16 @@ create or replace function public.finish_chance() returns double precision langu
 create or replace function public.case_price() returns int language sql immutable as $$ select 150 $$;
 create or replace function public.case_pity() returns int language sql immutable as $$ select 10 $$;
 revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;
+-- Streak rewards (STREAK in src/config.ts).
+delete from public.streak_gifts where day not in (3, 7, 10, 14);
+insert into public.streak_gifts (day, item, globes) values
+  (3, null, 1),
+  (7, 'helmet.yeti', 0),
+  (10, 'jacket.yeti', 0),
+  (14, 'trail.aurora', 0)
+on conflict (day) do update set item = excluded.item, globes = excluded.globes;
+create or replace function public.streak_globe_every() returns int language sql immutable as $$ select 7 $$;
+revoke execute on function public.streak_globe_every() from public, anon, authenticated;
 -- Titles (src/titles.ts). A removed title disappears from anyone showing it.
 delete from public.titles where id not in ('snow_bunny', 'rookie', 'regular', 'veteran', 'on_a_roll', 'iron_legs', 'unstoppable', 'shiny', 'gold_digger', 'golden_touch', 'sharp', 'podium_regular', 'champion', 'dynasty', 'lucky', 'pathfinder', 'trailblazer', 'cartographer', 'hang_time', 'moon_landing', 'frequent_flyer', 'astronaut', 'speed_demon', 'bullet', 'clean_sheet', 'flawless', 'no_brakes', 'grinder', 'yard_sale', 'cliff_diver', 'collector');
 update public.profiles set title = null where title is not null and title not in ('snow_bunny', 'rookie', 'regular', 'veteran', 'on_a_roll', 'iron_legs', 'unstoppable', 'shiny', 'gold_digger', 'golden_touch', 'sharp', 'podium_regular', 'champion', 'dynasty', 'lucky', 'pathfinder', 'trailblazer', 'cartographer', 'hang_time', 'moon_landing', 'frequent_flyer', 'astronaut', 'speed_demon', 'bullet', 'clean_sheet', 'flawless', 'no_brakes', 'grinder', 'yard_sale', 'cliff_diver', 'collector');
@@ -109,5 +124,5 @@ insert into public.titles (id, stat, goal, coins, ord) values
   ('grinder', 'runs', 100, 150, 27),
   ('yard_sale', 'crashes', 50, 50, 28),
   ('cliff_diver', 'falls', 10, 50, 29),
-  ('collector', 'skins', 59, 300, 30)
+  ('collector', 'skins', 64, 300, 30)
 on conflict (id) do update set stat = excluded.stat, goal = excluded.goal, coins = excluded.coins, ord = excluded.ord;

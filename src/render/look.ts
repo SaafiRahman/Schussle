@@ -43,7 +43,10 @@ export const LOOK = {
     midnight: [0x080a2e, 0x2a1f7a, 0x8a5cff, 0xfff6cf], // low, high, edge, stars
     frost: [0xeafcff, 0xa5e6fa, 0x5fbfe8, 0xffffff], // edge, ice, deep ice, snow on top
     neon: [0xff1fa8, 0x8a2bff, 0x12e6ff, 0xffffff], // the three it flows between, edge
-  } as Record<'gold' | 'chrome' | 'midnight' | 'frost' | 'neon', number[]>,
+    // Not finishes: the burning parts of the supporter pack's Phoenix set (outer flame, its hot core).
+    fire: [0xffb01f, 0xff6a14, 0xe8320c, 0xb5160a], // streak, body, licks, edge
+    core: [0xfffbe0, 0xffe04a, 0xffb31f, 0xff8a14],
+  } as Record<'gold' | 'chrome' | 'midnight' | 'frost' | 'neon' | 'fire' | 'core', number[]>,
   // Twist days.
   night: { sky: ['#050a2a', '#14205a', '#2c3c86'] as [string, string, string], fogRange: [60, 260] as [number, number], sun: 0xbcd0ff, sunIntensity: 0.8, hemiIntensity: 0.75 },
   fog: { sky: ['#b9c6d8', '#cfd8e4', '#dfe6ee'] as [string, string, string], fogRange: [20, 140] as [number, number] },
@@ -78,8 +81,9 @@ export function toon(color: number, extra: THREE.MeshToonMaterialParameters = {}
 
 const outlines = new Map<string, THREE.MeshBasicMaterial>();
 /** Inverted hull outline: back faces pushed out along the normals (shared per width and colour). */
-export function outlineMaterial(width = LOOK.outlineWidth, color: number = LOOK.outline): THREE.MeshBasicMaterial {
-  const key = `${width}/${color}`;
+/** skinned: for meshes with joints (its own material, so three doesn't swap shaders back and forth). */
+export function outlineMaterial(width = LOOK.outlineWidth, color: number = LOOK.outline, skinned = false): THREE.MeshBasicMaterial {
+  const key = `${width}/${color}/${skinned}`;
   let m = outlines.get(key);
   if (m) return m;
   m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
