@@ -74,3 +74,15 @@
 @keyframes sup-lick { from { transform: rotate(-4deg) scale(0.97, 1.04); } to { transform: rotate(4deg) scale(1.04, 0.96); } }
 @keyframes sup-heart { from { transform: scale(0.9, 0.82); } to { transform: scale(1.05, 1.12); } }
 @media (prefers-reduced-motion: reduce) { .sup, .sup .b { animation: none; } }
+
+/* Added 2026-12-15 */
+.tt.t-bridesmaid { --p: linear-gradient(180deg, #e9ecf5, #b8c2d6); --i: #3d4660; --e: #8d98b3; --g: rgba(80, 90, 120, 0.35); }
+.tt.t-thumbs_of_steel { --p: repeating-linear-gradient(135deg, transparent 0 0.3em, rgba(255, 255, 255, 0.12) 0.3em 0.36em), linear-gradient(180deg, #8a96ad, #3d4559); --i: #fff; --e: #c7d0e2; }
+.tt.t-chaos_tamer { --p: linear-gradient(100deg, #9b2fd0, #e2332b 55%, #f2760a); --i: #fff; --e: rgba(255, 220, 160, 0.6); --g: rgba(155, 47, 208, 0.4); }
+.tt.t-expert { --p: linear-gradient(180deg, #e2332b, #8f1414); --i: #fff; --e: #ffb3a8; }
+.tt.t-first_try { --p: linear-gradient(180deg, #ffd34d, #e29a00); --i: #5a3700; --e: #fff0b8; --g: rgba(226, 154, 0, 0.4); }
+/* Legendary */
+.tt.t-runaway { --p: linear-gradient(90deg, #ff6a1a, #ffc21a, #ff6a1a, #ffc21a, #ff6a1a); --i: #3a1600; --e: #fff0c2; --g: rgba(255, 120, 30, 0.6); }
+.tt.t-back_to_back { --p: linear-gradient(90deg, #0a2fa8, #ffc21a 50%, #0a2fa8); --i: #fff; --e: #ffdf70; --g: rgba(40, 100, 255, 0.55); }
+.tt.t-golden_week { --p: linear-gradient(90deg, #8f5e00, #ffd34d, #8f5e00, #ffd34d, #8f5e00); --i: #2b1a00; --e: #fff0b8; --g: rgba(255, 200, 40, 0.6); }
+.tt.t-ski_bum { --p: linear-gradient(90deg, #0c3d3a, #1f9a7a, #0c3d3a, #1f9a7a, #0c3d3a); --i: #fff6d6; --e: #9be8cf; --g: rgba(31, 154, 122, 0.55); }

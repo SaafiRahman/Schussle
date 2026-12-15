@@ -119,6 +119,12 @@ create table if not exists public.run_stats (
 alter table public.run_stats add column if not exists ticks int not null default 0; -- how long it was (60 Hz)
 alter table public.run_stats add column if not exists hash text;                    -- of its inputs: the same run counts once
 create index if not exists run_stats_user_day on public.run_stats (user_id, day);
+alter table public.run_stats add column if not exists early_crash boolean not null default false; -- crashed in the first 3 s
+alter table public.run_stats add column if not exists ice_m real not null default 0;                -- metres on ice
+alter table public.run_stats add column if not exists powder_m real not null default 0;             -- metres in powder
+alter table public.run_stats add column if not exists time double precision;                        -- race time, if finished
+alter table public.run_stats add column if not exists created_at timestamptz;                       -- when first sent (null: before it was kept)
+alter table public.run_stats alter column created_at set default now();
 -- Daily quests: three per day (slot 1 easy … 3 hard), from supabase/quests.sql (npm run quests:sql).
 create table if not exists public.quests (
   day date not null,
@@ -204,6 +210,11 @@ revoke all on public.pack_items, public.purchases, public.streak_gifts, public.s
 create or replace function public.today_et() returns date
 language sql stable as $$
   select (now() at time zone 'America/New_York')::date
+$$;
+-- Days before this one are over (20 minutes after midnight US Eastern: runs may finish just after it).
+create or replace function public.closed_day() returns date
+language sql stable as $$
+  select ((now() at time zone 'America/New_York') - interval '20 minutes')::date
 $$;
 
 -- A name reduced to plain lowercase a-z for comparing: accents removed (é → e, ø → o, æ → ae).
@@ -610,13 +621,16 @@ begin
         n := n - 1;
       end if;
     else
-      insert into run_stats as s (user_id, run_id, day, track, finished, shortcuts, longest_air, total_air, top_speed, crashes, falls, respawns, braked, ticks, hash)
+      insert into run_stats as s (user_id, run_id, day, track, finished, shortcuts, longest_air, total_air, top_speed, crashes, falls, respawns, braked, ticks, hash,
+        early_crash, ice_m, powder_m, time)
       values (p_user, rid, p_day, p_track, t is not null, (st->>'shortcuts')::int, (st->>'longestAir')::real, (st->>'totalAir')::real,
-        (st->>'topSpeed')::real, (st->>'crashes')::int, (st->>'falls')::int, (st->>'respawns')::int, (st->>'braked')::boolean, len, r->>'hash')
+        (st->>'topSpeed')::real, (st->>'crashes')::int, (st->>'falls')::int, (st->>'respawns')::int, (st->>'braked')::boolean, len, r->>'hash',
+        coalesce((st->>'earlyCrash')::boolean, false), coalesce((st->>'iceDist')::real, 0), coalesce((st->>'powderDist')::real, 0), t)
       on conflict (user_id, run_id) do update set
         finished = excluded.finished, shortcuts = excluded.shortcuts, longest_air = excluded.longest_air, total_air = excluded.total_air,
         top_speed = excluded.top_speed, crashes = excluded.crashes, falls = excluded.falls, respawns = excluded.respawns,
-        braked = excluded.braked, ticks = excluded.ticks, hash = excluded.hash, updated_at = now()
+        braked = excluded.braked, ticks = excluded.ticks, hash = excluded.hash, updated_at = now(),
+        early_crash = excluded.early_crash, ice_m = excluded.ice_m, powder_m = excluded.powder_m, time = excluded.time
         where s.day = excluded.day and s.track = excluded.track and excluded.ticks >= s.ticks; -- the same run, further on
       if found then
         skied := skied - coalesce(had, 0) + len;
@@ -875,17 +889,42 @@ create or replace function public.title_stats(uid uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
   with d as (select distinct day from runs where user_id = uid),
   g as (select day - (row_number() over (order by day))::int as grp from d),
-  s as (select count(*) as len from g group by grp)
+  s as (select count(*) as len from g group by grp),
+  -- your gold medals (one per day and mountain)
+  gold as (select r.day from runs r join day_medals m on m.day = r.day and m.track = r.track where r.user_id = uid and r.time <= m.gold),
+  -- where you finished on each closed day you skied, with the times just ahead and behind
+  placed as (
+    select x.* from (
+      select r.user_id, r.day, r.time, r.device, r.achieved_at, row_number() over w as rk, count(*) over (partition by r.day, r.track) as n,
+        lag(r.time) over w as ahead, lead(r.time) over w as behind
+      from runs r
+      where r.day < closed_day() and exists (select 1 from runs m where m.user_id = uid and m.day = r.day and m.track = r.track)
+      window w as (partition by r.day, r.track order by r.time, r.achieved_at)) x
+    where x.user_id = uid),
+  wins as (select day, day - (row_number() over (order by day))::int as grp from coin_log where user_id = uid and reason = 'podium1')
   select jsonb_build_object(
     'bunny', (select count(*) from profiles where id = uid and bunny_at is not null),
     'days', (select count(*) from d),
     'streak', coalesce((select max(len) from s), 0),
-    'golds', (select count(*) from runs r join day_medals m on m.day = r.day and m.track = r.track where r.user_id = uid and r.time <= m.gold),
+    'golds', (select count(*) from gold),
+    'chaosgold', (select count(*) from gold where extract(isodow from day) = 7),   -- Sunday: chaos day
+    'expertgold', (select count(*) from gold where extract(isodow from day) = 6),  -- Saturday: the expert run
+    'goldenweek', (select count(*) from (select date_trunc('week', day) from gold group by 1 having count(distinct day) = 7) w),
     'top10', (select count(*) from coin_log where user_id = uid and (reason like 'podium_' or reason = 'top10')),
     'podiums', (select count(*) from coin_log where user_id = uid and reason like 'podium_'),
     'wins', (select count(*) from coin_log where user_id = uid and reason = 'podium1'),
+    'backtoback', coalesce((select max(c) from (select count(*) as c from wins group by grp) b), 0),
     'epics', (select count(*) from case_log where user_id = uid and rarity in ('epic', 'legendary')),
     'skins', (select count(*) from owned_items o join case_items c using (item) where o.user_id = uid))
+  || (select jsonb_build_object(
+    'top50', count(*) filter (where n >= 4 and rk <= ceil(n * 0.5)),
+    'top25', count(*) filter (where n >= 8 and rk <= ceil(n * 0.25)),
+    'seconds', count(*) filter (where n >= 5 and rk = 2),
+    'photo', count(*) filter (where n >= 5 and rk = 2 and time - ahead < 0.1),
+    'runaway', count(*) filter (where n >= 5 and rk = 1 and behind - time > 0.5),
+    'phonepodium', count(*) filter (where n >= 5 and rk <= 3 and device = 'mobile'),
+    'buzzer', count(*) filter (where achieved_at >= ((day + 1)::timestamp at time zone 'America/New_York') - interval '1 hour'))
+    from placed)
   || (select jsonb_build_object(
     'runs', count(*) filter (where finished),
     'clean', count(*) filter (where finished and crashes = 0 and falls = 0 and respawns = 0),
@@ -894,9 +933,19 @@ language sql stable security definer set search_path = public as $$
     'airtotal', coalesce(floor(sum(total_air)), 0)::int,
     'speed', coalesce(floor(max(top_speed) * 3.6), 0)::int,             -- km/h
     'crashes', coalesce(sum(crashes), 0),
-    'falls', coalesce(sum(falls), 0))
+    'falls', coalesce(sum(falls), 0),
+    'restarts', count(*) filter (where not finished),                   -- runs left before the finish
+    'snowangel', count(*) filter (where early_crash),
+    'ice', coalesce(floor(sum(ice_m)), 0)::int,                         -- metres
+    'powder', coalesce(floor(sum(powder_m)), 0)::int,
+    'early', count(distinct day) filter (where coalesce(created_at, updated_at) < (day::timestamp at time zone 'America/New_York') + interval '1 hour'))
     from run_stats where user_id = uid)
-  || jsonb_build_object('shortcuts', (select count(*) from (
+  || jsonb_build_object(
+    'firsttry', (select count(*) from (
+      select distinct on (f.day, f.track) f.day, f.track, f.time from run_stats f
+      where f.user_id = uid and f.finished order by f.day, f.track, coalesce(f.created_at, f.updated_at)) ft
+      join day_medals m on m.day = ft.day and m.track = ft.track where ft.time <= m.gold),
+    'shortcuts', (select count(*) from (
     select distinct r.track, b.i from run_stats r cross join generate_series(0, 15) b(i)
     where r.user_id = uid and r.shortcuts & (1 << b.i) <> 0) f))
 $$;
@@ -1068,7 +1117,7 @@ $$;
 -- ---------------------------------------------------------------------------------------------
 -- Who may call what
 -- ---------------------------------------------------------------------------------------------
-revoke execute on function public.today_et(), public.fold_name(text), public.is_bad_name(text), public.standing(date, text),
+revoke execute on function public.today_et(), public.closed_day(), public.fold_name(text), public.is_bad_name(text), public.standing(date, text),
   public.coin_amount(text), public.streak_cap(), public.give_coins(uuid, date, text, int), public.standing_of(uuid, date, text),
   public.own_loadout(uuid, jsonb), public.post_runs(uuid, date, text, jsonb, boolean, jsonb),
   public.run_rewards(uuid, date, text, double precision), public.settle_closed_days() from public, anon, authenticated;

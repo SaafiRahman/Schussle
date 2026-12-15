@@ -1,5 +1,6 @@
 // Live run stats for the achievement titles: shortcuts taken, longest jump, total airtime, top speed,
-// crashes, falls, and whether you ever braked. RunTracker watches the sim state tick by tick (the
+// crashes, falls, whether you ever braked, a crash in the first seconds, and metres skied on ice and
+// in powder. RunTracker watches the sim state tick by tick (the
 // game uses it during a run so titles can unlock mid-run); measureRun replays inputs through it.
 // No Three.js here, so it also runs in Node.
 import type { World } from './world.ts';
@@ -15,25 +16,40 @@ export interface RunStats {
   falls: number;
   respawns: number;
   braked: boolean; // held carve/brake at any point after the start
+  earlyCrash: boolean; // crashed within EARLY_CRASH ticks of the start (Snow Angel)
+  iceDist: number; // metres skied on ice (on the snow, in control)
+  powderDist: number; // metres skied in powder
 }
+
+/** A crash this soon after the start counts as early (3 s at 60 Hz). */
+export const EARLY_CRASH = 180;
 
 export class RunTracker {
   stats: RunStats = RunTracker.empty();
   static empty(): RunStats {
-    return { finished: false, shortcuts: 0, longestAir: 0, totalAir: 0, topSpeed: 0, crashes: 0, falls: 0, respawns: 0, braked: false };
+    return { finished: false, shortcuts: 0, longestAir: 0, totalAir: 0, topSpeed: 0, crashes: 0, falls: 0, respawns: 0, braked: false, earlyCrash: false, iceDist: 0, powderDist: 0 };
   }
   reset(): void {
     this.stats = RunTracker.empty();
   }
-  /** Call once per tick, after step(), with the input that tick used. */
-  observe(s: SkierState, input: number): void {
+  /** Call once per tick, after step(), with the input that tick used. world: to measure snow (the run
+   * checker passes it; the game's own live tracker doesn't need those). */
+  observe(s: SkierState, input: number, world?: World): void {
     const r = this.stats;
     if (input & INPUT.CARVE && s.started) r.braked = true;
     if (s.airborne) {
       r.totalAir += DT;
       r.longestAir = Math.max(r.longestAir, s.airTicks * DT);
     }
-    if (s.tumble === 0 && s.falling === 0) r.topSpeed = Math.max(r.topSpeed, speedOf(s));
+    if (s.tumble === 0 && s.falling === 0) {
+      r.topSpeed = Math.max(r.topSpeed, speedOf(s));
+      if (world && !s.airborne && s.started) {
+        const kind = world.snowAt(s.x, s.z);
+        if (kind === 'ice') r.iceDist += speedOf(s) * DT;
+        else if (kind === 'powder') r.powderDist += speedOf(s) * DT;
+      }
+    }
+    if (s.crashes > r.crashes && s.crashTick >= 0 && s.crashTick < EARLY_CRASH) r.earlyCrash = true;
     r.shortcuts = s.shortcutsTaken;
     r.crashes = s.crashes;
     r.falls = s.falls;
@@ -47,7 +63,7 @@ export function measureRun(world: World, inputs: ArrayLike<number>): RunStats {
   const t = new RunTracker();
   for (let i = 0; i < inputs.length && !s.finished; i++) {
     step(s, inputs[i], world);
-    t.observe(s, inputs[i]);
+    t.observe(s, inputs[i], world);
   }
   return t.stats;
 }

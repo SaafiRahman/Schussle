@@ -24,6 +24,23 @@ const STAT_ICON: Record<TitleStat, string> = {
   crashes: 'M12 1l2.5 6 6-3-2.7 6L23 12l-5.2 2.5 2.7 6-6-3L12 23l-2.5-5.5-6 3 2.7-6L1 12l5.2-2-2.7-6 6 3z',
   falls: 'M12 22l9-9h-5V2H8v11H3z',
   shortcuts: 'M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zM17 7l-3 7-7 3 3-7z',
+  top50: 'M12 3l8 8h-4.5v10h-7V11H4z',
+  top25: 'M12 2l9 9h-5v11H8V11H3z',
+  seconds: 'M8 3h8v18H8zM1 12h6v9H1zM17 15h6v6h-6z',
+  photo: 'M4 6h3.5L9 3.5h6L16.5 6H20a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM12 9a4.2 4.2 0 1 0 0 8.4A4.2 4.2 0 0 0 12 9z',
+  runaway: 'M2 6h9v3H2zM0 11h8v3H0zM3 16h8v3H3zM14 1l-2 9h5l-5 13 11-15h-6l3-7z',
+  backtoback: 'M1 8l3.5 3L7.5 5l3 6L14 8l-1.4 10H2.4zM10 8l3.5 3 3-6 3 6L23 8l-1.4 10h-6',
+  phonepodium: 'M7 1h10a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zM7 4v15h10V4zM10.5 20h3v1.5h-3z',
+  buzzer: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM11 6h2.4v6.2l4.2 2.5-1.2 2-5.4-3.2z',
+  chaosgold: 'M13 1 4 13h6l-2 10 11-13h-7l3-9z',
+  expertgold: 'M12 1l3 7h-2l4 6h-2.5L20 21H4l5.5-7H7l4-6H9z',
+  goldenweek: 'M3 4h18v17H3zM5 9v10h14V9zM7 1h2.5v5H7zM14.5 1H17v5h-2.5zM7 11h3v3H7zM10.5 11h3v3h-3zM14 11h3v3h-3zM7 15h3v3H7zM10.5 15h3v3h-3z',
+  early: 'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM11 0h2v4h-2zM11 20h2v4h-2zM0 11h4v2H0zM20 11h4v2h-4zM3.5 2.1l2.8 2.8-1.4 1.4-2.8-2.8zM19.1 17.7l2.8 2.8-1.4 1.4-2.8-2.8zM20.5 2.1l1.4 1.4-2.8 2.8-1.4-1.4zM4.9 17.7l1.4 1.4-2.8 2.8-1.4-1.4z',
+  firsttry: 'M10 2h4v16h3v4H7v-4h3V7.5L7 9V5z',
+  snowangel: 'M12 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM1 9c4 1 7 1 11 1s7 0 11-1c-2 4-5 5-8 5l2 8h-3l-2-5-2 5H7l2-8c-3 0-6-1-8-5z',
+  restarts: 'M12 3a9 9 0 1 1-8.5 6h3.2A6 6 0 1 0 12 6v3L6.5 4.5 12 0z',
+  ice: 'M11 0h2v24h-2zM1.6 5.5l1-1.7 19.8 11.4-1 1.7zM21.4 3.8l1 1.7L2.6 16.9l-1-1.7zM8.5 1.5 12 5l3.5-3.5 1.4 1.4L12 7.8 7.1 2.9zM8.5 22.5 12 19l3.5 3.5 1.4-1.4L12 16.2l-4.9 4.9z',
+  powder: 'M7 18a5 5 0 0 1-.6-10A6.5 6.5 0 0 1 19 9.5a4.3 4.3 0 0 1-.5 8.5zM6 20.5h2v2H6zM11 20.5h2v2h-2zM16 20.5h2v2h-2z',
 };
 /** … and a few of their own. */
 const ICON: Record<string, string> = {

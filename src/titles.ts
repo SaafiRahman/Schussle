@@ -7,7 +7,9 @@ import type { RunStats } from './sim/runStats.ts';
 
 /** A stat the server counts (see title_stats in schema.sql). */
 export type TitleStat = 'bunny' | 'days' | 'streak' | 'golds' | 'top10' | 'podiums' | 'wins' | 'epics' | 'skins'
-  | 'runs' | 'clean' | 'nobrake' | 'air' | 'airtotal' | 'speed' | 'crashes' | 'falls' | 'shortcuts';
+  | 'runs' | 'clean' | 'nobrake' | 'air' | 'airtotal' | 'speed' | 'crashes' | 'falls' | 'shortcuts'
+  | 'top50' | 'top25' | 'seconds' | 'photo' | 'runaway' | 'backtoback' | 'phonepodium' | 'buzzer'
+  | 'chaosgold' | 'expertgold' | 'goldenweek' | 'early' | 'firsttry' | 'snowangel' | 'restarts' | 'ice' | 'powder';
 /** rarity: how hard it is to earn; sets how it looks (titleTag.ts). */
 export interface Title { id: string; name: string; rarity: Rarity; coins: number; stat: TitleStat; goal: number; how: string } // coins: paid once, when earned
 
@@ -30,6 +32,23 @@ const STAT_UNIT: Record<TitleStat, [string, string]> = {
   crashes: ['crash', 'crashes'],
   falls: ['fall', 'falls'],
   shortcuts: ['shortcut found', 'shortcuts found'],
+  top50: ['top half finish', 'top half finishes'],
+  top25: ['top 25 % finish', 'top 25 % finishes'],
+  seconds: ['second place', 'second places'],
+  photo: ['photo finish', 'photo finishes'],
+  runaway: ['win by over 0.5 s', 'wins by over 0.5 s'],
+  backtoback: ['win in a row', 'wins in a row'],
+  phonepodium: ['podium on a phone', 'podiums on a phone'],
+  buzzer: ['best in the last hour', 'bests in the last hour'],
+  chaosgold: ['Sunday gold', 'Sunday golds'],
+  expertgold: ['Saturday gold', 'Saturday golds'],
+  goldenweek: ['golden week', 'golden weeks'],
+  early: ['early start', 'early starts'],
+  firsttry: ['first-try gold', 'first-try golds'],
+  snowangel: ['early crash', 'early crashes'],
+  restarts: ['restart', 'restarts'],
+  ice: ['m on ice', 'm on ice'],
+  powder: ['m in powder', 'm in powder'],
 };
 
 /** A stat's number as shown (air jumps are kept in tenths of a second). */
@@ -68,6 +87,27 @@ export const TITLES: Title[] = [
   { id: 'grinder', name: 'Grinder', rarity: 'epic', coins: 150, stat: 'runs', goal: 100, how: 'Finish 100 runs' },
   { id: 'yard_sale', name: 'Yard Sale', rarity: 'rare', coins: 50, stat: 'crashes', goal: 50, how: 'Crash 50 times' },
   { id: 'cliff_diver', name: 'Cliff Diver', rarity: 'rare', coins: 50, stat: 'falls', goal: 10, how: 'Fall off the mountain 10 times' },
+  // Where you finished on a closed day (paid out when the day closes).
+  { id: 'upper_half', name: 'Upper Half', rarity: 'common', coins: 25, stat: 'top50', goal: 1, how: 'Finish a day in the top half (4+ skiers)' },
+  { id: 'contender', name: 'Contender', rarity: 'rare', coins: 50, stat: 'top25', goal: 1, how: 'Finish a day in the top 25 % (8+ skiers)' },
+  { id: 'photo_finish', name: 'Photo Finish', rarity: 'rare', coins: 75, stat: 'photo', goal: 1, how: 'Finish 2nd, less than 0.1 s behind the winner' },
+  { id: 'bridesmaid', name: 'Bridesmaid', rarity: 'epic', coins: 150, stat: 'seconds', goal: 3, how: 'Finish a day 2nd three times' },
+  { id: 'thumbs_of_steel', name: 'Thumbs of Steel', rarity: 'epic', coins: 150, stat: 'phonepodium', goal: 1, how: 'Finish a day on the podium, playing on a phone' },
+  { id: 'runaway', name: 'Runaway', rarity: 'legendary', coins: 250, stat: 'runaway', goal: 1, how: 'Win a day by more than half a second' },
+  { id: 'back_to_back', name: 'Back to Back', rarity: 'legendary', coins: 300, stat: 'backtoback', goal: 2, how: 'Win two days in a row' },
+  // The week and the clock.
+  { id: 'early_bird', name: 'Early Bird', rarity: 'common', coins: 25, stat: 'early', goal: 1, how: 'Ski a new mountain in its first hour' },
+  { id: 'buzzer_beater', name: 'Buzzer Beater', rarity: 'rare', coins: 50, stat: 'buzzer', goal: 1, how: 'Set your best in the last hour of a day' },
+  { id: 'chaos_tamer', name: 'Chaos Tamer', rarity: 'epic', coins: 100, stat: 'chaosgold', goal: 1, how: 'Get gold on a Sunday chaos day' },
+  { id: 'expert', name: 'Expert', rarity: 'epic', coins: 100, stat: 'expertgold', goal: 1, how: 'Get gold on a Saturday expert run' },
+  { id: 'golden_week', name: 'Golden Week', rarity: 'legendary', coins: 300, stat: 'goldenweek', goal: 1, how: 'Get gold on all 7 days of one week (Monday to Sunday)' },
+  // More from the runs.
+  { id: 'snow_angel', name: 'Snow Angel', rarity: 'common', coins: 25, stat: 'snowangel', goal: 1, how: 'Crash in the first 3 seconds of a run' },
+  { id: 'rewind', name: 'Rewind', rarity: 'rare', coins: 50, stat: 'restarts', goal: 50, how: 'Restart 50 times' },
+  { id: 'ice_skater', name: 'Ice Skater', rarity: 'rare', coins: 50, stat: 'ice', goal: 2000, how: 'Ski 2 km on ice' },
+  { id: 'powder_hound', name: 'Powder Hound', rarity: 'rare', coins: 50, stat: 'powder', goal: 1000, how: 'Ski 1 km in powder' },
+  { id: 'first_try', name: 'First Try', rarity: 'epic', coins: 100, stat: 'firsttry', goal: 1, how: 'Get gold on your first finished run of a day' },
+  { id: 'ski_bum', name: 'Ski Bum', rarity: 'legendary', coins: 300, stat: 'runs', goal: 500, how: 'Finish 500 runs' },
   { id: 'collector', name: 'Collector', rarity: 'legendary', coins: 300, stat: 'skins', goal: CASE_POOL.length, how: 'Own every skin from the snow globes' },
 ];
 

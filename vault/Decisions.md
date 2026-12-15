@@ -413,3 +413,14 @@ Dated log: decision, options considered, why. Newest first.
 - **Decision:** podium (5+ skiers) and top 10 % (10+) rewards are paid to every player once a day closes (`settle_closed_days()` in `supabase/schema.sql`, set off by any player opening the game), not only when that player next opens the game, and with no one-week limit. The player is told when they next open the game, however long that takes (`coin_log.seen`); only days they skied can pay, so it's a day or two of news at most. (First built with news for the last week only; changed the same day.) Wins count toward Champion and Dynasty right away.
 - **Why:** before, a player who stayed away more than a week lost their podium rewards and wins. The user: give it to them off screen, and tell them when they come back.
 - **Unchanged:** the 5-player minimum for a win (it stops easy wins on empty days; the user can lower it to 3 if wanted).
+
+## 2026-12-15: 18 more titles (49 in all)
+- **Added:** Upper Half (top 50 %, 4+ skiers), Contender (top 25 %, 8+), Photo Finish (2nd, under 0.1 s behind), Bridesmaid (2nd three times), Thumbs of Steel (podium on a phone), Runaway (win by over 0.5 s), Back to Back (two wins in a row), Early Bird (ski in a mountain's first hour), Buzzer Beater (best set in the day's last hour), Chaos Tamer (Sunday gold), Expert (Saturday gold), Golden Week (gold Monday to Sunday), Snow Angel (crash in the first 3 s), Rewind (restart 50 times), Ice Skater (2 km on ice), Powder Hound (1 km in powder), First Try (gold on the day's first finished run), Ski Bum (500 runs).
+- **User's changes to the proposal:** Runaway margin 0.5 s, not 1 s (gaps shrink as more people play); Buzzer Beater the last hour, not 10 minutes; Rewind counts restarts (unfinished runs), not going back to a gate.
+- **Tuned:** Powder Hound 1 km (a bot run on the piste skis ~0–40 m of powder; ice ~40–160 m a run, so Ice Skater stays 2 km).
+- **How:** leaderboard titles are worked out from closed days' ranks in `title_stats()`; the run checker now also counts early crashes and metres on ice and in powder (`src/sim/runStats.ts`, new `run_stats` columns), and stores each run's time and when it was first sent (First Try, Early Bird). New runs only for those: older runs have no time.
+
+## 2026-12-15: Changeable keys (computer only)
+- Settings' Controls card lists Steer left/right, Tuck, Carve, Restart and Last gate with up to 3 keys each; click one, press the new key (Delete removes, Esc cancels). A key used by another action moves over. Saved on the device (`skidle.keys`, `src/keybinds.ts`); Reset to defaults resets them too.
+- Kept for the menus, can't be bound: Esc, Enter, Tab, M (mute), H (clean screen), F-keys. Space, L and the rest of the menu keys stay fixed.
+- Every key hint (start hint, how to play, pause, restart/last-gate pills, bunny hill coach) shows your keys. Inputs to the sim are the same bitmask, so replays and the run checker are unaffected.
