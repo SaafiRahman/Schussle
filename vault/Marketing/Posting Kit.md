@@ -35,9 +35,17 @@ Record on your phone (built-in screen recorder) or the computer, portrait, 10-20
    Caption: *Day 1 vs day 7 of Schussle #skiing #fail #indiegame #gaming*
 
 Pinned comment on each: *Play free at schussle.com, no download.*
+
+## Video formats to try (shortlisted 2026-12-14)
+The user wants to try these two next (the "out partying / SCHUSS" meme edit was dropped: syncing to someone else's audio didn't work).
+- **Today's mountain challenge** (daily backbone): one full run of today's mountain, timer on (H clean screen), game sound on (carving, wind). End on the finish time: *"Beat 31.44. New mountain tomorrow."* Repeatable every day, each post is a new mountain and a dare; replies with times are free engagement. Could add a ready-made end card with the day's time to drop on the end.
+- **Ski ASMR / calm POV**: one smooth run, no text, only the game's carving and wind sounds; night or blizzard days look best. Big TikTok category, low effort.
+- Other ideas kept for later: fail compilation on a trending sound (crash clips exist), "the shortcut nobody found" (two lines with a time gap), "every attempt I made today" overlay (needs the game to save every attempt, not just the best).
+- Clips ready to edit (clean, no text, one outfit): `C:\Users\saafi\Videos\Schussle clips\kit\` (party, top of the run, full run, jumps, carve, finish slide, six crashes and falls, animated end card, logos). Made with the dev-only pages in `party/`.
 Post around 17:00 US Eastern; the new mountain comes out at midnight Eastern, so evening posts point at a fresh one the next morning.
 
 ## Reddit
+**AI rule check (2026-12-14):** r/WebGames bans AI-assisted games, including AI-written code: never post there. Allowed: r/browser_gaming (user is active there), r/SideProject, r/playmygame (rule 5 only bans AI culture-war comments; also: 1 post per month, describe your part in making it, be truthful, direct link). Check every new sub's rules for "AI" first. Account: u/BolderBehr, 8 years old, verified, ~29 karma: post one sub at a time; warm up on r/playmygame by giving feedback for about a week.
 Post on different days, one sub at a time. Read each sub's rules first, reply to every comment, and don't post the same text twice in a day. Link: `schussle.com/?ref=reddit`.
 
 **r/WebGames** (title): *Schussle: a daily downhill ski race. One new mountain a day, the same for everyone*
@@ -64,3 +72,19 @@ After a finish, the Share button copies your result with a "race my ghost" link:
 ## Hacker News (later, a weekday morning US time)
 Title: *Show HN: Schussle, a daily ski race in the browser with deterministic replays*
 Text: what it is in two lines, then the interesting tech: a fixed 60 Hz simulation with its own sine/cosine so replays and ghosts match to the tick in every browser, tracks generated ahead of time and checked by a bot, the overlay video rendered in the browser. Link `schussle.com/?ref=hn`.
+
+## Directories (from Playlin's promote guide, 2026-12-14)
+Submit once each, never resubmit, one polite follow-up after ~2 weeks. Use the plain URL `https://schussle.com` (the referrer shows in Vercel Analytics anyway).
+- [x] Playlin (playlin.io/submit), sent 2026-12-14
+- [x] The Dles (dles.aukspot.com), sent 2026-12-14. AI question answered Yes: code written with an AI coding assistant; mountains, art and sounds made by normal code
+- [x] Listdle (listdle.com), sent 2026-12-14, category Video Games. Approved 2026-12-15: listdle.com/games/schussle. "Rate on Listdle" pill badge (live score) added to the bottom of How to play. To do: claim the game at listdle.com/account/creator.
+- [x] DLES.gg (dles.gg), sent 2026-12-14, category Video Games
+- [x] DleList (dlelist.com), sent 2026-12-14, free tier
+- [x] Goldles (goldles.com), sent 2026-12-14, free tier
+- One of them quoted a 12-month free queue and upsold a paid 24 h review: not paid (user's choice; paying doesn't guarantee a listing).
+- Follow up once (politely) on any that haven't listed Schussle by 2026-12-28.
+
+Blurb for "anything else" fields: Schussle is a daily ski race: one new mountain every day, the same for everyone, and you race it as many times as you like to climb the daily leaderboard. Runs take 20–60 seconds, restart is instant, and you race against a ghost of your best run. The mountain changes at midnight US Eastern, with easier days early in the week and harder ones later. It works on desktop and phone, with no account or download. I'm a solo dev and would love feedback.
+
+Reddit warning (same guide): new accounts posting links get filtered, and many subreddits push self-promotion into a weekly thread. Comment and play other games on r/playmygame for a week or two first. r/webdev: lead with how it was built, on Showoff Saturday.
+Outreach later: Show HN (plain title, weekday morning US time, stay to answer); pitch one daily-game creator and one newsletter, three sentences plus the link.

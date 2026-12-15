@@ -426,6 +426,8 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .how-tips li { counter-increment: n; display: flex; align-items: center; gap: 10px; font: 600 14px/1.35 var(--body); }
 .how-tips li::before { content: counter(n); flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--yellow); font: italic 900 18px var(--display); }
 .how-foot { margin: 0; padding-top: 14px; border-top: 1px solid rgba(20, 33, 61, 0.1); font: 600 13px/1.45 var(--body); color: var(--muted); }
+.listdle-badge { display: inline-block; margin-top: 10px; line-height: 0; }
+.listdle-badge img { height: 28px; width: auto; }
 #hud .ask { width: 44px; padding: 0 !important; justify-content: center; font: italic 900 27px var(--display) !important; }
 .settings-cards { position: absolute; top: 40px; right: 40px; bottom: calc(150px + var(--safe-b)); display: flex; gap: 14px; }
 .settings-card { width: 400px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; touch-action: auto; }
