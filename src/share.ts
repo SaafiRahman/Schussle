@@ -1,10 +1,11 @@
 // Share a run: the phone's share sheet, or a copied link on a computer. The link (/?race=Name)
 // opens today's mountain with that skier's ghost to race (see main.ts).
-import { MEDAL_NAME, type Medal } from './medals.ts';
+import type { Medal } from './medals.ts';
 
 const SITE = 'https://schussle.com/';
 
 export interface ShareRun {
+  date: string; // the mountain's day, YYYY-MM-DD
   mountain: string;
   time: number;
   medal: Medal | null;
@@ -12,11 +13,19 @@ export interface ShareRun {
   name: string; // '' = not on the board, so there's no ghost to race
 }
 
-export const raceLink = (name: string) => (name ? `${SITE}?race=${encodeURIComponent(name)}` : SITE);
+export const raceLink = (name: string) => (name ? `${SITE}?race=${encodeURIComponent(name)}` : `${SITE}?ref=share`);
 
+const MEDAL_EMOJI: Record<Medal, string> = { gold: '🥇', silver: '🥈', bronze: '🥉' };
+
+/** A few short lines, like other daily games' results, so it reads well in a chat or a post. */
 export function shareText(r: ShareRun): string {
-  const extras = [r.medal ? `${MEDAL_NAME[r.medal].toLowerCase()} medal` : '', r.standing ? `#${r.standing.rank} of ${r.standing.total}` : ''].filter(Boolean).join(', ');
-  return `I skied ${r.mountain} in ${r.time.toFixed(2)}${extras ? ` (${extras})` : ''}. ${r.name ? 'Race my ghost:' : 'Beat my time:'}`;
+  const day = new Date(`${r.date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return [
+    `Schussle · ${day}`,
+    `⛷️ ${r.mountain} in ${r.time.toFixed(2)} s${r.medal ? ` ${MEDAL_EMOJI[r.medal]}` : ''}`,
+    ...(r.standing ? [`🏁 #${r.standing.rank} of ${r.standing.total} today`] : []),
+    r.name ? 'Race my ghost:' : 'Beat my time:',
+  ].join('\n');
 }
 
 async function copy(text: string): Promise<boolean> {
@@ -47,5 +56,5 @@ export async function shareRun(r: ShareRun): Promise<'shared' | 'copied' | 'fail
       if ((e as Error).name === 'AbortError') return 'shared';
     }
   }
-  return (await copy(`${text} ${url}`)) ? 'copied' : 'failed';
+  return (await copy(`${text}\n${url}`)) ? 'copied' : 'failed';
 }

@@ -506,11 +506,20 @@
     <script type="module" src="/src/main.ts"></script>
     <script>
       // Visitor counts (Vercel Web Analytics), only on the live site. The address is sent without its
-      // ?parts: share links have a player's name in them, so they're counted as /shared-link.
+      // ?parts: share links have a player's name in them, so they're counted as /shared-link. A link we
+      // post with ?ref=tiktok (or ?utm_source=tiktok) counts as /from/tiktok, so each channel shows up
+      // in the Pages list; the tag is then taken off the address bar so it isn't passed on.
       if (/^(www\.)?schussle\.com$/.test(location.hostname)) {
         window.va = function () { (window.vaq = window.vaq || []).push(arguments); };
-        const shared = new URLSearchParams(location.search).has('race');
-        window.va('beforeSend', (e) => ({ ...e, url: location.origin + (shared ? '/shared-link' : new URL(e.url, location.origin).pathname) }));
+        const q = new URLSearchParams(location.search);
+        const shared = q.has('race') || q.get('ref') === 'share';
+        const from = (q.get('ref') || q.get('utm_source') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
+        const page = shared ? '/shared-link' : from ? '/from/' + from : null;
+        window.va('beforeSend', (e) => ({ ...e, url: location.origin + (page || new URL(e.url, location.origin).pathname) }));
+        if (from && !shared) {
+          for (const k of ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content']) q.delete(k);
+          history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+        }
         const s = document.createElement('script');
         s.src = '/_vercel/insights/script.js';
         s.defer = true;

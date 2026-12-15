@@ -2010,7 +2010,7 @@ function start(world: World): void {
   async function share(): Promise<void> {
     if (!best) return;
     const name = (await Promise.race([leaderboard.name(), new Promise<null>((ok) => setTimeout(() => ok(null), 400))])) ?? '';
-    const done = await shareRun({ mountain, time: best.time, medal: medalFor(best.time, medals), standing: name ? shareStanding : null, name });
+    const done = await shareRun({ date: track.date, mountain, time: best.time, medal: medalFor(best.time, medals), standing: name ? shareStanding : null, name });
     if (done === 'shared') return;
     $('finish-share-label').textContent = done === 'copied' ? 'COPIED' : "CAN'T COPY";
     clearTimeout(shareTimer);
