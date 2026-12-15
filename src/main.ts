@@ -3,7 +3,7 @@
 // finish, leaderboard, pause and settings.
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
-import { AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SPRAY, UI } from './config.ts';
+import { AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SOCIALS, SPRAY, UI } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -1534,6 +1534,11 @@ function start(world: World): void {
   $('finish-cta').addEventListener('click', () => void finishCta());
   hud.finishWatch.addEventListener('click', () => (!coach ? watchLast() : bunnyNext === 'globe' ? leaveBunny(true) : restart()));
   $('menu-bunny').addEventListener('click', () => goBunny());
+  // Follow us for the daily recap (SOCIALS in config.ts).
+  if (SOCIALS.live || import.meta.env.DEV) {
+    document.querySelectorAll<HTMLAnchorElement>('#menu-socials a').forEach((l) => (l.href = SOCIALS[l.dataset.social as 'tiktok' | 'instagram' | 'youtube']));
+    $('menu-socials').hidden = false;
+  }
   $('settings-bunny').addEventListener('click', () => goBunny());
   hud.finishBoard.addEventListener('click', () => openBoard());
   $('finish-menu').addEventListener('click', () => showMenu());

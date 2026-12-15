@@ -603,6 +603,15 @@ export const STREAK_FX = {
   grace: 600, // keys and taps don't close it yet (you may still be steering)
 };
 
+/** "See yourself in the daily recap": links to our accounts, bottom left of the menu on wide screens.
+ * live: show it on the live site (it always shows in npm run dev). Turn on once the daily recap videos are going out. */
+export const SOCIALS = {
+  live: false,
+  tiktok: 'https://www.tiktok.com/@schussle',
+  instagram: 'https://www.instagram.com/PlaySchussle/',
+  youtube: 'https://www.youtube.com/@PlaySchussle/shorts',
+};
+
 /** The supporter pack (looks only, never coins, globes or speed). live: show it in the game.
  * Add ?supporter to the address of the local version to see and wear it, or ?supporter=buy to
  * see it as someone who hasn't bought it. Price and items go to the server with npm run shop:sql. */

@@ -435,8 +435,20 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   box-shadow: 0 8px 22px rgba(15, 45, 110, 0.16); transition: transform 0.15s, box-shadow 0.15s; }
 #menu-listdle img { height: 32px; }
 #menu-listdle:hover { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(15, 45, 110, 0.22); }
-@media (min-aspect-ratio: 1/1) and (min-width: 1100px) and (min-height: 501px) { .listdle-badge.in-howto { display: none; } }
-@media (max-aspect-ratio: 1/1), (max-width: 1099px), (max-height: 500px) { #menu-listdle { display: none; } }
+@media (min-aspect-ratio: 1/1) and (min-width: 1200px) and (min-height: 501px) { .listdle-badge.in-howto { display: none; } }
+@media (max-aspect-ratio: 1/1), (max-width: 1199px), (max-height: 500px) { #menu-listdle { display: none; } }
+/* Follow us for the daily recap: bottom left of the menu, level with the dock. Needs room beside the dock. */
+#menu-socials { position: absolute; left: var(--pad-x); bottom: calc(32px + var(--safe-b)); width: 214px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px;
+  padding: 14px 12px 10px 16px; border-radius: 20px; box-shadow: 0 8px 22px rgba(15, 45, 110, 0.16); pointer-events: auto; }
+#menu-socials[hidden] { display: none; }
+#menu-socials > span { display: flex; flex-direction: column; gap: 4px; }
+#menu-socials b { font: italic 900 23px/1 var(--display); color: var(--ink); }
+#menu-socials small { font: 600 12px/1.35 var(--body); color: var(--muted); }
+.social-links { display: flex; gap: 4px; margin-left: -8px; }
+.social-links a { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: var(--ink); transition: background-color 0.15s, transform 0.15s; }
+.social-links a:hover { background: rgba(20, 33, 61, 0.07); transform: translateY(-1px); }
+.social-links svg { width: 22px; height: 22px; }
+@media (max-aspect-ratio: 1/1), (max-width: 1239px), (max-height: 500px) { #menu-socials { display: none !important; } }
 .framed .listdle-badge { display: none !important; }
 #hud .ask { width: 44px; padding: 0 !important; justify-content: center; font: italic 900 27px var(--display) !important; }
 .settings-cards { position: absolute; top: 40px; right: 40px; bottom: calc(150px + var(--safe-b)); display: flex; gap: 14px; }
@@ -1125,7 +1137,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
    the old screen up for a moment as .leaving. Uses `translate`, so it never fights an element's own
    `transform`. */
 :root { --glide: cubic-bezier(0.16, 1, 0.3, 1); }
-#hud > section .title-block > *, .custom-cats, #race-left, #replay-tag { --off: -70vw 0; }
+#hud > section .title-block > *, .custom-cats, #race-left, #replay-tag, #menu-socials { --off: -70vw 0; }
 #hud > section :is(.card.side, #board-card, #board-name, #custom-card, #cases-card, #profile-card, .settings-cards, #race-right, #menu-listdle) { --off: calc(100% + 60px) 0; }
 #hud > section :is(.dock, #speedo, #hint, #cd-hint, #cd-steer, #replay-bar) { --off: 0 calc(100% + 90px); }
 #hud > section :is(.top-row, .back.round, #replay-exit), #menu-name { --off: 0 -120px; }
@@ -1138,7 +1150,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 @keyframes slide-in { from { translate: var(--off); } }
 @keyframes slide-away { to { translate: var(--off); } }
 #hud:not([data-waiting], .revealing) > section:not(.leaving) :is(.title-block > *, .custom-cats, .card.side, #board-card, #board-name, #custom-card, #cases-card, #profile-card, .settings-cards, .dock, .top-row, .back.round, #globe,
-  #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar, #menu-listdle), #menu-name { animation: slide-in 0.7s var(--glide) 0.18s backwards; } /* (the delay lets the old screen clear the way) */
+  #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar, #menu-listdle, #menu-socials), #menu-name { animation: slide-in 0.7s var(--glide) 0.18s backwards; } /* (the delay lets the old screen clear the way) */
 .title-block > :nth-child(2) { animation-delay: 0.22s !important; }
 .title-block > :nth-child(3) { animation-delay: 0.26s !important; }
 .title-block > :nth-child(4) { animation-delay: 0.3s !important; }
@@ -1149,7 +1161,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #hud > section.leaving { display: block; }
 #hud > section.leaving, #hud > section.leaving * { pointer-events: none !important; }
 #hud > section.leaving :is(.title-block > *, .custom-cats, .card.side, #board-card, #board-name, #custom-card, #cases-card, #profile-card, .settings-cards, .dock, .top-row, .back.round, #globe,
-  #race-left, #race-center, #race-right, #speedo, #menu-listdle),
+  #race-left, #race-center, #race-right, #speedo, #menu-listdle, #menu-socials),
 #cases[data-opening] :is(.title-block > *, #cases-card, .dock, .top-row, .back.round) { animation: slide-away 0.32s cubic-bezier(0.55, 0, 0.9, 0.4) both !important; animation-delay: 0s !important; pointer-events: none; }
 #race.leaving > :not(#race-left, #race-center, #race-right, #speedo), #custom.leaving #custom-preview, #profile.leaving #profile-preview { display: none !important; }
 /* The mountain's name is the same on the menu and the leaderboard, so it stays put; so does the logo. */
@@ -1171,7 +1183,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 :is(#welcome, #challenge, #account, #streak, #name-ask).leaving .card { animation: slide-away 0.32s cubic-bezier(0.55, 0, 0.9, 0.4) both; }
 @media (prefers-reduced-motion: reduce) {
   #hud > section.leaving { display: none; }
-  #hud > section :is(.title-block > *, .card, .custom-cats, .settings-cards, .dock, .top-row, .back.round, #globe, #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar, #menu-listdle), #menu-name, :is(#welcome, #challenge, #account, #streak, #name-ask) .card { animation: none !important; }
+  #hud > section :is(.title-block > *, .card, .custom-cats, .settings-cards, .dock, .top-row, .back.round, #globe, #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar, #menu-listdle, #menu-socials), #menu-name, :is(#welcome, #challenge, #account, #streak, #name-ask) .card { animation: none !important; }
   #cases[data-opening] :is(.title-block, #cases-card, .dock, .top-row, .back.round) { opacity: 0; }
   #coins { transition: none; }
 }

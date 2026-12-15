@@ -10,7 +10,8 @@ Files: logo and TikTok picture in `C:\Users\saafi\Pictures\Schussle` (tiktok-pro
 
 ## Profiles (TikTok, Instagram, YouTube, X)
 - **Name:** Schussle (same handle and picture everywhere)
-- **Accounts (2026-12-14):** TikTok, Instagram, YouTube (@PlaySchussle, a second channel on the user's own Google account). X skipped for now (user's choice).
+- **Accounts (2026-12-14):** TikTok (@Schussle), Instagram (@PlaySchussle), YouTube (@PlaySchussle, a second channel on the user's own Google account). X skipped for now (user's choice).
+- **In the game:** "Be in the daily recap" card on the menu links to all three (addresses in `SOCIALS`, `src/config.ts`). Switch `SOCIALS.live` on when the recap videos start.
 - **Bio:** One mountain. 24 hours. Be the fastest. Daily ski speedrun at schussle.com
 - **Link** (once allowed; TikTok needs 1,000 followers): `schussle.com/?ref=tiktok`, `?ref=instagram`, `?ref=youtube`, `?ref=x`
 - Every clip goes to TikTok, Instagram Reels and YouTube Shorts. X is for the indie game crowd and press (#indiedev, #screenshotsaturday).
