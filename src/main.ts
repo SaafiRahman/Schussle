@@ -920,6 +920,7 @@ function start(world: World): void {
 
   /** Back to the start, ready to ski (R, Ski again, Restart). Skips the 3-2-1: restarts must be instant. */
   function restart(): void {
+    $('name-ask').hidden = true; // (R from the name popup)
     setMode('race');
     setReplay(null);
     refreshShot();
@@ -1542,8 +1543,7 @@ function start(world: World): void {
       bunnyNote('Your rewards are kept for when you pick a name.');
       return;
     }
-    store('skidle.anon', '1');
-    showNameCard(false);
+    showNameCard(false); // just this finish: the card comes back after the next run
   });
   document.querySelectorAll('#board .back').forEach((b) => b.addEventListener('click', () => closeBoard()));
   document.querySelectorAll('#settings .back').forEach((b) => b.addEventListener('click', () => closeSettings()));
@@ -1575,6 +1575,7 @@ function start(world: World): void {
     if (typing(e)) {
       if (e.code === 'Escape') {
         (e.target as HTMLElement).blur();
+        if (mode === 'finish' && !$('name-ask').hidden) $('name-ask-skip').click();
         if (mode === 'board') leaderboard.closeRename();
       }
       return;
@@ -1645,7 +1646,11 @@ function start(world: World): void {
         else return;
         break;
       case 'finish':
-        if (go && performance.now() - finishShownAt > 400) void finishCta(); // a short grace so a carve held over the line doesn't skip the result
+        if (!$('name-ask').hidden) {
+          if (k === 'Escape') $('name-ask-skip').click();
+          else if (k === 'Enter') $('name-ask').querySelector('form')!.requestSubmit();
+          else return;
+        } else if (go && performance.now() - finishShownAt > 400) void finishCta(); // a short grace so a carve held over the line doesn't skip the result
         else if (k === 'Escape') showMenu();
         else if (k === 'KeyL' && !hud.finishBoard.hidden) openBoard();
         else if ((k === 'KeyW' || k === 'KeyP') && lastRun && !coach) watchLast();
@@ -2071,6 +2076,7 @@ function start(world: World): void {
       if (!err) await collectBunny();
       return;
     }
+    if (!hud.nameCard.hidden && !hud.nameInput.value.trim()) return askName(); // no name typed: ask once more
     if (!hud.nameCard.hidden && hud.nameInput.value.trim()) {
       hud.nameErr.textContent = 'Saving…';
       const err = await leaderboard.saveName(hud.nameInput.value);
@@ -2082,6 +2088,38 @@ function start(world: World): void {
     }
     restart();
   }
+
+  /** Ski again with no name: a popup asks once more. Saving posts your best; "Ski without a name" just skis. */
+  const nameAsk = $('name-ask');
+  const nameAskInput = $<HTMLInputElement>('name-ask-input');
+  function askName(): void {
+    nameAskInput.value = '';
+    nameAskInput.dispatchEvent(new Event('input'));
+    $('name-ask-err').textContent = '';
+    nameAsk.hidden = false;
+    if (matchMedia('(pointer: fine)').matches) nameAskInput.focus({ preventScroll: true }); // (a phone would throw its keyboard up)
+  }
+  function closeNameAsk(): void {
+    if (nameAsk.hidden || nameAsk.classList.contains('leaving')) return;
+    nameAskInput.blur();
+    leavePopup(nameAsk);
+  }
+  nameCounter(nameAskInput, $('name-ask-count'));
+  nameAsk.querySelector('form')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!nameAskInput.value.trim()) return nameAskInput.focus();
+    $('name-ask-err').textContent = 'Saving…';
+    const err = await leaderboard.saveName(nameAskInput.value);
+    $('name-ask-err').textContent = err ?? '';
+    if (err) return;
+    void leaderboard.postBest();
+    closeNameAsk();
+    if (mode === 'finish') restart();
+  });
+  $('name-ask-skip').addEventListener('click', () => {
+    closeNameAsk();
+    if (mode === 'finish') restart();
+  });
 
   /** Estimated rank for a time against today's board (before it's posted): "#k of n". */
   async function wouldBe(time: number): Promise<{ rank: number; total: number } | null> {
@@ -2253,10 +2291,10 @@ function start(world: World): void {
 
     // First counted run without a name: the name card (10d) instead of the splits.
     showNameCard(false);
-    if (finishKind === 'first' || finishKind === 'best') {
+    if (finishKind === 'first' || finishKind === 'best' || finishKind === 'slower') {
       void leaderboard.name().then((n) => {
         if (token !== finishToken) return;
-        const ask = n === '' && leaderboard.live() && stored('skidle.anon') !== '1';
+        const ask = n === '' && leaderboard.live();
         if (ask) {
           hud.nameInput.value = '';
           hud.nameInput.dispatchEvent(new Event('input'));

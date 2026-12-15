@@ -404,3 +404,7 @@ Dated log: decision, options considered, why. Newest first.
 - **Decision:** the security policy allows framing by listdle.com only (`frame-ancestors 'self' https://listdle.com https://*.listdle.com`; `X-Frame-Options: DENY` removed). Every other site is still refused.
 - **Why:** Listdle's "embed" lets people play on the game's Listdle page. No logins with passwords or payments happen in the frame, so the clickjacking risk is small.
 - **Inside Listdle:** saved data is kept apart from schussle.com (players sign in once there); the Listdle badge is hidden; buying the supporter pack opens Stripe in a new tab (Stripe can't be framed), and the game watches for the pack meanwhile. That tab says to go back to Listdle.
+
+## 2026-12-15: Ask for a name after every run, gently
+- **Decision:** while a player has no name, the name card shows after every finished run (not just the first and new bests), and pressing Ski again with it empty brings up a "Pick a name" popup. "Ski without a name" (Esc) or "Not now" on the card lets them go, for that run only. The old "Stay anonymous" (which hid the card for good) is gone.
+- **Why:** new players skipped the small card, skied again, and never showed up on the leaderboard. The user wanted it pushed harder but never forced.
