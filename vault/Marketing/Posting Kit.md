@@ -46,6 +46,7 @@ The user wants to try these two next (the "out partying / SCHUSS" meme edit was 
 Post around 17:00 US Eastern; the new mountain comes out at midnight Eastern, so evening posts point at a fresh one the next morning.
 
 ## Reddit
+**Copy rule (user, 2026-12-15):** call it a daily game, plainly. Don't compare it to Wordle or Trackmania in titles or openings (daily games are well known now; outside gaming subs nobody knows Trackmania).
 **AI rule check (2026-12-14):** r/WebGames bans AI-assisted games, including AI-written code: never post there. Allowed: r/browser_gaming (user is active there), r/SideProject, r/playmygame (rule 5 only bans AI culture-war comments; also: 1 post per month, describe your part in making it, be truthful, direct link). Check every new sub's rules for "AI" first. Account: u/BolderBehr, 8 years old, verified, ~29 karma: post one sub at a time; warm up on r/playmygame by giving feedback for about a week.
 Post on different days, one sub at a time. Read each sub's rules first, reply to every comment, and don't post the same text twice in a day. Link: `schussle.com/?ref=reddit`.
 
@@ -53,6 +54,10 @@ Post on different days, one sub at a time. Read each sub's rules first, reply to
 > I made a small daily ski racing game that runs in the browser, on a computer or a phone. Every day there's one new mountain with gates, jumps and a few hidden shortcuts, and everyone races the same one. You can retry as often as you like; your best time goes on the day's leaderboard, and you race against a ghost of your best run.
 > Arrow keys or A/D to steer, W to tuck, S to carve, R to restart. On a phone, hold the left or right side.
 > Free, no download, no account needed. Feedback very welcome, especially on how the skiing feels.
+
+**r/SideProject**: posted 2026-12-15 with the 20 s gameplay promo (`C:\Users\saafi\Videos\schussle-promo.mp4`, silent H.264). r/browser_gaming posted 2026-12-14 (634 views, 3 upvotes, 3 comments after 17 h). (Checked 2026-12-15: no rules section, games fine, AI-assisted fine; only the pinned "Not-AI" megathread is off limits). Fits the "I wanted X, so I built Y" style there; lead with how it was built.
+Title (posted text): *I made a daily ski racing game. A new mountain every day, the same one for everyone*
+Body: what it is in two lines, the "schuss" aside, then bullets: mountains made ahead from the date and checked by a bot; replays store only button presses and re-ski the run (own sine/cosine so every browser agrees); the server re-skis each run before it counts; race your best ghost or the next skier's; Three.js + TypeScript, own physics. End: free, browser and phone, `schussle.com/?ref=reddit`, mountain gone at midnight Eastern, ask for feedback on feel and phone controls. Add the clip.
 
 **r/playmygame / r/IndieGaming:** same text, plus one line on what you'd like feedback on (feel, difficulty, phone controls) and a GIF or clip.
 

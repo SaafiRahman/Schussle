@@ -153,6 +153,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .dock-actions > i { width: 1px; height: 26px; background: rgba(20, 33, 61, 0.15); }
 .gear { width: 52px; padding: 0 !important; justify-content: center; }
 .gear svg { flex: none; }
+.gear-label { display: none; } /* the word, where the gear icon is hidden (the pause list on tall and short screens) */
 .round { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; gap: 4px; font: 800 20px var(--body) !important; box-sizing: border-box; }
 .round i { width: 4px; height: 13px; border-radius: 2px; background: var(--ink); }
 .round:hover, .keypill:hover { background: rgba(255, 255, 255, 0.82) !important; }
@@ -787,6 +788,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #pause .dock-actions.list button { justify-content: flex-start; width: 100%; height: 48px; border-top: 1px solid rgba(20, 33, 61, 0.1); border-radius: 0; }
   #pause-menu { order: 2; }
   #pause .dock-actions.list .gear svg { display: none; }
+  #pause .dock-actions.list .gear .gear-label { display: inline; }
   #pause-menu { color: var(--muted) !important; }
 
   /* Settings */
@@ -1214,6 +1216,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   .gear { width: 42px; }
   #pause .gear { width: auto; }
   #pause .gear svg { display: none; }
+  #pause .gear .gear-label { display: inline; }
   /* Menu */
   #menu-stage { left: 48%; right: 4%; top: 4%; bottom: 72px; }
   #hud #menu-bunny { margin-top: 2px; padding: 7px 12px !important; font-size: 13px; }
