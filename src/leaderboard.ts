@@ -44,6 +44,11 @@ export interface LeaderboardUI {
   closeRename(): boolean; // true if it was open
 }
 
+// What a run was played on (the game sends it with the run; older runs have none).
+const DEVICE = {
+  pc: '<span class="dev" title="Played on a computer"><svg viewBox="0 0 16 16" aria-label="computer"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.2"/><path d="M5.5 14h5M8 11v3"/></svg></span>',
+  mobile: '<span class="dev" title="Played on a phone"><svg viewBox="0 0 16 16" aria-label="phone"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"/><path d="M7 12.2h2"/></svg></span>',
+};
 const PLAY = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6v8.8a.6.6 0 0 0 .9.5l7-4.4a.6.6 0 0 0 0-1l-7-4.4a.6.6 0 0 0-.9.5z"/></svg>';
 const fmt = (t: number) => t.toFixed(2);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -127,7 +132,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   async function postBest(): Promise<online.Standing | null> {
     const best = getBest();
     if (best?.inputs && !best.posted) {
-      const st = await online.submitRun(day, trackKey, best.inputs, best.loadout);
+      const st = await online.submitRun(day, trackKey, best.inputs, best.loadout, best.device);
       if (st) {
         best.posted = true;
         saveBest(track, best);
@@ -191,8 +196,8 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     el.total.textContent = String(total);
     closesText();
     const first = board.rows[0]?.time;
-    const row = (r: { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean }) =>
-      `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nm">${esc(r.name)}</span>${supporterMark(r.supporter)}${r.me ? '<small>YOU</small>' : ''}${titleTag(r.title)}</span>` +
+    const row = (r: { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null }) =>
+      `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nm">${esc(r.name)}</span>${r.device ? DEVICE[r.device] : ''}${supporterMark(r.supporter)}${r.me ? '<small>YOU</small>' : ''}${titleTag(r.title)}</span>` +
       `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}</span>${here !== track ? '' : r.me ? '<span class="race"></span>' : '<button type="button" class="race"></button>'}<button type="button" class="watch" title="Watch this run" aria-label="Watch ${r.me ? 'your' : `${esc(r.name)}'s`} run">${PLAY}</button></li>`;
     let html = board.rows.map(row).join('');
     const me = board.me;

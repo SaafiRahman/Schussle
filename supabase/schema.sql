@@ -30,6 +30,8 @@ create table if not exists public.runs (
   unique (user_id, day, track)      -- one row per player per day: their best
 );
 alter table public.runs add column if not exists loadout jsonb; -- for databases made before it existed
+-- What the run was played on, as the game says ('pc' keys, 'mobile' touch; null before it was kept). Looks only.
+alter table public.runs add column if not exists device text check (device in ('pc', 'mobile'));
 create index if not exists runs_board on public.runs (day, track, time, achieved_at);
 
 -- Coins (earned only, never bought): the balance, plus a log with one row per reward, so each
@@ -581,10 +583,11 @@ begin
     end if;
 
     if t is not null and p_board then
-      insert into runs (user_id, day, track, time, ticks, inputs, loadout)
-        values (p_user, p_day, p_track, t, len, r->'inputs', own_loadout(p_user, p_loadout))
+      insert into runs (user_id, day, track, time, ticks, inputs, loadout, device)
+        values (p_user, p_day, p_track, t, len, r->'inputs', own_loadout(p_user, p_loadout),
+          case when r->>'device' in ('pc', 'mobile') then r->>'device' end)
         on conflict (user_id, day, track) do update
-          set time = excluded.time, ticks = excluded.ticks, inputs = excluded.inputs, loadout = excluded.loadout, achieved_at = now()
+          set time = excluded.time, ticks = excluded.ticks, inputs = excluded.inputs, loadout = excluded.loadout, device = excluded.device, achieved_at = now()
           where excluded.time < runs.time;
       best := least(best, t);
     end if;
@@ -613,9 +616,9 @@ create or replace function public.board(p_day date, p_track text, p_limit int de
 language sql stable security definer set search_path = public as $$
   select json_build_object(
     'rows', coalesce((
-      select json_agg(json_build_object('rank', r, 'name', name, 'title', title, 'supporter', is_supporter(user_id), 'time', time, 'me', me) order by r)
+      select json_agg(json_build_object('rank', r, 'name', name, 'title', title, 'supporter', is_supporter(user_id), 'time', time, 'me', me, 'device', device) order by r)
       from (
-        select row_number() over (order by ru.time, ru.achieved_at) as r, p.name, p.title, ru.time, ru.user_id, ru.user_id = auth.uid() as me
+        select row_number() over (order by ru.time, ru.achieved_at) as r, p.name, p.title, ru.time, ru.user_id, ru.user_id = auth.uid() as me, ru.device
         from runs ru join profiles p on p.id = ru.user_id
         where ru.day = p_day and ru.track = p_track
         order by ru.time, ru.achieved_at

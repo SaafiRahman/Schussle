@@ -64,6 +64,7 @@ export interface Checked {
   ticks: number;
   inputs: number[];
   stats: ReturnType<typeof measureRun>;
+  device?: 'pc' | 'mobile'; // what the game says it was played on: looks only (the leaderboard shows it)
 }
 /** Ski a run again. time: null if it never finishes or misses a gate. */
 export async function check(world: World, id: string, inputs: number[]): Promise<Checked> {
@@ -109,7 +110,12 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     const world = await mountain(b.day, b.track);
     if (!world) return reply({ error: 'track' }, 200, origin);
     const checked: Checked[] = [];
-    for (const r of runs) checked.push(await check(world, r.id as string, r.inputs as number[]));
+    for (const r of runs) {
+      const c = await check(world, r.id as string, r.inputs as number[]);
+      const d = (r as { device?: unknown }).device;
+      if (d === 'pc' || d === 'mobile') c.device = d;
+      checked.push(c);
+    }
 
     const key = env.SUPABASE_SERVICE_ROLE_KEY;
     const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/post_runs`, {

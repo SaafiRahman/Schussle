@@ -12,7 +12,7 @@ import type { QuestStat } from '../questText.ts';
 export type Standing = { rank: number | null; time: number | null; total: number; rewards?: Reward[]; coins?: number | null };
 /** A coin reward the server paid (see coin_amount in schema.sql). */
 export type Reward = { reason: string; amount: number; days?: number; day?: string; rank?: number; of?: number; title?: string; label?: string };
-export type BoardRow = { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean };
+export type BoardRow = { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null };
 export type Board = { rows: BoardRow[]; me: Standing };
 
 let clientP: Promise<SupabaseClient | null> | null = null;
@@ -124,7 +124,7 @@ export async function setName(name: string): Promise<string> {
 
 /** A run for the server: what was pressed, run-length encoded. It skis the run again by itself
  * (supabase/functions/run) and takes the time and the stats from that. */
-export interface SentRun { id: string; inputs: number[] }
+export interface SentRun { id: string; inputs: number[]; device?: 'pc' | 'mobile' }
 /** Post runs of today's mountain for their stats (titles, quests). board: also put the best one on the leaderboard,
  * in this outfit, and pay its coins. leaving: the page may be closing. Null: not posted (offline, no name, the day is over). */
 export async function postRuns(day: string, track: string, runs: SentRun[], { board, leaving = false }: { board?: { loadout: unknown }; leaving?: boolean } = {}): Promise<(Standing & { refused?: { id: string; why: string }[] }) | null> {
@@ -148,8 +148,8 @@ export async function postRuns(day: string, track: string, runs: SentRun[], { bo
   }
 }
 /** Post one finished run: your standing, or null if it didn't get on the board. */
-export async function submitRun(day: string, track: string, inputs: number[], loadout: unknown): Promise<Standing | null> {
-  const r = await postRuns(day, track, [{ id: `best-${Date.now().toString(36)}`, inputs }], { board: { loadout } });
+export async function submitRun(day: string, track: string, inputs: number[], loadout: unknown, device?: 'pc' | 'mobile'): Promise<Standing | null> {
+  const r = await postRuns(day, track, [{ id: `best-${Date.now().toString(36)}`, inputs, device }], { board: { loadout } });
   return r && !r.refused?.length ? r : null;
 }
 

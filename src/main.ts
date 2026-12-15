@@ -1871,6 +1871,7 @@ function start(world: World): void {
       sound.beep(true);
       goUntil = now + COUNTDOWN.goTime * 1000 * 0.7;
     }
+    if (state.started && !wasStarted && !replay) input.resetDevice(); // count this run's keys vs thumbs
     wasStarted = state.started;
     if (!hud.countdown.hidden && countdownEnd === 0 && now > goUntil) hideCountdown();
     sun.position.set(x + LOOK.sunDir[0] * 60, y + LOOK.sunDir[1] * 60, z + LOOK.sunDir[2] * 60);
@@ -2159,7 +2160,7 @@ function start(world: World): void {
       const ok = check.finished && raceTime(check) === time;
       if (ok) console.info(`Replay check: ${inputs.length} ticks reproduce ${time} s exactly`);
       else console.error(`Replay check FAILED: run ${time} s, replay ${check.finished ? raceTime(check) : 'did not finish'}`);
-      best = { time, splits: state.splits.slice(), inputs: ok ? encodeRLE(inputs) : undefined, loadout: customizer.loadout() };
+      best = { time, splits: state.splits.slice(), inputs: ok ? encodeRLE(inputs) : undefined, loadout: customizer.loadout(), device: input.device() ?? undefined };
       saveBest(track, best);
       useBestInputs(best.inputs, time);
       void findRival(); // you may have passed them: who's next?

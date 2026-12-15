@@ -9,6 +9,7 @@ export interface Best {
   splits: number[]; // split times of that run (s)
   inputs?: number[]; // the run's per-tick inputs, run-length encoded (sim/replay.ts); missing = no replay
   loadout?: Loadout; // what the skier wore on that run (its ghost wears it too)
+  device?: 'pc' | 'mobile'; // what it was played on (the leaderboard shows it)
   posted?: boolean; // accepted by the online leaderboard (if not, it's posted again later)
 }
 

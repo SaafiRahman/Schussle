@@ -81,6 +81,19 @@ export class Input {
     document.getElementById('respawn')?.addEventListener('click', () => (this.respawn = true));
   }
 
+  // How the current run is being played: ticks with a key down vs a thumb on the screen.
+  private keyTicks = 0;
+  private touchTicks = 0;
+  /** Start counting afresh (a new run). */
+  resetDevice(): void {
+    this.keyTicks = this.touchTicks = 0;
+  }
+  /** What the run since resetDevice() was mostly played with (shown on the leaderboard); null = nothing pressed. */
+  device(): 'pc' | 'mobile' | null {
+    if (!this.keyTicks && !this.touchTicks) return null;
+    return this.touchTicks > this.keyTicks ? 'mobile' : 'pc';
+  }
+
   mask(): number {
     const any = (codes: string[]) => codes.some((c) => this.keys.has(c));
     let m = 0;
@@ -93,8 +106,11 @@ export class Input {
       this.respawn = false;
     }
 
-    for (const t of this.touches.values()) m |= t.bit;
-    return m;
+    if (m & 15) this.keyTicks++;
+    let touch = 0;
+    for (const t of this.touches.values()) touch |= t.bit;
+    if (touch) this.touchTicks++;
+    return m | touch;
   }
 
   /** The button a thumb is on: whichever of its side's two is nearer. */
