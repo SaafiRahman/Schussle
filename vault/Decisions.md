@@ -394,3 +394,8 @@ Dated log: decision, options considered, why. Newest first.
 - **Look (every day, old tracks too):** bluer off-piste, taller and closer edge poles, yellow arrow boards on sharp corners.
 - Dec 14 to Jan 31 regenerated. Dec 14's old times needn't be deleted: the board only shows runs on the current version of the day's track.
 - **Week (the user's pick):** Mon Easy 0.18, Tue Medium 0.35, Wed Tricky 0.46, Thu Hard 0.68, Fri Tricky 0.55, Sat Expert 0.9, Sun Chaos 0.65. Dec 14 is a one-off Medium Monday the user played and liked: never regenerate it.
+
+## 2026-12-14: Logo: yellow peak on top, slanted letters
+- **Why:** the title was just small text in the game's own font. Picked by the user after eight rounds.
+- **Turned down:** snowy and glossy 3D letters, mountains inside the letters (too busy, the title was hard to read), flat wordmarks with one trick (look like a company), sharp techno letters, a red sun (doesn't match the game).
+- **Rule:** the name must read at a glance; one simple picture; the game's yellow (#ffc21a) and white.

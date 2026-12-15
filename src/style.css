@@ -56,8 +56,8 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 }
 
 /* ---- Shared type ---- */
-.top-row { position: absolute; top: 34px; left: var(--pad-x); right: 40px; display: flex; align-items: center; justify-content: space-between; }
-.logo { font: italic 900 32px/1 var(--display); letter-spacing: 0.03em; color: #fff; text-shadow: var(--white-shadow); }
+.top-row { position: absolute; top: 20px; left: var(--pad-x); right: 40px; display: flex; align-items: center; justify-content: space-between; }
+.logo { flex: none; width: 222px; aspect-ratio: 778 / 250; filter: drop-shadow(0 2px 5px rgba(20, 33, 61, 0.35)); }
 .pill { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 999px; font: 700 14px var(--body); box-sizing: border-box; white-space: nowrap; }
 .title-block { position: absolute; top: 118px; left: var(--pad-x); right: 44px; display: flex; flex-direction: column; gap: 10px; color: #fff; }
 .meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -663,14 +663,14 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #medal-reveal .mr-stage { width: 170px; height: 180px; }
   #medal-reveal .mr-title { top: calc(38% + 112px); font-size: 60px; }
   #medal-reveal .mr-sub { top: calc(38% + 182px); font-size: 17px; padding: 0 20px; }
-  .top-row { top: calc(20px + var(--safe-t)); left: 20px; right: 16px; }
+  .top-row { top: calc(18px + var(--safe-t)); left: 20px; right: 16px; }
   #corner { top: calc(16px + var(--safe-t)); right: 14px; gap: 6px; }
   /* Flame, coins and name don't fit next to the logo: just the avatar. */
   #hud .profile-chip { height: 44px; padding: 0 4px !important; }
   .profile-chip .who { display: none; }
   #corner .coin-pill { height: 44px; padding: 0 12px 0 10px; gap: 5px; }
   #hud #streak-pill { height: 44px; padding: 0 12px 0 8px !important; gap: 3px; }
-  .logo { font-size: 24px; }
+  .logo { width: 160px; }
   .title-block { top: calc(84px + var(--safe-t)); left: 20px; right: 20px; gap: 8px; }
   .eyebrow { font-size: 12px; }
   .mountain { font-size: min(92px, 20vw) !important; }
@@ -1165,8 +1165,8 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 /* ---- Phones held sideways: everything smaller, the dock a slim bar along the bottom. ---- */
 @media (min-aspect-ratio: 1/1) and (max-height: 500px) {
   :root { --pad-x: max(24px, env(safe-area-inset-left, 0px)); --pad-r: max(16px, env(safe-area-inset-right, 0px)); }
-  .top-row { top: 14px; right: var(--pad-r); }
-  .logo { font-size: 22px; }
+  .top-row { top: 7px; right: var(--pad-r); }
+  .logo { width: 106px; }
   #corner { top: 12px; right: var(--pad-r); }
   .title-block, #finish .title-block { top: 46px; gap: 5px; }
   .eyebrow { font-size: 12px; }
