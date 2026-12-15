@@ -9,7 +9,7 @@ import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type 
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
 import type { Track, Weather } from './track/types.ts';
-import { buildWorld } from './render/world.ts';
+import { PROP_SHADOW_LAYER, buildWorld } from './render/world.ts';
 import { SkierView, crashOf } from './render/skierView.ts';
 import { CAMERA_DEFAULTS, ChaseCamera, cleanCameraPrefs, type CameraPrefs } from './render/chaseCamera.ts';
 import { Input } from './input.ts';
@@ -221,8 +221,23 @@ function start(world: World): void {
   scene.add(new THREE.HemisphereLight(LOOK.hemiSky, LOOK.hemiGround, wl.hemiIntensity));
   const sun = new THREE.DirectionalLight(wl.sun, wl.sunIntensity);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 1, far: 200 });
+  // Shadows are drawn in a box around the skier: small and sharp behind them, big in the mountain view
+  // (which sees far up the slope; a small box shows its edge there).
+  let sunWide = false;
+  const sunBox = (wide: boolean) => {
+    sunWide = wide;
+    const b = wide ? OVERVIEW.shadowBox : 25;
+    const size = wide ? 2048 : 1024;
+    Object.assign(sun.shadow.camera, { left: -b, right: b, top: b, bottom: -b, near: 1, far: wide ? 900 : 200 });
+    sun.shadow.camera.updateProjectionMatrix();
+    if (sun.shadow.mapSize.x !== size) {
+      sun.shadow.mapSize.set(size, size);
+      sun.shadow.map?.dispose(); // made again at the new size
+      sun.shadow.map = null;
+    }
+  };
+  sunBox(false);
+  sun.shadow.camera.layers.enable(PROP_SHADOW_LAYER); // the trees' shadow-only copies (render/world.ts)
   scene.add(sun, sun.target);
   // At night the skier carries a headlamp.
   const lamp = new THREE.SpotLight(0xfff1c4, night ? 60 : 0, 70, 0.6, 0.5, 1.2);
@@ -629,6 +644,7 @@ function start(world: World): void {
   }
   /** The ribbon, the marker and far fog exist only in the mountain view. */
   function overviewScene(over: boolean): void {
+    if (over !== sunWide) sunBox(over);
     overTrail.visible = over;
     overMarker.visible = over;
     if (scene.fog instanceof THREE.Fog && baseFog) {
@@ -1912,8 +1928,11 @@ function start(world: World): void {
     if (state.started && !wasStarted && !replay) input.resetDevice(); // count this run's keys vs thumbs
     wasStarted = state.started;
     if (!hud.countdown.hidden && countdownEnd === 0 && now > goUntil) hideCountdown();
-    sun.position.set(x + LOOK.sunDir[0] * 60, y + LOOK.sunDir[1] * 60, z + LOOK.sunDir[2] * 60);
-    sun.target.position.set(x, y, z);
+    // The mountain view looks back up the slope (−z): its shadow box is centred uphill of the skier.
+    const sz = sunWide ? z - OVERVIEW.shadowUphill : z;
+    const sd = sunWide ? 400 : 60;
+    sun.position.set(x + LOOK.sunDir[0] * sd, y + LOOK.sunDir[1] * sd, sz + LOOK.sunDir[2] * sd);
+    sun.target.position.set(x, y, sz);
     lamp.position.set(x, y + 2.2, z);
     lamp.target.position.set(x + Math.sin(heading) * 20, y - 3, z + Math.cos(heading) * 20);
     worldView.updateGates(state.gateResults, state.nextGate, state.voided, now);
@@ -2041,6 +2060,7 @@ function start(world: World): void {
     } else if (state.finished && mode === 'race') showFinish();
 
     snowfall?.update(cam.camera, frameDt);
+    worldView.cullProps(cam.camera, scene.fog instanceof THREE.Fog ? scene.fog.far : cam.camera.far, sun.shadow.camera);
     renderer.render(scene, cam.camera);
     requestAnimationFrame(frame);
   }
@@ -2335,7 +2355,7 @@ function start(world: World): void {
     }
     : {};
   // For poking at the game from the console; never on the live site (it would make cheating trivial).
-  if (import.meta.env.DEV) (window as unknown as { skidle: unknown }).skidle = { state, recorder, track, world, input, ghost, rival, watchRun, cam, ...dev };
+  if (import.meta.env.DEV) (window as unknown as { skidle: unknown }).skidle = { state, recorder, track, world, input, ghost, rival, watchRun, cam, scene, renderer, ...dev };
 }
 
 main().catch((err: unknown) => {

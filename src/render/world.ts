@@ -34,6 +34,9 @@ export interface WorldView {
   updateGates(results: number[], next: number, voided: boolean, now: number): void;
   /** Trees and rocks with or without their shadows and outlines (render/quality.ts). */
   setTrees(shadows: boolean, outlines: boolean): void;
+  /** Only draw the trees and rocks in view (call before each frame; the sun's shadow camera needs
+   * PROP_SHADOW_LAYER enabled). Without it everything is drawn. */
+  cullProps(camera: THREE.Camera, far: number, shadowCamera: THREE.Camera | null): void;
 }
 
 export function buildWorld(scene: THREE.Scene, world: World): WorldView {
@@ -42,7 +45,7 @@ export function buildWorld(scene: THREE.Scene, world: World): WorldView {
   scene.add(buildValleyFloor(world));
   scene.add(buildMountains(world, HALF_EXTENT));
   const props = buildObstacles(world);
-  scene.add(props);
+  scene.add(props.group);
   scene.add(buildPistePoles(world));
   const signs = buildTurnSigns(world);
   if (signs) scene.add(signs);
@@ -57,10 +60,10 @@ export function buildWorld(scene: THREE.Scene, world: World): WorldView {
   let lastNext = -1;
   return {
     setTrees(shadows, outlines) {
-      for (const m of props.children) {
-        if (m.userData.outline) m.visible = outlines;
-        else m.castShadow = shadows;
-      }
+      props.setTrees(shadows, outlines);
+    },
+    cullProps(camera, far, shadowCamera) {
+      props.cull(camera, far, shadowCamera);
     },
     updateGates(results, next, _voided, now) {
       for (let i = 0; i < gates.length; i++) {
@@ -406,7 +409,7 @@ class PropBatch {
     this.placed.set(key, list);
   }
 
-  build(): THREE.Group {
+  build(): Props {
     const g = new THREE.Group();
     // Faceted like the kit: the normals stored are hull normals (for the outline), so the fill
     // shades flat from its faces instead. MeshToonMaterial honours flatShading at runtime.
@@ -417,24 +420,126 @@ class PropBatch {
     const up = new THREE.Vector3(0, 1, 0);
     const p = new THREE.Vector3();
     const s = new THREE.Vector3();
+    const sets: PropSet[] = [];
     for (const [key, list] of this.placed) {
       const proto = this.protos.get(key)!;
-      const body = new THREE.InstancedMesh(proto.geo, mat, list.length);
-      const edge = new THREE.InstancedMesh(proto.outline, out, list.length);
+      const n = list.length;
+      const body = new THREE.InstancedMesh(proto.geo, mat, n);
+      const edge = new THREE.InstancedMesh(proto.outline, out, n);
+      edge.instanceMatrix = body.instanceMatrix; // the same trees: one upload for both
+      const shadow = new THREE.InstancedMesh(proto.geo, mat, n); // only the ones near the skier cast shadows
+      const all = new Float32Array(n * 16);
+      const spheres = new Float32Array(n * 4);
       list.forEach((pl, i) => {
         m.compose(p.set(pl.x, pl.y, pl.z), q.setFromAxisAngle(up, pl.rot), s.set(pl.sx, pl.sy, pl.sz));
+        m.toArray(all, i * 16);
         body.setMatrixAt(i, m);
-        edge.setMatrixAt(i, m);
+        shadow.setMatrixAt(i, m);
+        const half = (proto.height * pl.sy) / 2;
+        spheres.set([pl.x, pl.y + half, pl.z, Math.hypot(proto.radius * Math.max(pl.sx, pl.sz), half)], i * 4);
       });
       body.castShadow = true;
       edge.userData.outline = true;
-      g.add(body, edge);
+      shadow.castShadow = true;
+      shadow.visible = false; // until culling starts (the replay page draws them all, the old way)
+      shadow.layers.set(PROP_SHADOW_LAYER);
+      for (const x of [body, edge, shadow]) x.frustumCulled = false; // culled tree by tree below
+      g.add(body, edge, shadow);
+      sets.push({ body, edge, shadow, all, spheres, n });
     }
-    return g;
+
+    let culling = false;
+    let shadows = true;
+    let outlines = true;
+    const view = new THREE.Frustum();
+    const sun = new THREE.Frustum();
+    const vp = new THREE.Matrix4();
+    // Is the sphere inside the frustum (planes point inwards)?
+    const inside = (f: THREE.Frustum, x: number, y: number, z: number, r: number) => {
+      for (const pl of f.planes) if (pl.normal.x * x + pl.normal.y * y + pl.normal.z * z + pl.constant < -r) return false;
+      return true;
+    };
+    const copy = (from: Float32Array, i: number, to: THREE.InstancedBufferAttribute, k: number) => {
+      (to.array as Float32Array).set(from.subarray(i * 16, i * 16 + 16), k * 16);
+    };
+    const upload = (a: THREE.InstancedBufferAttribute, count: number) => {
+      a.clearUpdateRanges();
+      if (count) a.addUpdateRange(0, count * 16);
+      a.needsUpdate = true;
+    };
+    const showShadows = () => {
+      for (const x of sets) {
+        x.body.castShadow = shadows && !culling;
+        x.shadow.visible = shadows && culling;
+      }
+    };
+
+    return {
+      group: g,
+      setTrees(sh, ol) {
+        shadows = sh;
+        outlines = ol;
+        for (const x of sets) x.edge.visible = ol;
+        showShadows();
+      },
+      cull(camera, far, shadowCamera) {
+        if (!culling) {
+          culling = true;
+          showShadows();
+        }
+        camera.updateMatrixWorld();
+        view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        // The shadow camera's matrices are from the last frame (the renderer sets them): a little margin.
+        const sunOk = shadows && !!shadowCamera;
+        if (sunOk) sun.setFromProjectionMatrix(vp.multiplyMatrices(shadowCamera!.projectionMatrix, shadowCamera!.matrixWorldInverse));
+        const cx = camera.position.x;
+        const cz = camera.position.z;
+        for (const x of sets) {
+          let k = 0;
+          let ks = 0;
+          for (let i = 0; i < x.n; i++) {
+            const j = i * 4;
+            const sx = x.spheres[j], sy = x.spheres[j + 1], sz = x.spheres[j + 2], r = x.spheres[j + 3];
+            const dx = sx - cx, dz = sz - cz;
+            if (dx * dx + dz * dz < (far + r) * (far + r) && inside(view, sx, sy, sz, r)) copy(x.all, i, x.body.instanceMatrix, k++);
+            if (sunOk && inside(sun, sx, sy, sz, r + 3)) copy(x.all, i, x.shadow.instanceMatrix, ks++);
+          }
+          x.body.count = x.edge.count = k;
+          x.body.visible = k > 0;
+          x.edge.visible = outlines && k > 0;
+          upload(x.body.instanceMatrix, k);
+          if (sunOk) {
+            x.shadow.count = ks;
+            x.shadow.visible = ks > 0;
+            upload(x.shadow.instanceMatrix, ks);
+          }
+        }
+      },
+    };
   }
 }
 
-function buildObstacles(world: World): THREE.Group {
+/** The layer of the trees' shadow-only copies: the sun's shadow camera sees it, the view doesn't. */
+export const PROP_SHADOW_LAYER = 1;
+
+interface PropSet {
+  body: THREE.InstancedMesh;
+  edge: THREE.InstancedMesh;
+  shadow: THREE.InstancedMesh;
+  all: Float32Array; // every tree's matrix
+  spheres: Float32Array; // every tree's bounding sphere: x, y, z, r
+  n: number;
+}
+
+interface Props {
+  group: THREE.Group;
+  setTrees(shadows: boolean, outlines: boolean): void;
+  /** Draw only the trees and rocks in view and nearer than far (m), and give shadows only to the ones
+   * in the sun's shadow box. Called before each frame; until it is, everything is drawn as before. */
+  cull(camera: THREE.Camera, far: number, shadowCamera: THREE.Camera | null): void;
+}
+
+function buildObstacles(world: World): Props {
   const t = world.track;
   const batch = new PropBatch();
   const hit = newHit();

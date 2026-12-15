@@ -28,6 +28,9 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   background: var(--glass-bg); border: var(--glass-border);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
+/* While racing, the buttons over the game don't blur it: that redraws the blur every frame, which
+   phones feel. A little more opaque instead. */
+#hud[data-mode='race'] #race-right :is(.keypill, .round, .glass) { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255, 255, 255, 0.82); }
 .card { border-radius: 20px; box-shadow: 0 14px 34px rgba(15, 45, 110, 0.18); pointer-events: auto; box-sizing: border-box; }
 .card-head { font: 800 12px var(--body); letter-spacing: 0.12em; color: var(--muted); }
 .card-head.sep { margin-top: 6px; padding-top: 14px; border-top: 1px solid rgba(20, 33, 61, 0.1); }

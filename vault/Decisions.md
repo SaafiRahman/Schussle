@@ -425,3 +425,11 @@ Dated log: decision, options considered, why. Newest first.
 - Settings' Controls card lists Steer left/right, Tuck, Carve, Restart and Last gate with up to 3 keys each; click one, press the new key (Delete removes, Esc cancels). A key used by another action moves over. Saved on the device (`skidle.keys`, `src/keybinds.ts`); Reset to defaults resets them too.
 - Kept for the menus, can't be bound: Esc, Enter, Tab, M (mute), H (clean screen), F-keys. Space, L and the rest of the menu keys stay fixed.
 - Every key hint (start hint, how to play, pause, restart/last-gate pills, bunny hill coach) shows your keys. Inputs to the sim are the same bitmask, so replays and the run checker are unaffected.
+
+## 2026-12-15: Performance pass (render only)
+- **Measured** (1280×720, mid-race): ~2.47 M triangles and ~530 draw calls a frame. Almost all the triangles were trees and rocks: 58 instanced prototypes, 3,823 props (~600 triangles each), every one drawn each frame over the whole 1.3 km mountain, plus their outlines, plus again into the shadow map.
+- **Now:** each frame the props are culled tree by tree (view, fog distance) into their instanced meshes, and shadows come from shadow-only copies holding just the trees in the sun's shadow box (layer `PROP_SHADOW_LAYER`, only the sun's shadow camera sees it). Down to ~0.62 M triangles; draw calls the same. Looks the same. The /replay page doesn't cull (draws everything as before).
+- In-race buttons (Restart, Last gate, Pause) no longer blur the game behind them (backdrop-filter redraws every frame); a more opaque white instead.
+- A 4th graphics level for slow phones: 0.75 sharpness. Auto goes there only if the 3rd is still too slow; Settings' "Low" is now this one.
+- **Mountain Cam shadow square fixed:** the sun's shadow box was ±25 m around the skier, and the mountain view sees far past it (its edge showed as a moving square). In that view the box is now ±140 m, centred 90 m uphill (`OVERVIEW.shadowBox`, `shadowUphill`), with a 2048 shadow map; back to ±25 m / 1024 in the chase view.
+- **Not done (next if still laggy):** gates are 11 hologram meshes each (~90 calls); 58 tree variants could be fewer; antialiasing and soft shadows are fixed at start (changing them needs a reload).

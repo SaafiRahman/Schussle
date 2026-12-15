@@ -155,6 +155,8 @@ export const OVERVIEW = {
   snapDistance: 40, // further than this from the skier (a respawn, a seek) and the camera jumps
   fogNear: 450, // fog pushed this far back in the mountain view (foggy days included), metres
   fogFar: 1400,
+  shadowBox: 140, // half-size (m) of the area that gets shadows in the mountain view (25 behind the skier)
+  shadowUphill: 90, // its centre is this far uphill of the skier (the camera looks up the slope)
   trailWidth: 0.7, // ribbon width (metres): thin, so many runs side by side stay apart
   trailLift: 0.12, // ribbon height above the snow
   trailOpacity: 0.92,
@@ -264,6 +266,7 @@ export const GRAPHICS = {
     { sharpness: 2, treeShadows: true, treeOutlines: true },
     { sharpness: 1.5, treeShadows: false, treeOutlines: true },
     { sharpness: 1, treeShadows: false, treeOutlines: false },
+    { sharpness: 0.75, treeShadows: false, treeOutlines: false }, // last resort: fewer pixels than the screen (a little soft)
   ],
   minFps: 45, // auto goes down a level when the frame rate stays below this
   stretch: 2, // seconds of skiing per measurement
