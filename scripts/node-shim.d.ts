@@ -5,11 +5,20 @@ declare module 'node:fs' {
   export function existsSync(path: string): boolean;
   export function mkdirSync(path: string, opts?: { recursive?: boolean }): void;
   export function readdirSync(path: string): string[];
+  export function mkdtempSync(prefix: string): string;
+  export function rmSync(path: string, opts?: { recursive?: boolean; force?: boolean }): void;
 }
 declare module 'node:child_process' {
   export function execFileSync(file: string, args: string[], opts?: { stdio?: 'inherit' | 'pipe' }): unknown;
+  export function spawn(file: string, args: string[]): { kill(): void };
+}
+declare module 'node:os' {
+  export function tmpdir(): string;
+}
+declare module 'node:path' {
+  export function join(...parts: string[]): string;
 }
 declare module 'node:crypto' {
   export function createHash(alg: string): { update(data: string): { digest(enc: 'hex'): string } };
 }
-declare const process: { argv: string[]; exitCode?: number; env: Record<string, string | undefined>; execPath: string; exit(code?: number): never };
+declare const process: { argv: string[]; exitCode?: number; env: Record<string, string | undefined>; execPath: string; exit(code?: number): never; stdout: { write(s: string): void } };

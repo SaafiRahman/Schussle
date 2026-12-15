@@ -445,7 +445,7 @@ class PropBatch {
       shadow.layers.set(PROP_SHADOW_LAYER);
       for (const x of [body, edge, shadow]) x.frustumCulled = false; // culled tree by tree below
       g.add(body, edge, shadow);
-      sets.push({ body, edge, shadow, all, spheres, n });
+      sets.push({ body, edge, shadow, all, spheres, n, seen: new Int32Array(n), cast: new Int32Array(n), nSeen: -1, nCast: -1 });
     }
 
     let culling = false;
@@ -495,23 +495,46 @@ class PropBatch {
         const cx = camera.position.x;
         const cz = camera.position.z;
         for (const x of sets) {
+          // Pass 1: which trees, compared with last frame's (most frames nothing changes: nothing is sent).
           let k = 0;
           let ks = 0;
+          let same = true;
+          let sameCast = true;
           for (let i = 0; i < x.n; i++) {
             const j = i * 4;
             const sx = x.spheres[j], sy = x.spheres[j + 1], sz = x.spheres[j + 2], r = x.spheres[j + 3];
             const dx = sx - cx, dz = sz - cz;
-            if (dx * dx + dz * dz < (far + r) * (far + r) && inside(view, sx, sy, sz, r)) copy(x.all, i, x.body.instanceMatrix, k++);
-            if (sunOk && inside(sun, sx, sy, sz, r + 3)) copy(x.all, i, x.shadow.instanceMatrix, ks++);
+            if (dx * dx + dz * dz < (far + r) * (far + r) && inside(view, sx, sy, sz, r)) {
+              if (x.seen[k] !== i) {
+                same = false;
+                x.seen[k] = i;
+              }
+              k++;
+            }
+            if (sunOk && inside(sun, sx, sy, sz, r + 3)) {
+              if (x.cast[ks] !== i) {
+                sameCast = false;
+                x.cast[ks] = i;
+              }
+              ks++;
+            }
           }
-          x.body.count = x.edge.count = k;
+          if (!same || k !== x.nSeen) {
+            for (let q = 0; q < k; q++) copy(x.all, x.seen[q], x.body.instanceMatrix, q);
+            x.nSeen = k;
+            x.body.count = x.edge.count = k;
+            upload(x.body.instanceMatrix, k);
+          }
           x.body.visible = k > 0;
           x.edge.visible = outlines && k > 0;
-          upload(x.body.instanceMatrix, k);
           if (sunOk) {
-            x.shadow.count = ks;
+            if (!sameCast || ks !== x.nCast) {
+              for (let q = 0; q < ks; q++) copy(x.all, x.cast[q], x.shadow.instanceMatrix, q);
+              x.nCast = ks;
+              x.shadow.count = ks;
+              upload(x.shadow.instanceMatrix, ks);
+            }
             x.shadow.visible = ks > 0;
-            upload(x.shadow.instanceMatrix, ks);
           }
         }
       },
@@ -529,6 +552,10 @@ interface PropSet {
   all: Float32Array; // every tree's matrix
   spheres: Float32Array; // every tree's bounding sphere: x, y, z, r
   n: number;
+  seen: Int32Array; // which trees were drawn last frame (the first nSeen), so an unchanged set isn't sent again
+  cast: Int32Array; // … and which cast shadows
+  nSeen: number;
+  nCast: number;
 }
 
 interface Props {

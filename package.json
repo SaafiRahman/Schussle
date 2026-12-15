@@ -20,7 +20,8 @@
     "db": "node --experimental-strip-types --no-warnings scripts/db-push.ts",
     "run:deploy": "node --experimental-strip-types --no-warnings scripts/run-deploy.ts",
     "pay:deploy": "node --experimental-strip-types --no-warnings scripts/pay-deploy.ts",
-    "postgen": "npm run db"
+    "postgen": "npm run db",
+    "bench": "node --experimental-strip-types --no-warnings scripts/bench.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
