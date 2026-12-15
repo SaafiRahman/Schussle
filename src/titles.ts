@@ -103,7 +103,7 @@ export const TITLES: Title[] = [
   { id: 'golden_week', name: 'Golden Week', rarity: 'legendary', coins: 300, stat: 'goldenweek', goal: 1, how: 'Get gold on all 7 days of one week (Monday to Sunday)' },
   // More from the runs.
   { id: 'snow_angel', name: 'Snow Angel', rarity: 'common', coins: 25, stat: 'snowangel', goal: 1, how: 'Crash in the first 3 seconds of a run' },
-  { id: 'rewind', name: 'Rewind', rarity: 'rare', coins: 50, stat: 'restarts', goal: 50, how: 'Restart 50 times' },
+  { id: 'rewind', name: 'Rewind', rarity: 'common', coins: 50, stat: 'restarts', goal: 50, how: 'Restart 50 times' },
   { id: 'ice_skater', name: 'Ice Skater', rarity: 'rare', coins: 50, stat: 'ice', goal: 2000, how: 'Ski 2 km on ice' },
   { id: 'powder_hound', name: 'Powder Hound', rarity: 'rare', coins: 50, stat: 'powder', goal: 1000, how: 'Ski 1 km in powder' },
   { id: 'first_try', name: 'First Try', rarity: 'epic', coins: 100, stat: 'firsttry', goal: 1, how: 'Get gold on your first finished run of a day' },
