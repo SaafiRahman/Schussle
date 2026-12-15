@@ -1,6 +1,7 @@
 // Game loop: loads today's track, runs the fixed 60 Hz simulation, renders interpolated between ticks.
 // Screens (index.html, "Sunny dock" design): menu, race (with countdown, void and replay states),
 // finish, leaderboard, pause and settings.
+import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
 import { AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SOCIALS, SPRAY, UI } from './config.ts';
@@ -273,8 +274,10 @@ function start(world: World): void {
   hud.debug.hidden = !debugOn;
   document.querySelectorAll('.gear').forEach((b) => b.insertAdjacentHTML('afterbegin', GEAR));
   hud.hint.innerHTML = '<b class="keys">PRESS ANY CONTROL TO GO</b>' +
-    '<span class="keys"><kbd>A</kbd><kbd>D</kbd> steer</span><span class="keys"><kbd>W</kbd> tuck</span><span class="keys"><kbd>S</kbd> carve</span><span class="keys"><kbd>⌫</kbd> last gate</span>' +
+    '<span class="keys"><kbd data-key="left">A</kbd><kbd data-key="right">D</kbd> steer</span><span class="keys"><kbd data-key="tuck">W</kbd> tuck</span><span class="keys"><kbd data-key="carve">S</kbd> carve</span><span class="keys"><kbd data-key="respawn">⌫</kbd> last gate</span>' +
     '<b class="touch-msg">PRESS ANY BUTTON TO GO</b>';
+  showKeys();
+  setupKeybindUI($('keybinds'), $('keybind-hint'));
   const mountain = track.name ?? mountainName(track.date);
   const MOUNTAIN = mountain.toUpperCase();
   fillMenu(track, mountain);
@@ -1556,7 +1559,7 @@ function start(world: World): void {
   for (const id of ['menu-howto', 'settings-howto']) $(id).addEventListener('click', () => openHowto());
   document.querySelectorAll('#howto .back, #howto-done').forEach((b) => b.addEventListener('click', () => setMode(howtoFrom)));
   $('howto-bunny').addEventListener('click', () => goBunny());
-  document.querySelectorAll('.settings-reset').forEach((b) => b.addEventListener('click', () => settings.reset())); // in the dock; on phones in the card
+  document.querySelectorAll('.settings-reset').forEach((b) => b.addEventListener('click', () => { settings.reset(); resetKeys(); })); // in the dock; on phones in the card
   $('pause-resume').addEventListener('click', () => resume());
   $('pause-restart').addEventListener('click', () => restart());
   $('pause-respawn').addEventListener('click', () => {
@@ -1586,7 +1589,8 @@ function start(world: World): void {
       return;
     }
     if (e.repeat) return;
-    if (e.code !== 'KeyR' && streak.key(e.code)) { // (R still restarts)
+    if (document.body.classList.contains('binding')) return; // Settings is waiting for a key to bind
+    if (!isKey('restart', e.code) && streak.key(e.code)) { // (restart still restarts)
       e.preventDefault();
       return;
     }
@@ -1647,7 +1651,7 @@ function start(world: World): void {
         break;
       case 'pause':
         if (k === 'Escape') resume();
-        else if (k === 'Backspace') resume(); // input.ts queued the respawn
+        else if (isKey('respawn', k)) resume(); // input.ts queued the respawn
         else return;
         break;
       case 'finish':

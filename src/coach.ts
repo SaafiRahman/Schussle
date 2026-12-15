@@ -2,6 +2,7 @@
 // (track.lessons) and ticked off when you've done it. When a lesson needs a key you haven't
 // pressed yet, time slows down for a moment so there's time to read.
 import { COACH } from './config.ts';
+import { firstKey } from './keybinds.ts';
 import { INPUT, type SkierState } from './sim/skier.ts';
 import type { Track } from './track/types.ts';
 
@@ -23,25 +24,25 @@ const both = (a: number, b: number) => (Math.min(1, a) + Math.min(1, b)) / 2;
 const LESSONS: Lesson[] = [
   {
     id: 'steer', name: 'Steer', title: 'Steer', needsKey: false,
-    keys: `Hold ${key('←')} then ${key('→')}`, touch: 'Hold <b>◀</b> then <b>▶</b>',
+    get keys() { return `Hold ${key(firstKey('left'))} then ${key(firstKey('right'))}`; }, touch: 'Hold <b>◀</b> then <b>▶</b>',
     text: 'Pointing straight down the hill is fastest.',
     tick: (c) => both(c.left / COACH.steerTime, c.right / COACH.steerTime),
   },
   {
     id: 'gates', name: 'Ski the gates', title: 'Ski through the gates', needsKey: false,
-    keys: `Missed one? ${key('⌫')} takes you back`, touch: 'Missed one? Tap <b>⌫</b> to go back',
+    get keys() { return `Missed one? ${key(firstKey('respawn'))} takes you back`; }, touch: 'Missed one? Tap <b>⌫</b> to go back',
     text: 'Every gate counts: a run with a missed gate gets no time.',
     tick: (c) => c.gates / 2,
   },
   {
     id: 'tuck', name: 'Tuck', title: 'Tuck for speed', needsKey: true,
-    keys: `Hold ${key('↑')}`, touch: 'Hold <b>Tuck</b>',
+    get keys() { return `Hold ${key(firstKey('tuck'))}`; }, touch: 'Hold <b>Tuck</b>',
     text: 'Great on straights. You turn much wider, so let go before a bend.',
     tick: (c) => c.tuck / COACH.tuckTime,
   },
   {
     id: 'carve', name: 'Carve', title: 'Carve tight bends', needsKey: true,
-    keys: `Hold ${key('↓')} and ${key('←')} or ${key('→')}`, touch: 'Hold <b>Carve</b> and <b>◀</b> or <b>▶</b>',
+    get keys() { return `Hold ${key(firstKey('carve'))} and ${key(firstKey('left'))} or ${key(firstKey('right'))}`; }, touch: 'Hold <b>Carve</b> and <b>◀</b> or <b>▶</b>',
     text: 'You turn sharply but lose speed, so only as long as you need it.',
     tick: (c) => c.carve / COACH.carveTime,
   },
@@ -77,7 +78,7 @@ export function setupCoach(el: HTMLElement, track: Track, onDone: () => void, on
 
   el.innerHTML = '<div class="coach-top"><span class="coach-pips"></span><button class="coach-skip" type="button">Skip</button></div>' +
     '<b class="coach-title"></b><span class="coach-do keys-only"></span><span class="coach-do touch-only"></span><span class="coach-text"></span><div class="coach-bar"><i></i></div>' +
-    `<div class="coach-stuck"><b>Stuck?</b><span class="keys-only">Press ${key('⌫')} to go back</span><span class="touch-only">Tap <b>⌫</b> to go back</span></div>`;
+    `<div class="coach-stuck"><b>Stuck?</b><span class="keys-only">Press <kbd data-key="respawn">${firstKey('respawn')}</kbd> to go back</span><span class="touch-only">Tap <b>⌫</b> to go back</span></div>`;
   const q = (sel: string) => el.querySelector<HTMLElement>(sel)!;
   q('.coach-skip').addEventListener('click', onSkip);
 

@@ -170,14 +170,14 @@
           <div id="popup" class="toast" hidden></div>
           <div id="void-banner" hidden></div>
           <div id="void-note" class="touch-only" hidden>Tap ⌫ to go back · run won't count</div>
-          <button id="void-back" class="glass" type="button" hidden><kbd>⌫</kbd><span></span></button>
+          <button id="void-back" class="glass" type="button" hidden><kbd data-key="respawn">⌫</kbd><span></span></button>
           <div id="flash" class="toast" hidden></div>
           <div id="title-toast" class="toast" hidden></div>
           <div id="landing" hidden></div>
         </div>
         <div id="race-right">
-          <button id="restart" class="keypill" type="button" aria-label="Restart"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4.5 9M4.5 4v5h5"/></svg><kbd>R</kbd><span>Restart</span></button>
-          <button id="respawn" class="keypill" type="button" aria-label="Back to last gate"><kbd>⌫</kbd><span>Last gate</span></button>
+          <button id="restart" class="keypill" type="button" aria-label="Restart"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4.5 9M4.5 4v5h5"/></svg><kbd data-key="restart">R</kbd><span>Restart</span></button>
+          <button id="respawn" class="keypill" type="button" aria-label="Back to last gate"><kbd data-key="respawn">⌫</kbd><span>Last gate</span></button>
           <button id="pause-button" class="round" type="button" aria-label="Pause"><i></i><i></i></button>
         </div>
         <!-- Countdown (10a / 11b) -->
@@ -187,7 +187,7 @@
           <div id="cd-dots"><i></i><i></i><i></i></div>
           <div id="cd-ghost" class="pill" hidden></div>
         </div>
-        <div id="cd-hint" class="pill keys-only" hidden><kbd>W</kbd>Hold tuck through GO for a faster start</div>
+        <div id="cd-hint" class="pill keys-only" hidden><kbd data-key="tuck">W</kbd>Hold tuck through GO for a faster start</div>
         <div id="cd-steer" class="pill touch-only" hidden>Hold Tuck through GO for a faster start</div>
         <div id="speedo"></div>
         <!-- Clean screen (H): the logo and address, for recorded clips -->
@@ -335,9 +335,9 @@
         <div class="dock glass">
           <button id="pause-resume" class="cta" type="button"><span>RESUME</span><kbd class="keys">Esc</kbd></button>
           <div class="dock-actions list">
-            <button id="pause-restart" type="button"><span class="keys-only">Restart</span><span class="touch-only">Restart run</span> <small class="keys">R</small></button>
+            <button id="pause-restart" type="button"><span class="keys-only">Restart</span><span class="touch-only">Restart run</span> <small class="keys" data-key="restart">R</small></button>
             <i></i>
-            <button id="pause-respawn" type="button"><span class="keys-only">Last gate</span><span class="touch-only">Back to last gate</span> <small class="keys">⌫</small></button>
+            <button id="pause-respawn" type="button"><span class="keys-only">Last gate</span><span class="touch-only">Back to last gate</span> <small class="keys" data-key="respawn">⌫</small></button>
             <i></i>
             <button id="pause-menu" type="button">Quit to menu</button>
             <i></i>
@@ -424,11 +424,11 @@
             <div>
               <h2 class="card-head">CONTROLS</h2>
               <div class="keys-only how-keys">
-                <div class="how-key"><span><kbd>A</kbd><kbd>D</kbd></span><b>Steer</b><small>or arrow keys</small></div>
-                <div class="how-key"><span><kbd>W</kbd></span><b>Tuck</b><small>faster, wider turns</small></div>
-                <div class="how-key"><span><kbd>S</kbd></span><b>Carve</b><small>tighter turns, slower</small></div>
-                <div class="how-key"><span><kbd>R</kbd></span><b>Restart</b><small>from the top</small></div>
-                <div class="how-key"><span><kbd>⌫</kbd></span><b>Go back</b><small>to the last gate</small></div>
+                <div class="how-key"><span><kbd data-key="left">A</kbd><kbd data-key="right">D</kbd></span><b>Steer</b><small>keys can be changed in Settings</small></div>
+                <div class="how-key"><span><kbd data-key="tuck">W</kbd></span><b>Tuck</b><small>faster, wider turns</small></div>
+                <div class="how-key"><span><kbd data-key="carve">S</kbd></span><b>Carve</b><small>tighter turns, slower</small></div>
+                <div class="how-key"><span><kbd data-key="restart">R</kbd></span><b>Restart</b><small>from the top</small></div>
+                <div class="how-key"><span><kbd data-key="respawn">⌫</kbd></span><b>Go back</b><small>to the last gate</small></div>
               </div>
               <div class="touch-only how-keys">
                 <div class="how-key"><span><kbd>◀</kbd><kbd>▶</kbd></span><b>Steer</b><small>left thumb</small></div>
@@ -525,14 +525,12 @@
           </div>
           <div class="card controls-card keys-only">
             <div class="card-head">CONTROLS</div>
-            <div class="ctl"><kbd>← →</kbd><span>Steer</span></div>
-            <div class="ctl"><kbd>↑</kbd><span>Tuck</span></div>
-            <div class="ctl"><kbd>↓</kbd><span>Carve</span></div>
-            <div class="ctl"><kbd>Space</kbd><span>Start / ski again</span></div>
-            <div class="ctl"><kbd>R</kbd><span>Restart</span></div>
-            <div class="ctl"><kbd>⌫</kbd><span>Back to last gate</span></div>
+            <div id="keybinds" class="keybinds"></div>
+            <div id="keybind-hint" class="keybind-hint">Click a key to change it</div>
+            <div class="ctl sep"><kbd>Space</kbd><span>Start / ski again</span></div>
             <div class="ctl"><kbd>L</kbd><span>Leaderboard</span></div>
             <div class="ctl"><kbd>Esc</kbd><span>Pause</span></div>
+            <div class="ctl"><kbd>M</kbd><span>Mute</span></div>
           </div>
         </div>
         <div class="dock glass">

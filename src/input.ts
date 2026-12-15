@@ -1,12 +1,7 @@
 // Keyboard + touch → the sim's per-tick input bitmask.
 import { INPUT } from './sim/skier.ts';
 import { TOUCH } from './config.ts';
-
-const LEFT_KEYS = ['KeyA', 'ArrowLeft'];
-const RIGHT_KEYS = ['KeyD', 'ArrowRight'];
-const TUCK_KEYS = ['KeyW', 'ArrowUp'];
-const CARVE_KEYS = ['KeyS', 'ArrowDown', 'Space'];
-const GAME_KEYS = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...TUCK_KEYS, ...CARVE_KEYS]);
+import { actionOf, keysFor, onKeysChange } from './keybinds.ts';
 
 export class Input {
   private readonly keys = new Set<string>();
@@ -22,22 +17,25 @@ export class Input {
   constructor(onRestart: () => void) {
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, #account')) return; // typing a name, or signing in
-      if (e.code === 'KeyR') {
+      if (document.body.classList.contains('binding')) return; // Settings is waiting for a key to bind
+      const action = actionOf(e.code);
+      if (action === 'restart') {
         if (!e.repeat) onRestart();
         e.preventDefault();
         return;
       }
-      if (e.code === 'Backspace') {
+      if (action === 'respawn') {
         if (!e.repeat) this.respawn = true;
         e.preventDefault();
         return;
       }
-      if (GAME_KEYS.has(e.code)) {
+      if (action) {
         this.keys.add(e.code);
         e.preventDefault();
       }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    onKeysChange(() => this.keys.clear()); // nothing stays held from a key that moved
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.touches.clear();
@@ -95,12 +93,12 @@ export class Input {
   }
 
   mask(): number {
-    const any = (codes: string[]) => codes.some((c) => this.keys.has(c));
+    const any = (a: 'left' | 'right' | 'tuck' | 'carve') => keysFor(a).some((c) => this.keys.has(c));
     let m = 0;
-    if (any(LEFT_KEYS)) m |= INPUT.LEFT;
-    if (any(RIGHT_KEYS)) m |= INPUT.RIGHT;
-    if (any(TUCK_KEYS)) m |= INPUT.TUCK;
-    if (any(CARVE_KEYS)) m |= INPUT.CARVE;
+    if (any('left')) m |= INPUT.LEFT;
+    if (any('right')) m |= INPUT.RIGHT;
+    if (any('tuck')) m |= INPUT.TUCK;
+    if (any('carve')) m |= INPUT.CARVE;
     if (this.respawn) {
       m |= INPUT.RESPAWN;
       this.respawn = false;
