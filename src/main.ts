@@ -1700,7 +1700,23 @@ function start(world: World): void {
   setTimeout(warmUp, 5000);
 
   let last = performance.now();
+  let lastDrawn = 0;
+  // Page writes only when something changed: writing the same text or flag still makes the browser
+  // recheck the HUD's styles, every frame.
+  const hide = (el: HTMLElement, h: boolean) => {
+    if (el.hidden !== h) el.hidden = h;
+  };
+  const setText = (el: HTMLElement, t: string) => {
+    if (el.textContent !== t) el.textContent = t;
+  };
   function frame(now: number): void {
+    // Only skiing, replays and camera moves need every frame: the menus, the finish and the boards
+    // draw at a lower rate, which roughly halves what an idle tab costs (and more on a 120 Hz screen).
+    if (!(mode === 'race' || replay || countdownEnd > 0 || director.gliding(now)) && now - lastDrawn < 1000 / UI.calmFps - 2) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    lastDrawn = now;
     // rAF stamps a frame with when it began, which can be before `last` (the first frame after the
     // slow world build): never let time run backwards (it made the camera shake wildly at load).
     if (mode === 'race' && state.started && !state.finished) quality.frame((now - last) / 1000);
@@ -1865,7 +1881,7 @@ function start(world: World): void {
 
     // HUD: timer, gate dashes, live gap, void, toasts.
     const running = (state.tick + (frozen ? 0 : a)) / SIM.tickRate;
-    hud.timer.textContent = fmt(state.finished ? raceTime(state) : state.started ? running : 0);
+    setText(hud.timer, fmt(state.finished ? raceTime(state) : state.started ? running : 0));
     if (now >= gapAt && !frozen) {
       gapAt = now + GHOST.gapEvery * 1000;
       const gap = replay ? null : (gapToRival() ? rival : ghost).gap(state, youProgress);
@@ -1901,7 +1917,7 @@ function start(world: World): void {
       sound.missed();
     }
     flag('void', voided);
-    hud.voidBanner.hidden = hud.voidNote.hidden = hud.voidBack.hidden = !voided;
+    for (const el of [hud.voidBanner, hud.voidNote, hud.voidBack]) hide(el, !voided);
     if (voided) {
       const missedText = `MISSED GATE ${state.nextGate + 1}`;
       if (hud.voidBanner.dataset.t !== missedText) {
@@ -1914,7 +1930,7 @@ function start(world: World): void {
       seenRespawns = state.respawns;
       cam.snap(state.x, state.y, state.z, state.heading);
     }
-    if (now > flashUntil) hud.flash.hidden = true;
+    if (now > flashUntil) hide(hud.flash, true);
     const passed = state.gateResults.filter((r) => r === GATE_PASSED).length;
     if (passed > seenPassed) sound.gate();
     seenPassed = passed;
@@ -1930,7 +1946,7 @@ function start(world: World): void {
       hud.split.hidden = false;
       splitUntil = now + UI.splitToastTime * 1000;
     }
-    if (now > splitUntil) hud.split.hidden = true;
+    if (now > splitUntil) hide(hud.split, true);
 
     // Jump boost and shortcut found (both under the timer).
     if (state.landTick !== seenLand) {
@@ -1966,13 +1982,13 @@ function start(world: World): void {
         popupUntil = now + UI.popupTime * 1000 * 1.4;
       }
     }
-    if (now > landingUntil) hud.landing.hidden = true;
-    if (now > popupUntil) hud.popup.hidden = true;
+    if (now > landingUntil) hide(hud.landing, true);
+    if (now > popupUntil) hide(hud.popup, true);
 
     speedo.update(speed, state.tuck);
     const flags = `${state.airborne ? 'AIR ' : ''}${state.tuck ? 'TUCK ' : ''}${state.carve ? 'CARVE ' : ''}${state.skidding ? 'SKID ' : ''}`;
     if (debugOn) hud.debug.textContent = `${flags}${world.snowAt(x, z)}`;
-    hud.hint.hidden = state.started || countdownEnd > 0 || !hud.countdown.hidden || replay !== null;
+    hide(hud.hint, state.started || countdownEnd > 0 || !hud.countdown.hidden || replay !== null);
 
     // Replay bar.
     if (replay) {
