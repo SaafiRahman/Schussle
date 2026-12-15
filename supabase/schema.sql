@@ -447,20 +447,67 @@ language sql stable security definer set search_path = public as $$
   select coins from profiles where id = auth.uid()
 $$;
 
--- Pay podium and top-10 % rewards for closed days (the last week) you skied. Called when the game
--- opens. A day is closed 20 minutes after midnight US Eastern (runs may finish just after it).
+-- Podium and top-10 % rewards are paid to every player as soon as a day closes, whether or not they
+-- come back: 20 minutes after midnight US Eastern (runs may finish just after it). Paid by
+-- settle_closed_days(), which any player opening the game sets off (settle_rewards); each day once.
+-- A reward paid this way is logged unseen (coin_log.seen): the player is told about it when they next
+-- open the game, however long that takes. (Only days they skied: that's a day or two at most.)
+alter table public.coin_log add column if not exists seen boolean not null default true;
+create table if not exists public.settled_days (
+  day date not null,
+  track text not null,
+  settled_at timestamptz not null default now(),
+  primary key (day, track)
+);
+alter table public.settled_days enable row level security; -- no direct access, like the other tables
+
+create or replace function public.settle_closed_days() returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  closed date := ((now() at time zone 'America/New_York') - interval '20 minutes')::date; -- days before this are over
+  d record;
+  r record;
+  reason text;
+  n int := 0;
+begin
+  if not pg_try_advisory_xact_lock(hashtext('settle_closed_days')) then return 0; end if; -- someone else is on it
+  for d in
+    select distinct ru.day, ru.track from runs ru
+    where ru.day < closed and not exists (select 1 from settled_days s where s.day = ru.day and s.track = ru.track)
+    order by ru.day
+  loop
+    for r in
+      select user_id, row_number() over (order by time, achieved_at) as rk, count(*) over () as cnt
+      from runs where day = d.day and track = d.track
+    loop
+      reason := case
+        when r.cnt >= 5 and r.rk <= 3 then 'podium' || r.rk
+        when r.cnt >= 10 and r.rk <= ceil(r.cnt * 0.1) then 'top10'
+      end;
+      if reason is not null and give_coins(r.user_id, d.day, reason, coin_amount(reason)) > 0 then
+        update coin_log set seen = false where user_id = r.user_id and day = d.day and coin_log.reason = settle_closed_days.reason;
+      end if;
+    end loop;
+    insert into settled_days (day, track) values (d.day, d.track) on conflict do nothing;
+    n := n + 1;
+  end loop;
+  return n;
+end
+$$;
+
+-- When the game opens: settle any closed days, catch up run rewards, then tell the player about the
+-- podium and top-10 % rewards they haven't seen yet.
 create or replace function public.settle_rewards() returns json
 language plpgsql security definer set search_path = public as $$
 declare
   uid uuid := auth.uid();
-  closed date := ((now() at time zone 'America/New_York') - interval '20 minutes')::date; -- days before this are over
+  closed date := ((now() at time zone 'America/New_York') - interval '20 minutes')::date;
   res jsonb := '[]';
   r record;
-  reason text;
-  got int;
   x jsonb;
 begin
   if uid is null or not exists (select 1 from profiles where id = uid) then return json_build_object('rewards', res, 'coins', null); end if;
+  perform settle_closed_days();
   -- Catch up: the run rewards (first run, streak, medals) for your stored bests of the last week,
   -- e.g. a best posted before coins existed, or before that day's medal times were uploaded.
   for r in select day, track, time from runs where user_id = uid and day >= closed - 7 order by day loop
@@ -468,24 +515,19 @@ begin
       res := res || (x || jsonb_build_object('day', r.day));
     end loop;
   end loop;
+  -- Podium and top 10 %, paid when the day closed: news, however long ago.
   for r in
-    with mine as (select day, track from runs where user_id = uid and day < closed and day >= closed - 7),
-    ranked as (
-      select ru.day, ru.user_id, row_number() over w as rk, count(*) over (partition by ru.day, ru.track) as n
-      from runs ru join mine using (day, track)
-      window w as (partition by ru.day, ru.track order by ru.time, ru.achieved_at)
-    )
-    select day, rk, n from ranked where user_id = uid
+    select c.day, c.reason, c.amount,
+      (select count(*) from runs ru where ru.day = c.day and ru.track = me.track and (ru.time, ru.achieved_at) < (me.time, me.achieved_at)) + 1 as rk,
+      (select count(*) from runs ru where ru.day = c.day and ru.track = me.track) as cnt
+    from coin_log c
+    join runs me on me.user_id = uid and me.day = c.day
+    where c.user_id = uid and not c.seen
+    order by c.day
   loop
-    reason := case
-      when r.n >= 5 and r.rk <= 3 then 'podium' || r.rk
-      when r.n >= 10 and r.rk <= ceil(r.n * 0.1) then 'top10'
-    end;
-    if reason is not null then
-      got := give_coins(uid, r.day, reason, coin_amount(reason));
-      if got > 0 then res := res || jsonb_build_object('reason', reason, 'amount', got, 'day', r.day, 'rank', r.rk, 'of', r.n); end if;
-    end if;
+    res := res || jsonb_build_object('reason', r.reason, 'amount', r.amount, 'day', r.day, 'rank', r.rk, 'of', r.cnt);
   end loop;
+  update coin_log set seen = true where user_id = uid and not seen;
   return json_build_object('rewards', res, 'coins', (select coins from profiles where id = uid));
 end
 $$;
@@ -1029,7 +1071,7 @@ $$;
 revoke execute on function public.today_et(), public.fold_name(text), public.is_bad_name(text), public.standing(date, text),
   public.coin_amount(text), public.streak_cap(), public.give_coins(uuid, date, text, int), public.standing_of(uuid, date, text),
   public.own_loadout(uuid, jsonb), public.post_runs(uuid, date, text, jsonb, boolean, jsonb),
-  public.run_rewards(uuid, date, text, double precision) from public, anon, authenticated;
+  public.run_rewards(uuid, date, text, double precision), public.settle_closed_days() from public, anon, authenticated;
 grant execute on function public.post_runs(uuid, date, text, jsonb, boolean, jsonb) to service_role;
 revoke execute on function public.my_name(), public.set_name(text),
   public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) from public, anon;

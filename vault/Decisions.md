@@ -408,3 +408,8 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-15: Ask for a name after every run, gently
 - **Decision:** while a player has no name, the name card shows after every finished run (not just the first and new bests), and pressing Ski again with it empty brings up a "Pick a name" popup. "Ski without a name" (Esc) or "Not now" on the card lets them go, for that run only. The old "Stay anonymous" (which hid the card for good) is gone.
 - **Why:** new players skipped the small card, skied again, and never showed up on the leaderboard. The user wanted it pushed harder but never forced.
+
+## 2026-12-15: Podium rewards are paid when the day closes, to everyone
+- **Decision:** podium (5+ skiers) and top 10 % (10+) rewards are paid to every player once a day closes (`settle_closed_days()` in `supabase/schema.sql`, set off by any player opening the game), not only when that player next opens the game, and with no one-week limit. The player is told when they next open the game, however long that takes (`coin_log.seen`); only days they skied can pay, so it's a day or two of news at most. (First built with news for the last week only; changed the same day.) Wins count toward Champion and Dynasty right away.
+- **Why:** before, a player who stayed away more than a week lost their podium rewards and wins. The user: give it to them off screen, and tell them when they come back.
+- **Unchanged:** the 5-player minimum for a win (it stops easy wins on empty days; the user can lower it to 3 if wanted).
