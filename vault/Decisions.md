@@ -399,3 +399,8 @@ Dated log: decision, options considered, why. Newest first.
 - **Why:** the title was just small text in the game's own font. Picked by the user after eight rounds.
 - **Turned down:** snowy and glossy 3D letters, mountains inside the letters (too busy, the title was hard to read), flat wordmarks with one trick (look like a company), sharp techno letters, a red sun (doesn't match the game).
 - **Rule:** the name must read at a glance; one simple picture; the game's yellow (#ffc21a) and white.
+
+## 2026-12-15: Listdle may show the game inside its page
+- **Decision:** the security policy allows framing by listdle.com only (`frame-ancestors 'self' https://listdle.com https://*.listdle.com`; `X-Frame-Options: DENY` removed). Every other site is still refused.
+- **Why:** Listdle's "embed" lets people play on the game's Listdle page. No logins with passwords or payments happen in the frame, so the clickjacking risk is small.
+- **Inside Listdle:** saved data is kept apart from schussle.com (players sign in once there); the Listdle badge is hidden; buying the supporter pack opens Stripe in a new tab (Stripe can't be framed), and the game watches for the pack meanwhile. That tab says to go back to Listdle.

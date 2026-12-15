@@ -993,11 +993,19 @@ function start(world: World): void {
     offline: "Can't reach the server. Try again in a moment.",
   };
   async function buyPack(): Promise<void> {
+    // Inside Listdle Stripe's page can't show, so it gets a tab of its own. Opened now, while it still counts as the
+    // player's click (popup blockers), and pointed at Stripe once we have the address.
+    const tab = document.documentElement.classList.contains('framed') ? window.open('', '_blank') : null;
+    if (tab) tab.opener = null;
     const r = await online.buyPack();
     if ('url' in r) {
-      location.href = r.url; // Stripe's page; it comes back to /?pack=thanks or /?pack=back
+      if (tab) {
+        tab.location.href = `${location.origin}/?pay=${encodeURIComponent(r.url)}`;
+        void packInOtherTab();
+      } else location.href = r.url; // Stripe's page; it comes back to /?pack=thanks or /?pack=back
       return;
     }
+    tab?.close();
     if (mode !== 'customize' || !customizer.packOpen) return;
     if (r.error === 'email' || r.error === 'signin') {
       sessionStore('skidle.wantPack', '1');
@@ -1008,9 +1016,25 @@ function start(world: World): void {
       customizer.showPack(PACK_ERRORS[r.error] ?? 'Something went wrong. You were not charged.');
     }
   }
+  /** Paying in a tab of its own (the game is inside Listdle): watch for the pack here meanwhile, for up to 15 minutes. */
+  async function packInOtherTab(): Promise<void> {
+    customizer.showPack('Finish paying in the new tab. Your pack shows up here when it\'s done.');
+    for (let i = 0; i < 360 && !shop.supporter; i++) {
+      await new Promise((r) => setTimeout(r, 2500));
+      await shop.load();
+    }
+    if (!shop.supporter) return;
+    sound.medal('gold');
+    refreshMenu();
+    if (mode === 'customize' && customizer.packOpen) customizer.showPack('The pack is yours.');
+  }
   /** Back from paying. Stripe tells our server by itself, usually within seconds: wait for it. */
   async function packReturned(how: string): Promise<void> {
     openCustomize();
+    // The tab opened just for paying (see packInOtherTab): this tab may be another account, so send them back.
+    if (sessionStore('skidle.payTab', null)) {
+      return customizer.showPack(how === 'thanks' ? 'Payment received. Go back to the game on Listdle: your pack is there. You can close this tab.' : 'No payment was made. You can close this tab.');
+    }
     if (how !== 'thanks') return customizer.showPack();
     customizer.showPack('Payment received. Getting your pack…');
     for (let i = 0; i < 20 && !shop.supporter; i++) {

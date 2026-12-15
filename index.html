@@ -7,6 +7,17 @@
     <meta name="description" content="A free online ski game with one new mountain every day, the same for everyone. Race it, beat your ghost and climb the leaderboard. No download, no sign-up." />
     <link rel="canonical" href="https://schussle.com/" />
     <meta name="listdle-verification" content="50b74196-bdce-4222-bc25-7b7b249cb3a1" />
+    <script>
+      // Inside another site (the game on Listdle): mark the page. A payment can't open inside a frame, so the game opens
+      // /?pay=<Stripe's address> in a new tab: note in this tab that it's a payment tab, then go on to Stripe.
+      try { if (window.top !== window) document.documentElement.classList.add('framed'); } catch { document.documentElement.classList.add('framed'); }
+      (() => {
+        const to = new URLSearchParams(location.search).get('pay');
+        if (!to || !to.startsWith('https://checkout.stripe.com/')) return;
+        try { sessionStorage.setItem('skidle.payTab', '1'); } catch {}
+        location.replace(to);
+      })();
+    </script>
     <!-- What a shared link looks like (the picture must be a full address) -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Schussle" />
@@ -118,6 +129,8 @@
             <button id="menu-settings" class="gear" type="button" aria-label="Settings"></button>
           </div>
         </div>
+        <!-- Our Listdle rating (live). Computers only; on phones it's at the bottom of How to play. -->
+        <a id="menu-listdle" class="listdle-badge" href="https://listdle.com/games/schussle" target="_blank" rel="noopener"><img src="https://drr6cuahz63r9.cloudfront.net/prod/badge/schussle.svg?style=pill&amp;theme=light" height="32" alt="Rate Schussle on Listdle" /></a>
       </section>
 
       <!-- Touch buttons: only drawn here, input.ts reads the fingers -->
@@ -436,7 +449,7 @@
               <ol><li>Point your skis straight down the slope.</li><li>Tuck on the straights, let go before the turn.</li><li>Carve in short bursts.</li><li>Race your own ghost, or anyone's from the leaderboard.</li></ol>
             </div>
             <p class="how-foot">Schussle is free to play in your browser, on a computer or a phone, with no download and no account. Nothing you buy or earn makes you faster. A "schuss" is a fast run straight down the slope.</p>
-            <a class="listdle-badge" href="https://listdle.com/games/schussle" target="_blank" rel="noopener"><img src="https://drr6cuahz63r9.cloudfront.net/prod/badge/schussle.svg?style=pill&amp;theme=light" height="28" loading="lazy" alt="Rate Schussle on Listdle" /></a>
+            <a class="listdle-badge in-howto" href="https://listdle.com/games/schussle" target="_blank" rel="noopener"><img src="https://drr6cuahz63r9.cloudfront.net/prod/badge/schussle.svg?style=pill&amp;theme=light" height="28" loading="lazy" alt="Rate Schussle on Listdle" /></a>
           </div>
         </div>
         <div class="dock glass">
