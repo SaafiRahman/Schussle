@@ -545,7 +545,9 @@
         const q = new URLSearchParams(location.search);
         const shared = q.has('race') || q.get('ref') === 'share';
         const from = (q.get('ref') || q.get('utm_source') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
-        const page = shared ? '/shared-link' : from ? '/from/' + from : null;
+        // Played inside Listdle's page (the only site allowed to frame the game, see vercel.json): counted as /embed/listdle.
+        const framed = document.documentElement.classList.contains('framed');
+        const page = framed ? '/embed/listdle' : shared ? '/shared-link' : from ? '/from/' + from : null;
         window.va('beforeSend', (e) => ({ ...e, url: location.origin + (page || new URL(e.url, location.origin).pathname) }));
         if (from && !shared) {
           for (const k of ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content']) q.delete(k);
