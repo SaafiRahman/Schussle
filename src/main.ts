@@ -1605,7 +1605,8 @@ function start(world: World): void {
         else return;
         break;
       case 'race':
-        if (replay) {
+        if (k === 'KeyH') $('hud').classList.toggle('clean'); // clean screen for recording clips: only the timer and the logo
+        else if (replay) {
           if (k === 'Escape') exitReplay();
           else if (k === 'Space' || k === 'KeyK') toggleReplay();
           else if (k === 'ArrowLeft' || k === 'ArrowRight') seekReplay(replayIndex + (k === 'ArrowLeft' ? -2 : 2) * SIM.tickRate);

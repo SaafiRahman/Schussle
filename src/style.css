@@ -1329,3 +1329,11 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .ac-born { display: flex; gap: 10px; margin-top: 6px; }
 .ac-born select { flex: 1; min-width: 0; height: 54px; padding: 0 12px; border: 3px solid var(--yellow); border-radius: 16px; background: #fff; color: var(--ink); font: 700 18px var(--body); pointer-events: auto; }
 #settings-account-sub { overflow-wrap: anywhere; }
+
+/* Clean screen for recording clips (H while skiing or watching a replay): only the timer, plus the logo and address. */
+#clip-mark { display: none; }
+#hud.clean #clip-mark { display: flex; position: absolute; left: 50%; bottom: calc(34px + var(--safe-b)); transform: translateX(-50%); flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+#hud.clean #clip-mark .logo { width: 150px; }
+#hud.clean #clip-mark span { font: italic 900 22px/1 var(--display); letter-spacing: 0.04em; color: #fff; text-shadow: 0 2px 6px rgba(20, 33, 61, 0.45); }
+#hud.clean :is(#debug, #nametag, #race-left, #race-right, #gapline, #gates-phone, #split, #popup, #flash, #title-toast, #void-note, #void-back, #hint, #cd-hint, #cd-steer, #speedo, #replay-tag, #replay-exit, #replay-bar, #pads) { display: none !important; }
+#hud.clean { cursor: none; }
