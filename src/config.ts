@@ -503,6 +503,11 @@ export const SKIER_POSE = {
   poleTurnSplayRoll: 6, // extra outward tilt of that pole
   blendRate: 12, // how fast the body moves between poses (higher = snappier)
   steerLean: 0.8, // how far a plain turn leans towards the carve pose (holding carve = full carve; was 0.35)
+  // In the air: untucked, the arms spread out for balance (air steering is wider when tucked, so this shows it);
+  // tucked, the skier stays in the compact tuck instead of the open air pose.
+  airArmsOut: 28, // degrees the arms swing up and out, untucked in the air
+  airArmsForward: 20, // degrees they also swing forward
+  airTuckKeep: 0.75, // how much of the tuck shows when tucked in the air (0 = the plain air pose, 1 = the full tuck)
   tuckTurnLean: 1.25, // how far a tucked turn goes into the Tuck_L/R pose (>1 exaggerates past the authored pose)
   turnLowSpeed: 0.5, // share of the turn lean you already get when slow (the rest builds up to VISUAL.leanFullSpeed)
   bankPlain: 10, // degrees the whole skier tilts into a plain turn at full lean

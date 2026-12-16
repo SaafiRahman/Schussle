@@ -5,6 +5,9 @@
 //        npm run bench                      PC (1280×720) and a rough phone (390×844 at 3×, CPU 4× slower)
 //        npm run bench -- --only pc|phone   just one
 //        npm run bench -- --view mountain   Mountain Cam instead of the chase camera
+//        npm run bench -- --view customize  Customize, with the camera circling the skier the whole time (dragged)
+//        npm run bench -- --view menu       the main menu (nothing moving but snow), for comparison
+//        npm run bench -- --noblur          with every blurred glass panel turned off (to see what the blur costs)
 //        npm run bench -- --url http://localhost:4173/   another address (e.g. npm run preview)
 //        npm run bench -- --profile             also list the functions that take the most time
 //        npm run bench -- --cpu 1               the phone's processor at full speed (its GPU time is only right
@@ -21,7 +24,8 @@ const arg = (k: string, d: string) => {
 };
 const URL_ = arg('url', 'http://localhost:5173/');
 const ONLY = arg('only', '');
-const VIEW = arg('view', 'chase') === 'mountain' ? 'overview' : 'chase';
+const VIEW = ({ mountain: 'overview', customize: 'customize', menu: 'menu' } as Record<string, string>)[arg('view', 'chase')] ?? 'chase';
+const NOBLUR = process.argv.includes('--noblur');
 const PROFILE = process.argv.includes('--profile');
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 
@@ -108,28 +112,57 @@ async function run(p: Profile): Promise<Record<string, unknown>> {
       }
       last = now;
     });` });
+    // Menu views: arrive as a returning player (welcome and bunny hill seen), so the game opens on the menu.
+    if (VIEW === 'menu' || VIEW === 'customize') {
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('skidle.welcomed', '1'); localStorage.setItem('skidle.bunny', '1'); } catch {}` });
+    }
     await send('Page.navigate', { url: URL_ });
     for (let i = 0; i < 60 && !(await ev('!!window.skidle').catch(() => false)); i++) await sleep(500);
     if (!(await ev('!!window.skidle'))) throw new Error(`the game didn't load at ${URL_} (is npm run dev running?)`);
     await sleep(2500);
     await ev(`document.getElementById('welcome-skip')?.click(); true`);
     const gpu = await ev(`(() => { const gl = document.createElement('canvas').getContext('webgl2'); const e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : '?'; })()`);
-    // The bot's run of today's mountain, played back as a replay.
-    const secs = (await ev(`(async () => {
-      const { runBot } = await import('/src/gen/bot.ts');
-      const k = window.skidle; const bot = runBot(k.world, 120);
-      window.__run = bot.inputs; k.watchRun(bot.inputs, 'bench', 'Bench', null);
-      return bot.inputs.length / 60;
-    })()`)) as number;
+    if (NOBLUR) await ev(`(() => { const st = document.createElement('style'); st.textContent = '*, *::before, *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }'; document.head.append(st); return true; })()`);
+    let secs = 17;
+    if (VIEW === 'chase' || VIEW === 'overview') {
+      // The bot's run of today's mountain, played back as a replay.
+      secs = (await ev(`(async () => {
+        const { runBot } = await import('/src/gen/bot.ts');
+        const k = window.skidle; const bot = runBot(k.world, 120);
+        window.__run = bot.inputs; k.watchRun(bot.inputs, 'bench', 'Bench', null);
+        return bot.inputs.length / 60;
+      })()`)) as number;
+    } else if (VIEW === 'customize') await ev(`document.getElementById('customize').click(); true`);
+    // Customize: hold the mouse down on the skier's area and keep dragging, so the camera circles all the time.
+    let dragging = false;
+    const drag = async () => {
+      const at = (await ev(`(() => { const r = document.getElementById('custom-preview').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`)) as [number, number];
+      const [x0, y0] = at;
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', clickCount: 1 });
+      let t = 0;
+      while (dragging) {
+        t += 1;
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + Math.sin(t / 30) * 120, y: y0, button: 'left', buttons: 1 });
+        await sleep(8);
+      }
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x0, y: y0, button: 'left', clickCount: 1 });
+    };
     if (p.cpu > 1) await send('Emulation.setCPUThrottlingRate', { rate: p.cpu });
     await sleep(1500); // let it settle (shaders, first frames)
     await ev('window.__b.on = true');
+    let dragDone: Promise<void> | null = null;
+    if (VIEW === 'customize') {
+      dragging = true;
+      dragDone = drag();
+    }
     if (PROFILE) {
       await send('Profiler.enable');
       await send('Profiler.setSamplingInterval', { interval: 200 });
       await send('Profiler.start');
     }
     await sleep(Math.min(secs - 2, 40) * 1000);
+    dragging = false;
+    await dragDone;
     let hot: string[] = [];
     if (PROFILE) {
       const prof = (await send('Profiler.stop')) as unknown as { result: { profile: CpuProfile } };
@@ -178,7 +211,7 @@ function hotspots(p: CpuProfile): string[] {
 
 const rows: Record<string, unknown>[] = [];
 for (const p of PROFILES) {
-  process.stdout.write(`${p.name} (${p.width}×${p.height}${p.scale > 1 ? ` at ${p.scale}×` : ''}${p.cpu > 1 ? `, CPU ${p.cpu}× slower` : ''}, ${VIEW === 'overview' ? 'Mountain Cam' : 'chase camera'}) …\n`);
+  process.stdout.write(`${p.name} (${p.width}×${p.height}${p.scale > 1 ? ` at ${p.scale}×` : ''}${p.cpu > 1 ? `, CPU ${p.cpu}× slower` : ''}, ${({ overview: 'Mountain Cam', customize: 'Customize, circling', menu: 'menu' } as Record<string, string>)[VIEW] ?? 'chase camera'}${NOBLUR ? ', no blur' : ''}) …\n`);
   rows.push(await run(p));
 }
 console.log(`\nGraphics card: ${rows[0]?.gpu}`);

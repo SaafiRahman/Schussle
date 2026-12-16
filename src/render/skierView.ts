@@ -48,6 +48,7 @@ type BonePose = { p: THREE.Vector3; q: THREE.Quaternion };
 type Pose = Map<string, BonePose>;
 const UP = new THREE.Vector3(0, 1, 0);
 const FORWARD = new THREE.Vector3(0, 0, 1);
+const LEFT = new THREE.Vector3(1, 0, 0); // the skier's left (body space)
 const BANK_SIGN = 1; // flips the bank direction if the model's forward axis is reversed
 const AIR_LIFT = 0.55; // the Air pose was authored lifted off the snow; the sim already does that
 
@@ -113,6 +114,8 @@ export class SkierView {
   private last = animNow();
   private handL: THREE.Object3D | null = null;
   private handR: THREE.Object3D | null = null;
+  private shoulderL: THREE.Object3D | null = null;
+  private shoulderR: THREE.Object3D | null = null;
   private readonly axis = new THREE.Vector3();
   private readonly axis2 = new THREE.Vector3();
   private neck: THREE.Object3D | null = null;
@@ -348,6 +351,8 @@ export class SkierView {
     this.knees = this.bones.filter((b) => b.name.startsWith('knee_'));
     this.handL = this.bones.find((b) => b.name === 'hand_L') ?? null;
     this.handR = this.bones.find((b) => b.name === 'hand_R') ?? null;
+    this.shoulderL = this.bones.find((b) => b.name === 'shoulder_L') ?? null;
+    this.shoulderR = this.bones.find((b) => b.name === 'shoulder_R') ?? null;
   }
 
   /** BELLY as bone rotations (same bone lengths as `base`). */
@@ -392,7 +397,7 @@ export class SkierView {
       ['Brake', w.brake],
       ['Carve_L', w.left * upright], ['Carve_R', w.right * upright],
       ['Tuck_L', w.left * tucked], ['Tuck_R', w.right * tucked],
-      ['Air', w.air], ['Crash', w.crash],
+      ['Air', w.air * (1 - SKIER_POSE.airTuckKeep * w.tuck)], ['Crash', w.crash],
     ];
     for (const b of this.bones) {
       const s = base.get(b.name);
@@ -408,6 +413,25 @@ export class SkierView {
       }
     }
     this.splayPoles(w.tuck, w.right * w.tuck, w.left * w.tuck);
+    this.armsOut(w.air * (1 - w.tuck) * (1 - w.crash));
+  }
+
+  /** Untucked in the air: swing both arms up and out for balance (weight 0 … 1). */
+  private armsOut(weight: number): void {
+    if (weight < 1e-3) return;
+    this.spin.updateMatrixWorld(true);
+    const bodyQ = this.spin.getWorldQuaternion(this.tq1);
+    const bodyInv = this.tq2.copy(bodyQ).invert();
+    const rad = THREE.MathUtils.degToRad;
+    for (const [shoulder, side] of [[this.shoulderL, 1], [this.shoulderR, -1]] as const) {
+      if (!shoulder?.parent) continue;
+      // Up and out = roll about forward (left +, right −), then a little forward (pitch about the skier's left axis).
+      this.tq3.setFromAxisAngle(FORWARD, side * rad(SKIER_POSE.airArmsOut) * weight)
+        .multiply(this.tq4.setFromAxisAngle(LEFT, -rad(SKIER_POSE.airArmsForward) * weight));
+      const parentQ = shoulder.parent.getWorldQuaternion(this.tq4);
+      const local = this.tq5.copy(parentQ).invert().multiply(bodyQ).multiply(this.tq3).multiply(bodyInv).multiply(parentQ);
+      shoulder.quaternion.premultiply(local);
+    }
   }
 
   /**

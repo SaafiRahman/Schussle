@@ -1332,6 +1332,7 @@ function start(world: World): void {
     dragX = e.clientX;
   });
   window.addEventListener('pointerup', () => (dragX = null));
+  window.addEventListener('pointercancel', () => (dragX = null)); // (a phone took the touch away)
 
   function openSettings(): void {
     void showAccount();
@@ -1803,9 +1804,10 @@ function start(world: World): void {
     if (el.textContent !== t) el.textContent = t;
   };
   function frame(now: number): void {
-    // Only skiing, replays and camera moves need every frame: the menus, the finish and the boards
-    // draw at a lower rate, which roughly halves what an idle tab costs (and more on a 120 Hz screen).
-    if (!(mode === 'race' || replay || countdownEnd > 0 || director.gliding(now)) && now - lastDrawn < 1000 / UI.calmFps - 2) {
+    // Only skiing, replays and camera moves need every frame (dragging the skier round on Customize /
+    // Profile too): the menus, the finish and the boards draw at a lower rate, which roughly halves
+    // what an idle tab costs (and more on a 120 Hz screen).
+    if (!(mode === 'race' || replay || countdownEnd > 0 || director.gliding(now) || dragX !== null) && now - lastDrawn < 1000 / UI.calmFps - 2) {
       requestAnimationFrame(frame);
       return;
     }
