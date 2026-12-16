@@ -4,11 +4,11 @@
 //
 // The route is built from sections (straights, sweepers, S-curves, hairpins) as a 2D
 // polyline sampled by arc length. Shortcuts are straight lines cutting corners.
-import { GEN } from './genConfig.ts';
+import { GEN, type ThemeConfig } from './genConfig.ts';
 import { mountainName } from '../track/names.ts';
 import { CAUTION_LEVELS, planLine, runBot, runBotClean } from './bot.ts';
 import { medalTimes } from './medals.ts';
-import type { PowderPatch, Weather, CornerKind, EdgeSection, Gate, IceZone, Jump, Line, Obstacle, Polyline, Section, Shortcut, ShortcutKind, TerrainZone, Track, Twist, ZoneKind } from '../track/types.ts';
+import type { Feature, GradeProfile, SetPiece, ThemeId, PowderPatch, Weather, CornerKind, EdgeSection, Gate, IceZone, Jump, Line, Obstacle, Polyline, Section, Shortcut, ShortcutKind, TerrainZone, Track, Twist, ZoneKind } from '../track/types.ts';
 import { atan2, cos, hashString, mulberry32, sin } from '../sim/math.ts';
 import { ZONE_BLEND, createWorld, newHit, polyAt, polyLength } from '../sim/world.ts';
 
@@ -27,10 +27,34 @@ interface RouteBuild {
   sections: Section[];
   startS: number;
   finishS: number;
+  berms: { s0: number; s1: number; outside: 1 | -1 }[]; // banked turning arcs
+  forks: { s0: number; s1: number; alt: { x: number; z: number }[]; altSide: 1 | -1 }[]; // the other way round (dense points)
+}
+
+const CORNER_KINDS: CornerKind[] = ['straight', 'sweeper', 'scurve', 'hairpin', 'switchbacks', 'tightener', 'wiggle', 'berm', 'fork'];
+/** Sections that turn through the fall line: walls both sides, no narrow or wide zones. */
+const BIG_TURNS: CornerKind[] = ['hairpin', 'switchbacks', 'berm', 'fork'];
+
+/** Evenly spaced resample of a dense path (exact uniform step ≈ approx). */
+function resample(pts: { x: number; z: number }[], approx: number): Polyline {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.sqrt((pts[i].x - pts[i - 1].x) ** 2 + (pts[i].z - pts[i - 1].z) ** 2));
+  const total = cum[cum.length - 1];
+  const n = Math.max(2, Math.round(total / approx));
+  const out: Polyline = { step: total / n, x: [], z: [] };
+  let j = 1;
+  for (let k = 0; k <= n; k++) {
+    const d = (total * k) / n;
+    while (j < pts.length - 1 && cum[j] < d) j++;
+    const t = cum[j] > cum[j - 1] ? (d - cum[j - 1]) / (cum[j] - cum[j - 1]) : 0;
+    out.x.push(r2(pts[j - 1].x + (pts[j].x - pts[j - 1].x) * t));
+    out.z.push(r2(pts[j - 1].z + (pts[j].z - pts[j - 1].z) * t));
+  }
+  return out;
 }
 
 /** Lay out the route from sections. Returns null if it wanders too far or comes back on itself. */
-function buildRoute(rand: () => number, diff: number, courseLength: number): RouteBuild | null {
+function buildRoute(rand: () => number, diff: number, courseLength: number, theme: ThemeConfig, drift: number, halfWidth: number): RouteBuild | null {
   const R = GEN.route;
   const step = GEN.routeStep;
   const byDiff = (pair: number[]) => pair[0] + (pair[1] - pair[0]) * diff;
@@ -39,6 +63,8 @@ function buildRoute(rand: () => number, diff: number, courseLength: number): Rou
   const zs: number[] = [-R.preStart];
   const hs: number[] = [0];
   const sections: Section[] = [];
+  const berms: RouteBuild['berms'] = [];
+  const forks: RouteBuild['forks'] = [];
   let th = 0;
 
   const advance = (dth: number) => {
@@ -58,35 +84,60 @@ function buildRoute(rand: () => number, diff: number, courseLength: number): Rou
     const d = (to - th) / n;
     for (let i = 0; i < n; i++) advance(d);
   };
+  /** Follow a dense path that starts at the current point, emitting a sample every `step` metres. */
+  const follow = (pts: { x: number; z: number }[]) => {
+    let carry = 0; // distance walked since the last sample
+    for (let i = 1; i < pts.length; i++) {
+      const ax = pts[i - 1].x;
+      const az = pts[i - 1].z;
+      const L = Math.sqrt((pts[i].x - ax) ** 2 + (pts[i].z - az) ** 2);
+      let at = 0;
+      while (carry + (L - at) >= step) {
+        at += step - carry;
+        carry = 0;
+        const t = at / L;
+        const nx = ax + (pts[i].x - ax) * t;
+        const nz = az + (pts[i].z - az) * t;
+        th = atan2(nx - xs[xs.length - 1], nz - zs[zs.length - 1]);
+        xs.push(nx);
+        zs.push(nz);
+        hs.push(th);
+      }
+      carry += L - at;
+    }
+  };
   const s = () => (xs.length - 1) * step;
   const x = () => xs[xs.length - 1];
+  /** Sideways position relative to the day's drifting centre line. */
+  const rel = () => x() - drift * zs[zs.length - 1];
   const section = (kind: CornerKind, build: () => void) => {
     const s0 = s();
     build();
     sections.push({ s0, s1: s(), kind });
   };
   /** Turn direction that heads back towards the middle when far out, else random. */
-  const towardsMiddle = () => (Math.abs(x()) > R.xSoft ? -Math.sign(x()) : rand() < 0.5 ? -1 : 1);
+  const towardsMiddle = () => (Math.abs(rel()) > R.xSoft ? -Math.sign(rel()) : rand() < 0.5 ? -1 : 1);
+  const awayOut = () => (Math.abs(rel()) > R.xSoft ? -Math.sign(rel()) : rand() < 0.5 ? -1 : 1) as 1 | -1;
 
   straight(R.preStart);
   const startS = s();
   section('straight', () => straight(R.startStraight));
   const endS = startS + courseLength - R.finishStraight;
-  const W = R.weights;
-  const kinds: CornerKind[] = ['straight', 'sweeper', 'scurve', 'hairpin'];
-  const weights = [byDiff(W.straight), byDiff(W.sweeper), byDiff(W.scurve), byDiff(W.hairpin)];
+  const W = R.weights as Record<CornerKind, number[]>;
+  const weights = CORNER_KINDS.map((k) => byDiff(W[k]) * (theme.corners[k] ?? 1));
   const total = weights.reduce((a, b) => a + b, 0);
   let lastKind: CornerKind = 'straight';
   while (s() < endS) {
     let r = rand() * total;
     let kind: CornerKind = 'straight';
-    for (let i = 0; i < kinds.length; i++) {
+    for (let i = 0; i < CORNER_KINDS.length; i++) {
       if ((r -= weights[i]) <= 0) {
-        kind = kinds[i];
+        kind = CORNER_KINDS[i];
         break;
       }
     }
     if (kind === lastKind && kind !== 'scurve') kind = kind === 'straight' ? 'sweeper' : 'straight'; // vary the rhythm
+    if (kind === 'fork' && (forks.length >= R.maxForks || endS - s() < R.fork.length[1] + 40)) kind = 'sweeper';
     lastKind = kind;
     if (kind === 'straight') {
       section('straight', () => {
@@ -94,7 +145,7 @@ function buildRoute(rand: () => number, diff: number, courseLength: number): Rou
         straight(between(R.straight.length[0], R.straight.length[1]));
       });
     } else if (kind === 'sweeper') {
-      const dir = Math.abs(x()) > R.xSoft ? -Math.sign(x()) : th > 0.2 ? -1 : th < -0.2 ? 1 : towardsMiddle();
+      const dir = Math.abs(rel()) > R.xSoft ? -Math.sign(rel()) : th > 0.2 ? -1 : th < -0.2 ? 1 : towardsMiddle();
       section('sweeper', () => arc(dir * between(R.sweeper.heading[0], R.sweeper.heading[1]), byDiff(R.sweeper.radius)));
     } else if (kind === 'scurve') {
       const arcs = Math.round(between(R.scurve.arcs[0], R.scurve.arcs[1]));
@@ -106,18 +157,90 @@ function buildRoute(rand: () => number, diff: number, courseLength: number): Rou
           dir = -dir;
         }
       });
-    } else {
+    } else if (kind === 'hairpin' || kind === 'berm') {
       // Hairpin: traverse away from the middle, turn hard through the fall line, traverse back.
-      const out = Math.abs(x()) > R.xSoft ? -Math.sign(x()) : rand() < 0.5 ? -1 : 1;
-      const h = between(R.hairpin.heading[0], R.hairpin.heading[1]);
-      section('hairpin', () => {
+      // Berm: the same with a wider, banked turn and shorter traverses.
+      const out = awayOut();
+      const C = kind === 'berm' ? R.berm : R.hairpin;
+      const h = between(C.heading[0], C.heading[1]);
+      section(kind, () => {
         arc(out * h, R.hairpin.entryRadius);
-        straight(between(R.hairpin.traverse[0], R.hairpin.traverse[1]));
-        arc(-out * h, byDiff(R.hairpin.radius));
-        straight(between(R.hairpin.traverse[0], R.hairpin.traverse[1]));
+        straight(between(C.traverse[0], C.traverse[1]));
+        const b0 = s();
+        arc(-out * h, byDiff(C.radius));
+        if (kind === 'berm' || rand() < theme.bermHairpins) berms.push({ s0: b0, s1: s(), outside: out });
+        straight(between(C.traverse[0], C.traverse[1]));
+      });
+    } else if (kind === 'switchbacks') {
+      // A stack of hairpins down a steep face.
+      const C = R.switchbacks;
+      let out = awayOut();
+      const h = between(C.heading[0], C.heading[1]);
+      const turns = Math.round(between(C.turns[0], C.turns[1]));
+      section('switchbacks', () => {
+        arc(out * h, R.hairpin.entryRadius);
+        for (let k = 0; k < turns; k++) {
+          straight(between(C.traverse[0], C.traverse[1]));
+          const b0 = s();
+          arc(-out * h, byDiff(C.radius));
+          if (rand() < theme.bermHairpins) berms.push({ s0: b0, s1: s(), outside: out });
+          out = -out as 1 | -1;
+        }
+        straight(between(C.traverse[0], C.traverse[1]));
+      });
+    } else if (kind === 'tightener') {
+      // Opens wide, then keeps tightening.
+      const C = R.tightener;
+      const dir = th > 0.2 ? -1 : th < -0.2 ? 1 : towardsMiddle();
+      const a = th;
+      const final = dir * between(C.heading[0], C.heading[1]);
+      section('tightener', () => {
+        arc(a + (final - a) * 0.3, C.radii[0]);
+        arc(a + (final - a) * 0.65, C.radii[1]);
+        arc(final, C.radii[2] * between(0.9, 1.1));
+      });
+    } else if (kind === 'wiggle') {
+      const C = R.wiggle;
+      const n = Math.round(between(C.arcs[0], C.arcs[1]));
+      let dir = th > 0 ? -1 : 1;
+      const base = th * 0.3;
+      section('wiggle', () => {
+        for (let k = 0; k < n; k++) {
+          arc(base + dir * between(C.heading[0], C.heading[1]), byDiff(C.radius));
+          dir = -dir;
+        }
+      });
+    } else {
+      // Fork: the course splits round an outcrop. The route bows out one side (long, groomed);
+      // the other way bows less the other side (shorter, ungroomed).
+      const C = R.fork;
+      section('fork', () => {
+        arc(th * 0.3, 70);
+        const s0 = s();
+        const L = between(C.length[0], C.length[1]);
+        const A = between(C.bow[0], C.bow[1]);
+        const Aalt = A * between(C.altBow[0], C.altBow[1]);
+        const side = (rel() > 20 ? -1 : rel() < -20 ? 1 : rand() < 0.5 ? -1 : 1) as 1 | -1; // the route bows towards the middle
+        const dx = sin(th);
+        const dz = cos(th);
+        const bx = x();
+        const bz = zs[zs.length - 1];
+        const dense = (amp: number) => {
+          const pts: { x: number; z: number }[] = [];
+          const N = Math.ceil(L / 0.5);
+          for (let i = 0; i <= N; i++) {
+            const t = i / N;
+            const q = sin(3.14159265 * t);
+            const o = amp * q * q;
+            pts.push({ x: bx + dx * L * t + dz * o, z: bz + dz * L * t - dx * o });
+          }
+          return pts;
+        };
+        follow(dense(side * A));
+        forks.push({ s0, s1: s(), alt: dense(-side * Aalt), altSide: -side as 1 | -1 });
       });
     }
-    if (Math.abs(x()) > R.xMax) return null;
+    if (Math.abs(rel()) > R.xMax) return null;
   }
   section('straight', () => {
     arc(0, 80);
@@ -127,7 +250,7 @@ function buildRoute(rand: () => number, diff: number, courseLength: number): Rou
   straight(R.runOut);
 
   // Parts of the route that aren't neighbours along it must keep their corridors apart.
-  const reach = GEN.terrain.pisteHalfWidth[0] + GEN.terrain.bank;
+  const reach = halfWidth + GEN.terrain.bank;
   const minSep = 2 * reach + R.separation;
   const gapSamples = Math.ceil((3 * minSep) / step);
   for (let i = 0; i < xs.length; i += 2) {
@@ -137,7 +260,54 @@ function buildRoute(rand: () => number, diff: number, courseLength: number): Rou
       if (dx * dx + dz * dz < minSep * minSep) return null;
     }
   }
-  return { route: { step, x: xs.map(r2), z: zs.map(r2) }, heading: hs, sections, startS, finishS };
+  // The other way round a fork must keep clear of every other part of the route too.
+  const altSep = halfWidth + R.fork.altHalfWidth + 2 * GEN.terrain.bank;
+  for (const f of forks) {
+    for (let k = 0; k < f.alt.length; k += 8) {
+      for (let j = 0; j < xs.length; j += 2) {
+        const sj = j * step;
+        if (sj > f.s0 - 2 * minSep && sj < f.s1 + 2 * minSep) continue;
+        if ((f.alt[k].x - xs[j]) ** 2 + (f.alt[k].z - zs[j]) ** 2 < altSep * altSep) return null;
+      }
+    }
+  }
+  return { route: { step, x: xs.map(r2), z: zs.map(r2) }, heading: hs, sections, startS, finishS, berms, forks };
+}
+
+/** The day's theme: weighted by the date, never one used in the last `avoidDays` days (a chain from the epoch). */
+const themeCache = new Map<string, ThemeId>();
+export function pickTheme(date: string): ThemeId {
+  const T = GEN.themes;
+  if (date < T.epoch) return 'classic';
+  const cached = themeCache.get(date);
+  if (cached) return cached;
+  const ids = Object.keys(T.list) as ThemeId[];
+  const recent: ThemeId[] = [];
+  let d = T.epoch;
+  let pick: ThemeId = 'classic';
+  for (let guard = 0; guard < 5000; guard++) {
+    const known = themeCache.get(d);
+    if (known) pick = known;
+    else {
+      const r = mulberry32(hashString(`${d}:theme`))();
+      const ok = ids.filter((id) => !recent.includes(id));
+      const tot = ok.reduce((a, id) => a + T.list[id].weight, 0);
+      let x = r * tot;
+      pick = ok[ok.length - 1];
+      for (const id of ok) if ((x -= T.list[id].weight) <= 0) { pick = id; break; }
+      themeCache.set(d, pick);
+    }
+    if (d === date) return pick;
+    recent.push(pick);
+    if (recent.length > T.avoidDays) recent.shift();
+    d = nextDate(d);
+  }
+  return pick;
+}
+function nextDate(date: string): string {
+  const [y, m, dd] = date.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, dd + 1));
+  return t.toISOString().slice(0, 10);
 }
 
 /** A line across the course at arc position s of a polyline. */
@@ -170,27 +340,33 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
   const twist: Twist = weather.night ? 'night' : weather.fog || weather.snowfall === 'blizzard' ? 'fog' : 'none'; // for old readers
   const targetSeconds = Math.round((day.seconds + between(-1, 1) * GEN.secondsJitter) * 10) / 10;
   const courseLength = targetSeconds * GEN.expectedSpeed * lengthScale;
+  const themeId = pickTheme(date);
+  const theme = GEN.themes.list[themeId];
+  const pickIn = (pair: [number, number]) => Math.round(pair[0] + (pair[1] - pair[0]) * rand());
+  const drift = between(-1, 1) * GEN.route.drift * theme.drift;
+  const T = GEN.terrain;
+  const HW = r2(byDiff(T.pisteHalfWidth) * theme.width);
 
   // --- Route: try layouts until one fits (stays near the middle, doesn't fold onto itself).
   let built: RouteBuild | null = null;
-  for (let tries = 0; tries < 40 && !built; tries++) built = buildRoute(rand, diff, courseLength);
+  for (let tries = 0; tries < 40 && !built; tries++) built = buildRoute(rand, diff, courseLength, theme, drift, HW);
   if (!built) throw new Error(`no route layout fits for ${date}`);
-  const { route, heading, sections, startS, finishS } = built;
+  const { route, heading, sections, startS, finishS, berms, forks } = built;
   const step = route.step;
   const routeLen = polyLength(route);
   const idx = (s: number) => Math.max(0, Math.min(heading.length - 1, Math.round(s / step)));
   const at = (s: number) => polyAt(route, s, newHit());
-  const T = GEN.terrain;
-  const HW = byDiff(T.pisteHalfWidth);
-  const inHairpin = (s: number, margin: number) => sections.some((sec) => sec.kind === 'hairpin' && s > sec.s0 - margin && s < sec.s1 + margin);
+  const inHairpin = (s: number, margin: number) =>
+    sections.some((sec) => BIG_TURNS.includes(sec.kind) && s > sec.s0 - margin && s < sec.s1 + margin);
+  const inFork = (s0: number, s1: number, margin: number) => forks.some((f) => s0 < f.s1 + margin && s1 > f.s0 - margin);
 
   // --- Terrain zones: forest trail, mogul field, open bowl, narrow chute, ridge.
   const Z = GEN.zones;
   const zones: TerrainZone[] = [];
   const zoneKinds = Object.keys(Z.kinds) as ZoneKind[];
-  const zoneWeights = zoneKinds.map((k) => (diff >= Z.kinds[k].minDifficulty ? byDiff(Z.kinds[k].weight) : 0));
+  const zoneWeights = zoneKinds.map((k) => (diff >= Z.kinds[k].minDifficulty || (theme.zones[k] ?? 1) > 1.5 ? byDiff(Z.kinds[k].weight) * (theme.zones[k] ?? 1) : 0));
   const zoneTotal = zoneWeights.reduce((a, b) => a + b, 0);
-  const zoneCount = Math.max(0, Math.round(byDiff(Z.count) + between(-1, 1)));
+  const zoneCount = Math.max(0, Math.round(byDiff(Z.count) + theme.zoneCount + between(-1, 1)));
   /** Would a corridor this wide over [s0, s1] come too close to another part of the route? */
   const roomFor = (s0: number, s1: number, half: number) => {
     const minSep = half + HW + 2 * T.bank + 6;
@@ -212,7 +388,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
         break;
       }
     }
-    if (attempt < 25 && zones.some((z) => z.kind === kind)) continue; // prefer variety
+    if (attempt > 0 && attempt < 25 && kind !== 'grove' && zones.some((z) => z.kind === kind)) continue; // prefer variety (Redwood days want several groves)
     const half = r2(HW * Z.kinds[kind].width);
     // Try a few spots for this kind before picking another.
     for (let spot = 0; spot < 15; spot++) {
@@ -222,7 +398,8 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
       if (s1 > finishS - Z.clearFinish) continue;
       if (zones.some((z) => s0 < z.s1 + Z.gap && s1 > z.s0 - Z.gap)) continue;
       // Narrow or wide zones don't go on hairpins (too brutal / no room between the legs).
-      if (kind !== 'forest' && kind !== 'moguls' && sections.some((sec) => sec.kind === 'hairpin' && s0 < sec.s1 + 30 && s1 > sec.s0 - 30)) continue;
+      if (kind !== 'forest' && kind !== 'moguls' && sections.some((sec) => BIG_TURNS.includes(sec.kind) && s0 < sec.s1 + 30 && s1 > sec.s0 - 30)) continue;
+      if (inFork(s0, s1, 40)) continue;
       if (half > HW && !roomFor(s0, s1, half)) continue;
       zones.push({ s0, s1, kind, halfWidth: half });
       break;
@@ -240,7 +417,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
   // --- Shortcuts: straight lines that cut a corner, leaving the route at s0 and rejoining at s1.
   const S = GEN.shortcuts;
   const shortcuts: Shortcut[] = [];
-  const shortcutCount = Math.round(byDiff(S.count));
+  const shortcutCount = Math.max(0, Math.round(byDiff(S.count)) + theme.shortcuts - forks.length);
   const candidates: { s0: number; s1: number }[] = [];
   for (let s0 = startS + 70; s0 < finishS - S.routeSpan[0] - 30; s0 += 10) {
     for (let s1 = s0 + S.routeSpan[0]; s1 <= Math.min(s0 + S.routeSpan[1], finishS - 40); s1 += 10) {
@@ -251,6 +428,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
       const c = Math.sqrt(cx * cx + cz * cz);
       if (cz <= 0 || s1 - s0 - c < S.minSave || (s1 - s0) / c < S.minRatio) continue;
       if (zones.some((z) => z.kind !== 'forest' && z.kind !== 'moguls' && s0 < z.s1 + 30 && s1 > z.s0 - 30)) continue;
+      if (inFork(s0, s1, S.gap)) continue;
       const dirx = cx / c;
       const dirz = cz / c;
       if (Math.abs(atan2(dirx, dirz)) > S.maxHeading) continue;
@@ -275,6 +453,12 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
         const ez = p0.z + cz * t - route.z[i];
         if (ex * ex + ez * ez < (HW + 10) * (HW + 10)) clear = false;
       }
+      for (const f of forks) {
+        for (let k = 0; k < f.alt.length && clear; k += 6) {
+          const t = Math.max(0, Math.min(1, ((f.alt[k].x - p0.x) * cx + (f.alt[k].z - p0.z) * cz) / (c * c)));
+          if ((p0.x + cx * t - f.alt[k].x) ** 2 + (p0.z + cz * t - f.alt[k].z) ** 2 < (HW + 12) ** 2) clear = false;
+        }
+      }
       if (clear) candidates.push({ s0, s1 });
     }
   }
@@ -284,9 +468,17 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     if (spans.some((sp) => c.s0 < sp.s1 + S.gap && c.s1 > sp.s0 - S.gap)) continue;
     spans.push({ s0: c.s0, s1: c.s1 });
   }
-  if (spans.length < S.minCount) throw new Error(`only ${spans.length} shortcut(s)`);
-  spans.sort((p, q) => p.s0 - q.s0);
-  for (const sp of spans) {
+  if (spans.length + forks.length < S.minCount) throw new Error(`only ${spans.length + forks.length} shortcut(s)`);
+  const allSpans: { s0: number; s1: number; fork?: (typeof forks)[number] }[] = [...spans, ...forks.map((f) => ({ s0: f.s0, s1: f.s1, fork: f }))];
+  allSpans.sort((p, q) => p.s0 - q.s0);
+  for (const sp of allSpans) {
+    if (sp.fork) {
+      const path = resample(sp.fork.alt, step);
+      const len = polyLength(path);
+      const halfWidth = GEN.route.fork.altHalfWidth;
+      shortcuts.push({ kind: 'fork', path, s0: sp.s0, s1: sp.s1, halfWidth, depth: 0, decide: lineAt(path, len / 2, halfWidth + 6) });
+      continue;
+    }
     const kinds: ShortcutKind[] = ['trees', 'gully', 'cliff'];
     const p0 = at(sp.s0);
     const p1 = at(sp.s1);
@@ -299,7 +491,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
       path.x.push(r2(p0.x + ((p1.x - p0.x) * i) / n));
       path.z.push(r2(p0.z + ((p1.z - p0.z) * i) / n));
     }
-    const halfWidth = S.halfWidth[kind];
+    const halfWidth = S.halfWidth[kind as "trees" | "gully" | "cliff"];
     shortcuts.push({
       kind,
       path,
@@ -315,18 +507,19 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
   const J = GEN.jumps;
   const jumps: Jump[] = [];
   const kickerS: number[] = []; // arc positions of the kickers' lips
-  const jumpCount = Math.max(1, Math.round(byDiff(J.count) + between(-1, 1)));
+  const jumpCount = Math.max(1, Math.round(byDiff(J.count) + theme.jumps + between(-1, 1)));
   const jumpHeight = r2(byDiff(J.height));
   const spots: number[] = [];
   for (let s = startS + 90; s < finishS - 80; s += 10) {
     if (shortcuts.some((sc) => Math.abs(s - sc.s0) < J.shortcutClear || Math.abs(s - sc.s1) < J.shortcutClear)) continue;
     const zk = zoneAt(s, 40);
     if (zk === 'moguls' || zk === 'ridge' || zk === 'chute') continue;
+    if (inFork(s, s, 30)) continue;
     const a = idx(s - jumpHeight * J.lengthPerHeight - 4);
     const b = idx(s + J.straightAfter);
     let ok = true;
     for (let i = a; i <= b && ok; i++) {
-      if (Math.abs(heading[i]) > J.maxHeading || Math.abs(heading[i] - heading[a]) > J.maxTurn) ok = false;
+      if (Math.abs(heading[i]) > (theme.jumpHeading ?? J.maxHeading) || Math.abs(heading[i] - heading[a]) > J.maxTurn) ok = false;
     }
     if (ok) spots.push(s);
   }
@@ -338,7 +531,42 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     jumps.push({ x: r2(p.x), z: r2(p.z), dx: r4(p.dx), dz: r4(p.dz), width: J.width, length: r2(h * J.lengthPerHeight), height: h, kind: 'kicker' });
     kickerS.push(s);
   }
-  if (kickerS.length < J.minCount) throw new Error(`only ${kickerS.length} ramp(s)`);
+  if (kickerS.length < (theme.minJumps ?? J.minCount)) throw new Error(`only ${kickerS.length} ramp(s)`);
+  // Gap jumps: some kickers get a pit after the lip. They need a long straight run-out.
+  const F = GEN.features;
+  const gapCount = pickIn(theme.gaps);
+  const gapAfter = new Map<number, number>(); // kicker lip s → metres of pit + landing after it
+  for (let k = 0; k < jumps.length && gapAfter.size < gapCount; k++) {
+    const j = jumps[k];
+    const ks = kickerS[k];
+    const gap = r2(between(F.gap.length[0], F.gap.length[1]));
+    const a = idx(ks);
+    const b = idx(ks + gap + F.gap.minAfter);
+    if (ks + gap + F.gap.minAfter > finishS - 30) continue;
+    let ok = true;
+    for (let i = a; i <= b && ok; i++) if (Math.abs(heading[i] - heading[a]) > J.maxTurn) ok = false;
+    if (!ok) continue;
+    j.kind = 'gap';
+    j.gap = gap;
+    j.depth = F.gap.depth;
+    j.height = r2(Math.max(j.height, jumpHeight));
+    j.length = r2(j.height * J.lengthPerHeight);
+    gapAfter.set(ks, gap);
+  }
+  // Finish style: a kicker into the finish, or a frozen lake to run out on.
+  let finishStyle: 'plain' | 'jump' | 'lake' = 'plain';
+  {
+    const fw = theme.finish;
+    let r = rand() * (fw.plain + fw.jump + fw.lake);
+    finishStyle = (r -= fw.plain) <= 0 ? 'plain' : (r -= fw.jump) <= 0 ? 'jump' : 'lake';
+    if (finishStyle === 'jump') {
+      const ls = finishS - F.finishJump.before;
+      const p = at(ls);
+      const h = F.finishJump.height;
+      jumps.push({ x: r2(p.x), z: r2(p.z), dx: r4(p.dx), dz: r4(p.dz), width: J.width, length: r2(h * J.lengthPerHeight), height: h, kind: 'kicker' });
+      kickerS.push(ls);
+    }
+  }
   for (const sc of shortcuts) {
     if (sc.kind !== 'cliff') continue;
     const len = polyLength(sc.path);
@@ -355,7 +583,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
   const gates: Gate[] = [];
   const gateSpacing = G.spacingSeconds * GEN.expectedSpeed;
   const minGap = G.minGapSeconds * GEN.expectedSpeed;
-  const offset = byDiff(G.offset);
+  const offset = byDiff(G.offset) * theme.gateOffset;
   const width = byDiff(G.width);
   const clearAfter = byDiff(G.clearAfterJump);
   const spotsG: { s: number; shortcut: number }[] = [];
@@ -366,9 +594,9 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     spotsG.push({ s: Math.round(gs), shortcut: -1 });
   };
   for (let s = startS + G.startClear; s < lastEnd; ) {
-    const js = kickerS.find((k) => s > k - G.clearBeforeJump && s < k + clearAfter);
+    const js = kickerS.find((k) => s > k - G.clearBeforeJump && s < k + clearAfter + (gapAfter.get(k) ?? 0));
     if (js !== undefined) {
-      s = js + clearAfter;
+      s = js + clearAfter + (gapAfter.get(js) ?? 0);
       continue;
     }
     const sc = shortcuts.find((c) => s > c.s0 - G.shortcutGateBefore - minGap && s < c.s1 + G.shortcutGateAfter);
@@ -412,6 +640,66 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     const s0 = Math.round(between(startS + 60, finishS - 60 - len));
     ice.push({ s0, s1: s0 + len });
   }
+  if (finishStyle === 'lake') ice.push({ s0: Math.round(finishS - F.lake.before), s1: Math.round(Math.min(routeLen, finishS + F.lake.after)) });
+
+  // --- Rollers: humps straight across the piste, on steady stretches.
+  const features: Feature[] = [];
+  const rollerCount = pickIn(theme.rollers);
+  for (let attempt = 0; attempt < 60 && features.length < rollerCount; attempt++) {
+    const RL = F.rollers;
+    const len = Math.round(between(RL.length[0], RL.length[1]));
+    const s0 = Math.round(between(startS + 70, finishS - 60 - len));
+    const s1 = s0 + len;
+    if (s1 > finishS - 60) continue;
+    let ok = true;
+    for (let i = idx(s0); i <= idx(s1) && ok; i++) if (Math.abs(heading[i] - heading[idx(s0)]) > RL.maxTurn) ok = false;
+    if (!ok) continue;
+    if (kickerS.some((k) => k > s0 - 45 && k < s1 + 50 + (gapAfter.get(k) ?? 0))) continue;
+    if (inFork(s0, s1, 30) || shortcuts.some((c) => s0 < c.s0 + 30 && s1 > c.s0 - 30)) continue;
+    const zk = zoneAt(s0, 20) ?? zoneAt(s1, 20);
+    if (zk === 'moguls' || zk === 'ridge') continue;
+    if (features.some((f) => s0 < f.s1 + 40 && s1 > f.s0 - 40)) continue;
+    const wave = r2(between(RL.wave[0], RL.wave[1]));
+    // Whole waves, so the run ends on flat snow.
+    const waves = Math.max(2, Math.round(len / wave));
+    features.push({ kind: 'rollers', s0, s1: r2(s0 + waves * wave), height: r2(between(RL.height[0], RL.height[1])), wave });
+  }
+  for (const b of berms) features.push({ kind: 'berm', s0: Math.round(b.s0), s1: Math.round(b.s1), outside: b.outside, tilt: r2(between(GEN.route.berm.tilt[0], GEN.route.berm.tilt[1])) });
+  features.sort((p, q) => p.s0 - q.s0);
+
+  // --- Steepness along the run: pitches of steep and flat snow (by z, the fall line).
+  const P = GEN.profile;
+  const baseGrade = r2(byDiff(T.grade) * 1000) / 1000;
+  const zFirst = route.z[0] - 60;
+  const zLast = route.z[route.z.length - 1] + 60;
+  const nKnots = Math.ceil((zLast - zFirst) / P.knot) + 1;
+  const raw: number[] = new Array(nKnots).fill(baseGrade);
+  const zStart = at(startS).z + P.calmStart;
+  const zFinish = at(finishS).z;
+  for (let z = zStart; z < zFinish - 30; ) {
+    const len = between(P.length[0], P.length[1]);
+    const r = rand();
+    const mul = r < theme.pitches.steep ? between(P.steep[0], P.steep[1]) : r < theme.pitches.steep + theme.pitches.flat ? between(P.flat[0], P.flat[1]) : between(0.9, 1.1);
+    for (let k = 0; k < nKnots; k++) {
+      const zk = zFirst + k * P.knot;
+      if (zk >= z && zk < Math.min(z + len, zFinish - 20)) raw[k] = baseGrade * mul;
+    }
+    z += len;
+  }
+  if (finishStyle === 'lake') {
+    const zl = at(finishS - F.lake.before + 20).z;
+    for (let k = 0; k < nKnots; k++) if (zFirst + k * P.knot >= zl) raw[k] = P.lakeGrade;
+  }
+  const smoothG = raw.map((_, k) => {
+    let sum = 0;
+    let n = 0;
+    for (let q = Math.max(0, k - P.smooth); q <= Math.min(nKnots - 1, k + P.smooth); q++) {
+      sum += raw[q];
+      n++;
+    }
+    return Math.round((sum / n) * 1000) / 1000;
+  });
+  const profile: GradeProfile = { z0: Math.round(zFirst), step: P.knot, grade: smoothG };
 
   // --- Fresh snow on snowy days: powder patches on one side of the piste. Their own random
   // stream, so the course itself is the same as on a clear day.
@@ -474,8 +762,10 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
       // Forced sides: hairpins and forest/bowl/chute zones get walls, ridges get drops.
       const forced = (q: number): 'wall' | 'drop' | null => {
         if (inHairpin(q, 40)) return 'wall';
+        if (inFork(q, q, 40)) return 'wall';
+        if (finishStyle === 'lake' && q > finishS - F.lake.before - 20) return 'wall';
         const zk = zoneAt(q);
-        return zk === 'ridge' ? 'drop' : zk === 'forest' || zk === 'bowl' || zk === 'chute' ? 'wall' : null;
+        return zk === 'ridge' ? 'drop' : zk === 'forest' || zk === 'bowl' || zk === 'chute' || zk === 'grove' ? 'wall' : null;
       };
       const f = forced(s);
       let s1 = s + 2;
@@ -500,7 +790,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     settings: { weekday, difficulty: diff, targetSeconds, twist, weather },
     terrain: {
       seed: seed & 0x7fffffff,
-      grade: r2(byDiff(T.grade) * 1000) / 1000,
+      grade: baseGrade,
       pisteHalfWidth: r2(HW),
       bank: T.bank,
       pisteNoise: T.pisteNoise,
@@ -535,9 +825,15 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     checkpoints,
     edges: walled,
     zones,
+    theme: themeId,
+    profile,
+    features,
+    setPieces: [],
+    finishStyle,
     bot: { time: 0, gates: gates.length },
   };
   track.obstacles = placeObstacles(track, rand);
+  addSetPieces(track, rand, theme);
   return track;
 }
 
@@ -555,6 +851,28 @@ function placeObstacles(track: Track, rand: () => number): Obstacle[] {
   const reach = T.valleyHalfWidth + 25;
   const hit = newHit();
   const hitS = newHit();
+  const hitO = newHit();
+  const Z17 = GEN.zones;
+  const redwoodDay = track.theme === 'redwood';
+  // Redwoods placed so far, on a 10 m grid: trunks keep `grove.spacing` metres of snow between them.
+  const big = new Map<number, number[]>();
+  const bkey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+  const addBig = (x: number, z: number, r: number) => {
+    const k = bkey(Math.floor(x / 10), Math.floor(z / 10));
+    let l = big.get(k);
+    if (!l) big.set(k, (l = []));
+    l.push(x, z, r);
+  };
+  const bigNear = (x: number, z: number, r: number) => {
+    const cx = Math.floor(x / 10);
+    const cz = Math.floor(z / 10);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const l = big.get(bkey(cx + i, cz + j));
+      if (!l) continue;
+      for (let k = 0; k < l.length; k += 3) if ((l[k] - x) ** 2 + (l[k + 1] - z) ** 2 < (l[k + 2] + r + Z17.grove.spacing) ** 2) return true;
+    }
+    return false;
+  };
 
   // Racing lines (main + every shortcut) on a grid, for the clearance check.
   const LINE_CELL = 8;
@@ -618,8 +936,15 @@ function placeObstacles(track: Track, rand: () => number): Obstacle[] {
       if (zw('ridge') > 0.05) continue;
       let zoneTrees = false;
       let zoneRocks = false;
+      let redwood = false;
+      // Redwood grove: giant trees right on the piste.
+      if (zone === 'grove' && onPiste) {
+        density = Z17.grove.density;
+        zoneTrees = true;
+        redwood = true;
+      } else if (!onPiste && (zone === 'grove' || redwoodDay) && kindRoll > O.rockShare && sizeRoll < Z17.redwoodShare) redwood = true;
       if (zone === 'chute' || zone === 'forest' || zone === 'moguls') {
-        if (onPiste) continue;
+        if (onPiste && !redwood) continue;
         if (zone === 'chute') zoneRocks = true;
         if (zone === 'forest') {
           density *= GEN.zones.forestDensity;
@@ -631,10 +956,23 @@ function placeObstacles(track: Track, rand: () => number): Obstacle[] {
       if (density === O.offPisteDensity && world.beyondEdge(x, z) > -1e8) density *= O.shoulderShare;
       let treesOnly = false;
       let blocked = false;
+      let outcrop = false;
       for (let i = 0; i < track.shortcuts.length; i++) {
         const sc = track.shortcuts[i];
         const h = world.nearShortcut(i, x, z, hitS);
         if (h.s <= 0 || h.s >= polyLength(sc.path)) continue;
+        if (sc.kind === 'fork') {
+          if (h.d <= sc.halfWidth + 2) blocked = true;
+          else if (!onPiste) {
+            // Between the two ways round: a rocky, wooded outcrop.
+            const legGap = world.nearRoute(h.x, h.z, hitO).d;
+            if (dRoute + h.d < legGap + 4) {
+              density = Math.max(density, O.offPisteDensity * 2.5);
+              outcrop = true;
+            }
+          }
+          continue;
+        }
         if (h.d > sc.halfWidth + 2) {
           if (h.d < sc.halfWidth + GEN.shortcuts.screenWidth && !onPiste) {
             density = Math.max(density, GEN.shortcuts.screenDensity);
@@ -650,8 +988,13 @@ function placeObstacles(track: Track, rand: () => number): Obstacle[] {
       if (blocked || roll >= density * O.cell * O.cell) continue;
 
       if (treesOnly) zoneRocks = false;
-      const rock = zoneRocks || (!treesOnly && !zoneTrees && kindRoll < O.rockShare);
-      const r = rock ? between(O.rockRadius[0], O.rockRadius[1]) : O.treeRadius[0] + (O.treeRadius[1] - O.treeRadius[0]) * sizeRoll;
+      if (treesOnly || outcrop) redwood = false;
+      const rock = !redwood && (zoneRocks || (!treesOnly && !zoneTrees && kindRoll < (outcrop ? 0.5 : O.rockShare)));
+      const r = redwood
+        ? Z17.grove.radius[0] + (Z17.grove.radius[1] - Z17.grove.radius[0]) * heightRoll
+        : rock ? between(O.rockRadius[0], O.rockRadius[1]) : O.treeRadius[0] + (O.treeRadius[1] - O.treeRadius[0]) * sizeRoll;
+      // Giant trunks keep their distance from each other (and nothing else grows right against them).
+      if (bigNear(x, z, r)) continue;
       const nearPiste = dRoute < half + 3;
       if (nearPiste && (x - startP.x) ** 2 + (z - startP.z) ** 2 < O.startClear ** 2) continue;
       if (nearPiste && (x - finishP.x) ** 2 + (z - finishP.z) ** 2 < O.finishClear ** 2) continue;
@@ -659,22 +1002,146 @@ function placeObstacles(track: Track, rand: () => number): Obstacle[] {
         track.jumps.some((j) => {
           const u = (x - j.x) * j.dx + (z - j.z) * j.dz;
           const v = (x - j.x) * j.dz - (z - j.z) * j.dx;
-          return Math.abs(v) < j.width / 2 + 4 && u > -j.length - 6 && u < 45;
+          return Math.abs(v) < j.width / 2 + 4 && u > -j.length - 6 && u < 45 + (j.gap ?? 0);
         })
       ) continue;
       if (lineDist(x, z) < lineClearance + r) continue;
       if (world.beyondEdge(x, z) > -r) continue; // nothing grows on the cliff face
 
+      if (redwood) addBig(x, z, r);
       out.push({
         x: r2(x),
         z: r2(z),
         r: r2(r),
         kind: rock ? 'rock' : 'tree',
-        h: rock ? r2(O.rockHeight[0] + (O.rockHeight[1] - O.rockHeight[0]) * heightRoll) : O.treeHeight,
+        h: redwood ? Z17.grove.height : rock ? r2(O.rockHeight[0] + (O.rockHeight[1] - O.rockHeight[0]) * heightRoll) : O.treeHeight,
       });
     }
   }
   return out;
+}
+
+/**
+ * Things to look at, placed once the course is done: a signpost where a fork splits and a chairlift
+ * beside the course. Their posts and towers are obstacles.
+ */
+function addSetPieces(track: Track, rand: () => number, theme: ThemeConfig): void {
+  const F = GEN.features;
+  const world = createWorld(track);
+  const between = (a: number, b: number) => a + (b - a) * rand();
+  const pieces: SetPiece[] = [];
+  const extra: Obstacle[] = [];
+  const hit = newHit();
+  const hit2 = newHit();
+  const clearAround = (x: number, z: number, r: number) => {
+    track.obstacles = track.obstacles.filter((o) => (o.x - x) ** 2 + (o.z - z) ** 2 > (o.r + r) ** 2);
+  };
+  const offCourse = (x: number, z: number, margin: number) => {
+    const r = world.nearRoute(x, z, hit2);
+    if (r.d < world.zones.halfWidth(r.s) + margin) return false;
+    return !track.shortcuts.some((sc, i) => {
+      const h = world.nearShortcut(i, x, z, hit2);
+      return h.d < sc.halfWidth + margin && h.s > 0 && h.s < polyLength(sc.path);
+    });
+  };
+
+  // Fork signpost: on the nose of the outcrop, where the two ways have parted.
+  for (const sc of track.shortcuts) {
+    if (sc.kind !== 'fork') continue;
+    const len = polyLength(sc.path);
+    for (let d = 4; d < len / 2; d += 2) {
+      const p = polyAt(sc.path, d, newHit());
+      const r = world.nearRoute(p.x, p.z, hit);
+      if (r.d < world.zones.halfWidth(r.s) + sc.halfWidth + 6) continue;
+      const mx = (p.x + r.x) / 2;
+      const mz = (p.z + r.z) / 2;
+      pieces.push({ kind: 'forkSign', x: r2(mx), z: r2(mz), dx: r4(r.dx), dz: r4(r.dz) });
+      clearAround(mx, mz, 3);
+      extra.push({ x: r2(mx), z: r2(mz), r: 0.35, kind: 'pylon', h: 3 });
+      break;
+    }
+  }
+
+  // A chairlift: a straight line of towers beside the course, from near the top to near the bottom.
+  if (rand() < theme.lift) {
+    const L = F.lift;
+    const side = rand() < 0.5 ? -1 : 1;
+    const off = between(L.offset[0], L.offset[1]) + track.terrain.pisteHalfWidth;
+    const a = polyAt(track.route, track.startS + 30, newHit());
+    const b = polyAt(track.route, track.finishS - 10, newHit());
+    const ax = a.x + side * off;
+    const bx = b.x + side * off;
+    const len = Math.sqrt((bx - ax) ** 2 + (b.z - a.z) ** 2);
+    const n = Math.floor(len / L.spacing);
+    let run: { x: number; z: number }[] = [];
+    const flush = () => {
+      if (run.length >= 2) pieces.push({ kind: 'lift', towers: run });
+      run = [];
+    };
+    let total = 0;
+    for (let k = 0; k <= n; k++) {
+      const x = ax + ((bx - ax) * k) / n;
+      const z = a.z + ((b.z - a.z) * k) / n;
+      const ok = offCourse(x, z, L.clearance) && world.beyondEdge(x, z) < -4 && world.nearRoute(x, z, hit).d < track.terrain.valleyHalfWidth + 20;
+      if (!ok) {
+        flush();
+        continue;
+      }
+      const prev = run[run.length - 1];
+      if (prev) {
+        // The cable must clear the snow between the towers.
+        const h0 = world.height(prev.x, prev.z) + 10;
+        const h1 = world.height(x, z) + 10;
+        let clear = true;
+        for (let t = 0.1; t < 1 && clear; t += 0.1) {
+          const qx = prev.x + (x - prev.x) * t;
+          const qz = prev.z + (z - prev.z) * t;
+          if (world.height(qx, qz) > h0 + (h1 - h0) * t - 4) clear = false;
+        }
+        if (!clear) flush();
+      }
+      run.push({ x: r2(x), z: r2(z) });
+      total++;
+    }
+    flush();
+    if (total >= L.minTowers) {
+      for (const pc of pieces) {
+        if (pc.kind !== 'lift') continue;
+        for (const t of pc.towers) {
+          clearAround(t.x, t.z, 2.5);
+          extra.push({ x: t.x, z: t.z, r: 0.5, kind: 'pylon', h: 11 });
+        }
+      }
+    } else {
+      for (let i = pieces.length - 1; i >= 0; i--) if (pieces[i].kind === 'lift') pieces.splice(i, 1);
+    }
+  }
+  track.obstacles.push(...extra);
+  track.setPieces = pieces;
+}
+
+/** Shared traits with an earlier day (0–5): theme, opening corners, terrain types, shortcut kinds, which way it swings. */
+export function similarity(a: Track, b: Track): number {
+  let score = 0;
+  if (a.theme && a.theme === b.theme) score++;
+  const opening = (t: Track) => t.sections.filter((x) => x.kind !== 'straight').slice(0, 3).map((x) => x.kind).join(',');
+  if (opening(a) === opening(b)) score++;
+  const zk = (t: Track) => new Set(t.zones.map((z) => z.kind));
+  const za = zk(a);
+  const zb = zk(b);
+  const inter = [...za].filter((k) => zb.has(k)).length;
+  const uni = new Set([...za, ...zb]).size;
+  if (uni === 0 || inter / uni >= 0.6) score++;
+  const sk = (t: Track) => t.shortcuts.map((c) => c.kind).sort().join(',');
+  if (sk(a) === sk(b)) score++;
+  // Which way the course swings at a quarter, half and three quarters of the way down.
+  const swings = (t: Track) => [0.25, 0.5, 0.75].map((f) => {
+    const p = polyAt(t.route, t.startS + (t.finishS - t.startS) * f, newHit());
+    const st = polyAt(t.route, t.startS, newHit());
+    return p.x - st.x > 15 ? 'R' : p.x - st.x < -15 ? 'L' : 'M';
+  }).join('');
+  if (swings(a) === swings(b)) score++;
+  return score;
 }
 
 export interface Validation {
@@ -748,7 +1215,7 @@ export function cornerShare(track: Track): number {
 }
 
 /** Generate, run the bot, fix the length once, and reroll until the track passes. */
-export function generateValidated(date: string, firstReroll = 0): Validation {
+export function generateValidated(date: string, firstReroll = 0, previous: Track[] = []): Validation {
   const B = GEN.bot;
   const log: string[] = [];
   for (let reroll = firstReroll; reroll < firstReroll + B.maxRerolls; reroll++) {
@@ -762,7 +1229,8 @@ export function generateValidated(date: string, firstReroll = 0): Validation {
         break;
       }
       const corners = cornerShare(track);
-      const need = B.minCorners[0] + (B.minCorners[1] - B.minCorners[0]) * track.settings.difficulty;
+      const themeCfg = GEN.themes.list[track.theme ?? 'classic'];
+      const need = (B.minCorners[0] + (B.minCorners[1] - B.minCorners[0]) * track.settings.difficulty) * themeCfg.minCorners;
       if (corners < need) {
         log.push(`reroll ${reroll}: dull (corners on ${Math.round(corners * 100)} % of it)`);
         break;
@@ -770,8 +1238,8 @@ export function generateValidated(date: string, firstReroll = 0): Validation {
       const { res, repaired } = repairAndRun(track);
       const s = res.state;
       const target = track.settings.targetSeconds;
-      if (!res.clean) {
-        log.push(`reroll ${reroll}: bot ${!res.finished ? 'did not finish' : `missed ${s.missed} gates, crashed ${s.crashes}×, fell ${s.falls}×`}`);
+      if (!res.clean || s.pits > 0) {
+        log.push(`reroll ${reroll}: bot ${!res.finished ? 'did not finish' : s.pits > 0 ? `landed in a gap jump's pit ${s.pits}×` : `missed ${s.missed} gates, crashed ${s.crashes}×, fell ${s.falls}×`}`);
         break;
       }
       if (repaired > 0) log.push(`reroll ${reroll}: moved ${repaired} gate${repaired > 1 ? 's' : ''} towards the bot's line`);
@@ -786,13 +1254,21 @@ export function generateValidated(date: string, firstReroll = 0): Validation {
           const r = runBotClean(createWorld(track), B.maxSeconds * 2, i);
           const save = res.time - r.time;
           saves.push(save);
-          const clean = r.clean;
-          if (!clean || save < B.shortcutMinSave || save > B.shortcutMaxSave) shortcutsOk = false;
+          const clean = r.clean && r.state.pits === 0;
+          // A fork is a second real way round: it may be a little faster or slower.
+          const [lo, hi] = sc.kind === 'fork' ? B.forkSave : [B.shortcutMinSave, B.shortcutMaxSave];
+          if (!clean || save < lo || save > hi) shortcutsOk = false;
           const how = !r.finished ? 'bot did not finish' : !clean ? `bot crashed ${r.state.crashes}×, fell ${r.state.falls}×, missed ${r.state.missed}` : `saves ${save.toFixed(2)} s`;
           notes.push(`shortcut ${i + 1} (${sc.kind}, ${Math.round(polyLength(sc.path))} m): ${how}`);
         });
         if (!shortcutsOk) {
           log.push(`reroll ${reroll}: shortcut check failed (${notes.join('; ')})`);
+          break;
+        }
+        // Not too like the last few days.
+        const worst = previous.reduce((m, p) => Math.max(m, similarity(track, p)), 0);
+        if (worst >= GEN.similarity.maxScore) {
+          log.push(`reroll ${reroll}: too like a recent day (${worst} shared traits)`);
           break;
         }
         track.bot = { time: Math.round(res.time * 1000) / 1000, gates: track.gates.length };

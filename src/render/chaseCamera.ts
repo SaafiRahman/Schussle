@@ -145,6 +145,8 @@ export class ChaseCamera {
     this.target.set(x - this.dirX * dist, y + h, z - this.dirZ * dist);
     const ax = x + this.dirX * CAMERA.lookAhead;
     const az = z + this.dirZ * CAMERA.lookAhead;
-    this.look.set(ax, Math.max(this.world.height(ax, az), y - 1) + CAMERA.lookHeight, az);
+    // Look at the snow ahead, but never far above the skier: against a wall the point ahead is up
+    // the rock, and following it tipped the camera to stare at the sky.
+    this.look.set(ax, Math.min(Math.max(this.world.height(ax, az), y - 1), y + CAMERA.lookRiseMax) + CAMERA.lookHeight, az);
   }
 }

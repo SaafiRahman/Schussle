@@ -117,7 +117,7 @@ export class Stage {
     Object.assign(this.sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 1, far: 500 });
     this.scene.add(this.sun, this.sun.target);
     this.snowfall = weather.snowfall === 'none' ? null : new Snowfall(this.scene, weather.snowfall, weather.night, false);
-    this.worldView = buildWorld(this.scene, world);
+    this.worldView = buildWorld(this.scene, world, { overlay: true });
   }
 
   /** Set the cast (fastest first) and build their trails. */

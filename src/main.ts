@@ -1,6 +1,7 @@
 // Game loop: loads today's track, runs the fixed 60 Hz simulation, renders interpolated between ticks.
 // Screens (index.html, "Sunny dock" design): menu, race (with countdown, void and replay states),
 // finish, leaderboard, pause and settings.
+import { THEME_LABELS } from './track/themes.ts';
 import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
@@ -186,7 +187,7 @@ async function main(): Promise<void> {
 /** A mountain's heading: its day line and difficulty badge (menu and leaderboard). */
 function fillHead(track: Track, day: HTMLElement, el: HTMLElement): void {
   const s = track.settings;
-  day.textContent = `${shortDate(track.date).toUpperCase()} · ${WEEKDAYS[s.weekday].toUpperCase()}`;
+  day.textContent = `${shortDate(track.date).toUpperCase()} · ${WEEKDAYS[s.weekday].toUpperCase()}${track.theme ? ` · ${THEME_LABELS[track.theme].toUpperCase()}` : ''}`;
   const labels = UI.difficultyLabels;
   const level = s.weekday === 0 ? labels.length // Sunday is chaos day: the last level
     : Math.min(labels.length - 1, Math.max(1, Math.floor(s.difficulty * (labels.length - 1)) + 1));

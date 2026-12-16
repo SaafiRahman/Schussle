@@ -3,8 +3,29 @@
 // output for the same date would change.
 // "easy"/"hard" pairs are blended by the day's difficulty (0 … 1).
 
+export interface ThemeConfig {
+  weight: number; // chance of being picked (before the no-repeat rule)
+  corners: Partial<Record<'straight' | 'sweeper' | 'scurve' | 'hairpin' | 'switchbacks' | 'tightener' | 'wiggle' | 'berm' | 'fork', number>>; // × section weights
+  width: number; // × piste width
+  pitches: { steep: number; flat: number }; // chance a pitch is steep / flat (else normal)
+  zones: Partial<Record<'forest' | 'moguls' | 'bowl' | 'chute' | 'ridge' | 'grove', number>>; // × zone weights
+  zoneCount: number; // + zones per day
+  jumps: number; // + kickers
+  gaps: [number, number]; // gap jumps [min, max] (some kickers become gaps)
+  rollers: [number, number]; // roller sections [min, max]
+  bermHairpins: number; // chance a hairpin's turn is banked
+  shortcuts: number; // + shortcuts
+  lift: number; // chance of a chairlift
+  drift: number; // × route.drift
+  finish: { plain: number; jump: number; lake: number }; // finish style chances
+  gateOffset: number; // × gate offset (wider-set gates)
+  minCorners: number; // × bot.minCorners (speed days may have fewer real corners)
+  minJumps?: number; // fewest kickers (default jumps.minCount)
+  jumpHeading?: number; // kickers may sit where the route points this far (rad) from the fall line (default jumps.maxHeading)
+}
+
 export const GEN = {
-  version: 15, // 15: lined snow (corduroy) days ski differently. 14: no more dull days: easy days are harder, narrower pistes, at least 2 ramps and 2 shortcuts a day, none of them straight ahead (they leave sideways, between trees), a minimum of real corners. 13: longer runs on the easy days (bot targets 36–56 s, so players land ~25–45 s), splits re-banded. 12: weather (snow, blizzard, fog, night, combined) + powder patches on snowy days; courses unchanged. 11: every gate is mandatory (no penalties): one per ~5 s, none beside shortcuts, a gate before each split and after each rejoin. 10: 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
+  version: 17, // 17: a Redwood Forest theme (giant trees on the piste in groves); no more ice arches. 16: a theme per day (speed, switchbacks, giant slalom, technical, freeride, forest, bobsled, classic) that never repeats within 3 days; new corners (switchback stacks, tightening corners, quick wiggles, banked berms, forks round an outcrop); steepness that changes along the run (steep pitches, flats); rollers, gap jumps, jump or frozen-lake finishes; courses that drift across the mountain; a chairlift; a check against the last 3 days. 15: lined snow (corduroy) days ski differently. 14: no more dull days: easy days are harder, narrower pistes, at least 2 ramps and 2 shortcuts a day, none of them straight ahead (they leave sideways, between trees), a minimum of real corners. 13: longer runs on the easy days (bot targets 36–56 s, so players land ~25–45 s), splits re-banded. 12: weather (snow, blizzard, fog, night, combined) + powder patches on snowy days; courses unchanged. 11: every gate is mandatory (no penalties): one per ~5 s, none beside shortcuts, a gate before each split and after each rejoin. 10: 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20 % top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
 
   // Day settings by weekday (0 = Sunday … 6 = Saturday). seconds = target run length.
   weekdays: [
@@ -33,12 +54,106 @@ export const GEN = {
     xMax: 200, // routes wandering further sideways are rejected
     separation: 12, // extra metres between corridor edges of route parts that aren't neighbours
     // Chance of each section type, [easy, hard].
-    weights: { straight: [0.2, 0.14], sweeper: [0.26, 0.2], scurve: [0.34, 0.36], hairpin: [0.32, 0.42] },
+    weights: {
+      straight: [0.2, 0.14], sweeper: [0.26, 0.2], scurve: [0.34, 0.36], hairpin: [0.32, 0.42],
+      switchbacks: [0.08, 0.14], tightener: [0.12, 0.14], wiggle: [0.08, 0.14], berm: [0.1, 0.12], fork: [0.08, 0.08],
+    },
     straight: { length: [40, 90] }, // straights also ease the heading back towards the fall line
     sweeper: { radius: [64, 50], heading: [0.75, 1.05] }, // long constant bend to a new heading (rad)
     scurve: { radius: [28, 22], heading: [0.85, 1.1], arcs: [2, 3], gap: [10, 22] }, // alternating bends
     hairpin: { radius: [21, 17], heading: [1.15, 1.35], entryRadius: 30, traverse: [40, 70] }, // traverse, tight turn through the fall line, traverse back
+    switchbacks: { turns: [3, 4], radius: [20, 17], heading: [1.15, 1.3], traverse: [34, 48] }, // a stack of hairpins zig-zagging down a steep face
+    tightener: { heading: [0.75, 1.15], radii: [62, 34, 18] }, // a corner that keeps getting tighter: brake late and you're in trouble
+    wiggle: { arcs: [4, 6], heading: [0.32, 0.5], radius: [24, 19] }, // quick left-right flicks, no straights between
+    berm: { radius: [26, 22], heading: [1.15, 1.3], traverse: [26, 40], tilt: [0.24, 0.32] }, // a big banked turn through the fall line
+    fork: { length: [140, 190], bow: [22, 27], altBow: [0.6, 0.78], altHalfWidth: 6.5 }, // the course splits round a rock outcrop: long groomed way or short powder way
+    drift: 0.3, // up to this many metres sideways per metre down: the course cuts across the mountain instead of down its middle (× theme)
+    maxForks: 1,
   },
+
+  // The day's character. Picked from the date (never one of the last `avoidDays` days' themes);
+  // each scales the corner mix, piste width, steepness, zones and features. Multipliers default to 1.
+  themes: {
+    epoch: '2026-12-17', // first day with themes; the no-repeat chain starts here
+    avoidDays: 3,
+    list: {
+      classic: {
+        weight: 0.8, corners: {}, width: 1, pitches: { steep: 0.25, flat: 0.15 }, zones: {}, zoneCount: 0,
+        jumps: 0, gaps: [0, 1], rollers: [0, 1], bermHairpins: 0.2, shortcuts: 0, lift: 0.4, drift: 0.6,
+        finish: { plain: 0.6, jump: 0.25, lake: 0.15 }, gateOffset: 1, minCorners: 1,
+      },
+      speed: { // downhill: long straights, steep pitches, big air, few corners (you live in the tuck)
+        weight: 1, corners: { straight: 2.6, sweeper: 2.4, scurve: 0.35, hairpin: 0.15, switchbacks: 0, tightener: 0.8, wiggle: 0, berm: 0.3, fork: 0.6 },
+        width: 1.15, pitches: { steep: 0.45, flat: 0.25 }, zones: { bowl: 2, ridge: 1.5, forest: 0.4, moguls: 0.3 }, zoneCount: -1,
+        jumps: 2, gaps: [1, 2], rollers: [1, 2], bermHairpins: 0, shortcuts: 0, lift: 0.5, drift: 0.4,
+        finish: { plain: 0.2, jump: 0.65, lake: 0.15 }, gateOffset: 0.8, minCorners: 0.35,
+      },
+      switchbacks: { // a steep face with hairpin after hairpin, like a mountain road
+        weight: 1, corners: { switchbacks: 4, hairpin: 2, straight: 0.4, sweeper: 0.6, scurve: 0.4, wiggle: 0.2, berm: 0.8, fork: 0.3 },
+        width: 0.95, pitches: { steep: 0.5, flat: 0.1 }, zones: { bowl: 0.3, chute: 1.2 }, zoneCount: -1,
+        jumps: -1, gaps: [0, 0], rollers: [0, 1], bermHairpins: 0.35, shortcuts: 1, lift: 0.6, drift: 1.4,
+        finish: { plain: 0.7, jump: 0.15, lake: 0.15 }, gateOffset: 1, minCorners: 1.2, minJumps: 1, jumpHeading: 1.4,
+      },
+      giantslalom: { // wide piste, long flowing turns, gates set wide
+        weight: 1, corners: { sweeper: 2.4, scurve: 2, tightener: 1, straight: 0.5, hairpin: 0.4, switchbacks: 0.2, wiggle: 0.1, berm: 0.4, fork: 0.5 },
+        width: 1.25, pitches: { steep: 0.2, flat: 0.15 }, zones: { bowl: 1.5, forest: 0.6, chute: 0.3 }, zoneCount: -1,
+        jumps: 0, gaps: [0, 0], rollers: [0, 1], bermHairpins: 0, shortcuts: 0, lift: 0.5, drift: 0.8,
+        finish: { plain: 0.8, jump: 0.1, lake: 0.1 }, gateOffset: 1.7, minCorners: 1,
+      },
+      technical: { // narrow, twisty, bumpy: quick flicks, tightening corners, moguls
+        weight: 1, corners: { wiggle: 3, scurve: 1.8, tightener: 2, hairpin: 0.8, straight: 0.4, sweeper: 0.4, switchbacks: 0.5, berm: 0.5, fork: 1 },
+        width: 0.82, pitches: { steep: 0.3, flat: 0.2 }, zones: { moguls: 2.5, chute: 1.5, bowl: 0.2 }, zoneCount: 1,
+        jumps: -1, gaps: [0, 0], rollers: [1, 2], bermHairpins: 0.1, shortcuts: 0, lift: 0.3, drift: 0.5,
+        finish: { plain: 0.8, jump: 0.1, lake: 0.1 }, gateOffset: 1, minCorners: 1.2, minJumps: 1, jumpHeading: 1.2,
+      },
+      freeride: { // open faces, cliffs and lots of ways down: pick your own line
+        weight: 1, corners: { sweeper: 1.5, scurve: 1, hairpin: 1, fork: 3, tightener: 0.8, wiggle: 0.3, berm: 0.3, switchbacks: 0.3 },
+        width: 1.1, pitches: { steep: 0.45, flat: 0.2 }, zones: { bowl: 2.5, ridge: 1.8, forest: 0.4 }, zoneCount: 1,
+        jumps: 1, gaps: [1, 1], rollers: [0, 1], bermHairpins: 0, shortcuts: 1, lift: 0.2, drift: 1.2,
+        finish: { plain: 0.4, jump: 0.3, lake: 0.3 }, gateOffset: 1.4, minCorners: 0.8,
+      },
+      forest: { // a trail through the trees: narrow, twisting, dark
+        weight: 0.9, corners: { scurve: 2, wiggle: 1.6, tightener: 1.4, sweeper: 1, hairpin: 0.6, straight: 0.6, switchbacks: 0.3, berm: 0.6, fork: 0.8 },
+        width: 0.85, pitches: { steep: 0.25, flat: 0.2 }, zones: { forest: 5, ridge: 0.2, bowl: 0.2 }, zoneCount: 1,
+        jumps: 0, gaps: [0, 1], rollers: [1, 2], bermHairpins: 0.2, shortcuts: 0, lift: 0, drift: 0.6,
+        finish: { plain: 0.7, jump: 0.2, lake: 0.1 }, gateOffset: 0.9, minCorners: 1, minJumps: 1, jumpHeading: 1.2,
+      },
+      redwood: { // a forest of giant trees: weave between trunks as wide as a car
+        weight: 1, corners: { sweeper: 1.6, scurve: 1.5, straight: 1, wiggle: 0.5, hairpin: 0.5, tightener: 0.8, switchbacks: 0.2, berm: 0.4, fork: 0.6 },
+        width: 1, pitches: { steep: 0.2, flat: 0.2 }, zones: { grove: 60, forest: 0.6, ridge: 0.2, bowl: 0.2, moguls: 0.4 }, zoneCount: 1,
+        jumps: 0, gaps: [0, 1], rollers: [0, 1], bermHairpins: 0.2, shortcuts: 0, lift: 0.2, drift: 0.6,
+        finish: { plain: 0.7, jump: 0.2, lake: 0.1 }, gateOffset: 1, minCorners: 0.9,
+      },
+      bobsled: { // banked berms and rollers, like a pump track on snow
+        weight: 0.9, corners: { berm: 4, hairpin: 0.5, scurve: 1.2, wiggle: 0.8, sweeper: 0.8, straight: 0.6, switchbacks: 0.6, tightener: 0.5, fork: 0.3 },
+        width: 0.9, pitches: { steep: 0.3, flat: 0.15 }, zones: { chute: 1.5, bowl: 0.3 }, zoneCount: -1,
+        jumps: 0, gaps: [0, 1], rollers: [2, 3], bermHairpins: 0.9, shortcuts: 0, lift: 0.3, drift: 0.6,
+        finish: { plain: 0.6, jump: 0.3, lake: 0.1 }, gateOffset: 1, minCorners: 1, minJumps: 1, jumpHeading: 1.2,
+      },
+    } as Record<string, ThemeConfig>,
+  },
+
+  // Steepness along the run (generator 16): pitches of steeper or flatter snow, by z.
+  profile: {
+    knot: 10, // metres of z between grade knots
+    length: [45, 120], // metres of z per pitch
+    steep: [1.3, 1.6], // × the day's grade on a steep pitch (drop-ins)
+    flat: [0.4, 0.6], // × on a flat (tuck or lose it)
+    calmStart: 50, // metres after the start before the first pitch
+    smooth: 2, // knots averaged either side, so pitches roll in
+    lakeGrade: 0.07, // the frozen lake at the finish (finishStyle 'lake')
+  },
+
+  features: {
+    rollers: { length: [45, 75], wave: [12, 16], height: [0.55, 0.9], maxTurn: 0.35 }, // humps across the piste
+    gap: { length: [8, 12], depth: 2.2, minAfter: 30 }, // a trench after a kicker's lip; the bot must clear it
+    lift: { spacing: 55, offset: [22, 34], clearance: 6, minTowers: 4 }, // chairlift towers beside the course
+    finishJump: { before: 24, height: 1.3 }, // a kicker this far before the finish line
+    lake: { before: 70, after: 140 }, // ice from this far before the finish to this far after
+  },
+
+  // A new day must not look like the last few: scores (0–5) shared traits, rerolls at or above this.
+  similarity: { maxScore: 3, days: 3 },
 
   terrain: {
     grade: [0.27, 0.33], // [easy, hard] base slope (drop per metre)
@@ -73,7 +188,10 @@ export const GEN = {
       bowl: { weight: [0.4, 0.15], width: 1.8, minDifficulty: 0 }, // open bowl: wide, few obstacles
       chute: { weight: [0.15, 0.2], width: 0.5, minDifficulty: 0.4 }, // narrow chute: steep walls both sides
       ridge: { weight: [0.3, 0.35], width: 0.45, minDifficulty: 0.25 }, // ridge: drops on both sides, nothing to hit
-    },
+      grove: { weight: [0.02, 0.02], width: 1.35, minDifficulty: 0 }, // redwood grove: giant trees standing on a wide piste (mostly Redwood days)
+    } as Record<'forest' | 'moguls' | 'bowl' | 'chute' | 'ridge' | 'grove', { weight: number[]; width: number; minDifficulty: number }>,
+    grove: { density: 1 / 150, radius: [1.5, 2.4], height: 40, spacing: 7 }, // redwoods on a grove's piste (per m²), trunk radius (m), height (m), least gap between trunks (m)
+    redwoodShare: 0.35, // share of off-piste trees that are redwoods on a Redwood day (and in any grove)
     forestDensity: 3, // × off-piste tree density in a forest zone
     bowlDensity: 0.3, // × obstacle density in a bowl (piste and off-piste)
   },
@@ -199,6 +317,7 @@ export const GEN = {
     tolerance: [0.9, 1.1], // and within this factor of the day's target seconds
     shortcutMinSave: 0.5, // each shortcut must be clean for the bot and save at least this many seconds
     shortcutMaxSave: 4, // and at most this many, or there'd be no point in the main route
+    forkSave: [-1.5, 2.5], // a fork's other way may be this much faster (+) or slower (−) than the main way
     repairRounds: 3, // times a missed gate may be moved towards the bot's line before rerolling
     repairShare: 0.5, // how far (share of the gap) a missed gate moves towards where the bot crossed
   },

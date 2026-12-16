@@ -42,6 +42,7 @@ export interface SkierState {
   crashZ: number;
   falling: number; // ticks of falling off a cliff left before the respawn (0 = not falling)
   falls: number;
+  pits: number; // hard landings in a gap jump's pit (generator 16 tracks)
   started: boolean;
   finished: boolean;
   tick: number; // ticks since the start
@@ -90,6 +91,7 @@ export function createState(world: World): SkierState {
     crashZ: -1,
     falling: 0,
     falls: 0,
+    pits: 0,
     started: false,
     finished: false,
     tick: 0,
@@ -272,7 +274,9 @@ function pisteLevel(s: SkierState, world: World): number {
 /** On the snow: slope push, drag, friction, grip and skids. */
 function groundStep(s: SkierState, speed: number, world: World): void {
   const carve = s.carveAmount;
-  let turn = s.steer * turnRateFor(speed, s.tuck, carve);
+  // Banked corners (generator 16): the berm holds you, so you can turn tighter and grip harder.
+  const bank = world.bank(s.x, s.z);
+  let turn = s.steer * turnRateFor(speed, s.tuck, carve) * (bank > 0 ? 1 + (SKI.bermTurnMul - 1) * bank : 1);
   // Slip-angle limit: the skis can't point further than maxSlip away from the direction
   // of travel, so you can't spin on the spot at speed. Steering into the slide fades out.
   if (speed > SKI.pivotSpeed) {
@@ -319,7 +323,8 @@ function groundStep(s: SkierState, speed: number, world: World): void {
   // Grip: redirect sideways motion into forward motion, up to the grip limit.
   const absVs = Math.abs(vs);
   const switchMul = vf < 0 ? SKI.switchGripMul : 1;
-  const grip = SKI.gripAccel * snow.grip * (1 + (SKI.carveGripMul - 1) * carve) * switchMul * DT;
+  let grip = SKI.gripAccel * snow.grip * (1 + (SKI.carveGripMul - 1) * carve) * switchMul * DT;
+  if (bank > 0) grip *= 1 + (SKI.bermGripMul - 1) * bank;
   let rest = absVs - Math.min(absVs, grip);
   if (vf !== 0) vf = Math.sign(vf) * Math.sqrt(vf * vf + SKI.gripEfficiency * (absVs * absVs - rest * rest));
   // Anything left over is a skid: it bleeds off and drags the skier down.
@@ -418,6 +423,7 @@ function verticalStep(s: SkierState, world: World, speed: number, prevX: number,
     let vy = s.vy > 0 && AIR.absorb > 0 && !kicker ? Math.max(0, s.vy - AIR.absorb) : s.vy;
     if (!kicker) vy = Math.min(vy, AIR.maxNaturalLaunch);
     if (m > 0.5) vy = Math.min(vy, AIR.mogulHop);
+    else if (vy > AIR.rollerHop && world.rollers(s.x, s.z) > 0.5) vy = AIR.rollerHop;
     const ballistic = s.y + vy * DT - 0.5 * AIR.gravity * DT * DT;
     if (s.tumble === 0 && ground < ballistic - AIR.stickGap) {
       s.airborne = true;
@@ -460,9 +466,11 @@ function verticalStep(s: SkierState, world: World, speed: number, prevX: number,
   s.landImpact = Math.max(0, -s.vy - groundDrop * speed) / Math.sqrt(1 + groundDrop * groundDrop); // for camera shake
   s.landTick = s.tick;
   const air = s.airTicks / SIM.tickRate;
-  const mogul = world.moguls(s.x, s.z) > 0.5; // mogul hops: no boost, soft landings
+  const mogul = world.moguls(s.x, s.z) > 0.5 || world.rollers(s.x, s.z) > 0.5; // mogul and roller hops: no boost, soft landings
   if (mogul) s.landImpact *= 0.3;
-  const k = !mogul && air >= AIR.boostMinAir ? 1 + Math.min(AIR.maxBoost, AIR.landBoost + AIR.boostPerAirSecond * (air - AIR.boostMinAir)) : 1;
+  const pit = world.inPit(s.x, s.z); // came up short on a gap jump: a hard landing in the pit
+  if (pit) s.pits++;
+  const k = pit ? AIR.pitLandMul : !mogul && air >= AIR.boostMinAir ? 1 + Math.min(AIR.maxBoost, AIR.landBoost + AIR.boostPerAirSecond * (air - AIR.boostMinAir)) : 1;
   s.vx *= k;
   s.vz *= k;
   // Landing on rising ground (a wall) mustn't bounce you back up: you keep at most a small hop.

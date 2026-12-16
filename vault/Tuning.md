@@ -1,10 +1,14 @@
 ---
 tags: [log, feel]
-updated: 2026-12-11
+updated: 2026-12-16
 ---
 # Tuning
 
 Config values tried (`src/config.ts`) and how they felt, from the user's feedback. Newest first. Targets are in [[Skiing Feel]].
+
+## 2026-12-16: new feature physics (untested by feel yet)
+- `SKI.bermGripMul` 1.6, `SKI.bermTurnMul` 1.3 (banked corners), `AIR.rollerHop` 3 m/s (no boost off rollers), `AIR.pitLandMul` 0.6 (landing in a gap jump's pit). Starting guesses; waiting on the user's feel feedback.
+- Steep pitches ×1.3–1.6 of the day's grade, flats ×0.4–0.6 (`GEN.profile`): grades now range ~0.07–0.52.
 
 ## 2026-12-08: feel signed off for now
 User: speed looks good, but hard to judge without real level design; feel is good enough to move on. Revisit turning/carve/speed once M2 tracks with gates exist.
@@ -168,3 +172,6 @@ _No playtest feedback yet._
 ## 2026-12-14: track generator 14
 - User: easy tracks "way too easy", shortcut obvious, main path doesn't look like a path, no room for improvement. Share of the course that forces you out of the tuck went from 0-22 % on Mon-Wed to about 40 %. User after playing Dec 14: "feels pretty good".
 - `SNOW.corduroy`: drag 0.85 made Dec 14's first shortcut pointless (saved 0.03 s); 0.9 keeps it worth 1.1 s.
+
+## 2026-12-16: redwoods (untested first guesses)
+- Redwoods: 1 per 150 m² in groves, 7 m apart, grove piste 1.35× wide.

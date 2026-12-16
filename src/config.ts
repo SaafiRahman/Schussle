@@ -22,6 +22,8 @@ export const SKI = {
   steerRise: 9, // how fast steering ramps up to full lock (per second; 9 ≈ 0.11 s)
   steerReturn: 14, // how fast steering recentres when released (per second)
   gripAccel: 60, // m/s² of sideways grip; turns needing more than this skid
+  bermGripMul: 1.6, // × grip on a banked corner (generator 16 tracks)
+  bermTurnMul: 1.3, // × turn rate on a banked corner: the berm holds you into a tighter line
   gripEfficiency: 0.985, // fraction of speed kept when grip redirects sideways motion forward
   skidBrake: 9, // m/s² at which sliding sideways bleeds off (lost, not redirected)
   skidDrag: 0.3, // extra forward decel per m/s of sideways slide while skidding
@@ -51,6 +53,8 @@ export const AIR = {
   absorb: 3, // m/s of upward speed the legs soak up when leaving the ground over bumps (not kickers)
   stickGap: 0.06, // metres the ground may fall away per tick before you leave it (stops crest hops)
   mogulPull: 4, // × gravity while airborne over moguls (keeps the hops short)
+  rollerHop: 3, // m/s: most upward speed you leave a roller's crest with (no landing boost on rollers)
+  pitLandMul: 0.6, // × speed when you land in a gap jump's pit (you came up short)
   mogulHop: 2.2, // m/s: most upward speed you leave a mogul with (a little hop off each crest, no boost)
   steerMul: 0.5, // turn rate multiplier in the air; air steering turns your direction of travel too
   // Landing boost grows with air time: landBoost + boostPerAirSecond × (air time − boostMinAir).
@@ -126,6 +130,7 @@ export const CAMERA = {
   fovLag: 0.35, // how slowly the FOV follows speed (seconds)
   lookAhead: 6, // metres ahead of the skier the camera looks at
   lookHeight: 0.8, // height above the skier the camera looks at
+  lookRiseMax: 1.5, // m: the point it looks at rises at most this far above the skier (a wall ahead mustn't tip the view up)
   portraitFovMul: 1.3, // on a tall phone screen the field of view is this much wider (sides of the piste stay visible)
   fovCap: 100, // never wider than this (degrees)
   shakeMax: 0.35, // metres of camera wobble at full shake

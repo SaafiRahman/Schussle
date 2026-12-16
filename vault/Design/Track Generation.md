@@ -1,6 +1,6 @@
 ---
 tags: [design, generator]
-updated: 2026-12-11
+updated: 2026-12-16
 ---
 # Track Generation
 
@@ -61,6 +61,22 @@ Each track file has `medals` (gold/silver/bronze seconds) from the bot: gold = t
 ## Scenery check (2026-12-11)
 After generating, run `npm run check:scenery`: the drawn terrain must equal the sim's ground wherever a skier can stand (a mismatch let you ski on thin air over a drawn cliff on Dec 8). Scenery only takes over past the fence or past a cliff's point of no return.
 
+## Generator 16 (2026-12-16): themes and variety
+See [[Decisions]] 2026-12-16. Numbers in `src/gen/genConfig.ts` (`themes`, `route.switchbacks/tightener/wiggle/berm/fork`, `profile`, `features`, `similarity`); physics in `src/config.ts` (`SKI.bermGripMul`, `SKI.bermTurnMul`, `AIR.rollerHop`, `AIR.pitLandMul`).
+- **Theme** per day (`pickTheme`, a chain from `themes.epoch` 2026-12-17 so no theme repeats within `avoidDays` 3): classic, speed (shown as Downhill), switchbacks, giantslalom, technical, freeride, forest, bobsled. Each multiplies corner weights, piste width, zone weights, and sets pitches, jumps, gaps, rollers, berm chance on hairpins, lift chance, drift, finish style odds, gate offset, minCorners; twisty themes have `minJumps: 1` and allow ramps on traverses (`jumpHeading`). Labels: `src/track/themes.ts`.
+- **Corners:** switchbacks (3–4 stacked hairpins), tightener (3 arcs, radius 62 → 34 → 18), wiggle (4–6 quick arcs), berm (a hairpin with a banked turn), fork (route bows one side, the other way, a `fork` shortcut of powder with a packed middle lane, bows less the other side; outcrop of rocks/trees between; signpost; may save −1.5…+2.5 s).
+- **Steepness:** `track.profile` (grade per 10 m of z; pitches ×1.3–1.6 steep or ×0.4–0.6 flat; smoothed). Heights = integral of the grade (`profileHeight` in `src/sim/world.ts`; `world.baseH(z)` for the renderer).
+- **Features:** `track.features`: rollers (humps across the piste, whole waves) and berms (outside of the turn raised smoothly). Gap jumps are `Jump.kind 'gap'` (kicker + pit `gap` m long, `depth` deep, across the whole piste); the bot must never land in a pit.
+- **Finish:** `finishStyle` plain / jump (kicker 24 m before the line) / lake (ice and a flat grade from 70 m before).
+- **Drift:** the route's "middle" leans sideways (up to 0.3 m per m down × theme).
+- **Set pieces:** `track.setPieces` (lift, forkSign), drawn by `src/render/setPieces.ts`; their towers/post are obstacles of kind `pylon` (not drawn as rocks).
+- **Repeat check:** `similarity()`; `scripts/generate.ts` passes the last 3 days' files.
+
 ## Generator 14 (2026-12-14)
 See [[Decisions]]. Knobs: `weekdays`, `route` radii, `terrain.pisteHalfWidth`, `jumps.minCount`, `shortcuts.minCount/minBranch/branchBefore/branchAfter/screenDensity`, `bot.cornerSpeed/minCorners/shortcutMaxSave`. Look: `VISUAL.groomSpacing/groomStrength/poleSpacing/turnSigns`.
 **Careful:** `npm run gen` also runs `npm run db` (postgen), which pushes medals and quests to the live database straight away. Medals are per track version, so that's safe; quests are overwritten per day.
+
+## Generator 17 (2026-12-16)
+- Zone `grove` (settings in `GEN.zones.grove`). Caves were tried and removed on 2026-12-16 (see [[Decisions]]).
+- Theme `redwood` (label "Redwood Forest") favours groves (several a day).
+- Rendering: redwood model `'redwood'` in `src/render/props.ts`.

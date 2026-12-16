@@ -8,6 +8,7 @@
 import { weatherLabel, weatherOf } from '../src/track/weather.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { generateValidated } from '../src/gen/generate.ts';
+import { GEN } from '../src/gen/genConfig.ts';
 import type { Track } from '../src/track/types.ts';
 
 const DIR = 'public/tracks';
@@ -47,7 +48,13 @@ for (let k = 0; k < days; k++) {
     }
     if (reroll) startReroll = old.reroll + 1;
   }
-  const { track, attempts, log } = generateValidated(date, startReroll);
+  // The last few days (as they are on disk now), so the new one doesn't look like them.
+  const previous: Track[] = [];
+  for (let b = 1; b <= GEN.similarity.days; b++) {
+    const pf = `${DIR}/${addDays(date, -b)}.json`;
+    if (existsSync(pf)) previous.push(JSON.parse(readFileSync(pf, 'utf8')) as Track);
+  }
+  const { track, attempts, log } = generateValidated(date, startReroll, previous);
   writeFileSync(file, JSON.stringify(track));
   const s = track.settings;
   const kinds = track.shortcuts.map((c) => c.kind).join('+') || 'none';
@@ -59,6 +66,7 @@ for (let k = 0; k < days; k++) {
       `${Math.round(track.finishS - track.startS)}m  ${track.gates.length} gates  ${track.jumps.length} jumps  shortcuts ${kinds}  ` +
       `${track.obstacles.length} obstacles  ice ${track.ice.length}  weather ${weatherLabel(weatherOf(track)) || 'clear'}${track.powder?.length ? ` (${track.powder.length} powder)` : ''}  (${attempts} attempt${attempts > 1 ? 's' : ''})`,
   );
+  console.log(`    theme: ${track.theme ?? '-'}, finish ${track.finishStyle ?? 'plain'}; features: ${(track.features ?? []).map((f) => f.kind).join(', ') || 'none'}; set pieces: ${(track.setPieces ?? []).map((p) => p.kind).join(', ') || 'none'}`);
   console.log(`    corners: ${cornerText}`);
   console.log(`    terrain: ${track.zones.map((z) => `${z.kind} ${Math.round(z.s1 - z.s0)} m`).join(', ') || 'none'}`);
   for (const line of log) console.log(`    ${line}`);

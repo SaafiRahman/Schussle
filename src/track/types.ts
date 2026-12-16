@@ -28,10 +28,33 @@ export interface PowderPatch {
   side: 1 | -1; // which side of the piste (sign of the across offset)
   from: number; // e.g. 0.3 = powder from 30 % of the half width out; -0.2 = just past the centre
 }
-export type ShortcutKind = 'trees' | 'gully' | 'cliff';
-export type CornerKind = 'straight' | 'sweeper' | 'scurve' | 'hairpin';
+export type ShortcutKind = 'trees' | 'gully' | 'cliff' | 'fork'; // fork (generator 16): a second real way round a rock outcrop
+export type CornerKind = 'straight' | 'sweeper' | 'scurve' | 'hairpin' | 'switchbacks' | 'tightener' | 'wiggle' | 'berm' | 'fork';
+/** The day's character (generator 16+): sets the corner mix, steepness, width, zones and features. */
+export type ThemeId = 'classic' | 'speed' | 'switchbacks' | 'giantslalom' | 'technical' | 'freeride' | 'forest' | 'bobsled' | 'redwood';
+
+/**
+ * Steepness along the mountain (generator 16+): the grade (drop per metre) at knots every `step`
+ * metres of z, from z0. Heights are the integral of the grade (linear between knots), so there
+ * are no kinks. Before z0 / after the last knot the end grades carry on. Missing: `terrain.grade` everywhere.
+ */
+export interface GradeProfile {
+  z0: number;
+  step: number;
+  grade: number[];
+}
+
+/** Shapes laid on the piste along the route (generator 16+). */
+export type Feature =
+  | { kind: 'rollers'; s0: number; s1: number; height: number; wave: number } // a row of humps straight down the piste
+  | { kind: 'berm'; s0: number; s1: number; outside: 1 | -1; tilt: number }; // a banked corner: the outside (sign of the across offset) is raised by tilt × offset
+
+/** Things to look at (no gameplay, except what the generator also put in `obstacles`). */
+export type SetPiece =
+  | { kind: 'lift'; towers: { x: number; z: number }[] } // a chairlift: towers in order down the hill
+  | { kind: 'forkSign'; x: number; z: number; dx: number; dz: number }; // a signpost where the course splits
 /** Terrain types for stretches of the course (everything else is the normal groomed piste). */
-export type ZoneKind = 'forest' | 'moguls' | 'bowl' | 'chute' | 'ridge';
+export type ZoneKind = 'forest' | 'moguls' | 'bowl' | 'chute' | 'ridge' | 'grove'; // grove: generator 17
 
 /** A path sampled every `step` metres of arc length: point i is (x[i], z[i]) at s = i × step. */
 export interface Polyline {
@@ -109,7 +132,7 @@ export interface Obstacle {
   x: number;
   z: number;
   r: number; // collision radius
-  kind: 'tree' | 'rock';
+  kind: 'tree' | 'rock' | 'pylon'; // pylon: a chairlift tower (generator 16)
   h: number; // height: you can jump over it if you're higher than this above the snow
 }
 
@@ -123,7 +146,11 @@ export interface Jump {
   // drop: the ground falls `height` at the edge, then recovers over `length` after it.
   length: number;
   height: number;
-  kind: 'kicker' | 'drop';
+  kind: 'kicker' | 'drop' | 'gap';
+  // gap (generator 16): a kicker with a trench right after the lip, `gap` metres long and `depth` deep.
+  // Clear it and land on the far side; come up short and you land in the pit (a hard landing).
+  gap?: number;
+  depth?: number;
 }
 
 export interface Shortcut {
@@ -172,6 +199,11 @@ export interface Track {
   checkpoints: Line[]; // split lines, in order
   edges: EdgeSection[]; // cliffside sections, contiguous, covering the whole route
   zones: TerrainZone[]; // terrain types, sorted, not overlapping
+  theme?: ThemeId; // the day's character (generator 16+)
+  profile?: GradeProfile; // steepness along the mountain (generator 16+); missing = terrain.grade everywhere
+  features?: Feature[]; // rollers and banked corners (generator 16+)
+  setPieces?: SetPiece[]; // ice arches, chairlift, fork signpost (generator 16+)
+  finishStyle?: 'plain' | 'jump' | 'lake'; // generator 16+: a kicker into the finish, or a frozen lake run-out
   bot: { time: number; gates: number }; // validation result, for reference
   lessons?: { s: number; id: string }[]; // the bunny hill only: where each lesson starts (src/coach.ts)
   medals?: Medals; // medal times (s); missing in old files: the game works them out from bot.time

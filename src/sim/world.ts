@@ -6,8 +6,8 @@
 // inside the piste the ground follows the route's own height (a smooth average of nearby
 // centreline heights, so hairpins and traverses don't tilt you sideways), blending back into
 // the mountain over `bank` metres. Past that: valley walls, or a shoulder and a cliff drop.
-import type { Line, Obstacle, Polyline, SnowKind, Track, ZoneKind } from '../track/types.ts';
-import { clamp, sin, smoothstep, valueNoise } from './math.ts';
+import type { GradeProfile, Line, Obstacle, Polyline, SnowKind, Track, ZoneKind } from '../track/types.ts';
+import { clamp, cos, sin, smoothstep, valueNoise } from './math.ts';
 
 /** Nearest point on a polyline. */
 export interface PathHit {
@@ -46,6 +46,14 @@ export interface World {
   onKicker(x: number, z: number): boolean;
   /** Mogul field weight (0…1) at (x, z): the legs keep the skis on the snow there. */
   moguls(x: number, z: number): number;
+  /** Rollers weight (0…1) at (x, z): little hops, no landing boost (generator 16+). */
+  rollers(x: number, z: number): number;
+  /** Banked corner weight (0…1) at (x, z): more grip and a tighter turn (generator 16+). */
+  bank(x: number, z: number): number;
+  /** True over the pit of a gap jump (landing there is a hard landing). */
+  inPit(x: number, z: number): boolean;
+  /** The mountain's height along its fall line at z (the centreline height the course is benched to). */
+  baseH(z: number): number;
 }
 
 export const newHit = (): PathHit => ({ s: 0, d: 0, e: 0, x: 0, z: 0, dx: 0, dz: 1 });
@@ -83,6 +91,31 @@ export function polyAt(p: Polyline, s: number, out: PathHit): PathHit {
   return out;
 }
 
+/** Height along the fall line from a grade profile: the integral of the grade, linear between knots. */
+export function profileHeight(grade: number, p: GradeProfile | undefined): (z: number) => number {
+  if (!p || p.grade.length < 2) return (z) => -grade * z;
+  const g = p.grade;
+  const n = g.length;
+  const H = new Float64Array(n);
+  H[0] = -g[0] * p.z0;
+  for (let k = 0; k < n - 1; k++) H[k + 1] = H[k] - (p.step * (g[k] + g[k + 1])) / 2;
+  const zEnd = p.z0 + (n - 1) * p.step;
+  return (z) => {
+    if (z <= p.z0) return H[0] - g[0] * (z - p.z0);
+    if (z >= zEnd) return H[n - 1] - g[n - 1] * (z - zEnd);
+    const u = (z - p.z0) / p.step;
+    const k = Math.min(n - 2, Math.floor(u));
+    const t = u - k;
+    return H[k] - p.step * (g[k] * t + ((g[k + 1] - g[k]) * t * t) / 2);
+  };
+}
+
+/** Pit of a gap jump: 0 at the lip, `depth` in the middle, 0 again `gap` metres on. */
+const pitShape = (u: number, gap: number) => {
+  const q = sin((3.14159265 * u) / gap);
+  return q * q;
+};
+
 export const ZONE_BLEND = 30; // metres over which a terrain zone blends in and out
 
 /**
@@ -102,7 +135,7 @@ export function mogulShape(shape: 'bumps' | undefined, spacing: number, x: numbe
   return p > 0 ? p * p : 0;
 }
 
-const ZONE_KINDS: ZoneKind[] = ['forest', 'moguls', 'bowl', 'chute', 'ridge'];
+const ZONE_KINDS: ZoneKind[] = ['forest', 'moguls', 'bowl', 'chute', 'ridge', 'grove'];
 
 /** Piste half-width and terrain-type weights (0…1) at any arc position on the route. */
 export interface ZoneProfile {
@@ -312,8 +345,34 @@ export function createWorld(track: Track): World {
   const hasZones = (track.zones ?? []).length > 0;
   const SEARCH = T.valleyHalfWidth + 80; // beyond this from the route, everything is "far"
 
-  // Centreline heights the corridor is benched to: the mountain's base grade along the route.
-  const centreH = (z: number) => -T.grade * z;
+  // Centreline heights the corridor is benched to: the mountain's grade (or grade profile) along the route.
+  const centreH = profileHeight(T.grade, track.profile);
+  const rollerList = (track.features ?? []).filter((f) => f.kind === 'rollers');
+  const bermList = (track.features ?? []).filter((f) => f.kind === 'berm');
+  const BERM_FADE = 14; // metres over which a banked corner tilts in and out
+  /** Rollers height factor along the route (0…1 × height), before the across fade. */
+  const rollerAt = (s: number): number => {
+    let h = 0;
+    for (const f of rollerList) {
+      if (f.kind !== 'rollers' || s < f.s0 || s > f.s1) continue;
+      const fade = smoothstep(f.s0, f.s0 + f.wave / 2, s) * (1 - smoothstep(f.s1 - f.wave / 2, f.s1, s));
+      h += f.height * fade * (0.5 - 0.5 * cos((6.2831853 * (s - f.s0)) / f.wave));
+    }
+    return h;
+  };
+  const rollerWeight = (s: number): number => {
+    for (const f of rollerList) if (s > f.s0 && s < f.s1) return 1;
+    return 0;
+  };
+  /** Banked corner along the route: signed tilt (outside sign × tilt × fade). */
+  const bermAt = (s: number): number => {
+    let t = 0;
+    for (const f of bermList) {
+      if (f.kind !== 'berm' || s < f.s0 - BERM_FADE || s > f.s1 + BERM_FADE) continue;
+      t += f.outside * f.tilt * smoothstep(f.s0 - BERM_FADE, f.s0 + BERM_FADE / 2, s) * (1 - smoothstep(f.s1 - BERM_FADE / 2, f.s1 + BERM_FADE, s));
+    }
+    return t;
+  };
 
   /** Nearest corridor (route or shortcut) at (x, z): distance in "piste half-width units". */
   const hitR = newHit();
@@ -392,6 +451,22 @@ export function createWorld(track: Track): World {
       // Wide pistes (bowls) reach past the averaging radius: use the nearest centreline height.
       h = b * ((bh === bh ? bh : centreH(c.cz)) + bumps) + (1 - b) * h;
     }
+    if (c.sc < 0 && (rollerList.length > 0 || bermList.length > 0)) {
+      // Rollers: humps straight across the piste, fading out at its edges.
+      if (rollerList.length > 0) {
+        const r = rollerAt(c.s);
+        if (r > 0) h += r * (1 - smoothstep(HW - 2, HW + 3, d));
+      }
+      // Banked corner: the outside of the piste rises (smoothly from the middle), fading out past the bench.
+      if (bermList.length > 0) {
+        const t = bermAt(c.s);
+        if (t !== 0) {
+          const q = (t > 0 ? c.e : -c.e) * (1 - smoothstep(HW + 2, R + 4, d)) + 0; // across offset towards the outside
+          const raise = (q + Math.sqrt(q * q + 16)) / 2 - 2; // ≈ 0 on the inside, ≈ q − 2 on the outside
+          h += Math.abs(t) * raise;
+        }
+      }
+    }
     if (hasZones && c.sc < 0) {
       // Moguls: a regular field of bumps on the piste (diagonal grid).
       const mw = zones.weight('moguls', c.s) * (1 - smoothstep(HW - 3, HW, d));
@@ -424,6 +499,30 @@ export function createWorld(track: Track): World {
 
   // --- Jumps, in their own frame: u along the direction of travel, v across.
   const drops = track.jumps.filter((j) => j.kind === 'drop');
+  const gaps = track.jumps.filter((j) => j.kind === 'gap');
+  /** Pits after gap jumps (part of the ground, drawn by the terrain mesh). Across: the whole piste. */
+  const pitHeight = (x: number, z: number, g?: { x: number; z: number }): number => {
+    let h = 0;
+    for (const j of gaps) {
+      const ox = x - j.x;
+      const oz = z - j.z;
+      const u = ox * j.dx + oz * j.dz;
+      const gap = j.gap ?? 0;
+      if (u <= 0 || u >= gap) continue;
+      const v = Math.abs(ox * j.dz - oz * j.dx);
+      const half = (j.width / 2) * 2.6;
+      if (v >= half + 4) continue;
+      const side = 1 - smoothstep(half, half + 4, v);
+      h -= (j.depth ?? 0) * pitShape(u, gap) * side;
+      if (g) {
+        // d/du of sin²(πu/gap) = (π/gap) sin(2πu/gap)
+        const du = -(j.depth ?? 0) * (3.14159265 / gap) * sin((6.2831853 * u) / gap) * side;
+        g.x += du * j.dx;
+        g.z += du * j.dz;
+      }
+    }
+    return h;
+  };
   const sideFade = (j: (typeof track.jumps)[number], v: number) =>
     j.kind === 'drop'
       ? 1 - smoothstep(j.width / 2, j.width / 2 + DROP_SIDE, Math.abs(v))
@@ -459,13 +558,19 @@ export function createWorld(track: Track): World {
     return h;
   };
 
-  const height = (x: number, z: number) => terrain(x, z) + jumpHeight(track.jumps, x, z);
-  const heightNoKickers = (x: number, z: number) => terrain(x, z) + jumpHeight(drops, x, z);
+  const hasPits = gaps.length > 0;
+  const height = hasPits
+    ? (x: number, z: number) => terrain(x, z) + jumpHeight(track.jumps, x, z) + pitHeight(x, z)
+    : (x: number, z: number) => terrain(x, z) + jumpHeight(track.jumps, x, z);
+  const heightNoKickers = hasPits
+    ? (x: number, z: number) => terrain(x, z) + jumpHeight(drops, x, z) + pitHeight(x, z)
+    : (x: number, z: number) => terrain(x, z) + jumpHeight(drops, x, z);
 
   const gradient = (x: number, z: number, out: { x: number; z: number }) => {
     out.x = (terrain(x + EPS, z) - terrain(x - EPS, z)) / (2 * EPS);
     out.z = (terrain(x, z + EPS) - terrain(x, z - EPS)) / (2 * EPS);
     jumpHeight(track.jumps, x, z, out);
+    if (hasPits) pitHeight(x, z, out);
   };
 
   const powder = track.powder ?? [];
@@ -476,6 +581,8 @@ export function createWorld(track: Track): World {
       const sc = track.shortcuts[c.sc];
       // Tree run: a packed line down the middle, powder towards the trees.
       if (sc.kind === 'trees') return Math.abs(c.e) <= sc.halfWidth * 0.5 ? 'groomed' : 'powder';
+      // Fork: the other way round is ungroomed, with one packed lane down the middle.
+      if (sc.kind === 'fork') return Math.abs(c.e) <= sc.halfWidth * 0.3 ? 'groomed' : 'powder';
       return 'groomed';
     }
     // Fresh snow (snowy days): powder on one side of the piste, a groomed lane left open.
@@ -530,9 +637,30 @@ export function createWorld(track: Track): World {
       const c = corridor(x, z);
       return c.sc >= 0 ? 0 : zones.weight('moguls', c.s);
     },
+    rollers(x, z) {
+      if (rollerList.length === 0) return 0;
+      const c = corridor(x, z);
+      return c.sc >= 0 || c.d > HW + 2 ? 0 : rollerWeight(c.s);
+    },
+    bank(x, z) {
+      if (bermList.length === 0) return 0;
+      const c = corridor(x, z);
+      if (c.sc >= 0) return 0;
+      return Math.min(1, Math.abs(bermAt(c.s)) / 0.25) * (1 - smoothstep(HW, HW + 4, c.d));
+    },
+    inPit(x, z) {
+      for (const j of gaps) {
+        const u = (x - j.x) * j.dx + (z - j.z) * j.dz;
+        const v = (x - j.x) * j.dz - (z - j.z) * j.dx;
+        const gap = j.gap ?? 0;
+        if (u > gap * 0.12 && u < gap * 0.88 && Math.abs(v) < (j.width / 2) * 2.6) return true;
+      }
+      return false;
+    },
+    baseH: centreH,
     onKicker(x, z) {
       for (const j of track.jumps) {
-        if (j.kind !== 'kicker') continue;
+        if (j.kind !== 'kicker' && j.kind !== 'gap') continue;
         const u = (x - j.x) * j.dx + (z - j.z) * j.dz;
         const v = (x - j.x) * j.dz - (z - j.z) * j.dx;
         if (u > -j.length && u < 1.5 && Math.abs(v) < j.width / 2) return true;

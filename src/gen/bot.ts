@@ -5,7 +5,7 @@
 import type { Line, Track } from '../track/types.ts';
 import { SKI } from '../config.ts';
 import { GEN } from './genConfig.ts';
-import { cos, sin } from '../sim/math.ts';
+import { cos, sin, smoothstep } from '../sim/math.ts';
 import { INPUT, createState, raceTime, speedOf, step, type SkierState } from '../sim/skier.ts';
 import { crossLine, zoneProfile, type World } from '../sim/world.ts';
 
@@ -48,6 +48,13 @@ export function planLine(track: Track, shortcut = -1): PlannedLine {
   const px: number[] = [];
   const pz: number[] = [];
   const half: number[] = [];
+  const bank: number[] = []; // banked-corner weight per reference sample (grip and turn bonus)
+  const berms = (track.features ?? []).filter((f) => f.kind === 'berm');
+  const bankAt = (s: number) => {
+    let w = 0;
+    for (const f of berms) w += smoothstep(f.s0 - 14, f.s0 + 7, s) * (1 - smoothstep(f.s1 - 7, f.s1 + 14, s)) * Math.min(1, f.kind === 'berm' ? f.tilt / 0.25 : 0);
+    return Math.min(1, w);
+  };
   const routeIndex = new Map<number, number>(); // route sample → reference sample
   const i0 = Math.max(0, Math.round((track.startS - 2) / step));
   const iEnd = route.x.length - 1;
@@ -58,6 +65,7 @@ export function planLine(track: Track, shortcut = -1): PlannedLine {
       pz.push(route.z[i]);
       const hw = zones.halfWidth(i * step);
       half.push(hw - Math.min(PLAN.pisteMargin, hw * 0.45)); // narrow zones: smaller margin
+      bank.push(bankAt(i * step));
     }
   };
   if (!sc) pushRoute(i0, iEnd);
@@ -68,6 +76,7 @@ export function planLine(track: Track, shortcut = -1): PlannedLine {
       px.push(sc.path.x[i]);
       pz.push(sc.path.z[i]);
       half.push(w);
+      bank.push(0);
     }
     pushRoute(Math.round(sc.s1 / step), iEnd);
   }
@@ -107,7 +116,7 @@ export function planLine(track: Track, shortcut = -1): PlannedLine {
     narrow(ri, e - room, e + room);
   }
   for (const j of track.jumps) {
-    if (j.kind !== 'kicker') continue;
+    if (j.kind !== 'kicker' && j.kind !== 'gap') continue;
     // The reference sample at the lip (kickers sit on the route).
     let best = -1;
     let bestD = 9;
@@ -168,8 +177,11 @@ export function planLine(track: Track, shortcut = -1): PlannedLine {
       continue;
     }
     const r = 1 / curv;
-    const byRadius = Math.sqrt(Math.max(0, r - SKI.radiusMin) / SKI.radiusGrowth);
-    const byGrip = Math.sqrt(SKI.gripAccel * PLAN.gripShare * r);
+    // On a banked corner the turn tightens and the grip grows (sim/skier.ts groundStep).
+    const turnMul = 1 + (SKI.bermTurnMul - 1) * bank[i];
+    const gripMul = 1 + (SKI.bermGripMul - 1) * bank[i];
+    const byRadius = Math.sqrt(Math.max(0, r * turnMul - SKI.radiusMin) / SKI.radiusGrowth);
+    const byGrip = Math.sqrt(SKI.gripAccel * gripMul * PLAN.gripShare * r);
     vmax[i] = Math.min(byRadius, byGrip);
   }
   // Backward pass: be slow enough to brake down to every later limit.

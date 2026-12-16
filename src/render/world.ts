@@ -10,6 +10,7 @@ import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
 import { bakeProp, buildRock, buildTree, type BakedProp, type RockKind, type TreeKind } from './props.ts';
 import { buildMountains, mountainColour, scenery } from './mountains.ts';
 import { buildFinish, buildGate, buildSplit, buildStart, updateHolograms } from './gates.ts';
+import { buildSetPieces } from './setPieces.ts';
 
 const STEP = 2.5; // terrain mesh resolution (m)
 const SUB = 3; // mogul-field cells are split SUB × SUB (2.5 m → 0.83 m)
@@ -39,18 +40,24 @@ export interface WorldView {
   cullProps(camera: THREE.Camera, far: number, shadowCamera: THREE.Camera | null): void;
 }
 
-export function buildWorld(scene: THREE.Scene, world: World): WorldView {
+/** overlay: the many-runs video, seen from far above: shorter redwoods. */
+export interface WorldOptions {
+  overlay?: boolean;
+}
+
+export function buildWorld(scene: THREE.Scene, world: World, opts: WorldOptions = {}): WorldView {
   const t = world.track;
   scene.add(buildTerrain(world));
   scene.add(buildValleyFloor(world));
   scene.add(buildMountains(world, HALF_EXTENT));
-  const props = buildObstacles(world);
+  const props = buildObstacles(world, opts);
   scene.add(props.group);
   scene.add(buildPistePoles(world));
   const signs = buildTurnSigns(world);
   if (signs) scene.add(signs);
   for (const j of t.jumps) scene.add(j.kind === 'drop' ? buildCliffFace(world, j) : buildKicker(world, j));
   scene.add(buildShortcutSigns(world));
+  scene.add(buildSetPieces(world));
   t.checkpoints.forEach((cp, i) => scene.add(buildSplit(world, cp, i)));
   const arches = [buildStart(world, t.start, t.name), buildFinish(world, t.finish)];
   for (const a of arches) scene.add(a.group);
@@ -343,7 +350,7 @@ function buildValleyFloor(world: World): THREE.Mesh {
     pos.setX(i, x);
     pos.setZ(i, z);
     // Follows the mountain's grade far below, with gentle rolling hills.
-    pos.setY(i, -t.terrain.grade * z - depth + 25 * valueNoise(x, z, 260, 91));
+    pos.setY(i, world.baseH(z) - depth + 25 * valueNoise(x, z, 260, 91));
   }
   geo.computeVertexNormals();
   return new THREE.Mesh(geo, toon(LOOK.valley));
@@ -566,7 +573,7 @@ interface Props {
   cull(camera: THREE.Camera, far: number, shadowCamera: THREE.Camera | null): void;
 }
 
-function buildObstacles(world: World): Props {
+function buildObstacles(world: World, opts: WorldOptions): Props {
   const t = world.track;
   const batch = new PropBatch();
   const hit = newHit();
@@ -575,6 +582,7 @@ function buildObstacles(world: World): Props {
   const sc = scenery(world);
 
   for (const o of t.obstacles) {
+    if (o.kind === 'pylon') continue; // drawn by their set piece (lift tower, arch leg, signpost)
     const r1 = hash(o.x, o.z, 1);
     const r2 = hash(o.x, o.z, 2);
     const rot = hash(o.x, o.z, 3) * Math.PI * 2;
@@ -591,7 +599,13 @@ function buildObstacles(world: World): Props {
     const zone = world.zones.at(s);
     const edge = world.beyondEdge(o.x, o.z) > -10;
     const onPiste = near.d < world.zones.halfWidth(s);
-    if (o.kind === 'tree') {
+    if (o.kind === 'tree' && o.h >= 20) {
+      // Redwood (generator 17): drawn to its trunk radius and height. Shorter in the overlay video,
+      // whose camera hangs far above the course.
+      const k = o.r / 2;
+      const sy = (o.h / 40) * (0.92 + hash(o.x, o.z, 4) * 0.16) * (opts.overlay ? 0.3 : 1);
+      batch.add('tree', 'redwood', 1 + Math.floor(r2 * 3), { x: o.x, y: ground - 0.3, z: o.z, rot, sx: k, sy, sz: k });
+    } else if (o.kind === 'tree') {
       const ctx = edge ? 'edge' : s < len * 0.12 ? 'top' : zone === 'forest' ? 'forest' : 'normal';
       const kind = pickFrom(TREE_MIX[ctx], r1, (k) => (wintry && (k === 'frosted' || k === 'frostedspruce' || k === 'snowpine') ? 2 : 1));
       const seed = 1 + Math.floor(r2 * (SEEDS[kind] ?? 4));

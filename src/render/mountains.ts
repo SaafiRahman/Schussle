@@ -132,7 +132,7 @@ export function scenery(world: World): Scenery {
     }
     // The mountain keeps falling away along its grade past the ends of the course (and between
     // far-apart bends), so the land beyond the finish lies below you instead of walling you in.
-    near.piste = sh[best] - T.grade * (z - sz[best]);
+    near.piste = sh[best] + world.baseH(z) - world.baseH(sz[best]);
     return near;
   };
 
