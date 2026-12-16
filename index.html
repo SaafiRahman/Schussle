@@ -558,6 +558,13 @@
         const framed = document.documentElement.classList.contains('framed');
         const page = framed ? '/embed/listdle' : shared ? '/shared-link' : from ? '/from/' + from : null;
         window.va('beforeSend', (e) => ({ ...e, url: location.origin + (page || new URL(e.url, location.origin).pathname) }));
+        // Where this visit came from, for the game's step log (logStep in src/net/online.ts): kept for the tab.
+        try {
+          if (!sessionStorage.getItem('skidle.src')) {
+            const ref = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, '') : '';
+            sessionStorage.setItem('skidle.src', page ? page.slice(1) : ref && !/schussle\.com$/.test(ref) ? ref : 'direct');
+          }
+        } catch { /* storage blocked */ }
         if (from && !shared) {
           for (const k of ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content']) q.delete(k);
           history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);

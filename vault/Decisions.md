@@ -440,3 +440,8 @@ Dated log: decision, options considered, why. Newest first.
 
 ## 2026-12-15 Search result icon
 - Google showed a grey globe instead of the logo. The SVG favicon was valid, but Google prefers a square PNG/ICO in a multiple of 48 px and is slow on new sites. Added `/favicon.ico` (16/32/48), `icon-48.png` and `icon-192.png` (rendered from `favicon.svg`), linked first in every page. Google picks it up on its next crawl (days to weeks; requesting indexing in Search Console speeds it up).
+
+## 2026-12-15 Step log and save nudge
+- **Step log:** to see where new players stop, every visitor's progress is logged anonymously (player number, step, day; source and device on 'open'), once per step a day, from the live site only. Steps: open, bunny_start, bunny_done, race_start, race_finish, race_2, race_5, race_10. Names come from `profiles.created_at`. Read it with SQL on `steps`; players can't read it. Options considered: Vercel custom events (no per-player funnel) vs our own table (chosen). The privacy page says so (the user asked whether it was needed: yes, the page promises updates when collection changes, and data tied to a player number counts as personal under GDPR).
+- **Save nudge:** the user wanted a gentle "save your progress" prompt for players with many runs. Done as a note on the finish screen (not a popup, so Enter/Esc keep working): ≥ 15 finished runs or ≥ 300 coins, every 3 days, 4 times at most; the small once-a-day button stays for everyone else.
+- **Bench:** blocks `*.supabase.co` (it was making anonymous users in the live database).

@@ -4,7 +4,7 @@
 import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
-import { AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SOCIALS, SPRAY, UI } from './config.ts';
+import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SOCIALS, SPRAY, UI } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -978,6 +978,24 @@ function start(world: World): void {
     hud.hint.hidden = false;
   }
 
+  /** A run set off: note the step (online.logStep), and how many runs today (2nd, 5th, 10th are steps too). */
+  function runStarted(): void {
+    if (coach) return online.logStep('bunny_start');
+    online.logStep('race_start');
+    const today = gameDate();
+    let n = 0;
+    try {
+      const d = JSON.parse(stored('skidle.dayRuns') ?? 'null') as { day?: string; n?: number } | null;
+      if (d?.day === today && typeof d.n === 'number') n = d.n;
+    } catch {
+      /* bad data: start again */
+    }
+    store('skidle.dayRuns', JSON.stringify({ day: today, n: ++n }));
+    if (n === 2) online.logStep('race_2');
+    else if (n === 5) online.logStep('race_5');
+    else if (n === 10) online.logStep('race_10');
+  }
+
   /** SCHUSS: a fresh run with the 3-2-1. */
   function startRun(): void {
     const fromCloseUp = shot !== 'chase';
@@ -1086,11 +1104,31 @@ function start(world: World): void {
   $('settings-account-go').addEventListener('click', () => account.open());
   $('welcome-signin').hidden = !account.on;
   $('welcome-signin').addEventListener('click', () => account.open(true));
-  /** After a run that paid coins: offer to save your progress, once a day until you do. */
-  async function offerSave(token: number): Promise<void> {
+  /** Offer to save your progress with an email. paid: a run that paid coins, which gets a small button
+   * once a day. Players with a lot to lose (ACCOUNT.nudgeRuns / nudgeCoins) get a clearer note after
+   * any finish instead, every few days, a few times. */
+  async function offerSave(token: number, paid: boolean): Promise<void> {
     const today = gameDate();
-    if (!account.on || stored('skidle.ageFrom') || stored('skidle.saveAsked') === today) return;
-    if ((await account.email()) !== null || token !== finishToken || mode !== 'finish') return;
+    if (!account.on || stored('skidle.ageFrom') || document.getElementById('finish-save')) return;
+    const runs = titles.stats.runs ?? 0;
+    const coinsNow = coinsUI?.balance ?? 0;
+    let nudge = { day: '', n: 0 };
+    try {
+      nudge = { ...nudge, ...(JSON.parse(stored('skidle.saveNudge') ?? 'null') as typeof nudge | null) };
+    } catch {
+      /* bad data */
+    }
+    const daysSince = nudge.day ? (Date.parse(today) - Date.parse(nudge.day)) / 86_400_000 : Infinity;
+    const big = (runs >= ACCOUNT.nudgeRuns || coinsNow >= ACCOUNT.nudgeCoins) && nudge.n < ACCOUNT.nudgeTimes && daysSince >= ACCOUNT.nudgeEvery;
+    if (!big && (!paid || stored('skidle.saveAsked') === today)) return;
+    if ((await account.email()) !== null || token !== finishToken || mode !== 'finish' || document.getElementById('finish-save')) return;
+    if (big) {
+      store('skidle.saveNudge', JSON.stringify({ day: today, n: nudge.n + 1 }));
+      const what = [runs >= 5 ? `<b>${runs} finished runs</b>` : '', coinsNow > 0 ? `<b>${coinsNow} coins</b>` : ''].filter(Boolean).join(' and ') || 'Your progress';
+      $('finish-rewards').insertAdjacentHTML('beforeend', `<div id="finish-save" class="save-note"><span>${what} ${what === 'Your progress' ? 'is' : 'are'} only kept in this browser. Add your email so you never lose them.</span><button class="reward" type="button">Save my progress</button></div>`);
+      $('finish-save').querySelector('button')!.addEventListener('click', () => account.open());
+      return;
+    }
     store('skidle.saveAsked', today);
     $('finish-rewards').insertAdjacentHTML('beforeend', '<button id="finish-save" class="reward" type="button">Save your progress</button>');
     $('finish-save').addEventListener('click', () => account.open());
@@ -1748,6 +1786,7 @@ function start(world: World): void {
     for (const o of hidden) o.visible = false;
   }
   warmUp();
+  online.logStep('open');
   // Once the skier is dressed and the fonts are in: everything again, and the game shows.
   loadStep(0.9, 1);
   void revealGame([skierView.dressed(), fontsReady(), ...(visit ? [visit] : []), ...(challengeAsked ? [challengeAsked] : [])], warmUp);
@@ -1925,7 +1964,10 @@ function start(world: World): void {
       sound.beep(true);
       goUntil = now + COUNTDOWN.goTime * 1000 * 0.7;
     }
-    if (state.started && !wasStarted && !replay) input.resetDevice(); // count this run's keys vs thumbs
+    if (state.started && !wasStarted && !replay) {
+      input.resetDevice(); // count this run's keys vs thumbs
+      runStarted();
+    }
     wasStarted = state.started;
     if (!hud.countdown.hidden && countdownEnd === 0 && now > goUntil) hideCountdown();
     // The mountain view looks back up the slope (−z): its shadow box is centred uphill of the skier.
@@ -2193,7 +2235,7 @@ function start(world: World): void {
     const top = document.getElementById('finish-top');
     if (top) top.innerHTML = `Top <b>${Math.max(1, Math.ceil((st.rank / st.total) * 100))}%</b>`;
     void leaderboard.standing(); // remember this rank for the next "up from"
-    if (finishKind !== 'slower') void offerSave(token);
+    void offerSave(token, finishKind !== 'slower');
   }
   function setRankBadge(text: string, cls: string): void {
     let b = document.getElementById('rank-badge');
@@ -2212,7 +2254,11 @@ function start(world: World): void {
     hud.gapline.hidden = true;
     hideCountdown();
     flag('void', false);
-    if (coach) return finishBunny();
+    if (coach) {
+      online.logStep('bunny_done');
+      return finishBunny();
+    }
+    if (!state.voided) online.logStep('race_finish');
     const time = raceTime(state);
     const prevBest = best;
     hud.finishNote.textContent = '';

@@ -193,6 +193,12 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   filter: drop-shadow(0 2px 3px rgba(120, 70, 0, 0.45)); will-change: transform; }
 .rewards { display: flex; gap: 8px; flex-wrap: wrap; }
 .rewards:empty { display: none; }
+/* "Save your progress" for players with a lot to lose (offerSave in main.ts): a full-width note under the rewards. */
+.save-note { order: 9; flex: 1 0 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; max-width: 460px; padding: 10px 12px; border-radius: 14px; box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.92); color: var(--ink); font: 600 14px/1.35 var(--body); pointer-events: auto; animation: reward-in 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.save-note span { flex: 1 1 220px; }
+.save-note b { font-weight: 800; }
+#hud .save-note button.reward { flex: none; background: var(--blue, #2374f7) !important; color: #fff; font-weight: 800; }
 .reward { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; box-sizing: border-box;
   background: #fff; color: var(--ink); font: 700 14px var(--body); animation: reward-in 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
 .reward b { font: 900 18px var(--display); color: #b87700; }

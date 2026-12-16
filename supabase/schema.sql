@@ -1142,3 +1142,37 @@ grant execute on function public.profile(text) to authenticated;
 revoke execute on function public.is_supporter(uuid), public.pack_price(), public.pay_start(uuid),
   public.pay_done(text, uuid, text, int, text, boolean), public.pay_undone(text) from public, anon, authenticated;
 grant execute on function public.pay_start(uuid), public.pay_done(text, uuid, text, int, text, boolean), public.pay_undone(text) to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- Steps: how far players get (opened the game, started the bunny hill, finished a run, skied 5 runs …),
+-- to see where new players stop. Anonymous: the player number, the step and the day, and on 'open'
+-- where they came from (a tag such as from/reddit, or the linking site) and phone or computer.
+-- One row per player, step and day; nothing is sent for steps already logged that day. Every visitor
+-- has a player number (an anonymous sign-in), so this sees players who never pick a name too.
+-- ---------------------------------------------------------------------------------------------
+create table if not exists public.steps (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  step text not null,
+  day date not null,
+  src text,
+  device text,
+  at timestamptz not null default now(),
+  primary key (user_id, step, day)
+);
+alter table public.steps enable row level security; -- no policies: written by log_step only, read by us
+
+create or replace function public.log_step(p_step text, p_src text default null, p_device text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null or p_step not in ('open', 'bunny_start', 'bunny_done', 'race_start', 'race_finish', 'race_2', 'race_5', 'race_10') then return; end if;
+  insert into steps (user_id, step, day, src, device)
+  values (uid, p_step, today_et(),
+    nullif(left(regexp_replace(lower(coalesce(p_src, '')), '[^a-z0-9/:._-]', '', 'g'), 40), ''),
+    case when p_device in ('pc', 'mobile') then p_device end)
+  on conflict do nothing;
+end
+$$;
+revoke execute on function public.log_step(text, text, text) from public, anon;
+grant execute on function public.log_step(text, text, text) to authenticated;

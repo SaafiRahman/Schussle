@@ -7,6 +7,8 @@
 //        npm run bench -- --view mountain   Mountain Cam instead of the chase camera
 //        npm run bench -- --url http://localhost:4173/   another address (e.g. npm run preview)
 //        npm run bench -- --profile             also list the functions that take the most time
+//        npm run bench -- --cpu 1               the phone's processor at full speed (its GPU time is only right
+//                                               then: a slowed processor makes the graphics card wait, and that counts)
 // The phone is only roughly a phone: its screen and a slowed-down processor, but still this graphics card.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -27,7 +29,7 @@ interface Profile { name: string; width: number; height: number; scale: number; 
 const PROFILES: Profile[] = [
   { name: 'pc', width: 1280, height: 720, scale: 1, mobile: false, cpu: 1 },
   { name: 'phone', width: 390, height: 844, scale: 3, mobile: true, cpu: 4 },
-].filter((p) => !ONLY || p.name === ONLY);
+].filter((p) => !ONLY || p.name === ONLY).map((p) => (process.argv.includes('--cpu') ? { ...p, cpu: Number(arg('cpu', '1')) } : p));
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -65,6 +67,9 @@ async function run(p: Profile): Promise<Record<string, unknown>> {
     };
 
     await send('Page.enable');
+    // Keep it off the live database: no anonymous sign-ins or leaderboard calls from the benchmark.
+    await send('Network.enable');
+    await send('Network.setBlockedURLs', { urls: ['*.supabase.co*'] });
     await send('Emulation.setDeviceMetricsOverride', { width: p.width, height: p.height, deviceScaleFactor: p.scale, mobile: p.mobile });
     if (p.mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     // Best graphics (auto would step down mid-run and blur the comparison), the chosen camera, no welcome popup.

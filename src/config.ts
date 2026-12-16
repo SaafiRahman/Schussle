@@ -460,6 +460,11 @@ export const ACCOUNT = {
   live: true, // offered on the live site; off = only in npm run dev, or with ?account in the address
   minAge: 13, // younger players can play but not give an email
   codeMinutes: 60, // how long a code works (keep the same as Supabase's "Email OTP expiration")
+  // A clearer "save your progress" note on the finish screen for players with a lot to lose (no email saved yet):
+  nudgeRuns: 15, // … once they've finished this many runs
+  nudgeCoins: 300, // … or have this many coins
+  nudgeEvery: 3, // days between notes
+  nudgeTimes: 4, // notes at most, then only the small button
 };
 
 export const TOUCH = {

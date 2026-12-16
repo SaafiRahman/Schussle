@@ -281,6 +281,45 @@ export function gameDate(now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
+/** How far players get, to see where new players stop (log_step in supabase/schema.sql). Anonymous. */
+export type Step = 'open' | 'bunny_start' | 'bunny_done' | 'race_start' | 'race_finish' | 'race_2' | 'race_5' | 'race_10';
+const STEPS_KEY = 'skidle.steps'; // {day, done: steps already logged that day}
+const stepsSending = new Set<string>();
+function stepsDone(day: string): Step[] {
+  try {
+    const s = JSON.parse(localStorage.getItem(STEPS_KEY) ?? 'null') as { day?: string; done?: Step[] } | null;
+    return s?.day === day && Array.isArray(s.done) ? s.done : [];
+  } catch {
+    return [];
+  }
+}
+/** Note that this player reached a step today: once per step and day, only on the live site. */
+export function logStep(step: Step): void {
+  if (!/^(www\.)?schussle\.com$/.test(location.hostname)) return; // (not from dev or the benchmark)
+  const day = gameDate();
+  if (stepsSending.has(day + step) || stepsDone(day).includes(step)) return;
+  stepsSending.add(day + step);
+  void (async () => {
+    const args: Record<string, unknown> = { p_step: step };
+    if (step === 'open') {
+      try {
+        args.p_src = sessionStorage.getItem('skidle.src'); // set in index.html, where the visit is counted
+      } catch {
+        /* storage blocked */
+      }
+      args.p_device = matchMedia('(pointer: coarse)').matches ? 'mobile' : 'pc';
+    }
+    const c = await client();
+    const ok = c ? !(await c.rpc('log_step', args).then((r) => r.error, (e: unknown) => e)) : false;
+    if (!ok) return void stepsSending.delete(day + step); // try again next time
+    try {
+      localStorage.setItem(STEPS_KEY, JSON.stringify({ day, done: [...stepsDone(day), step] }));
+    } catch {
+      /* storage blocked: stepsSending stops repeats for this visit */
+    }
+  })();
+}
+
 /** Milliseconds until the next daily reset (midnight US Eastern). */
 export function msToReset(now = new Date()): number {
   const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
