@@ -383,8 +383,10 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #board-list li:nth-child(2) .rank { background: #d5dbe6; }
 #board-list li:nth-child(3) .rank { background: #f0b48a; }
 #board-list li .name { font: 700 16px var(--body); }
-/* A title that doesn't fit next to the name goes under it. */
+/* The title always goes under the name, so every row matches (a full-width break sits before it). */
 #board-list li .name { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
+#board-list li .name:has(.tt)::after { content: ''; order: 1; flex-basis: 100%; height: 0; }
+#board-list li .name .tt { order: 2; }
 #board-list li .name .nm { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 #board-list li .name:has(.sup) .nm { max-width: calc(100% - 28px); } /* room for the flame */
 #board-list li .name :is(.tt, .sup) { margin: 0; flex: none; }
