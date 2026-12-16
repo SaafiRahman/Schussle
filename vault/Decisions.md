@@ -455,3 +455,6 @@ Dated log: decision, options considered, why. Newest first.
 - **Zoom by section:** out on fast straights, in on bends and slow parts, wide enough for the top 3, a little in for jumps and the finish (`OVERLAY.zoom*`). The top-3 gap alone barely varied (they were within 12 m all race).
 - **Lower camera:** it turns up to 50° round from straight downhill to look past canyon walls instead of climbing over them, halves its height around jumps so airtime shows, and never looks down steeper than 45° (was ~63°). (`yawMax`, `jumpLow`, `maxSteep`.)
 - **No dots, ever** (the user): everyone is a skier; the fastest 30 solid, the rest see-through ghost skiers in their own outfits (`models`, `ghostOpacity`, `ghostTint`).
+
+## 2026-12-15 Socials card on
+- The Day 1 recap is posted on TikTok, Instagram and YouTube, so `SOCIALS.live` is on (as planned). Bio links: Instagram and YouTube got clickable `?ref=` links; TikTok needs 1,000 followers.
