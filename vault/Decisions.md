@@ -449,3 +449,9 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-15 Air poses and Customize drag
 - **Tuck in the air:** air steering uses the ground turn rate, so tucking in the air steers 2.5× wider (a leftover, not designed). Kept (players already feel it; removing it would change every old replay), but now shown: untucked in the air the arms spread out for balance (`SKIER_POSE.airArmsOut` 28°, `airArmsForward` 20°), tucked the skier stays in the compact tuck (`airTuckKeep` 0.75). Before, both looked the same. Looks only.
 - **Customize / Profile drag lag:** menus draw at `UI.calmFps` (30) to save battery; dragging the skier round wasn't an exception, so it always ran at 30 fps on every device. Now every frame while dragging. Bench: `--view customize|menu`, `--noblur`.
+
+## 2026-12-15 Overlay video: day number, camera, no dots
+- **Day number:** Day 1 = 2026-12-15 (`OVERLAY.dayOne`), counting up. Opening card: date · skiers, the mountain's name, then a big gold DAY N on its own line (the user: players like seeing which day it is); race eyebrow "Mountain · Day N"; results "Day N · date".
+- **Zoom by section:** out on fast straights, in on bends and slow parts, wide enough for the top 3, a little in for jumps and the finish (`OVERLAY.zoom*`). The top-3 gap alone barely varied (they were within 12 m all race).
+- **Lower camera:** it turns up to 50° round from straight downhill to look past canyon walls instead of climbing over them, halves its height around jumps so airtime shows, and never looks down steeper than 45° (was ~63°). (`yawMax`, `jumpLow`, `maxSteep`.)
+- **No dots, ever** (the user): everyone is a skier; the fastest 30 solid, the rest see-through ghost skiers in their own outfits (`models`, `ghostOpacity`, `ghostTint`).

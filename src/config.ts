@@ -172,7 +172,9 @@ export const OVERLAY = {
   width: 1080,
   height: 1920,
   maxRuns: 100, // most runs shown (the leaderboard gives 100)
-  models: 12, // the fastest this many get a real skier; everyone else is a dot
+  models: 30, // the fastest this many are drawn as solid skiers; everyone after them as see-through ghost skiers (never dots)
+  ghostOpacity: 0.5, // how solid those ghost skiers are (0 … 1)
+  ghostTint: 0.3, // how far their colours are pulled towards the ghost blue (0 = their own outfit, as solid skiers)
   // [with 3 runs or fewer, with manyRuns or more]: in between, in between.
   manyRuns: 80,
   zoom: [0.7, 1.2] as [number, number], // camera distance (× the OVERVIEW framing)
@@ -182,6 +184,20 @@ export const OVERLAY = {
   winnerPx: [9, 6] as [number, number], // the winner's own trail
   lookUp: 24, // the camera looks this far uphill of the leader: higher = leader lower in the picture, more trails behind
   camSmooth: 0.8, // seconds of smoothing on the point the camera follows (the leader)
+  // The camera zooms with the race (× zoom), section by section: out on fast straights (the speed and the trails),
+  // in on bends and slow technical parts, and out again if the top 3 spread so far apart they'd leave the picture.
+  zoomIn: 0.6, // closest
+  zoomOut: 1.35, // furthest
+  zoomSlow: 28, // m/s (100 km/h): the leader at this speed or slower counts as slow (in) …
+  zoomFast: 50, // … at this or faster as fast (out)
+  zoomTurn: 40, // degrees a second of turning that counts as a full bend (in)
+  spreadNear: 12, // metres between the leader and the furthest of the top 3 that still fits close up …
+  spreadFar: 70, // … and that needs the camera all the way out
+  airZoom: 0.85, // × while the leader is in the air
+  finishZoom: 0.8, // × in the last seconds before the winner crosses the line
+  finishZoomTime: 2.5, // … that many seconds
+  zoomSmooth: 1.2, // seconds of smoothing on the zoom (so it glides)
+  dayOne: '2026-12-15', // the date that is "Day 1" in the video (launch day); the day number counts up from it
   intro: 1.6, // seconds on the start line with the mountain's name before they set off
   after: 5, // longest wait (seconds) after the winner finishes for 2nd and 3rd to arrive
   afterMin: 1.8, // … and the shortest
@@ -194,8 +210,15 @@ export const OVERLAY = {
   closeTrail: 0.4, // metres: width of the winner's trail in their close-up
   glow: [[3, 0.2], [1.9, 0.4]] as [number, number][], // the gold glow under the winner's trail: [× its width, opacity]
   glowColour: 0xffb300,
-  dotPx: 14, // size of the dots (px in the video)
   sightGap: 4, // metres the view of the leader clears the ground by: the camera rises over ridges in the way
+  // Camera angle: it turns up to yawMax degrees either side of straight downhill to look past canyon walls
+  // and ridges rather than climb over them, and comes down around jumps so the airtime shows.
+  yawMax: 50, // degrees either way
+  yawCost: 0.35, // how much it prefers straight on (higher = turns only for a bigger saving in height)
+  yawSmooth: 1.5, // seconds of smoothing on the turn (a gentle swing, never a whip)
+  jumpLow: 0.5, // × the camera's usual height while the leader is near a jump …
+  jumpWindow: 1.2, // … from this many seconds before the take-off to as long after the landing
+  maxSteep: 1, // the camera is never higher than this × its distance (1 = looking down at 45° at most; was 2)
   crashSize: 4.2, // metres tall: the crossed skis left where someone crashed
   // Skiers with the plain Classic trail (a grey groove) get one of these, so the slope is colourful.
   palette: [0x1e8fff, 0xff4d6d, 0x18b25e, 0xff7a1a, 0x9b4dff, 0x00b8c4, 0xf23fb3, 0x5b5bff, 0xd99a00, 0xe2332b],

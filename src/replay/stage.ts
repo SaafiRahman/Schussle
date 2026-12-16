@@ -70,12 +70,13 @@ export class Stage {
   private readonly world: World;
   private readonly noGates: number[];
   private readonly spare: SkierView[] = []; // skiers from an earlier cast, to dress again
+  private readonly spareGhosts: SkierView[] = []; // … and ghost skiers
   private trails: { ribbon: OverviewTrail; opacity: number; close: number }[] = []; // close: its opacity in the winner's close-up
-  private skiers: { view: SkierView; run: OverlayRun }[] = [];
+  private skiers: { view: SkierView; run: OverlayRun; ghost: boolean }[] = [];
   private marks: { group: THREE.Group; tick: number }[] = [];
-  private dots: THREE.Points | null = null;
-  private focus = { x: new Float32Array(0), y: new Float32Array(0), z: new Float32Array(0), up: new Float32Array(0) }; // up: the camera's height above it
+  private focus = { x: new Float32Array(0), y: new Float32Array(0), z: new Float32Array(0), up: new Float32Array(0), yaw: new Float32Array(0) }; // up: the camera's height above it; yaw: its way round from straight downhill
   private zoom = 1;
+  private dyn = new Float32Array(0); // the zoom with the race (× zoom), at each focus point
   private scale = 1; // of the skiers
   private close = 0; // 0 = the mountain view … 1 = close up on the winner
   private angle = 0; // which way round the winner that camera stands
@@ -86,14 +87,17 @@ export class Stage {
   private readonly look = new THREE.Vector3();
   private readonly nudge = [0, 0, 0]; // how far each name label is moved up or down to clear the others (eased)
   private readonly mountain: string;
-  private readonly day: string;
+  private readonly day: string; // 'Day 3 · Dec 17'
+  private readonly dayNo: string; // 'Day 3'
 
   constructor(world: World) {
     this.world = world;
     const t = world.track;
     this.noGates = t.gates.map(() => 0);
     this.mountain = t.name ?? mountainName(t.date);
-    this.day = shortDate(t.date);
+    const n = Math.round((Date.parse(`${t.date}T12:00:00Z`) - Date.parse(`${OVERLAY.dayOne}T12:00:00Z`)) / 86_400_000) + 1;
+    this.dayNo = n >= 1 ? `Day ${n}` : shortDate(t.date);
+    this.day = n >= 1 ? `Day ${n} · ${shortDate(t.date)}` : shortDate(t.date);
     this.canvas.width = W;
     this.canvas.height = H;
     this.g = this.canvas.getContext('2d', { alpha: false })!;
@@ -120,21 +124,26 @@ export class Stage {
   async setRuns(runs: OverlayRun[]): Promise<void> {
     for (const t of this.trails) t.ribbon.dispose();
     for (const m of this.marks) this.scene.remove(m.group);
-    for (const s of this.skiers) this.spare.push(s.view);
-    if (this.dots) this.scene.remove(this.dots);
+    for (const s of this.skiers) (s.ghost ? this.spareGhosts : this.spare).push(s.view);
     this.trails = [];
     this.marks = [];
     this.skiers = [];
-    this.dots = null;
     this.runs = runs;
     this.zoom = forCrowd(OVERLAY.zoom, runs.length) * OVERVIEW.portraitPull;
     this.scale = forCrowd(OVERLAY.skierScale, runs.length);
-    for (const r of runs.slice(0, OVERLAY.models)) {
-      const view = this.spare.pop() ?? new SkierView(this.scene, { height: (x, z) => this.world.height(x, z) });
+    // Everyone is a skier: the fastest solid, the rest (a big day) see-through ghosts in their own outfit.
+    const height = (x: number, z: number) => this.world.height(x, z);
+    runs.forEach((r, i) => {
+      const ghost = i >= OVERLAY.models;
+      const view = (ghost ? this.spareGhosts : this.spare).pop() ?? new SkierView(this.scene, ghost ? { ghost, height } : { height });
       view.wear(r.loadout);
-      this.skiers.push({ view, run: r });
-    }
-    for (const v of this.spare) v.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true); // out of sight, shadow too
+      if (ghost) {
+        view.setTint(OVERLAY.ghostTint);
+        view.setOpacity(OVERLAY.ghostOpacity);
+      }
+      this.skiers.push({ view, run: r, ghost });
+    });
+    for (const v of [...this.spare, ...this.spareGhosts]) v.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true); // out of sight, shadow too
     if (!runs.length) {
       this.cut = { winnerAt: 0, endAt: 0, resultsAt: 0, length: 0 };
       return;
@@ -156,8 +165,6 @@ export class Stage {
     trail(runs[0], bold, 1, 8);
     trail(runs[0], OVERLAY.closeTrail, 0, 9, runs[0].paint, 0.9);
 
-    const rest = runs.slice(OVERLAY.models);
-    if (rest.length) this.dots = this.makeDots(rest);
     for (const r of runs) {
       for (const m of r.mishaps) {
         const group = crossedSkis(new THREE.Color().setRGB(...r.colour, THREE.SRGBColorSpace));
@@ -180,32 +187,12 @@ export class Stage {
     await Promise.all(this.skiers.map((s) => s.view.dressed()));
   }
 
-  /** One dot per skier without a model. */
-  private makeDots(runs: OverlayRun[]): THREE.Points {
-    const geo = new THREE.BufferGeometry();
-    const c = new THREE.Color();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(runs.length * 3), 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(runs.flatMap((r) => c.setRGB(...r.colour, THREE.SRGBColorSpace).toArray())), 3));
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 64;
-    const g = cv.getContext('2d')!;
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.arc(32, 32, 30, 0, Math.PI * 2);
-    g.fill();
-    const p = new THREE.Points(geo, new THREE.PointsMaterial({
-      size: OVERLAY.dotPx, sizeAttenuation: false, map: new THREE.CanvasTexture(cv), alphaTest: 0.5, vertexColors: true, fog: false,
-    }));
-    p.frustumCulled = false;
-    this.scene.add(p);
-    return p;
-  }
-
   /** The point the camera follows at every moment: whoever is furthest down the course, smoothed
    * both ways in time (so it never lags). Once the winner is home, it stays with them. */
   private planCamera(): void {
     const n = Math.ceil(((this.cut.length + 1) * RATE) / PROGRESS_EVERY);
     const raw = { x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n) };
+    const leads: OverlayRun[] = []; // who leads at each point
     for (let i = 0; i < n; i++) {
       let lead = this.runs[0], best = -1;
       if (i * PROGRESS_EVERY < lead.finishTick) {
@@ -214,6 +201,7 @@ export class Stage {
           if (p > best) [best, lead] = [p, r];
         }
       }
+      leads.push(lead);
       const t = Math.min(i * PROGRESS_EVERY, lead.frames.length - 1);
       raw.x[i] = lead.frames.x[t];
       raw.z[i] = lead.frames.z[t];
@@ -230,21 +218,91 @@ export class Stage {
       return sum / w;
     });
     const x = smooth(raw.x), y = smooth(raw.y), z = smooth(raw.z);
-    // How high the camera has to be to see the leader over the ground in between. It starts rising
-    // well before a ridge is in the way, so the highest need nearby counts, smoothed.
-    const ground = scenery(this.world);
-    const need = x.map((_, i) => {
-      const pull = this.pullAt(OVERLAY.intro + (i * PROGRESS_EVERY) / RATE), front = OVERVIEW.front * pull;
-      let up = Math.max(OVERVIEW.height * pull, ground.height(x[i], z[i] + front) + OVERVIEW.clearance - y[i]);
-      for (let d = 10; d < front; d += 5) up = Math.max(up, (ground.height(x[i], z[i] + d) + OVERLAY.sightGap - y[i]) / (d / front));
-      return Math.min(up, front * 2);
+    // The zoom with the race, section by section: the leader's speed and turning (fast and straight = out,
+    // bends and slow parts = in), kept wide enough for the top 3; in a little for jumps and the finish.
+    const top = this.runs.slice(0, 3), win = this.runs[0];
+    const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+    const dyn = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = i * PROGRESS_EVERY, f = leads[i].frames, j = Math.min(t, f.length - 1);
+      const h0 = f.heading[Math.max(0, j - RATE / 2)], h1 = f.heading[Math.min(f.length - 1, j + RATE / 2)];
+      let turn = Math.abs(h1 - h0); // over a second
+      if (turn > Math.PI) turn = 2 * Math.PI - turn;
+      const fast = clamp01((f.speed[j] - OVERLAY.zoomSlow) / (OVERLAY.zoomFast - OVERLAY.zoomSlow));
+      const bend = clamp01(THREE.MathUtils.radToDeg(turn) / OVERLAY.zoomTurn);
+      let spread = 0;
+      for (const r of top) {
+        const k = Math.min(t, r.frames.length - 1);
+        spread = Math.max(spread, Math.hypot(r.frames.x[k] - raw.x[i], r.frames.z[k] - raw.z[i]));
+      }
+      const k = Math.max(fast * (1 - bend), clamp01((spread - OVERLAY.spreadNear) / (OVERLAY.spreadFar - OVERLAY.spreadNear)));
+      let z = OVERLAY.zoomIn + (OVERLAY.zoomOut - OVERLAY.zoomIn) * k;
+      if (t < f.length && f.flags[j] & FLAG.AIR) z *= OVERLAY.airZoom;
+      const left = (win.finishTick - t) / RATE;
+      if (left > 0 && left < OVERLAY.finishZoomTime) z *= OVERLAY.finishZoom;
+      dyn[i] = z;
+    }
+    const zs = (OVERLAY.zoomSmooth * RATE) / PROGRESS_EVERY, zr = Math.ceil(zs * 3);
+    this.dyn = dyn.map((_, i) => {
+      let sum = 0, w = 0;
+      for (let k = -zr; k <= zr; k++) {
+        const g = Math.exp(-(k * k) / (2 * zs * zs));
+        sum += dyn[Math.min(n - 1, Math.max(0, i + k))] * g;
+        w += g;
+      }
+      return sum / w;
     });
+    // Where the camera stands: downhill of the leader, turned up to yawMax either way to look past a
+    // canyon wall or ridge instead of climbing over it (the way that needs the least height wins,
+    // straight on preferred), and lower around jumps so the airtime shows. Never steeper than maxSteep.
+    const ground = scenery(this.world);
+    const rad = THREE.MathUtils.degToRad;
+    const airNear = new Float32Array(n); // 1 = the leader is in the air within jumpWindow seconds
+    const near = Math.ceil((OVERLAY.jumpWindow * RATE) / PROGRESS_EVERY);
+    for (let i = 0; i < n; i++) {
+      for (let k = Math.max(0, i - near); k <= Math.min(n - 1, i + near) && !airNear[i]; k++) {
+        const f = leads[k].frames, t = Math.min(k * PROGRESS_EVERY, f.length - 1);
+        if (k * PROGRESS_EVERY < leads[k].finishTick && f.flags[t] & FLAG.AIR) airNear[i] = 1;
+      }
+    }
+    const low = smooth(airNear);
+    /** Height the camera needs at point i, standing at `yaw` (radians round from straight downhill). */
+    const needAt = (i: number, yaw: number): number => {
+      const pull = this.pullAt(OVERLAY.intro + (i * PROGRESS_EVERY) / RATE), front = OVERVIEW.front * pull;
+      const sx = Math.sin(yaw), sz = Math.cos(yaw);
+      const base = OVERVIEW.height * pull * (1 - (1 - OVERLAY.jumpLow) * low[i]);
+      let up = Math.max(base, ground.height(x[i] + sx * front, z[i] + sz * front) + OVERVIEW.clearance - y[i]);
+      for (let d = 10; d < front; d += 5) up = Math.max(up, (ground.height(x[i] + sx * d, z[i] + sz * d) + OVERLAY.sightGap - y[i]) / (d / front));
+      return up;
+    };
+    const ways: number[] = [];
+    for (let a = -OVERLAY.yawMax; a <= OVERLAY.yawMax + 1e-6; a += OVERLAY.yawMax / 5) ways.push(rad(a));
+    const yawRaw = x.map((_, i) => {
+      let best = 0, cost = Infinity;
+      for (const a of ways) {
+        const c = needAt(i, a) * (1 + OVERLAY.yawCost * Math.abs(a));
+        if (c < cost - 1e-6) [best, cost] = [a, c];
+      }
+      return best;
+    });
+    const ys = (OVERLAY.yawSmooth * RATE) / PROGRESS_EVERY, yr = Math.ceil(ys * 3);
+    const yaw = yawRaw.map((_, i) => {
+      let sum = 0, w = 0;
+      for (let k = -yr; k <= yr; k++) {
+        const g = Math.exp(-(k * k) / (2 * ys * ys));
+        sum += yawRaw[Math.min(n - 1, Math.max(0, i + k))] * g;
+        w += g;
+      }
+      return sum / w;
+    });
+    // It starts rising well before a ridge is in the way, so the highest need nearby counts, smoothed.
+    const need = x.map((_, i) => Math.min(needAt(i, yaw[i]), OVERVIEW.front * this.pullAt(OVERLAY.intro + (i * PROGRESS_EVERY) / RATE) * OVERLAY.maxSteep));
     const peak = need.map((_, i) => {
       let m = 0;
       for (let k = Math.max(0, i - reach); k <= Math.min(n - 1, i + reach); k++) m = Math.max(m, need[k]);
       return m;
     });
-    this.focus = { x, y, z, up: smooth(peak) };
+    this.focus = { x, y, z, up: smooth(peak), yaw };
   }
 
   /** Where the winner ends up, standing after the finish. */
@@ -272,19 +330,23 @@ export class Stage {
 
   /** How far back the camera is at a moment of the video: it pulls away under the results. */
   private pullAt(time: number): number {
-    const far = Math.max(this.zoom, Math.min(this.zoom * OVERLAY.endPull, OVERLAY.endMax * OVERVIEW.portraitPull));
-    return this.zoom + (far - this.zoom) * ease((time - this.cut.resultsAt) / OVERLAY.endCard);
+    const d = this.dyn, i = Math.max(0, ((time - OVERLAY.intro) * RATE) / PROGRESS_EVERY);
+    const a = Math.min(d.length - 1, Math.floor(i)), b = Math.min(d.length - 1, a + 1);
+    const near = this.zoom * (d.length ? d[a] + (d[b] - d[a]) * (i - Math.floor(i)) : 1);
+    const far = Math.max(near, Math.min(this.zoom * OVERLAY.endPull, OVERLAY.endMax * OVERVIEW.portraitPull));
+    return near + (far - near) * ease((time - this.cut.resultsAt) / OVERLAY.endCard);
   }
 
   private aim(time: number): void {
-    const { x, y, z, up } = this.focus;
+    const { x, y, z, up, yaw } = this.focus;
     const i = Math.max(0, (time - OVERLAY.intro) * RATE) / PROGRESS_EVERY;
     const a = Math.min(x.length - 1, Math.floor(i)), b = Math.min(x.length - 1, a + 1), k = i - Math.floor(i);
     const fx = x[a] + (x[b] - x[a]) * k, fy = y[a] + (y[b] - y[a]) * k, fz = z[a] + (z[b] - z[a]) * k;
     const pull = this.pullAt(time);
-    const cz = fz + OVERVIEW.front * pull;
+    const turn = yaw[a] + (yaw[b] - yaw[a]) * k, sx = Math.sin(turn), sz = Math.cos(turn);
     const cy = fy + up[a] + (up[b] - up[a]) * k;
-    const from = this.from.set(fx, cy, cz), look = this.look.set(fx, fy, fz - OVERLAY.lookUp * pull);
+    const from = this.from.set(fx + sx * OVERVIEW.front * pull, cy, fz + sz * OVERVIEW.front * pull);
+    const look = this.look.set(fx - sx * OVERLAY.lookUp * pull, fy, fz - sz * OVERLAY.lookUp * pull);
     // The close-up on the winner, and back out again.
     this.close = ease((time - this.cut.endAt) / OVERLAY.swoop) * (1 - ease((time - this.cut.resultsAt) / OVERLAY.swoop));
     if (this.close > 0) {
@@ -358,15 +420,6 @@ export class Stage {
         !!(p.flags & FLAG.TUCK), !!(p.flags & FLAG.CARVE), !!(p.flags & FLAG.AIR), this.crashAt(run, tick, p.flags), false);
       if (alone && run !== this.runs[0]) view.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true);
     }
-    if (this.dots) this.dots.visible = !alone;
-    if (this.dots) {
-      const pos = this.dots.geometry.attributes.position as THREE.BufferAttribute;
-      for (let i = OVERLAY.models; i < this.runs.length; i++) {
-        const p = this.place(this.runs[i], tick);
-        pos.setXYZ(i - OVERLAY.models, p.x, p.y + 1.2, p.z);
-      }
-      pos.needsUpdate = true;
-    }
     for (const m of this.marks) {
       const t = (tick - m.tick) / RATE;
       m.group.visible = t > 0.3;
@@ -397,9 +450,14 @@ export class Stage {
     if (intro > 0) {
       const n = this.runs.length;
       g.globalAlpha = intro;
-      this.eyebrow(`${this.day} · ${n} ${n === 1 ? 'skier' : 'skiers'}`, W / 2, 250, 40);
+      this.eyebrow(`${shortDate(this.world.track.date)} · ${n} ${n === 1 ? 'skier' : 'skiers'}`, W / 2, 250, 40);
       this.title(this.mountain, W / 2, 435, this.fit(this.mountain, 240, W - 140));
-      this.note('schussle.com', W / 2, 540, 54);
+      // The day number on its own line under the name, in gold: players like seeing which day it is.
+      if (this.dayNo.startsWith('Day')) {
+        this.g.font = `900 italic 130px ${DISPLAY}`;
+        this.soft(this.dayNo.toUpperCase(), W / 2, 590, 130, OVERLAY.medals[0]);
+      }
+      this.note('schussle.com', W / 2, this.dayNo.startsWith('Day') ? 690 : 540, 54);
     }
 
     // During the race: the clock, stopped on the winning time.
@@ -407,7 +465,7 @@ export class Stage {
       const home = time >= winnerAt;
       const size = 190 * (home ? 1 + 0.16 * (1 - ease((time - winnerAt) / 0.4)) : 1);
       g.globalAlpha = race;
-      this.eyebrow(`${this.mountain} · ${this.day}`, W / 2, 205, 32);
+      this.eyebrow(`${this.mountain} · ${this.dayNo}`, W / 2, 205, 32);
       this.clock(home ? this.runs[0].time : tick / RATE, W / 2, 365, size, home ? OVERLAY.medals[0] : '#fff');
       this.labels(tick, race, dt);
     }
