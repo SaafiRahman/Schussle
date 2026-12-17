@@ -478,7 +478,7 @@ declare
   closed date := ((now() at time zone 'America/New_York') - interval '20 minutes')::date; -- days before this are over
   d record;
   r record;
-  reason text;
+  why text; -- the reward (not "reason": that is a coin_log column)
   n int := 0;
 begin
   if not pg_try_advisory_xact_lock(hashtext('settle_closed_days')) then return 0; end if; -- someone else is on it
@@ -491,12 +491,12 @@ begin
       select user_id, row_number() over (order by time, achieved_at) as rk, count(*) over () as cnt
       from runs where day = d.day and track = d.track
     loop
-      reason := case
+      why := case
         when r.cnt >= 5 and r.rk <= 3 then 'podium' || r.rk
         when r.cnt >= 10 and r.rk <= ceil(r.cnt * 0.1) then 'top10'
       end;
-      if reason is not null and give_coins(r.user_id, d.day, reason, coin_amount(reason)) > 0 then
-        update coin_log set seen = false where user_id = r.user_id and day = d.day and coin_log.reason = settle_closed_days.reason;
+      if why is not null and give_coins(r.user_id, d.day, why, coin_amount(why)) > 0 then
+        update coin_log set seen = false where user_id = r.user_id and day = d.day and coin_log.reason = why;
       end if;
     end loop;
     insert into settled_days (day, track) values (d.day, d.track) on conflict do nothing;

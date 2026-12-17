@@ -87,6 +87,7 @@ Submit once each, never resubmit, one polite follow-up after ~2 weeks. Use the p
 - [x] DLES.gg (dles.gg), sent 2026-12-14, category Video Games
 - [x] DleList (dlelist.com), sent 2026-12-14, free tier
 - [x] Goldles (goldles.com), sent 2026-12-14, free tier
+- [x] DLEs.io (dles.io/games/schussle): listed and ownership verified 2026-12-17. Optional "Rate Us" badge available, not added
 - One of them quoted a 12-month free queue and upsold a paid 24 h review: not paid (user's choice; paying doesn't guarantee a listing).
 - Follow up once (politely) on any that haven't listed Schussle by 2026-12-28.
 
