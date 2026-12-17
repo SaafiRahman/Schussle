@@ -169,6 +169,13 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   box-shadow: 0 8px 22px rgba(15, 45, 110, 0.16); transition: transform 0.15s, box-shadow 0.15s; }
 #hud .profile-chip:hover { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(15, 45, 110, 0.22); }
 #hud .profile-chip:active { transform: scale(0.97); }
+/* No name yet: a "Pick a name" chip where your name would be (menu only). */
+#hud:not([data-mode='menu']) #menu-pickname { display: none; }
+#menu-pickname[hidden] { display: none !important; }
+#menu-pickname .avatar { --av: 205; }
+#menu-pickname .who small { font: 600 12px var(--body); color: var(--ink-soft, #5b6b85); }
+#menu-pickname em { font: 700 12px var(--body); font-style: normal; color: var(--ink); padding: 3px 8px; border-radius: 999px; background: var(--yellow); }
+#menu-pickname em[hidden] { display: none; }
 .profile-chip .avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none;
   background: linear-gradient(145deg, hsl(var(--av) 85% 62%), hsl(calc(var(--av) + 35) 80% 45%)); color: #fff;
   font: italic 900 19px/1 var(--display); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.15), 0 0 0 2px #fff; }
@@ -721,6 +728,9 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   /* Flame, coins and name don't fit next to the logo: just the avatar. */
   #hud .profile-chip { height: 44px; padding: 0 4px !important; }
   .profile-chip .who { display: none; }
+  #menu-pickname .who { display: flex; } /* (a "?" alone wouldn't say what it's for) */
+  #menu-pickname .who small, #menu-pickname em { display: none; }
+  #hud #menu-pickname { padding-right: 14px !important; }
   #corner .coin-pill { height: 44px; padding: 0 12px 0 10px; gap: 5px; }
   #hud #streak-pill { height: 44px; padding: 0 12px 0 8px !important; gap: 3px; }
   .logo { width: 160px; }

@@ -766,7 +766,7 @@ function start(world: World): void {
     `<span class="reward">${titleTag('snow_bunny')}<span>${got ? 'New title' : 'Title'}</span></span><span class="reward" style="animation-delay:.12s">${GLOBE}<span>Free snow globe</span></span>`);
   function bunnyStep(step: typeof bunnyNext): void {
     bunnyNext = step;
-    showNameCard(step === 'name');
+    showNameCard(false); // the name is asked in a popup when they press the button (the corner card was easy to miss)
     hud.finishBoard.hidden = hud.finishBoardSep.hidden = true;
     hud.finishCtaLabel.textContent = step === 'name' ? 'GET MY REWARDS' : step === 'globe' ? 'OPEN MY SNOW GLOBE' : "SKI TODAY'S MOUNTAIN";
     $('name-card-head').textContent = 'PICK A NAME TO GET YOUR REWARDS';
@@ -1178,6 +1178,11 @@ function start(world: World): void {
       hasName = !!n;
       if (n && !coach && stored('skidle.bunnyOwed') === '1') void collectBunny(); // finished the bunny hill before picking a name
       hud.menuName.hidden = !n;
+      // No name yet (and online): a nudge to pick one, since otherwise it's only in the leaderboard. New
+      // players get the bunny hill button there instead.
+      $('menu-pickname').hidden = n !== '' || newHere();
+      const owed = stored('skidle.bunnyOwed') === '1';
+      $('menu-pickname-tag').hidden = !owed;
       if (n) {
         // Avatar: your initial on a colour picked from your name (the same every time).
         let hash = 0;
@@ -1593,6 +1598,7 @@ function start(world: World): void {
   $('finish-cta').addEventListener('click', () => void finishCta());
   hud.finishWatch.addEventListener('click', () => (!coach ? watchLast() : bunnyNext === 'globe' ? leaveBunny(true) : restart()));
   $('menu-bunny').addEventListener('click', () => goBunny());
+  $('menu-pickname').addEventListener('click', () => askName(stored('skidle.bunnyOwed') === '1' ? 'bunny' : 'menu'));
   // Follow us for the daily recap (SOCIALS in config.ts).
   if (SOCIALS.live || import.meta.env.DEV) {
     document.querySelectorAll<HTMLAnchorElement>('#menu-socials a').forEach((l) => (l.href = SOCIALS[l.dataset.social as 'tiktok' | 'instagram' | 'youtube']));
@@ -1639,7 +1645,7 @@ function start(world: World): void {
     if (typing(e)) {
       if (e.code === 'Escape') {
         (e.target as HTMLElement).blur();
-        if (mode === 'finish' && !$('name-ask').hidden) $('name-ask-skip').click();
+        if ((mode === 'finish' || mode === 'menu') && !$('name-ask').hidden) $('name-ask-skip').click();
         if (mode === 'board') leaderboard.closeRename();
       }
       return;
@@ -1662,7 +1668,11 @@ function start(world: World): void {
     const go = k === 'Space' || k === 'Enter';
     switch (mode) {
       case 'menu':
-        if (!$('challenge').hidden) {
+        if (!$('name-ask').hidden) {
+          if (k === 'Escape') $('name-ask-skip').click();
+          else if (k === 'Enter') $('name-ask').querySelector('form')!.requestSubmit();
+          else return;
+        } else if (!$('challenge').hidden) {
           if (go) closeChallenge(true);
           else if (k === 'Escape') closeChallenge(false);
           else return;
@@ -2144,13 +2154,9 @@ function start(world: World): void {
     if (coach) {
       if (bunnyNext === 'ski') return leaveBunny(true);
       if (bunnyNext === 'globe') return openCases();
-      hud.nameErr.textContent = 'Saving…';
-      const err = await leaderboard.saveName(hud.nameInput.value);
-      hud.nameErr.textContent = err ?? '';
-      if (!err) await collectBunny();
-      return;
+      return askName('bunny');
     }
-    if (!hud.nameCard.hidden && !hud.nameInput.value.trim()) return askName(); // no name typed: ask once more
+    if (!hud.nameCard.hidden && !hud.nameInput.value.trim()) return askName('finish'); // no name typed: ask once more
     if (!hud.nameCard.hidden && hud.nameInput.value.trim()) {
       hud.nameErr.textContent = 'Saving…';
       const err = await leaderboard.saveName(hud.nameInput.value);
@@ -2166,7 +2172,14 @@ function start(world: World): void {
   /** Ski again with no name: a popup asks once more. Saving posts your best; "Ski without a name" just skis. */
   const nameAsk = $('name-ask');
   const nameAskInput = $<HTMLInputElement>('name-ask-input');
-  function askName(): void {
+  /** why: after a run ('finish'), with the bunny hill's rewards waiting ('bunny', its finish screen or the
+   * menu), or from the menu's "Pick a name" button ('menu'). */
+  function askName(why: 'finish' | 'bunny' | 'menu'): void {
+    const bunny = why === 'bunny';
+    $('name-ask-eyebrow').textContent = bunny ? 'Your rewards are waiting' : "You're not on the leaderboard yet";
+    $('name-ask-text').textContent = bunny ? 'Your new title and free snow globe are kept under it, along with your best times.' : "Without one, your time doesn't show on today's leaderboard.";
+    $('name-ask-go').textContent = bunny ? 'GET MY REWARDS' : why === 'menu' ? 'SAVE' : 'SAVE & SKI AGAIN';
+    $('name-ask-skip-label').textContent = why === 'finish' ? 'Ski without a name' : 'Not now';
     nameAskInput.value = '';
     nameAskInput.dispatchEvent(new Event('input'));
     $('name-ask-err').textContent = '';
@@ -2186,12 +2199,25 @@ function start(world: World): void {
     const err = await leaderboard.saveName(nameAskInput.value);
     $('name-ask-err').textContent = err ?? '';
     if (err) return;
+    if (coach) {
+      closeNameAsk();
+      if (mode === 'finish') await collectBunny();
+      return;
+    }
     void leaderboard.postBest();
     closeNameAsk();
     if (mode === 'finish') restart();
+    else if (mode === 'menu') refreshMenu(); // shows the name, and hands over any bunny hill rewards
   });
   $('name-ask-skip').addEventListener('click', () => {
     closeNameAsk();
+    if (coach) {
+      if (mode === 'finish') {
+        bunnyStep('ski');
+        bunnyNote('Your rewards are kept for when you pick a name.');
+      }
+      return;
+    }
     if (mode === 'finish') restart();
   });
 

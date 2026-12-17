@@ -98,6 +98,7 @@
       <div id="corner">
         <button id="streak-pill" class="pill" type="button" hidden></button>
         <span id="coins" class="pill coin-pill" title="Coins" hidden><i class="coin" aria-hidden="true"></i><b id="coins-n">0</b></span>
+        <button id="menu-pickname" class="profile-chip glass" type="button" hidden><span class="avatar">?</span><span class="who"><b>Pick a name</b><small id="menu-pickname-sub">Get on the leaderboard</small></span><em id="menu-pickname-tag" hidden>Rewards waiting</em></button>
         <button id="menu-name" class="profile-chip glass" type="button" title="Your profile (P)" hidden></button>
       </div>
 
@@ -223,14 +224,14 @@
       <!-- Ski again without a name: one more ask (src/main.ts, askName). Every finish while they have no name; "Ski without a name" lets them go. -->
       <div id="name-ask" role="dialog" aria-modal="true" aria-labelledby="name-ask-title" hidden>
         <form class="card">
-          <span class="eyebrow">You're not on the leaderboard yet</span>
+          <span id="name-ask-eyebrow" class="eyebrow">You're not on the leaderboard yet</span>
           <h2 id="name-ask-title">Pick a name</h2>
-          <p>Without one, your time doesn't show on today's leaderboard.</p>
+          <p id="name-ask-text">Without one, your time doesn't show on today's leaderboard.</p>
           <div class="name-box"><input id="name-ask-input" maxlength="16" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" /><span id="name-ask-count">0/16</span></div>
           <div id="name-ask-err"></div>
           <div class="name-sub">Everyone can see it, so don't use your real name.</div>
-          <button class="cta" type="submit"><span>SAVE &amp; SKI AGAIN</span><kbd class="keys">Enter</kbd></button>
-          <button id="name-ask-skip" class="popup-skip" type="button">Ski without a name <small class="keys">Esc</small></button>
+          <button class="cta" type="submit"><span id="name-ask-go">SAVE &amp; SKI AGAIN</span><kbd class="keys">Enter</kbd></button>
+          <button id="name-ask-skip" class="popup-skip" type="button"><span id="name-ask-skip-label">Ski without a name</span> <small class="keys">Esc</small></button>
         </form>
       </div>
 
