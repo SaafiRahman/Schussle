@@ -1,10 +1,11 @@
 ---
 tags: [design, tech]
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 # Tech Stack
 
 - **Three.js** + **TypeScript** + **Vite**
+- **Node 22.12 or newer** (or 20.19+). Vite 8's bundler (Rolldown) refuses older Node, and npm then silently skips its Windows binary, so `npm run dev` fails with "Cannot find native binding". Fix: newer Node, then delete `node_modules` and `npm ci`.
 - **Custom movement physics** (no physics engine): skier moves over a heightmap with our own math. See [[Determinism]].
 - **Supabase** for leaderboard and run storage. Project `Schussle` (URL `https://cfjevgajijccnodwqbqf.supabase.co`, publishable key in `src/net/online.ts`; both public by design). `@supabase/supabase-js` is lazy-loaded (own ~57 KB gz chunk) after the game starts. Database: `supabase/schema.sql` (paste into the SQL editor; safe to re-run).
   - Anonymous sign-in on first visit; tables `profiles` (name, unique case-insensitive) and `runs` (best per player per day+track, with RLE inputs). RLS on and no direct table access: only the functions `my_name`, `set_name`, `submit_run`, `board` (security definer) for signed-in users.

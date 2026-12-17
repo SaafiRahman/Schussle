@@ -205,10 +205,21 @@ function fillMenu(track: Track, mountain: string): void {
 type Mode = 'menu' | 'race' | 'finish' | 'board' | 'pause' | 'settings' | 'customize' | 'cases' | 'profile' | 'howto';
 type FinishKind = 'void' | 'practice' | 'first' | 'best' | 'slower';
 
+/** The browser couldn't start WebGL (graphics acceleration off, blocked, or too old). */
+class NoGraphics extends Error {}
+
+function makeRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
+  try {
+    return new THREE.WebGLRenderer({ canvas, antialias: true });
+  } catch (err) {
+    throw new NoGraphics("WebGL didn't start", { cause: err });
+  }
+}
+
 function start(world: World): void {
   const track = world.track;
   const canvas = $<HTMLCanvasElement>('game');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  const renderer = makeRenderer(canvas);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -2435,5 +2446,7 @@ function start(world: World): void {
 
 main().catch((err: unknown) => {
   console.error(err);
-  loadFailed("The mountain didn't load. Check your connection and try again.");
+  loadFailed(err instanceof NoGraphics
+    ? "Your browser couldn't start 3D graphics. Turn on graphics acceleration or try another browser."
+    : "The mountain didn't load. Check your connection and try again.");
 });
