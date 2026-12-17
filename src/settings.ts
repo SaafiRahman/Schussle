@@ -33,6 +33,7 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
   const section = $('settings');
   const ambience = $<HTMLInputElement>('vol-ambience');
   const effects = $<HTMLInputElement>('vol-effects');
+  const boost = $<HTMLInputElement>('vol-boost');
   const mute = $<HTMLInputElement>('mute-toggle');
   const ghost = $<HTMLInputElement>('ghost-toggle');
   const rival = $<HTMLInputElement>('rival-toggle');
@@ -47,6 +48,7 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
   const refresh = () => {
     showSlider(ambience, sound.ambience);
     showSlider(effects, sound.volume);
+    showSlider(boost, sound.boostVolume);
     mute.checked = sound.muted;
     section.classList.toggle('muted', sound.muted);
   };
@@ -62,7 +64,12 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
     sound.setVolume(Number(effects.value) / 100);
   });
   effects.addEventListener('change', () => sound.preview());
-  for (const el of [ambience, effects, mute, ghost, rival]) el.addEventListener('change', () => el.blur()); // keep keys for the game
+  boost.addEventListener('input', () => {
+    if (sound.muted) sound.setMuted(false);
+    sound.setBoostVolume(Number(boost.value) / 100);
+  });
+  boost.addEventListener('change', () => sound.boost(0.5, 25)); // hear it: a mid-size boost at 90 km/h
+  for (const el of [ambience, effects, boost, mute, ghost, rival]) el.addEventListener('change', () => el.blur()); // keep keys for the game
   mute.addEventListener('change', () => sound.setMuted(mute.checked));
 
   ghost.checked = opts.ghost;
@@ -150,6 +157,7 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
       sound.setMuted(false);
       sound.setAmbience(AUDIO.defaultVolume);
       sound.setVolume(AUDIO.defaultVolume);
+      sound.setBoostVolume(1);
       ghost.checked = true;
       opts.onGhost(true);
       rival.checked = true;

@@ -440,9 +440,9 @@ export const AUDIO = {
   crash: 1.1, // crash volume (the hit, then the flop into the snow)
   // Landing a jump boost. The user picked these sounds and their balance by ear (thud "quiet").
   boost: {
-    level: 2.4, // the whole thing
+    level: 1.5, // the whole thing (was 2.4: players found it too loud and harsh, 2026-12-16)
     thud: 0.5, // the landing, next to …
-    rocket: 1, // … the rocket
+    rocket: 0.75, // … the rocket (the harsh part, so it came down more than the thud)
     fastFrom: 28, // m/s (100 km/h): landing at this speed or more gets the bigger thud
     lengthSlow: 0.4, // seconds until it has trailed off, landing at `slow` …
     lengthFast: 0.85, // … and at `fast` (in between: in between)

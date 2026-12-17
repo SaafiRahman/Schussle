@@ -40,6 +40,7 @@ export class Sound {
   muted = false;
   volume: number = AUDIO.defaultVolume; // effects volume setting, 0 … 1 (beeps, gates, crashes)
   ambience: number = AUDIO.defaultVolume; // ambience volume setting, 0 … 1 (wind, ski hiss)
+  boostVolume = 1; // jump boost sound setting, 0 … 1, on top of the effects volume (1 = as tuned)
   onChange: (() => void) | null = null; // called when mute or volume changes (settings panel refresh)
 
   constructor() {
@@ -49,6 +50,8 @@ export class Sound {
       if (v >= 0 && v <= 1) this.volume = this.ambience = v;
       const a = parseFloat(localStorage.getItem('skidle.ambience') ?? '');
       if (a >= 0 && a <= 1) this.ambience = a;
+      const b = parseFloat(localStorage.getItem('skidle.boostVolume') ?? '');
+      if (b >= 0 && b <= 1) this.boostVolume = b;
     } catch {
       /* storage blocked: default to sound on */
     }
@@ -83,6 +86,13 @@ export class Sound {
     this.ambience = Math.min(1, Math.max(0, v));
     this.save('skidle.ambience', String(this.ambience));
     this.applyGain();
+  }
+
+  /** Jump boost volume 0 … 1, on top of the effects volume. */
+  setBoostVolume(v: number): void {
+    this.boostVolume = Math.min(1, Math.max(0, v));
+    this.save('skidle.boostVolume', String(this.boostVolume));
+    this.onChange?.();
   }
 
   /** A short blip so the player hears the new level while dragging the slider. */
@@ -297,7 +307,8 @@ export class Sound {
     if (!ctx) return;
     const L = AUDIO.boost;
     // Never louder than full scale, however high the effects slider is.
-    const vol = Math.min(L.level * (0.8 + 0.2 * strength), 1 / Math.max(0.01, this.volume * AUDIO.master));
+    if (this.boostVolume <= 0) return void this.land(AUDIO.landFull); // boost sound off: an ordinary landing
+    const vol = Math.min(L.level * this.boostVolume * (0.8 + 0.2 * strength), 1 / Math.max(0.01, this.volume * AUDIO.master));
     const fast = Math.min(1, Math.max(0, (speed - L.slow) / (L.fast - L.slow)));
     const dur = L.lengthSlow + (L.lengthFast - L.lengthSlow) * fast;
     if (!this.sample(speed >= L.fastFrom ? 'boost-thud-fast' : 'boost-thud-slow', vol * L.thud, dur)) this.land(AUDIO.landFull); // not loaded yet
