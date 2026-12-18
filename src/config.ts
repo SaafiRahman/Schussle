@@ -246,8 +246,8 @@ export const RECAP = {
   length: 60, // most seconds the video may run (a ceiling, not a target)
   // Short-form viewers decide in the first 1–3 s (2026-12-17: the first recaps averaged 1 s watched).
   hook: 3.5, // seconds of the opening: everyone dropping in, with the hook line in big letters
-  titleTime: 2.2, // seconds the mountain's name stays up over the first shot after the opening
-  captions: true, // show the voiceover script as captions (many watch with the sound off)
+  titleTime: 2.2, // seconds the hook's big words stay up over the first shot after the opening (the opening itself is the title)
+  captions: true, // show the voiceover script over the preview in /replay/ (never in the made file: TikTok makes the captions)
   shotLen: 3, // seconds of each shot between the moments (the field, or the leaders)
   shotMin: 2.5, // seconds: shortest shot of a moment …
   shotMax: 5, // … longest (a shot grows to fit its line of script, up to this)
@@ -271,6 +271,8 @@ export const RECAP = {
   topRuns: 10, // crashes and jumps are looked for among this many of the fastest
   jumpMin: 0.7, // seconds of air for a jump to be worth showing
   closeFinish: 1, // seconds: a winning margin under this keeps the finish shot running until 2nd is home
+  stealLate: 4, // a podium place stolen: the pass came in the last this many seconds before the line …
+  stealShare: 0.5, // … after the one passed was ahead for at least this share of the race (shown as a replay after the finish)
   // What people found (analysis.ts):
   offPisteMargin: 4, // metres past the piste's edge that count as off it (not just a wide line)
   offMin: 1, // seconds off the piste (and off every shortcut) for it to count as a line of their own …

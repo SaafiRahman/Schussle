@@ -5,7 +5,7 @@ import { createWorld } from '../sim/world.ts';
 import type { Track } from '../track/types.ts';
 import { RECAP } from '../config.ts';
 import { analyse } from './analysis.ts';
-import { CAMS, direct, lengthOf, startsOf, type Cam, type Edit, type Shot } from './director.ts';
+import { CAMS, direct, lengthOf, lineStartsOf, startsOf, type Cam, type Edit, type Shot } from './director.ts';
 import { fetchRuns, replayRun, type OverlayRun, type RawRun } from './runs.ts';
 import { Stage } from './stage.ts';
 import { canRender, renderVideo } from './video.ts';
@@ -178,7 +178,7 @@ async function main(): Promise<void> {
   function fits(): void {
     const e = stage.edit;
     if (!e) return;
-    const starts = startsOf(e);
+    const starts = lineStartsOf(e);
     document.querySelectorAll<HTMLElement>('#shots .shot').forEach((li, i) => {
       const s = e.shots[i], note = li.querySelector('small')!;
       if (!s.line.trim()) {
@@ -191,7 +191,7 @@ async function main(): Promise<void> {
         break;
       }
       const need = sayTime(s.line);
-      note.textContent = `About ${need.toFixed(1)} s to say, ${free.toFixed(1)} s before the next line`;
+      note.textContent = `${s.delay ? `Said at ${clockOf(starts[i])}. ` : ''}About ${need.toFixed(1)} s to say, ${free.toFixed(1)} s before the next line`;
       note.classList.toggle('over', need > free);
     });
   }
@@ -222,7 +222,22 @@ async function main(): Promise<void> {
       const used = stage.camFor(s), label = (c: Cam) => CAMS.find(([v]) => v === c)?.[1] ?? c;
       what.textContent = `${s.what} · ${s.length.toFixed(1)} s` + (used.why ? ` · ${label(s.cam)} ${used.why}, using ${label(used.cam)}` : '');
       what.title = what.textContent;
-      head.append(go, what);
+      // Say the line a little into the shot (user, 2026-12-18): when the line before needs more room.
+      const delay = document.createElement('input');
+      delay.type = 'number';
+      delay.className = 'delay';
+      delay.min = '0';
+      delay.max = String(Math.floor(s.length * 10) / 10);
+      delay.step = '0.5';
+      delay.value = String(s.delay ?? 0);
+      delay.title = 'Say the line this many seconds into the shot';
+      delay.addEventListener('input', () => {
+        const v = Number(delay.value);
+        s.delay = Number.isFinite(v) && v > 0 ? Math.min(v, s.length) : undefined;
+        saveEdit();
+        fits();
+      });
+      head.append(go, delay, what);
       if (s.kind !== 'ending') {
         const cam = document.createElement('select');
         for (const [v, label] of CAMS) cam.add(new Option(label, v, false, v === s.cam));
@@ -304,8 +319,8 @@ async function main(): Promise<void> {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   const lines = () => {
-    const e = stage.edit!, starts = startsOf(e);
-    return e.shots.map((s, i) => ({ at: Math.round(starts[i] * 100) / 100, text: s.line.trim() })).filter((l) => l.text);
+    const e = stage.edit!, starts = lineStartsOf(e);
+    return e.shots.map((s, i) => ({ at: Math.round(starts[i] * 100) / 100, text: s.line.trim() })).filter((l) => l.text).sort((a, b) => a.at - b.at);
   };
   $('recap-script').addEventListener('click', () => {
     if (!stage.edit) return;
@@ -377,6 +392,7 @@ async function main(): Promise<void> {
     controls.forEach((c) => (c.disabled = true));
     setPlaying(false);
     making = true;
+    stage.captions = false; // TikTok makes the captions (user, 2026-12-18): the file has none
     rec.textContent = 'Cancel';
     say('Making the video …');
     try {
@@ -396,6 +412,7 @@ async function main(): Promise<void> {
       say('Making the video failed. Try again.');
     }
     making = false;
+    stage.captions = true;
     controls.forEach((c, i) => (c.disabled = before[i]));
     rec.textContent = 'Make video';
   }

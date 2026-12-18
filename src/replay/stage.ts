@@ -16,7 +16,7 @@ import { TITLES } from '../titles.ts';
 import { videoStep } from '../render/clock.ts';
 import { mountainName, shortDate } from '../track/names.ts';
 import { weatherOf } from '../track/weather.ts';
-import { startsOf, type Cam, type Edit, type Shot } from './director.ts';
+import { lineStartsOf, startsOf, type Cam, type Edit, type Shot } from './director.ts';
 import { FLAG, PROGRESS_EVERY, forCrowd, type Mishap, type OverlayRun } from './runs.ts';
 
 /** A shot's planned camera: per sample, where it stands, what it looks at, and its field of view. */
@@ -78,6 +78,8 @@ export class Stage {
   profile: Profile | null = null; // the winner's, if it could be fetched
   /** Recap v2: the shots to film (null = the classic one-camera video). */
   edit: Edit | null = null;
+  /** The script on screen, as a preview only (the user lets TikTok make the captions): off while the file is made. */
+  captions = true;
   private editStarts: number[] = [];
   private readonly g: CanvasRenderingContext2D;
   private readonly renderer: THREE.WebGLRenderer;
@@ -510,6 +512,7 @@ export class Stage {
       this.film(tick, dt, this.scale + (1 - this.scale) * this.close);
       this.words(t, tick, dt);
       this.brand(t);
+      this.script(time);
       return;
     }
     const tick = Math.max(0, s.from + local * s.rate * RATE);
@@ -519,6 +522,7 @@ export class Stage {
     this.film(tick, dt, size);
     this.shotWords(s, i, local, tick, dt);
     this.brand(0);
+    this.script(time);
   }
 
   /** Where a run is (x, y, z) at a tick, and which way it's moving over the `over` ticks before. */
@@ -861,20 +865,29 @@ export class Stage {
     g.textAlign = 'center';
     g.textBaseline = 'alphabetic';
     const first = this.edit!.shots.findIndex((x) => x.kind === 'live') === i;
-    const title = first ? 1 - ease((local - RECAP.titleTime + 0.4) / 0.4) : 0; // the mountain's name over the start
+    // The opening is the title (user, 2026-12-18: always the very first thing); the hook's big words
+    // come on the next shot, where the voice says them.
+    const hookWords = first ? 1 - ease((local - RECAP.titleTime + 0.4) / 0.4) : 0;
     this.fade(640, 0.5);
     if (s.kind === 'hook') {
-      this.eyebrow(`${this.mountain} · ${this.dayNo}`, W / 2, 205, 32);
-      this.headline(s.caption, 360, pop(local / 0.35));
+      const k = pop(local / 0.35);
+      this.eyebrow(`${shortDate(this.world.track.date)} · ${this.runs.length} ${this.runs.length === 1 ? 'Schussler' : 'Schusslers'}`, W / 2, 230, 38);
+      g.save();
+      g.translate(W / 2, 400);
+      g.scale(0.85 + 0.15 * k, 0.85 + 0.15 * k);
+      this.title(this.mountain, 0, 0, this.fit(this.mountain, 220, W - 140));
+      g.restore();
+      if (this.dayNo.startsWith('Day')) {
+        g.font = `900 italic 120px ${DISPLAY}`;
+        this.soft(this.dayNo.toUpperCase(), W / 2, 540, 120, OVERLAY.medals[0]);
+      }
     } else {
+      const hook = this.edit!.shots[0]?.kind === 'hook' ? this.edit!.shots[0].caption : '';
+      const title = hook ? hookWords : 0;
       g.globalAlpha = title;
       if (title > 0) {
-        this.eyebrow(`${shortDate(this.world.track.date)} · ${this.runs.length} ${this.runs.length === 1 ? 'Schussler' : 'Schusslers'}`, W / 2, 230, 38);
-        this.title(this.mountain, W / 2, 400, this.fit(this.mountain, 220, W - 140));
-        if (this.dayNo.startsWith('Day')) {
-          g.font = `900 italic 120px ${DISPLAY}`;
-          this.soft(this.dayNo.toUpperCase(), W / 2, 540, 120, OVERLAY.medals[0]);
-        }
+        this.eyebrow(`${this.mountain} · ${this.dayNo}`, W / 2, 205, 32);
+        this.headline(hook, 360, pop(local / 0.35));
       }
       g.globalAlpha = 1 - title;
       if (s.stat) { // the number this spot is about, where the clock goes: a label over it, a note under it
@@ -901,7 +914,6 @@ export class Stage {
       this.labels(tick, 1, dt);
       if (s.who >= 3) this.followTag(s.who, tick);
     }
-    if (RECAP.captions && s.line) this.subtitles(s.line, local);
     g.globalAlpha = 1;
   }
 
@@ -963,22 +975,43 @@ export class Stage {
   }
 
   /** The script as captions, a few words at a time at speaking pace, above TikTok's own caption area. */
-  private subtitles(line: string, local: number): void {
-    const words = line.split(/\s+/).filter(Boolean), per = 3;
-    const at = Math.floor((local * RECAP.wordsPerSecond) / per);
-    if (at * per >= words.length) return;
-    const text = words.slice(at * per, at * per + per).join(' ');
-    const g = this.g, y = H * 0.74;
-    g.font = `900 italic 76px ${DISPLAY}`;
-    const size = Math.min(76, (76 * (W - 160)) / g.measureText(text).width);
+  /** The voiceover line being said, whole, from its shot's start until the next line starts (it runs
+   * on over shots with none). Red when it takes longer to say than it has. Preview only. */
+  private script(time: number): void {
+    if (!this.captions || !RECAP.captions || !this.edit) return;
+    const shots = this.edit.shots, starts = lineStartsOf(this.edit);
+    let j = -1;
+    for (let k = 0; k < shots.length && starts[k] <= time; k++) if (shots[k].line) j = k;
+    if (j < 0) return;
+    let next = this.edit.length;
+    for (let k = j + 1; k < shots.length; k++) if (shots[k].line) {
+      next = starts[k];
+      break;
+    }
+    const line = shots[j].line, long = line.split(/\s+/).filter(Boolean).length / RECAP.wordsPerSecond > next - starts[j];
+    const g = this.g, size = 54, max = W - 160;
+    g.save();
     g.font = `900 italic ${size}px ${DISPLAY}`;
+    const rows: string[] = [];
+    for (const w of line.split(/\s+/).filter(Boolean)) {
+      const row = rows.length ? `${rows[rows.length - 1]} ${w}` : w;
+      if (rows.length && g.measureText(row).width <= max) rows[rows.length - 1] = row;
+      else rows.push(w);
+    }
+    g.textAlign = 'center';
     g.lineJoin = 'round';
     g.lineWidth = size * 0.16;
-    g.strokeStyle = INK;
-    g.strokeText(text, W / 2, y);
-    g.fillStyle = '#fff';
-    g.fillText(text, W / 2, y);
+    const y0 = H * 0.74 - ((rows.length - 1) * size * 1.1) / 2;
+    rows.forEach((r, k) => {
+      g.strokeStyle = long ? '#8a0d12' : INK;
+      g.strokeText(r, W / 2, y0 + k * size * 1.1);
+      g.fillStyle = long ? '#ffb3b5' : '#fff';
+      g.fillText(r, W / 2, y0 + k * size * 1.1);
+    });
+    if (long) this.pill('TOO LONG TO SAY HERE', W / 2, y0 + rows.length * size * 1.1 + 20);
+    g.restore();
   }
+
 
   // --- The words, in the game's style (style.css): white display lettering with a soft blue shadow,
   // small spaced-out labels, white cards. TikTok's own buttons and caption cover the right edge and

@@ -21,7 +21,7 @@ Approved by the user after 7 rounds of feedback ([[Tuning]]): "honestly a good p
 - Clock only on shots that follow one skier (their own time); none on shots of the whole field.
 - `analysis.ts` finds: corner cuts off the track that aren't shortcuts (and what they saved), air with no jump where most of the field stayed down, shortcut stats, the tree/rock/edge most hit (shown at that spot with each skier's crash in turn).
 - **Cameras** (`stage.ts`, render only): **wide** (high beside a spot, the field pouring through, skiers 1.5× size), **low** (by the snow past a spot, skiers coming at the camera), **side** (a cameraman far off with a long lens, only panning), **chase** (the game's own camera; replays), overview, drone. Fixed cameras never move, they turn partly toward who the shot is about, and rise if the snow blocks the view.
-- **Voiceover stays** (Swervle talks through theirs; I'd only seen frames, no audio). A line per shot, editable, with a "time to say it" check; burned-in captions; Script/Voice file downloads.
+- **Voiceover stays** (Swervle talks through theirs; I'd only seen frames, no audio). A line per shot, editable, with a "time to say it" check; captions in the preview only (the made file has none: TikTok auto-captions, user 2026-12-18); Script/Voice file downloads.
 - schussle.com at the top on every frame. Plain words (track, ditch).
 - Numbers in `RECAP` in `src/config.ts`.
 
@@ -33,6 +33,9 @@ Mostly marketing blogs, so rules of thumb, not platform facts:
 - Shorter tends to hold better (many creators find < 30 s best); replays (loops) count as watch time. Watch the retention graph: a cliff at 2 s = bad hook; later = content didn't deliver.
 - **Swervle** (a similar daily racing game, the user rates their recaps much higher): their TikTok captions lead with a number or a moment: "Out of 246,768 racers, this was the top 100", "a flying backwards finish", "RECORD ROCK BOUNCE DAY", "a very tight race". Each video has one clear moment and states the player count. (I can't watch TikTok videos, only read their captions.)
 
+## Voice style (user, 2026-12-18)
+Natural, not robotic: whole sentences the way a person would say them. The user's own example: "6 players cut this corner, but Pister saved the most time, shaving off 0.96 seconds." Times said as you'd say them ("3 seconds", "0.96"), not "3.00". The default lines in `director.ts` follow this; the user still edits each day's script by hand.
+
 ## Opening line
 Every video's voiceover starts "Welcome to day X of Schussle." (user, 2026-12-17; see [[Decisions]]). The hook stays on screen over it and is said on the next shot.
 
@@ -42,7 +45,7 @@ Every shot's camera is planned over the whole shot before it plays, smoothed, th
 ## Open
 - Length: decided 60 s max. Check the retention graph once v2 is posted (early drop = hook; drop around 25–35 s = try shorter).
 - Chase camera can end up inside a tree (seen in the hook on Dec 16). Hide trees near the camera, or lift it.
-- Voiceover: make a timed WAV from the Voice file (Kokoro, voice `am_michael`, see [[2026-12-17]]), or put audio straight into the MP4 (the writer is video only).
+- Voiceover: the MP4 has no sound. Kept setup (2026-12-18): `C:\Users\saafi\kokoro` (venv, torch pinned to 2.6.0 CPU: torch 2.16 breaks a Kokoro dependency) + `voiceover.py`: `kokoro\Scripts\python.exe kokoro\voiceover.py <Desktop>\schussle-DATE-voice.json` → `-voiceover.wav/.mp3` beside it, and `-final.mp4` (video + voice, picture not re-encoded, via imageio-ffmpeg) if `-recap.mp4` is there too. Voice `am_michael`, speed 1.1, "Shussle" spelling; a line that runs over pushes the next one later. Then CapCut on the phone: video + Audio → Local → the MP3, auto captions.
 - Music, loop the ending into the start, split screen, shortcut map: not built.
 
 ## Swervle's recap, frame by frame (2026-12-17)
