@@ -22,6 +22,7 @@
     "pay:deploy": "node --experimental-strip-types --no-warnings scripts/pay-deploy.ts",
     "postgen": "npm run db",
     "bench": "node --experimental-strip-types --no-warnings scripts/bench.ts",
+    "reports": "node --experimental-strip-types --no-warnings scripts/reports.ts",
     "steps": "node --experimental-strip-types --no-warnings scripts/steps.ts"
   },
   "dependencies": {

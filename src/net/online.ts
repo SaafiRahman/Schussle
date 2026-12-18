@@ -259,6 +259,17 @@ export function settleRewards(): Promise<{ rewards: Reward[]; coins: number | nu
   return rpc('settle_rewards');
 }
 
+/** Report a skier's name ("!" on the leaderboard): 'ok', 'name' (pick a name first), 'self', 'gone'
+ * (nobody has that name now), 'limit' (too many reports today), or null if offline. */
+export function reportName(name: string): Promise<'ok' | 'name' | 'self' | 'gone' | 'limit' | null> {
+  return rpc('report_name', { p_name: name });
+}
+
+/** True if your name was taken away after reports (you show as "Skier 1234" until you pick a new one). */
+export async function nameRemoved(): Promise<boolean> {
+  return (await rpc<boolean>('name_removed')) ?? false;
+}
+
 export function fetchBoard(day: string, track: string): Promise<Board | null> {
   return rpc<Board>('board', { p_day: day, p_track: track, p_limit: 100 });
 }

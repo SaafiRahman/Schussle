@@ -7,9 +7,11 @@ const PARTS = [
   'slut', 'bitch', 'rapist', 'nazi', 'hitler', 'penis', 'vagina', 'pussy', 'porn', 'dildo', 'jizz',
   'boob', 'tranny', 'kike', 'wetback', 'beaner', 'gook', 'molest', 'pedophil', 'incest', 'blowjob',
   'handjob', 'horny', 'milf', 'twat', 'wanker', 'bollock', 'asshole', 'arsehole', 'motherf', 'kkk',
-  'killyourself',
+  'killyourself', 'niger',
   'schussle', 'shussle', // nobody can pass for the game
 ];
+// Innocent words that contain a PARTS entry: removed before checking ("Nigerian" is fine, "niger" isn't).
+const ALLOWED = ['nigeria', 'nigerien'];
 // Blocked only as a whole word (they appear inside innocent names otherwise).
 const WORDS = [
   'ass', 'arse', 'cock', 'dick', 'sex', 'spic', 'chink', 'tit', 'tits', 'fag', 'nig', 'hoe', 'cuck',
@@ -30,7 +32,7 @@ const collapse = (s: string) => s.replace(/(.)\1+/g, '$1');
 
 export function isBadName(name: string): boolean {
   const t = [...foldName(name)].map((c) => LEET[c] ?? c).join('');
-  const squashed = t.replace(/[^a-z]/g, '');
+  const squashed = ALLOWED.reduce((s, w) => s.replaceAll(w, '-'), t.replace(/[^a-z]/g, ''));
   const collapsed = collapse(squashed);
   for (const w of PARTS) {
     if (squashed.includes(w)) return true;

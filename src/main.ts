@@ -17,6 +17,7 @@ import { Input } from './input.ts';
 import { Speedometer, type SpeedoMode } from './speedometer.ts';
 import { adminEnabled, setupAdmin } from './admin.ts';
 import { nameCounter, setupLeaderboard, typing } from './leaderboard.ts';
+import { closeReport } from './reportName.ts';
 import { Snowfall, weatherLook } from './render/weather.ts';
 import { weatherOf } from './track/weather.ts';
 import { gameDate, msToReset, type NextRun } from './net/online.ts';
@@ -1168,6 +1169,7 @@ function start(world: World): void {
     refreshMenu();
   }
 
+  let toldRemoved = false; // the "your name was removed" popup was shown this visit
   function refreshMenu(): void {
     const facts = [plural(totalGates, 'gate')];
     if (track.shortcuts.length) facts.push(plural(track.shortcuts.length, 'shortcut'));
@@ -1192,6 +1194,14 @@ function start(world: World): void {
       // No name yet (and online): a nudge to pick one, since otherwise it's only in the leaderboard. New
       // players get the bunny hill button there instead.
       $('menu-pickname').hidden = n !== '' || newHere();
+      // Name taken away after reports (npm run reports -- --hide): say so, once per visit.
+      if (n === '' && !toldRemoved) {
+        void online.nameRemoved().then((gone) => {
+          if (!gone || toldRemoved || mode !== 'menu' || !nameAsk.hidden || !$('welcome').hidden || (newHere() && stored('skidle.welcomed') !== '1')) return; // (the welcome popup comes first: next time)
+          toldRemoved = true;
+          askName('removed');
+        });
+      }
       const owed = stored('skidle.bunnyOwed') === '1';
       $('menu-pickname-tag').hidden = !owed;
       if (n) {
@@ -1233,6 +1243,7 @@ function start(world: World): void {
   }
   function closeBoard(): void {
     leaderboard.closeRename();
+    closeReport();
     if (visiting) return goTo('/'); // came to watch a past day's run: back to today
     setMode(returnTo);
     if (returnTo === 'menu') refreshMenu();
@@ -1600,6 +1611,7 @@ function start(world: World): void {
     const li = (e.target as Element).closest<HTMLElement>('li[data-name]');
     const watch = (e.target as Element).closest<HTMLElement>('.watch');
     const race = (e.target as Element).closest<HTMLElement>('.race');
+    if ((e.target as Element).closest('.report')) return; // the "!": src/reportName.ts
     if (li && race) void (li.dataset.name && raceSkier(li.dataset.name, race));
     else if (li && watch) void watchFromBoard(li.dataset.name || null, watch);
     else if (li) openProfile(li.dataset.name || null);
@@ -2184,12 +2196,15 @@ function start(world: World): void {
   const nameAsk = $('name-ask');
   const nameAskInput = $<HTMLInputElement>('name-ask-input');
   /** why: after a run ('finish'), with the bunny hill's rewards waiting ('bunny', its finish screen or the
-   * menu), or from the menu's "Pick a name" button ('menu'). */
-  function askName(why: 'finish' | 'bunny' | 'menu'): void {
-    const bunny = why === 'bunny';
-    $('name-ask-eyebrow').textContent = bunny ? 'Your rewards are waiting' : "You're not on the leaderboard yet";
-    $('name-ask-text').textContent = bunny ? 'Your new title and free snow globe are kept under it, along with your best times.' : "Without one, your time doesn't show on today's leaderboard.";
-    $('name-ask-go').textContent = bunny ? 'GET MY REWARDS' : why === 'menu' ? 'SAVE' : 'SAVE & SKI AGAIN';
+   * menu), from the menu's "Pick a name" button ('menu'), or on the menu after your name was taken away ('removed'). */
+  function askName(why: 'finish' | 'bunny' | 'menu' | 'removed'): void {
+    const bunny = why === 'bunny', removed = why === 'removed';
+    $('name-ask-eyebrow').textContent = bunny ? 'Your rewards are waiting' : removed ? 'Your name was removed' : "You're not on the leaderboard yet";
+    $('name-ask-title').textContent = removed ? 'Pick a new name' : 'Pick a name';
+    $('name-ask-text').textContent = bunny ? 'Your new title and free snow globe are kept under it, along with your best times.'
+      : removed ? "Other players reported it. Your times, coins and items are safe: pick a new name to get back on the leaderboard."
+      : "Without one, your time doesn't show on today's leaderboard.";
+    $('name-ask-go').textContent = bunny ? 'GET MY REWARDS' : why === 'menu' || removed ? 'SAVE' : 'SAVE & SKI AGAIN';
     $('name-ask-skip-label').textContent = why === 'finish' ? 'Ski without a name' : 'Not now';
     nameAskInput.value = '';
     nameAskInput.dispatchEvent(new Event('input'));

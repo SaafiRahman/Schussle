@@ -97,6 +97,10 @@ create table if not exists public.titles (
 );
 alter table public.titles add column if not exists coins int not null default 0; -- paid once, when earned
 alter table public.profiles add column if not exists title text;
+-- A name taken away by hand after reports: the old name, and when. The player shows as
+-- "Skier 1234" until they pick a new one. See report_name.
+alter table public.profiles add column if not exists hidden_name text;
+alter table public.profiles add column if not exists name_hidden_at timestamptz;
 -- Per-run stats for titles (airtime, speed, shortcuts …), worked out by the run checker from the inputs.
 -- One row per run attempt; a run can be sent again as it goes on, and each value only ever grows.
 create table if not exists public.run_stats (
@@ -182,6 +186,22 @@ create table if not exists public.purchases (
 create index if not exists purchases_user on public.purchases (user_id);
 create index if not exists purchases_payment on public.purchases (payment);
 
+-- Name reports from the leaderboard (report_name), and names that were taken away and can't be
+-- picked again (by name_key, so "N.i.g.e.r" is the same name).
+create table if not exists public.name_reports (
+  reporter uuid not null references public.profiles (id) on delete cascade,
+  target uuid not null references public.profiles (id) on delete cascade,
+  name text not null,               -- the name reported (a new name starts with no reports)
+  at timestamptz not null default now(),
+  primary key (reporter, target, name)
+);
+create index if not exists name_reports_target on public.name_reports (target, name);
+create table if not exists public.banned_names (
+  key text primary key,
+  name text not null,
+  at timestamptz not null default now()
+);
+
 -- No direct access from the browser; only through the functions below.
 alter table public.profiles enable row level security;
 alter table public.runs enable row level security;
@@ -200,7 +220,9 @@ alter table public.pack_items enable row level security;
 alter table public.purchases enable row level security;
 alter table public.streak_gifts enable row level security;
 alter table public.streak_log enable row level security;
-revoke all on public.pack_items, public.purchases, public.streak_gifts, public.streak_log, public.quests, public.profiles, public.runs, public.coin_log, public.day_medals, public.case_items, public.case_odds,
+alter table public.name_reports enable row level security;
+alter table public.banned_names enable row level security;
+revoke all on public.name_reports, public.banned_names, public.pack_items, public.purchases, public.streak_gifts, public.streak_log, public.quests, public.profiles, public.runs, public.coin_log, public.day_medals, public.case_items, public.case_odds,
   public.case_log, public.owned_items, public.owned_finishes, public.finishes, public.titles, public.run_stats from anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
@@ -233,7 +255,8 @@ create or replace function public.is_bad_name(p text) returns boolean
 language plpgsql immutable as $$
 declare
   t text := translate(fold_name(p), '0134578@$!|', 'oieastbasii');
-  squashed text := regexp_replace(t, '[^a-z]', '', 'g');
+  -- Innocent words that contain a `parts` entry are removed first ("Nigerian" is fine, "niger" isn't).
+  squashed text := regexp_replace(regexp_replace(t, '[^a-z]', '', 'g'), 'nigeria|nigerien', '-', 'g');
   collapsed text := regexp_replace(squashed, '(.)\1+', '\1', 'g');
   w text;
   parts text[] := array[
@@ -241,7 +264,7 @@ declare
     'slut', 'bitch', 'rapist', 'nazi', 'hitler', 'penis', 'vagina', 'pussy', 'porn', 'dildo', 'jizz',
     'boob', 'tranny', 'kike', 'wetback', 'beaner', 'gook', 'molest', 'pedophil', 'incest', 'blowjob',
     'handjob', 'horny', 'milf', 'twat', 'wanker', 'bollock', 'asshole', 'arsehole', 'motherf', 'kkk',
-    'killyourself',
+    'killyourself', 'niger',
     'schussle', 'shussle' -- nobody can pass for the game
   ];
   words text[] := array[
@@ -260,6 +283,12 @@ begin
   end loop;
   return false;
 end
+$$;
+
+-- A name as compared for banned names: folded, leetspeak undone, letters only.
+create or replace function public.name_key(p text) returns text
+language sql immutable as $$
+  select regexp_replace(translate(fold_name(p), '0134578@$!|', 'oieastbasii'), '[^a-z]', '', 'g')
 $$;
 
 -- A player's rank and time on one day's mountain, and the number of players.
@@ -284,10 +313,10 @@ $$;
 -- ---------------------------------------------------------------------------------------------
 -- Functions the game calls
 -- ---------------------------------------------------------------------------------------------
--- Your display name, or null if you haven't picked one.
+-- Your display name, or null if you haven't picked one (or it was taken away after reports).
 create or replace function public.my_name() returns text
 language sql stable security definer set search_path = public as $$
-  select name from profiles where id = auth.uid()
+  select name from profiles where id = auth.uid() and name_hidden_at is null
 $$;
 
 -- Pick or change your display name. Returns 'ok' or a reason: length, chars, few_letters, bad, taken.
@@ -301,11 +330,11 @@ begin
   if char_length(n) < 3 or char_length(n) > 16 then return 'length'; end if;
   if n !~ '^[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ0-9 _.-]+$' then return 'chars'; end if;
   if char_length(regexp_replace(n, '[ _.-]', '', 'g')) < 2 then return 'few_letters'; end if;
-  if is_bad_name(n) then return 'bad'; end if;
+  if is_bad_name(n) or exists (select 1 from banned_names where key = name_key(n)) then return 'bad'; end if;
   -- Taken if it matches another name ignoring case and accents ("Jose" vs "José").
   if exists (select 1 from profiles where fold_name(name) = fold_name(n) and id <> uid) then return 'taken'; end if;
   insert into profiles (id, name) values (uid, n)
-    on conflict (id) do update set name = excluded.name, updated_at = now();
+    on conflict (id) do update set name = excluded.name, updated_at = now(), hidden_name = null, name_hidden_at = null;
   return 'ok';
 exception when unique_violation then
   return 'taken';
@@ -1117,7 +1146,7 @@ $$;
 -- ---------------------------------------------------------------------------------------------
 -- Who may call what
 -- ---------------------------------------------------------------------------------------------
-revoke execute on function public.today_et(), public.closed_day(), public.fold_name(text), public.is_bad_name(text), public.standing(date, text),
+revoke execute on function public.today_et(), public.closed_day(), public.fold_name(text), public.is_bad_name(text), public.name_key(text), public.standing(date, text),
   public.coin_amount(text), public.streak_cap(), public.give_coins(uuid, date, text, int), public.standing_of(uuid, date, text),
   public.own_loadout(uuid, jsonb), public.post_runs(uuid, date, text, jsonb, boolean, jsonb),
   public.run_rewards(uuid, date, text, double precision), public.settle_closed_days() from public, anon, authenticated;
@@ -1176,3 +1205,72 @@ end
 $$;
 revoke execute on function public.log_step(text, text, text) from public, anon;
 grant execute on function public.log_step(text, text, text) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- Reporting names
+-- From the leaderboard's "!" button. Reports only collect: nothing happens to the name by itself (a few
+-- players could knock out any name). npm run reports lists them; hiding a name is by hand (hide_name):
+-- the player shows as "Skier 1234" until they pick a new name, and the old one can't be picked again.
+-- ---------------------------------------------------------------------------------------------
+drop function if exists public.name_report_limit();
+
+-- Take a player's name away. Returns the stand-in name (null: no such player, or already hidden).
+create or replace function public.hide_name(p_user uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  old text;
+  fresh text;
+begin
+  select name into old from profiles where id = p_user and name_hidden_at is null for update;
+  if old is null then return null; end if;
+  insert into banned_names (key, name) values (name_key(old), old) on conflict (key) do nothing;
+  loop
+    fresh := 'Skier ' || (1000 + floor(random() * 9000))::int;
+    exit when not exists (select 1 from profiles where fold_name(name) = fold_name(fresh));
+  end loop;
+  update profiles set name = fresh, hidden_name = old, name_hidden_at = now(), updated_at = now() where id = p_user;
+  return fresh;
+end
+$$;
+
+-- Give a hidden name back (a wrong call). Returns the name, or null if it can't (not hidden, or taken since).
+create or replace function public.restore_name(p_user uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  old text;
+begin
+  select hidden_name into old from profiles where id = p_user and name_hidden_at is not null for update;
+  if old is null or exists (select 1 from profiles where fold_name(name) = fold_name(old) and id <> p_user) then return null; end if;
+  delete from banned_names where key = name_key(old);
+  delete from name_reports where target = p_user and name = old;
+  update profiles set name = old, hidden_name = null, name_hidden_at = null, updated_at = now() where id = p_user;
+  return old;
+end
+$$;
+
+-- Report a name on the leaderboard: 'ok', or 'name' (pick a name first), 'self', 'gone' (no such
+-- name now), 'limit' (20 reports a day each). Only records it.
+create or replace function public.report_name(p_name text) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  tid uuid;
+  tname text;
+begin
+  if uid is null or not exists (select 1 from profiles where id = uid and name_hidden_at is null) then return 'name'; end if;
+  select id, name into tid, tname from profiles where lower(name) = lower(left(p_name, 32)) and name_hidden_at is null;
+  if tid is null then return 'gone'; end if;
+  if tid = uid then return 'self'; end if;
+  if (select count(*) from name_reports where reporter = uid and at > now() - interval '1 day') >= 20 then return 'limit'; end if;
+  insert into name_reports (reporter, target, name) values (uid, tid, tname) on conflict do nothing;
+  return 'ok';
+end
+$$;
+revoke execute on function public.hide_name(uuid), public.restore_name(uuid) from public, anon, authenticated;
+-- Was your name taken away? (The game then says so and asks for a new one.)
+create or replace function public.name_removed() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and name_hidden_at is not null)
+$$;
+revoke execute on function public.report_name(text), public.name_removed() from public, anon;
+grant execute on function public.report_name(text), public.name_removed() to authenticated;

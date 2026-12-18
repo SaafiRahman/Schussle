@@ -397,6 +397,33 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #board-list li .name .nm { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 #board-list li .name:has(.sup) .nm { max-width: calc(100% - 28px); } /* room for the flame */
 #board-list li .name :is(.tt, .sup) { margin: 0; flex: none; }
+/* Report a name (src/reportName.ts): a grey "!" on hover, red under the pointer, deeper red once clicked. */
+#hud #board-list li .name .report { flex: none; order: 0; width: 20px; height: 20px; margin: 0 -2px; padding: 0; border: 0; border-radius: 50%; display: inline-grid; place-items: center;
+  background: transparent; color: #9aa3b5; font: 900 14px/1 var(--body); opacity: 0; cursor: pointer; pointer-events: auto; transition: opacity 0.12s, color 0.12s, background 0.12s, transform 0.12s; }
+#hud #board-list li:hover .name .report, #hud #board-list li .name .report:is(:focus-visible, .armed, .done) { opacity: 1; }
+#hud #board-list li .name .report:hover { color: var(--red); background: rgba(229, 72, 77, 0.14); }
+#hud #board-list li .name .report.armed { color: #fff; background: #c8242a; transform: scale(1.1); }
+#hud #board-list li .name .report.done { color: #c8242a; background: rgba(229, 72, 77, 0.14); cursor: default; }
+@media (hover: none) { #hud #board-list li .name .report:not(.armed, .done) { opacity: 0.6; } } /* phones: no hover, so always there */
+#report-ask { position: fixed; z-index: 70; width: 240px; padding: 12px 14px; border-radius: 12px; box-sizing: border-box; background: #fff; color: var(--ink);
+  box-shadow: 0 10px 28px rgba(15, 45, 110, 0.22), 0 0 0 1px rgba(20, 33, 61, 0.06); font-family: var(--body); animation: title-tip-in 0.12s ease-out; }
+#report-ask[hidden] { display: none; }
+#report-ask.left { animation-name: title-tip-in-left; }
+#report-ask b { display: block; font: 800 15px/1.25 var(--body); }
+#report-ask .who { display: block; margin-top: 2px; font: 700 14px var(--body); color: #c8242a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#report-ask .row { display: flex; gap: 8px; margin-top: 10px; }
+#report-ask .row button { flex: 1; height: 32px; border: 0; border-radius: 16px; font: 800 13px var(--body); cursor: pointer; transition: background 0.12s, transform 0.12s; }
+#report-ask .row button:active { transform: scale(0.96); }
+#report-ask .no { background: rgba(20, 33, 61, 0.08); color: var(--ink); }
+#report-ask .no:hover { background: rgba(20, 33, 61, 0.14); }
+#report-ask .yes { background: #c8242a; color: #fff; }
+#report-ask .yes:hover { background: #a91c21; }
+#report-ask .yes:disabled { opacity: 0.7; cursor: default; }
+#report-ask .arrow { position: absolute; top: var(--ay); left: -5px; width: 10px; height: 10px; margin-top: -5px; background: #fff; transform: rotate(45deg); border-radius: 2px; }
+#report-ask.left .arrow { left: auto; right: -5px; }
+#report-ask.below { animation-name: report-ask-in-below; }
+#report-ask.below .arrow { top: -5px; left: var(--ax); margin: 0 0 0 -5px; }
+@keyframes report-ask-in-below { from { opacity: 0; transform: translateY(-4px); } }
 #board-list li .name small { font: 800 10px var(--body); letter-spacing: 0.1em; color: var(--muted); }
 #board-list li .gap { font: 700 12px var(--body); color: var(--muted); font-variant-numeric: tabular-nums; }
 #board-list li .time { font: 800 22px var(--display); font-variant-numeric: tabular-nums; }

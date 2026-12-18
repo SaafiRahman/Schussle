@@ -493,3 +493,7 @@ Dated log: decision, options considered, why. Newest first.
 - Removed: the cave zone and its placement rules, stalagmites, mouth colliders, the cave fence and cave-wall terrain in the sim, the roof, icicles and crystals, the Blender entrance model and its source (`art/cave/`), the cave lighting dim, the snowfall fade, the cliff sections (`src/render/cliffs.ts`, `cliff-wall.glb`), Option 1 (per-track fence, the cave-face profile on the background walls, faceted steep terrain) and the background try-out. Background scenery is back to how it was before caves (`SCENERY.blend` 22, `wallEase` 10).
 - Kept: the camera fix against walls (`CAMERA.lookRiseMax`): it also stopped the camera tipping up against ordinary valley walls.
 - No live track ever had a cave (Dec 16 and earlier are generator 15). Dec 17 → Jan 31 regenerated without caves (generator 17); replay check and scenery check pass on all 56 days.
+
+## 2026-12-17: Players can report names
+- **Decision (the user):** a report button on the leaderboard, as a grey "!" that appears on hover and turns red (not a flag). Options considered: only a stricter word filter (always beaten by new spellings), or a report button. Filter tightened too.
+- Reports don't do anything by themselves: the user looks at each reported name and hides it by hand (`npm run reports -- --hide`). Auto-hiding after 3 reports was built first and dropped, because a few players could get any name removed. Revisit if the player count grows.

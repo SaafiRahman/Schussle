@@ -6,6 +6,7 @@ import { saveBest, type Best } from './best.ts';
 import { NAME_ERRORS, nameProblem, tidyName } from './net/names.ts';
 import * as online from './net/online.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
+import { closeReport, reportButton, watchReports } from './reportName.ts';
 import type { Track } from './track/types.ts';
 import { mountainName } from './track/names.ts';
 import { UI } from './config.ts';
@@ -170,6 +171,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   }
   async function render(): Promise<void> {
     closeRename();
+    closeReport();
     const mine = ++token;
     const here = shown;
     const medals = medalsOf(here);
@@ -197,7 +199,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     closesText();
     const first = board.rows[0]?.time;
     const row = (r: { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null }) =>
-      `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nm">${esc(r.name)}</span>${r.device ? DEVICE[r.device] : ''}${supporterMark(r.supporter)}${r.me ? '<small>YOU</small>' : ''}${titleTag(r.title, false, true)}</span>` +
+      `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nm">${esc(r.name)}</span>${r.me ? '' : reportButton(r.name)}${r.device ? DEVICE[r.device] : ''}${supporterMark(r.supporter)}${r.me ? '<small>YOU</small>' : ''}${titleTag(r.title, false, true)}</span>` +
       `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}</span>${here !== track ? '' : r.me ? '<span class="race"></span>' : '<button type="button" class="race"></button>'}<button type="button" class="watch" title="Watch this run" aria-label="Watch ${r.me ? 'your' : `${esc(r.name)}'s`} run">${PLAY}</button></li>`;
     let html = board.rows.map(row).join('');
     const me = board.me;
@@ -227,6 +229,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
       void render();
     });
   }
+  watchReports(el.list);
   el.prev.addEventListener('click', () => flip(-1));
   el.next.addEventListener('click', () => flip(1));
 
