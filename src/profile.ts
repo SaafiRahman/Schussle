@@ -38,7 +38,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
     const n = $('profile-name');
     n.innerHTML = esc(name) + supporterMark(supporter);
     n.classList.toggle('long', [...name].length > 9);
-    $('profile-title').innerHTML = titleTag(title);
+    $('profile-title').innerHTML = titleTag(title, false, true);
   }
 
   function trail(l: Loadout): void {
@@ -78,7 +78,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
 
     // Titles: the earned ones, and the closest one still to get.
     const earned = TITLES.filter((t) => p.earned.includes(t.id));
-    const chips = earned.map((t) => titleTag(t)).join('');
+    const chips = earned.map((t) => titleTag(t, false, true)).join('');
     const next = TITLES.filter((t) => !p.earned.includes(t.id))
       .map((t) => ({ t, k: Math.min(1, (st[t.stat] ?? 0) / t.goal) }))
       .sort((a, b) => b.k - a.k || a.t.goal - b.t.goal)[0];

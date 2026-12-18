@@ -86,3 +86,15 @@
 .tt.t-back_to_back { --p: linear-gradient(90deg, #0a2fa8, #ffc21a 50%, #0a2fa8); --i: #fff; --e: #ffdf70; --g: rgba(40, 100, 255, 0.55); }
 .tt.t-golden_week { --p: linear-gradient(90deg, #8f5e00, #ffd34d, #8f5e00, #ffd34d, #8f5e00); --i: #2b1a00; --e: #fff0b8; --g: rgba(255, 200, 40, 0.6); }
 .tt.t-ski_bum { --p: linear-gradient(90deg, #0c3d3a, #1f9a7a, #0c3d3a, #1f9a7a, #0c3d3a); --i: #fff6d6; --e: #9be8cf; --g: rgba(31, 154, 122, 0.55); }
+
+/* The card over a badge saying how the title is earned (titleTip.ts). White, like the game's cards. */
+#title-tip { position: fixed; z-index: 70; max-width: 260px; padding: 9px 13px 10px; border-radius: 12px; box-sizing: border-box;
+  background: #fff; color: var(--ink); box-shadow: 0 10px 28px rgba(15, 45, 110, 0.22), 0 0 0 1px rgba(20, 33, 61, 0.06);
+  font-family: var(--body); pointer-events: none; animation: title-tip-in 0.12s ease-out; }
+#title-tip .rarity { display: block; margin-bottom: 2px; }
+#title-tip b { display: block; font: 700 15px/1.25 var(--body); text-wrap: balance; }
+#title-tip .arrow { position: absolute; top: var(--ay); left: -5px; width: 10px; height: 10px; margin-top: -5px; background: #fff; transform: rotate(45deg); border-radius: 2px; }
+#title-tip.left .arrow { left: auto; right: -5px; }
+#title-tip.left { animation-name: title-tip-in-left; }
+@keyframes title-tip-in { from { opacity: 0; transform: translateX(-4px); } }
+@keyframes title-tip-in-left { from { opacity: 0; transform: translateX(4px); } }

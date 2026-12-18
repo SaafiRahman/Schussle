@@ -3,6 +3,7 @@
 // legendary title has its own (titleTag.css), the legendary ones alive.
 import './titleTag.css';
 import { TITLES, type Title, type TitleStat } from './titles.ts';
+import { watchTips } from './titleTip.ts';
 
 /** Emblems, 24×24, by what the title is for … */
 const STAT_ICON: Record<TitleStat, string> = {
@@ -54,11 +55,12 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 /** A title's emblem (an SVG path, 24×24, even-odd). */
 export const titleIcon = (t: Title): string => ICON[t.id] ?? STAT_ICON[t.stat];
 
-/** The title's badge as HTML ('' for no title). locked: greyed out, not earned yet. */
-export function titleTag(title: Title | string | null | undefined, locked = false): string {
+/** The title's badge as HTML ('' for no title). locked: greyed out, not earned yet. hint: hovering says how it's earned. */
+export function titleTag(title: Title | string | null | undefined, locked = false, hint = false): string {
   const t = typeof title === 'object' ? title : TITLES.find((x) => x.id === title);
   if (!t) return '';
-  return `<mark class="tt ${t.rarity} t-${t.id}${locked ? ' locked' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${titleIcon(t)}"/></svg>${esc(t.name)}</mark>`;
+  if (hint) watchTips();
+  return `<mark class="tt ${t.rarity} t-${t.id}${locked ? ' locked' : ''}"${hint ? ` data-tip="${t.id}"` : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${titleIcon(t)}"/></svg>${esc(t.name)}</mark>`;
 }
 
 /** The flame next to a supporter's name ('' for everyone else). */
