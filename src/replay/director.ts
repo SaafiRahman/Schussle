@@ -65,7 +65,60 @@ const SHORTCUT: Record<string, string> = { trees: 'path through the trees', gull
 const THING: Record<string, string> = { tree: 'tree', rock: 'rock', pylon: 'lift pylon', edge: 'edge' };
 const fmt = (t: number) => t.toFixed(2);
 const sec = (t: number) => `${t.toFixed(1)} ${t.toFixed(1) === '1.0' ? 'second' : 'seconds'}`;
-const of = (k: number, n: number) => (k === n ? `All ${n}` : k === 1 ? 'Only 1' : `${k} of ${n}`);
+// How many skiers did something, worded a different way each time it comes up (user, 2026-12-18:
+// "we can't just keep repeating the same thing"). The moments write placeholders; once the edit is
+// cut, wording() fills them in the order they appear in the video, so neighbours never match.
+/** "8 of 25 Schusslers" or "32% of players" or "about a third of the field" …, as the start of a sentence. */
+const crowd = (k: number, n: number) => `⟦c:${k}:${n}⟧`;
+/** The big number in the header: "8/25" or "32%". */
+const share = (k: number, n: number) => `⟦b:${k}:${n}⟧`;
+const STYLES = ['count', 'pct', 'part', 'ratio'] as const;
+const PARTS: [number, string][] = [[1 / 2, 'half the field'], [1 / 3, 'a third of the field'], [2 / 3, 'two thirds of the field'], [1 / 4, 'a quarter of the field'], [3 / 4, 'three quarters of the field']];
+function crowdAs(style: (typeof STYLES)[number], k: number, n: number): string | null {
+  const f = k / n, pct = Math.round(f * 100);
+  if (style === 'count') return k === n ? `all ${n} Schusslers` : k === 1 ? 'only 1 Schussler' : `${k} of ${n} Schusslers`;
+  if (style === 'pct') return k > 1 && k < n && n >= 4 ? `${pct}% of players` : null;
+  if (style === 'part') {
+    if (k > 1 && k < n && f >= 0.9) return 'nearly everyone';
+    const near = PARTS.find(([x]) => Math.abs(f - x) <= 0.03);
+    return near && k > 1 ? (Math.abs(f - near[0]) < 1e-9 ? near[1] : `about ${near[1]}`) : null;
+  }
+  if (k === 1) return n >= 4 ? `just 1 player out of ${n}` : null;
+  return k < n && n / k >= 2.5 ? `1 in ${Math.round(n / k)} Schusslers` : null;
+}
+/** Fill in the placeholders, shot by shot, turning through the ways of saying it. */
+export function wording(shots: Shot[], seed: number): void {
+  let next = seed % STYLES.length, big = seed % 2, inHeader: string | null = null; // the way the header said it: 'count' (8/25) or 'pct' (32%)
+  const say = (k: number, n: number) => {
+    for (let i = 0; i < STYLES.length; i++) {
+      const st = STYLES[(next + i) % STYLES.length], out = st === inHeader ? null : crowdAs(st, k, n);
+      if (out) {
+        next = (next + i + 1) % STYLES.length;
+        return out;
+      }
+    }
+    return `${k} of ${n} Schusslers`;
+  };
+  const fill = (text: string) => text.replace(/⟦([cb]):(\d+):(\d+)⟧/g, (_m, kind: string, a: string, b: string, at: number) => {
+    const k = Number(a), n = Number(b);
+    if (kind === 'b') {
+      if (big++ % 2 === 0 || k === 1 || k === n) {
+        inHeader = 'count';
+        return `${k}/${n}`;
+      }
+      inHeader = 'pct';
+      return `${Math.round((k / n) * 100)}%`;
+    }
+    const out = say(k, n);
+    return at === 0 || /[.!?]\s*$/.test(text.slice(0, at)) ? out[0].toUpperCase() + out.slice(1) : out;
+  });
+  for (const s of shots) { // the header first, so the words can say it another way
+    inHeader = null;
+    if (s.stat) s.stat = { ...s.stat, big: fill(s.stat.big), note: s.stat.note && fill(s.stat.note) };
+    s.caption = fill(s.caption);
+    s.line = fill(s.line);
+  }
+}
 
 /** When a run, past the line, has come to a stop (ticks). */
 function stopTick(r: OverlayRun): number {
@@ -89,12 +142,12 @@ function moments(world: World, runs: OverlayRun[], a: Analysis): Moment[] {
     shown.push(l);
     out.push({
       tick: l.from, end: l.to, who: l.who, cam: l.air >= RECAP.jumpMin ? 'side' : 'wide', score: 15 + l.saved * 3 + (found === 1 ? 2 : 0),
-      stat: { label: 'Not a shortcut', big: `−${l.saved.toFixed(2)} s`, note: found > 1 ? `${found} of ${n} found it` : 'nobody else found it' },
+      stat: { label: 'Not a shortcut', big: `−${l.saved.toFixed(2)} s`, note: found > 1 ? `${crowd(found, n)} found it` : 'nobody else found it' },
       what: `Own line: ${who} saves ${saved} s (${found} of ${n})`,
       caption: `Not a shortcut · ${saved} s faster`,
       line, again,
-      hook: found === 1 ? `1 of ${n} found this line` : `This isn't a shortcut`,
-      hookLine: found === 1 ? `One skier found this way down.` : `${found} found this. It's not on the map.`,
+      hook: found === 1 ? `${crowd(1, n)} found this line` : `This isn't a shortcut`,
+      hookLine: found === 1 ? `One Schussler found this way down.` : `${found} found this. It's not on the map.`,
     });
   }
 
@@ -126,11 +179,11 @@ function moments(world: World, runs: OverlayRun[], a: Analysis): Moment[] {
     const skipped = st.winnerSkipped ? ` ${name(0)} skipped it and still won.` : '';
     out.push({
       tick: t, end: t + RATE, who: k, cam: sc.kind === 'cliff' ? 'side' : 'wide', score: 14 + (rare ? 3 : 0) + (st.saved <= -0.15 || st.winnerSkipped ? 2 : 0),
-      stat: { label: `Found the ${kind}`, big: `${m}/${n}`, note: Number.isFinite(st.saved) && Math.abs(st.saved) >= 0.15 ? (st.saved > 0 ? `saves ${st.saved.toFixed(1)} s` : `${(-st.saved).toFixed(1)} s slower`) : undefined },
+      stat: { label: `Found the ${kind}`, big: share(m, n), note: Number.isFinite(st.saved) && Math.abs(st.saved) >= 0.15 ? (st.saved > 0 ? `saves ${st.saved.toFixed(1)} s` : `${(-st.saved).toFixed(1)} s slower`) : undefined },
       what: `Shortcut: ${kind} (${m} of ${n})`,
-      caption: `${of(m, n)} found this ${kind}` + (Number.isFinite(st.saved) && Math.abs(st.saved) >= 0.15 ? ` · ${st.saved > 0 ? '−' : '+'}${Math.abs(st.saved).toFixed(1)} s` : ''),
-      line: `${of(m, n)} skiers found the ${kind}.${skipped || (st.saved <= -0.15 ? ` It's ${fmt(-st.saved)} seconds slower.` : '') || (st.crashed.length > 1 ? ` ${st.crashed.length} crashed in it.` : '')}`,
-      hook: rare ? `${of(m, n)} found this shortcut` : `Is the shortcut worth it?`, hookLine: rare ? `${of(m, n)} skiers found this shortcut.` : `Is the shortcut even worth it?`,
+      caption: `${crowd(m, n)} found this ${kind}` + (Number.isFinite(st.saved) && Math.abs(st.saved) >= 0.15 ? ` · ${st.saved > 0 ? '−' : '+'}${Math.abs(st.saved).toFixed(1)} s` : ''),
+      line: `${crowd(m, n)} found the ${kind}.${skipped || (st.saved <= -0.15 ? ` It's ${fmt(-st.saved)} seconds slower.` : '') || (st.crashed.length > 1 ? ` ${st.crashed.length} crashed in it.` : '')}`,
+      hook: rare ? `${crowd(m, n)} found this shortcut` : `Is the shortcut worth it?`, hookLine: rare ? `${crowd(m, n)} found this shortcut.` : `Is the shortcut even worth it?`,
     });
   }
 
@@ -145,9 +198,9 @@ function moments(world: World, runs: OverlayRun[], a: Analysis): Moment[] {
       tick: first.tick, end: first.tick + RATE / 2, who: first.who, cam: 'low', score: 10 + c * 1.5,
       stat: { label: h.kind === 'edge' ? 'Went over this edge' : `Hit this ${thing}`, big: `${c}×` },
       what: `Hotspot: ${thing} (${c} crashes)`,
-      caption: h.kind === 'edge' ? `${c} skiers went over this edge` : `This ${thing} was hit ${c} times`,
-      line: h.kind === 'edge' ? `${c} skiers went over this exact edge today.` : `And this ${thing}. ${c} skiers hit it today.`,
-      hook: h.kind === 'edge' ? `${c} skiers went over this edge` : `This ${thing} got hit ${c} times`, hookLine: h.kind === 'edge' ? `${c} skiers went over this edge.` : `This ${thing} got hit ${c} times today.`,
+      caption: h.kind === 'edge' ? `${c} Schusslers went over this edge` : `This ${thing} was hit ${c} times`,
+      line: h.kind === 'edge' ? `${c} players went over this exact edge today.` : `And this ${thing}. ${c} Schusslers hit it today.`,
+      hook: h.kind === 'edge' ? `${c} Schusslers went over this edge` : `This ${thing} got hit ${c} times`, hookLine: h.kind === 'edge' ? `${c} Schusslers went over this edge.` : `This ${thing} got hit ${c} times today.`,
       spot: [h.x, h.z, dx, dz], more: h.hits.slice(1, RECAP.montageMax),
     });
   }
@@ -270,7 +323,7 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
   const hook = all[0];
   const shots: Shot[] = [shot({
     kind: 'hook', cam: 'front', spot: spotAt(track.startS), who: -1, from: 0, length: RECAP.hook, what: 'Opening: everyone drops in',
-    caption: hook?.hook ?? `${n} skiers, one mountain`,
+    caption: hook?.hook ?? `${n} Schusslers, one mountain`,
     // Every video opens the same way (user, 2026-12-17); the hook is on screen meanwhile and said next.
     line: info.dayNo.startsWith('Day') ? `Welcome to day ${info.dayNo.slice(4)} of Schussle.` : `Welcome to Schussle, ${info.dayNo}.`,
   })];
@@ -292,7 +345,7 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
 
   // The script: the opening, the finish, the sign-off, and anything with no shot of its own.
   const first = shots.find((s) => s.kind === 'live' && !s.line);
-  if (first) first.line = hook?.hookLine ?? `${n} skiers, one mountain.`;
+  if (first) first.line = hook?.hookLine ?? `${n} Schusslers, one mountain.`;
   for (const note of notes) {
     const quiet = shots.find((s) => s.kind === 'live' && !s.line && s.who < 0 && s !== first);
     if (quiet) quiet.line = note.line;
@@ -307,5 +360,6 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
     ? `${win.name} beats ${runs[1].name} by ${fmt(runs[1].time - win.time)}!`
     : `${win.name} crosses the line in ${fmt(win.time)}.`;
   shots[shots.length - 1].line = `${win.name} wins. New mountain tomorrow.`;
+  wording(shots, [...track.date].reduce((h, c) => h * 31 + c.charCodeAt(0), 7) >>> 0); // a different start each day
   return { shots, length: lengthOf(shots) };
 }

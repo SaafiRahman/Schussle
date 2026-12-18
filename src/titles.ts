@@ -88,8 +88,8 @@ export const TITLES: Title[] = [
   { id: 'yard_sale', name: 'Yard Sale', rarity: 'rare', coins: 50, stat: 'crashes', goal: 50, how: 'Crash 50 times' },
   { id: 'cliff_diver', name: 'Cliff Diver', rarity: 'rare', coins: 50, stat: 'falls', goal: 10, how: 'Fall off the mountain 10 times' },
   // Where you finished on a closed day (paid out when the day closes).
-  { id: 'upper_half', name: 'Upper Half', rarity: 'common', coins: 25, stat: 'top50', goal: 1, how: 'Finish a day in the top half (4+ skiers)' },
-  { id: 'contender', name: 'Contender', rarity: 'rare', coins: 50, stat: 'top25', goal: 1, how: 'Finish a day in the top 25% (8+ skiers)' },
+  { id: 'upper_half', name: 'Upper Half', rarity: 'common', coins: 25, stat: 'top50', goal: 1, how: 'Finish a day in the top half (4+ players)' },
+  { id: 'contender', name: 'Contender', rarity: 'rare', coins: 50, stat: 'top25', goal: 1, how: 'Finish a day in the top 25% (8+ players)' },
   { id: 'photo_finish', name: 'Photo Finish', rarity: 'rare', coins: 75, stat: 'photo', goal: 1, how: 'Finish 2nd, less than 0.1 s behind the winner' },
   { id: 'bridesmaid', name: 'Bridesmaid', rarity: 'epic', coins: 150, stat: 'seconds', goal: 3, how: 'Finish a day 2nd three times' },
   { id: 'thumbs_of_steel', name: 'Thumbs of Steel', rarity: 'epic', coins: 150, stat: 'phonepodium', goal: 1, how: 'Finish a day on the podium, playing on a phone' },

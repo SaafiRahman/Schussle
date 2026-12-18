@@ -34,7 +34,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
   let token = 0;
 
   function head(name: string, title: string | null, since: string | null, supporter = false): void {
-    $('profile-eyebrow').textContent = since ? `SKIER · SINCE ${shortDate(since).toUpperCase()}` : 'SKIER';
+    $('profile-eyebrow').textContent = since ? `SCHUSSLER · SINCE ${shortDate(since).toUpperCase()}` : 'SCHUSSLER';
     const n = $('profile-name');
     n.innerHTML = esc(name) + supporterMark(supporter);
     n.classList.toggle('long', [...name].length > 9);
@@ -116,7 +116,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
         if (typeof p === 'string') {
           message(p === 'outdated' ? 'Profiles need the latest database update: run supabase/schema.sql in Supabase.'
             : p === 'offline' ? "Can't reach the server right now."
-            : mine ? 'Pick a name on the leaderboard to get a profile: your medals, stats and titles show up here.' : 'No skier by that name.');
+            : mine ? 'Pick a name on the leaderboard to get a profile: your medals, stats and titles show up here.' : 'No Schussler by that name.');
           return;
         }
         mine = p.me;

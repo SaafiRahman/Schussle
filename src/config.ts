@@ -318,6 +318,7 @@ export const RECAP = {
   smoothMove: 0.25, // … and a moving camera's (chase, drone) position
   maxTurn: 70, // most degrees a second a camera may turn …
   maxZoom: 40, // … or zoom
+  maxMove: 1, // most metres a second a fixed camera (wide, low, front, side) may move: they stand still
   minSeen: 0.7, // share of the shot its skier (or someone, for the field) must be in frame and not behind the snow
   tagFar: 120, // name tags in those cameras: none for skiers farther than this (m) or behind the snow
   minPx: 26, // smallest a shot's skier may be on screen (pixels tall, at their biggest in the shot)

@@ -150,13 +150,13 @@ export function setupAccount(hooks: { reload: () => void; changed: () => void })
   function askEmail(email = ''): void {
     show({
       title: signingIn ? 'Sign in' : 'Save your progress',
-      html: (signingIn ? '<p>Enter the email you saved your skier with.</p>'
+      html: (signingIn ? '<p>Enter the email you saved your Schussler with.</p>'
         : '<p>Use your email to get your name, coins, skins and times back on any phone or computer. Already saved? Enter the same email to sign in.</p>') +
         `<div class="name-box"><input type="email" aria-label="Email" placeholder="Your email" autocomplete="email" inputmode="email" maxlength="254" required value="${esc(email)}" /></div>` +
         '<p class="ac-small">No password: we email you a code. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></p>',
       go: 'EMAIL ME A CODE',
       run: () => void sendTo($<HTMLInputElement>('input').value.trim()),
-      links: [signingIn ? ['Save this skier instead', () => swap(false)] : ['Already have a skier? Sign in', () => swap(true)], ['Not now', close]],
+      links: [signingIn ? ['Save this Schussler instead', () => swap(false)] : ['Already have a Schussler? Sign in', () => swap(true)], ['Not now', close]],
     });
     /** The same box does both; only the words change. */
     function swap(to: boolean): void {
@@ -177,9 +177,9 @@ export function setupAccount(hooks: { reload: () => void; changed: () => void })
     if (name === null) return root.hidden ? undefined : fail('offline');
     if (name === '') return void signIn(email);
     show({
-      title: 'Switch skier?',
-      html: `<p>${esc(email)} already has a saved skier. If you switch to it, this device loses <b>${esc(name)}</b>: the coins, skins and times can’t be brought back.</p>`,
-      go: 'SWITCH SKIER',
+      title: 'Switch Schussler?',
+      html: `<p>${esc(email)} already has a saved Schussler. If you switch to it, this device loses <b>${esc(name)}</b>: the coins, skins and times can’t be brought back.</p>`,
+      go: 'SWITCH SCHUSSLER',
       run: () => void signIn(email),
       links: [['Use another email', () => askEmail()], [`Keep ${esc(name)}`, close]],
     });
@@ -252,12 +252,12 @@ export function setupAccount(hooks: { reload: () => void; changed: () => void })
   function signedIn(email: string): void {
     show({
       title: 'Progress saved',
-      html: `<p>You’re signed in as <b>${esc(email)}</b>. Use it on another phone or computer to get your skier there too.</p>`,
+      html: `<p>You’re signed in as <b>${esc(email)}</b>. Use it on another phone or computer to get your Schussler there too.</p>`,
       go: 'DONE',
       run: close,
       links: [['Sign out', () => show({
         title: 'Sign out?',
-        html: '<p>Your skier stays saved. Sign in with the same email to get it back here.</p>',
+        html: '<p>Your Schussler stays saved. Sign in with the same email to get it back here.</p>',
         go: 'SIGN OUT',
         async run() {
           if ((await ask(online.signOut())) === false) return fail('offline');

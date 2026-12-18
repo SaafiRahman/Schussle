@@ -98,7 +98,7 @@ create table if not exists public.titles (
 alter table public.titles add column if not exists coins int not null default 0; -- paid once, when earned
 alter table public.profiles add column if not exists title text;
 -- A name taken away by hand after reports: the old name, and when. The player shows as
--- "Skier 1234" until they pick a new one. See report_name.
+-- "Schussler 1234" until they pick a new one. See report_name.
 alter table public.profiles add column if not exists hidden_name text;
 alter table public.profiles add column if not exists name_hidden_at timestamptz;
 -- Per-run stats for titles (airtime, speed, shortcuts …), worked out by the run checker from the inputs.
@@ -1243,7 +1243,7 @@ grant execute on function public.log_step(text, text, text) to authenticated;
 -- Reporting names
 -- From the leaderboard's "!" button. Reports only collect: nothing happens to the name by itself (a few
 -- players could knock out any name). npm run reports lists them; hiding a name is by hand (hide_name):
--- the player shows as "Skier 1234" until they pick a new name, and the old one can't be picked again.
+-- the player shows as "Schussler 1234" until they pick a new name, and the old one can't be picked again.
 -- ---------------------------------------------------------------------------------------------
 drop function if exists public.name_report_limit();
 
@@ -1258,7 +1258,7 @@ begin
   if old is null then return null; end if;
   insert into banned_names (key, name) values (name_key(old), old) on conflict (key) do nothing;
   loop
-    fresh := 'Skier ' || (1000 + floor(random() * 9000))::int;
+    fresh := 'Schussler ' || (1000 + floor(random() * 9000))::int;
     exit when not exists (select 1 from profiles where fold_name(name) = fold_name(fresh));
   end loop;
   update profiles set name = fresh, hidden_name = old, name_hidden_at = now(), updated_at = now() where id = p_user;

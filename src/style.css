@@ -398,13 +398,15 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #board-list li .name:has(.sup) .nm { max-width: calc(100% - 28px); } /* room for the flame */
 #board-list li .name :is(.tt, .sup) { margin: 0; flex: none; }
 /* Report a name (src/reportName.ts): a grey "!" on hover, red under the pointer, deeper red once clicked. */
-#hud #board-list li .name .report { flex: none; order: 0; width: 20px; height: 20px; margin: 0 -2px; padding: 0; border: 0; border-radius: 50%; display: inline-grid; place-items: center;
+/* Its own column just left of the gap, so it's in the same place on every row whatever the name. */
+.board-row .rep { width: 20px; flex: none; margin: 0 -6px; display: grid; place-items: center; }
+#hud #board-list li .report { flex: none; order: 0; width: 20px; height: 20px; margin: 0 -2px; padding: 0; border: 0; border-radius: 50%; display: inline-grid; place-items: center;
   background: transparent; color: #9aa3b5; font: 900 14px/1 var(--body); opacity: 0; cursor: pointer; pointer-events: auto; transition: opacity 0.12s, color 0.12s, background 0.12s, transform 0.12s; }
-#hud #board-list li:hover .name .report, #hud #board-list li .name .report:is(:focus-visible, .armed, .done) { opacity: 1; }
-#hud #board-list li .name .report:hover { color: var(--red); background: rgba(229, 72, 77, 0.14); }
-#hud #board-list li .name .report.armed { color: #fff; background: #c8242a; transform: scale(1.1); }
-#hud #board-list li .name .report.done { color: #c8242a; background: rgba(229, 72, 77, 0.14); cursor: default; }
-@media (hover: none) { #hud #board-list li .name .report:not(.armed, .done) { opacity: 0.6; } } /* phones: no hover, so always there */
+#hud #board-list li:hover .report, #hud #board-list li .report:is(:focus-visible, .armed, .done) { opacity: 1; }
+#hud #board-list li .report:hover { color: var(--red); background: rgba(229, 72, 77, 0.14); }
+#hud #board-list li .report.armed { color: #fff; background: #c8242a; transform: scale(1.1); }
+#hud #board-list li .report.done { color: #c8242a; background: rgba(229, 72, 77, 0.14); cursor: default; }
+@media (hover: none) { #hud #board-list li .report:not(.armed, .done) { opacity: 0.6; } } /* phones: no hover, so always there */
 #report-ask { position: fixed; z-index: 70; width: 240px; padding: 12px 14px; border-radius: 12px; box-sizing: border-box; background: #fff; color: var(--ink);
   box-shadow: 0 10px 28px rgba(15, 45, 110, 0.22), 0 0 0 1px rgba(20, 33, 61, 0.06); font-family: var(--body); animation: title-tip-in 0.12s ease-out; }
 #report-ask[hidden] { display: none; }

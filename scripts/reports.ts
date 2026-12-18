@@ -3,7 +3,7 @@
 //
 // Usage: npm run reports                         reported names, and hidden ones (read-only)
 //        npm run reports -- --hide "name"        take a name away now (it can't be picked again)
-//        npm run reports -- --restore "Skier 1234"   give a hidden name back (a wrong call)
+//        npm run reports -- --restore "Schussler 1234"   give a hidden name back (a wrong call)
 //        npm run reports -- --dismiss "name"     clear a name's reports (they were wrong)
 import { existsSync, readFileSync } from 'node:fs';
 

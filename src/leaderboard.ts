@@ -148,10 +148,10 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   function closesText(): void {
     const ms = online.msToReset();
     const live = open(shown.date);
-    $('board-total-label').textContent = live ? 'Skiers today' : 'Skiers';
+    $('board-total-label').textContent = live ? 'Schusslers today' : 'Schusslers';
     el.closes.textContent = live ? hms(ms) : 'closed';
     el.closesLabel.textContent = live ? 'Board closes in' : 'Board';
-    const t = total === null ? '' : `${total} skier${total === 1 ? '' : 's'} · `;
+    const t = total === null ? '' : `${total} Schussler${total === 1 ? '' : 's'} · `;
     el.phone.textContent = `${t}${live ? `closes in ${hms(ms)}` : 'a past day'}`;
   }
   setInterval(() => {
@@ -199,7 +199,8 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     closesText();
     const first = board.rows[0]?.time;
     const row = (r: { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null }) =>
-      `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nm">${esc(r.name)}</span>${r.device ? DEVICE[r.device] : ''}${supporterMark(r.supporter)}${r.me ? '<small>YOU</small>' : reportButton(r.name)}${titleTag(r.title, false, true)}</span>` +
+      `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nm">${esc(r.name)}</span>${r.device ? DEVICE[r.device] : ''}${supporterMark(r.supporter)}${r.me ? '<small>YOU</small>' : ''}${titleTag(r.title, false, true)}</span>` +
+      `<span class="rep">${r.me ? '' : reportButton(r.name)}</span>` + // its own column: the same place on every row
       `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}</span>${here !== track ? '' : r.me ? '<span class="race"></span>' : '<button type="button" class="race"></button>'}<button type="button" class="watch" title="Watch this run" aria-label="Watch ${r.me ? 'your' : `${esc(r.name)}'s`} run">${PLAY}</button></li>`;
     let html = board.rows.map(row).join('');
     const me = board.me;

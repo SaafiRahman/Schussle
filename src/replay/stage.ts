@@ -608,13 +608,15 @@ export class Stage {
    * of frame or behind the snow too much of the time, or too small to make out. */
   private judge(s: Shot, p: Plan): string {
     const n = p.fov.length, v = (a: Float64Array, i: number) => new THREE.Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]);
-    let turn = 0, zoom = 0;
+    let turn = 0, zoom = 0, move = 0;
     for (let i = 1; i < n; i++) {
       const a = v(p.look, i - 1).sub(v(p.from, i - 1)).normalize(), b = v(p.look, i).sub(v(p.from, i)).normalize();
       turn = Math.max(turn, Math.acos(Math.min(1, a.dot(b))) * (180 / Math.PI) * PLAN_HZ);
       zoom = Math.max(zoom, Math.abs(p.fov[i] - p.fov[i - 1]) * PLAN_HZ);
+      move = Math.max(move, v(p.from, i).distanceTo(v(p.from, i - 1)) * PLAN_HZ);
     }
-    if (turn > RECAP.maxTurn || zoom > RECAP.maxZoom) return 'too shaky';
+    const fixed = p.cam !== 'chase' && p.cam !== 'drone'; // these stand still: any movement is a jump from one place to another
+    if (turn > RECAP.maxTurn || zoom > RECAP.maxZoom || (fixed && move > RECAP.maxMove)) return 'too shaky';
     const [x, z] = s.spot ?? [this.runs[0].frames.x[0], this.runs[0].frames.z[0]];
     let seen = 0, looks = 0, px = 0;
     for (let i = 0; i < n; i += 3) {
@@ -675,7 +677,7 @@ export class Stage {
       // A cameraman standing still well off to the side, panning to keep the skier in frame. Placed
       // beside the whole moment (a jump: take-off to landing), or beside the spot.
       let a: { x: number; y: number; z: number; heading: number }, b: typeof a;
-      if (s.span) [a, b] = [this.place(r, s.span[0]), this.place(r, s.span[1])];
+      if (s.span) [a, b] = [{ ...this.place(r, s.span[0]) }, { ...this.place(r, s.span[1]) }]; // copies: place() reuses one object
       else {
         const [x, z, dx, dz] = s.spot ?? [r.frames.x[0], r.frames.z[0], 0, 1];
         a = { x: x - dx * 8, y: ground(x - dx * 8, z - dz * 8), z: z - dz * 8, heading: Math.atan2(dx, dz) };
@@ -867,7 +869,7 @@ export class Stage {
     } else {
       g.globalAlpha = title;
       if (title > 0) {
-        this.eyebrow(`${shortDate(this.world.track.date)} · ${this.runs.length} ${this.runs.length === 1 ? 'skier' : 'skiers'}`, W / 2, 230, 38);
+        this.eyebrow(`${shortDate(this.world.track.date)} · ${this.runs.length} ${this.runs.length === 1 ? 'Schussler' : 'Schusslers'}`, W / 2, 230, 38);
         this.title(this.mountain, W / 2, 400, this.fit(this.mountain, 220, W - 140));
         if (this.dayNo.startsWith('Day')) {
           g.font = `900 italic 120px ${DISPLAY}`;
@@ -996,7 +998,7 @@ export class Stage {
     if (intro > 0) {
       const n = this.runs.length;
       g.globalAlpha = intro;
-      this.eyebrow(`${shortDate(this.world.track.date)} · ${n} ${n === 1 ? 'skier' : 'skiers'}`, W / 2, 250, 40);
+      this.eyebrow(`${shortDate(this.world.track.date)} · ${n} ${n === 1 ? 'Schussler' : 'Schusslers'}`, W / 2, 250, 40);
       this.title(this.mountain, W / 2, 435, this.fit(this.mountain, 240, W - 140));
       // The day number on its own line under the name, in gold: players like seeing which day it is.
       if (this.dayNo.startsWith('Day')) {

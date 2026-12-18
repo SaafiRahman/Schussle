@@ -57,7 +57,7 @@ Post on different days, one sub at a time. Read each sub's rules first, reply to
 
 **r/SideProject**: posted 2026-12-15 with the 20 s gameplay promo (`C:\Users\saafi\Videos\schussle-promo.mp4`, silent H.264). r/browser_gaming posted 2026-12-14 (634 views, 3 upvotes, 3 comments after 17 h). (Checked 2026-12-15: no rules section, games fine, AI-assisted fine; only the pinned "Not-AI" megathread is off limits). Fits the "I wanted X, so I built Y" style there; lead with how it was built.
 Title (posted text): *I made a daily ski racing game. A new mountain every day, the same one for everyone*
-Body: what it is in two lines, the "schuss" aside, then bullets: mountains made ahead from the date and checked by a bot; replays store only button presses and re-ski the run (own sine/cosine so every browser agrees); the server re-skis each run before it counts; race your best ghost or the next skier's; Three.js + TypeScript, own physics. End: free, browser and phone, `schussle.com/?ref=reddit`, mountain gone at midnight Eastern, ask for feedback on feel and phone controls. Add the clip.
+Body: what it is in two lines, the "schuss" aside, then bullets: mountains made ahead from the date and checked by a bot; replays store only button presses and re-ski the run (own sine/cosine so every browser agrees); the server re-skis each run before it counts; race your best ghost or the next player's; Three.js + TypeScript, own physics. End: free, browser and phone, `schussle.com/?ref=reddit`, mountain gone at midnight Eastern, ask for feedback on feel and phone controls. Add the clip.
 
 **r/playmygame / r/IndieGaming:** same text, plus one line on what you'd like feedback on (feel, difficulty, phone controls) and a GIF or clip.
 

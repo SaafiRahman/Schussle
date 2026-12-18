@@ -62,7 +62,7 @@ async function main(): Promise<void> {
   const lost: string[] = [];
   const crowd = import.meta.env.DEV ? Number(query.get('crowd') ?? 0) : 0;
   if (import.meta.env.DEV && crowd > 0) {
-    say(`Making up ${crowd} skiers …`);
+    say(`Making up ${crowd} players …`);
     await breathe();
     raws = (await import('./crowd.ts')).crowd(world, crowd);
   } else {
@@ -131,7 +131,7 @@ async function main(): Promise<void> {
   const profiles = new Map<string, Profile | null>(); // the winner's, for the end (none for a made-up crowd)
   const sayLength = () => {
     const n = stage.runs.length;
-    say(n ? `${n} ${n === 1 ? 'skier' : 'skiers'}, ${Math.round(stage.length)} seconds${stage.edit ? `, ${stage.edit.shots.length} shots` : ''}` : 'Nobody is ticked.');
+    say(n ? `${n} ${n === 1 ? 'Schussler' : 'Schusslers'}, ${Math.round(stage.length)} seconds${stage.edit ? `, ${stage.edit.shots.length} shots` : ''}` : 'Nobody is ticked.');
   };
 
   // --- Recap v2: the director's edit, which you can change shot by shot (kept on this device per day).
@@ -363,7 +363,7 @@ async function main(): Promise<void> {
     time = Number(seek.value);
   });
   addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || (e.target as HTMLElement).closest('button, a, input:not([type=range])')) return;
+    if (e.code !== 'Space' || (e.target as HTMLElement).closest('button, a, input:not([type=range]), textarea, select, [contenteditable]')) return; // typing: a space is a space
     e.preventDefault();
     toggle();
   });

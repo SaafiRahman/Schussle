@@ -1,6 +1,6 @@
 ---
 tags: [design, marketing, video]
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 # Recap Video v2 (approved, first use 2026-12-18)
 
@@ -17,6 +17,7 @@ Approved by the user after 7 rounds of feedback ([[Tuning]]): "honestly a good p
   3. **Finish**: side camera on the winner crossing, on until 2nd is home when it's close. Then the classic winner card and results.
 - **No slow motion** (user). Up to 2 **replays at normal speed** from the chase camera, only for something special (`replayScore`).
 - **Stats in our own style, not Swervle's black cards** (user: copying their cards looks plagiaristic): the number takes over the header where the clock goes. Small label, big number, note: "FOUND THE DITCH / 8/25 / saves 1.9 s", "NOT A SHORTCUT / −4.13 s / 3 of 25 found it". Editable in the shot list.
+- **Counts are worded differently each time** (user, 2026-12-18): "8 of 25 skiers", "32% of skiers", "about a third of the field", "1 in 3 skiers"; the header swaps "8/25" and "32%". In order of the video, a different start each day (`wording` in `director.ts`).
 - Clock only on shots that follow one skier (their own time); none on shots of the whole field.
 - `analysis.ts` finds: corner cuts off the track that aren't shortcuts (and what they saved), air with no jump where most of the field stayed down, shortcut stats, the tree/rock/edge most hit (shown at that spot with each skier's crash in turn).
 - **Cameras** (`stage.ts`, render only): **wide** (high beside a spot, the field pouring through, skiers 1.5× size), **low** (by the snow past a spot, skiers coming at the camera), **side** (a cameraman far off with a long lens, only panning), **chase** (the game's own camera; replays), overview, drone. Fixed cameras never move, they turn partly toward who the shot is about, and rise if the snow blocks the view.
@@ -36,7 +37,7 @@ Mostly marketing blogs, so rules of thumb, not platform facts:
 Every video's voiceover starts "Welcome to day X of Schussle." (user, 2026-12-17; see [[Decisions]]). The hook stays on screen over it and is said on the next shot.
 
 ## Camera safety net
-Every shot's camera is planned over the whole shot before it plays, smoothed, then checked (too fast a turn or zoom, skiers out of view or behind snow, skiers too small). A shot that fails is filmed by another camera automatically, and the editor shows the swap. The settings are in `RECAP` in `src/config.ts` (`smooth*`, `maxTurn`, `maxZoom`, `minSeen`, `minPx`). See [[Tuning]] round 6.
+Every shot's camera is planned over the whole shot before it plays, smoothed, then checked (too fast a turn or zoom, skiers out of view or behind snow, skiers too small). A shot that fails is filmed by another camera automatically, and the editor shows the swap. The settings are in `RECAP` in `src/config.ts` (`smooth*`, `maxTurn`, `maxZoom`, `minSeen`, `minPx`). Fixed cameras must also stand still (`maxMove`, added 2026-12-18 after the side camera hopped about; see [[2026-12-18]]). See [[Tuning]] round 6.
 
 ## Open
 - Length: decided 60 s max. Check the retention graph once v2 is posted (early drop = hook; drop around 25–35 s = try shorter).

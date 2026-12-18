@@ -1,10 +1,15 @@
 ---
 tags: [log]
-updated: 2026-12-16
+updated: 2026-12-18
 ---
 # Decisions
 
 Dated log: decision, options considered, why. Newest first.
+
+## 2026-12-18: Players are called "Schusslers"
+- **Decision:** our players are **Schusslers** (one player: a Schussler). "Players" is fine too, mixed in; **never "skiers"** for players (user). Applies to everything players see: game, recap video, captions, posts.
+- **Why:** the user's call, a name for the community.
+- **Done 2026-12-18:** leaderboard ("Schusslers today", column PLAYER), profile ("SCHUSSLER · SINCE …"), sign-in boxes ("your Schussler"), settings ("Next player's ghost"), title hints ("4+ players"), the recap's counts and title cards (mixing Schusslers and players), the name given after reports ("Schussler 1234"). Code names (`sim/skier.ts`, the skier model) and image descriptions of the cartoon skier stay.
 
 ## 2026-12-16: Every day gets a theme; new corners, features and a repeat check (generator 16)
 - **Decision:** all of: day themes (8, no repeat within 3 days), new corners (switchbacks, tightener, wiggle, berm, fork), steepness that changes along the run, drift across the mountain, rollers, gap jumps, jump/lake finishes, ice arches, chairlift, and a reroll when a day shares 3+ of 5 traits with the last 3 days.

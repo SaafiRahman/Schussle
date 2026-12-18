@@ -6,6 +6,8 @@ updated: 2026-12-10
 
 A **daily downhill ski speedrun** in the browser (desktop + mobile). Each day has one new mountain, the same for every player worldwide. Players race it as often as they like for their best time and climb the daily leaderboard. Think Trackmania / Swervle, but skiing.
 
+Our players are called **Schusslers** (see [[Decisions]], 2026-12-18).
+
 ## The hook
 Every day we post a **vertical 9:16 TikTok video** of yesterday's top runs replayed at once: hundreds of colorful trails carving down the same slope, winner highlighted, top 3 named, crash markers ("graveyard") where people fell. See [[Milestones]] (M6).
 
