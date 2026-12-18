@@ -174,6 +174,11 @@ export const OVERVIEW = {
 
 /** The daily overlay video (/replay/): everyone's best run of a day at once, 1080 × 1920. */
 export const OVERLAY = {
+  brandStyle: 'header' as 'header' | 'card', // schussle.com, always on screen: white lettering above the header, or a white card low down
+  brandTop: 140, // header: its height (px from the top of 1920)
+  brandY: 1270, // card: schussle.com tag, always on screen: its height (px from the top of 1920), just above the captions …
+  brandHigh: 1150, // … and while the winner's card is up (it sits where the tag would)
+  brandSize: 40, // its text size (px)
   width: 1080,
   height: 1920,
   maxRuns: 100, // most runs shown (the leaderboard gives 100)
@@ -230,6 +235,100 @@ export const OVERLAY = {
   medals: ['#ffc21a', '#d5dbe6', '#f0b48a'], // rank circles of the top 3 (as on the leaderboard)
   fps: 60,
   bitrate: 22_000_000, // video quality (bits per second)
+};
+
+/** Recap v2 (/replay/, "Recap v2"): an edited video with cuts, replays and a voiceover script
+ * (src/replay/director.ts picks the shots; src/replay/stage.ts films them). Uses OVERLAY for the rest. */
+export const RECAP = {
+  // The video goes down the course in order (the style of the user's favourite daily recaps): everyone
+  // dropping in together, cameras at spots along the way, the field and the leaders in turn, the places
+  // where people found something with its number in the header, then the finish and the results.
+  length: 60, // most seconds the video may run (a ceiling, not a target)
+  // Short-form viewers decide in the first 1–3 s (2026-12-17: the first recaps averaged 1 s watched).
+  hook: 3.5, // seconds of the opening: everyone dropping in, with the hook line in big letters
+  titleTime: 2.2, // seconds the mountain's name stays up over the first shot after the opening
+  captions: true, // show the voiceover script as captions (many watch with the sound off)
+  shotLen: 3, // seconds of each shot between the moments (the field, or the leaders)
+  shotMin: 2.5, // seconds: shortest shot of a moment …
+  shotMax: 5, // … longest (a shot grows to fit its line of script, up to this)
+  lead: 1.2, // race seconds a shot starts before the skier gets to the spot
+  momentsMax: 5, // most moments (corner cuts, shortcuts, launches, hotspots) in one video …
+  fillMin: 5, // … and time kept for at least this many shots of the field and the leaders in between
+  montage: 2, // seconds of each extra skier crashing at a hotspot
+  replayScore: 18, // a moment scoring this much (see director.ts) also gets a replay, at normal speed, from the chase camera …
+  replaysMax: 2, // … at most this many
+  replayGap: 2, // race seconds: two moments of the same skier closer than this aren't both shown
+  firstSpot: 60, // metres down the course where the in-between spots start …
+  spotGap: 60, // … and how far apart they (and the moments) stay
+  finish: 6, // seconds of the finish shot before the winner crosses: one long shot from in front of the line, 1st and 2nd in frame …
+  finishPov: 1.5, // … the last this many of them from the winner's own view (chase camera) …
+  finishAfter: 0.6, // … through the line …
+  finishHold: 1, // … then a low camera where they stop, for the slide and the sideways pose, until this many seconds after they've stopped
+  droneReach: 0.5, // drone camera: how far down the course it flies (share of the winner's run) …
+  droneUp: 34, // … metres above the course
+  droneBack: 26, // metres behind the point it looks at
+  droneFov: 58,
+  topRuns: 10, // crashes and jumps are looked for among this many of the fastest
+  jumpMin: 0.7, // seconds of air for a jump to be worth showing
+  closeFinish: 1, // seconds: a winning margin under this keeps the finish shot running until 2nd is home
+  // What people found (analysis.ts):
+  offPisteMargin: 4, // metres past the piste's edge that count as off it (not just a wide line)
+  offMin: 1, // seconds off the piste (and off every shortcut) for it to count as a line of their own …
+  offGap: 0.3, // … a dip back onto the piste shorter than this doesn't end it
+  offSaveMin: 0.3, // seconds it must save on the field's median over the same stretch to be shown
+  ownAirMin: 1, // seconds of air with no jump near the take-off to count as finding their own launch …
+  jumpNear: 25, // … metres from a built jump's lip that still counts as that jump …
+  airNear: 15, // … and only if at most ownAirShare of the field got air within this many metres (along the course) of it
+  ownAirShare: 0.2,
+  offMax: 2, // most of these lines (off the piste, not a shortcut) shown in one video
+  hotNear: 3, // metres from a tree or rock (past its trunk) for a crash to count as hitting it
+  hotMin: 3, // skiers who must have hit the same tree, rock or edge to show it
+  edgeCell: 12, // metres: falls over an edge this close together count as the same spot
+  montageMax: 4, // most skiers shown crashing at one spot, one after another …
+  // The chase camera is the game's own (CAMERA: distance, height and field of view grow with speed, wider on a tall screen).
+  chaseTurn: 0.25, // seconds of the skier's movement the chase camera follows (smooths out wobbles)
+  // Side camera: a cameraman standing well off to the side of a jump with a long lens. He never moves,
+  // he only turns to keep the skier in frame as they fly past.
+  sideAway: 45, // metres from the jump, at least …
+  sideAwayPerM: 0.6, // … plus this much per metre the jump covers, so the whole jump fits in the swing
+  sideLevel: 3, // he stands at least this high above the middle of the jump, so the slope stays behind the skier
+  // (looking up from below, it's all sky and you can't tell they're moving); higher if a bump is in the way
+  sideFov: 30, // long lens: narrow view, so the skier still fills the frame from far away
+  // Fixed cameras at a spot (wide, low): they stand still and turn partly toward who they're about.
+  wideAway: 34, // wide: metres beside the course …
+  wideBack: 6, // … this far back up it …
+  wideUp: 22, // … this high above the spot
+  wideFov: 50, // (the least zoom: shots zoom out from here to fit everyone)
+  lowAhead: 16, // low: metres down the course from the spot, looking back up at it …
+  lowAway: 6, // … this far to the side …
+  lowUp: 1.4, // … this high above the snow
+  lowFov: 60,
+  frontAhead: 60, // front (the opening): metres down the course from the start, facing back up it …
+  frontUp: 10, // … this high
+  frontFov: 50,
+  // Every fixed camera zooms out until everyone its shot is about stays in the tall 9:16 frame for the whole shot.
+  near: 70, // metres: shots of the whole field are about everyone this close to the spot
+  frameMargin: 1.2, // that zoom, times this (room to spare) …
+  fovMax: 95, // … but never wider than this (degrees, vertical)
+  // Every shot's camera is worked out before it plays, smoothed, then checked. One that still
+  // turns or zooms too fast, loses its skiers or shows them tiny is swapped for another camera
+  // (side or chase for one skier; wide, front, then overhead for the field). The editor says so.
+  smoothTurn: 0.35, // seconds over which the camera's turning is smoothed (bigger = calmer)
+  smoothZoom: 0.6, // … its zoom
+  smoothMove: 0.25, // … and a moving camera's (chase, drone) position
+  maxTurn: 70, // most degrees a second a camera may turn …
+  maxZoom: 40, // … or zoom
+  minSeen: 0.7, // share of the shot its skier (or someone, for the field) must be in frame and not behind the snow
+  tagFar: 120, // name tags in those cameras: none for skiers farther than this (m) or behind the snow
+  minPx: 26, // smallest a shot's skier may be on screen (pixels tall, at their biggest in the shot)
+  pickRise: 16, // metres a fixed camera may climb above its spot to see over the snow …
+  pickClear: 2.5, // … keeping its view this far clear of it (not grazing a crest) …
+  pickNear: 14, // … and at least this many metres (sideways) from where skiers go, or it ends up looking straight down on them
+  trackZoom: 0.7, // shots about one skier (or 1st and 2nd) zoom in to this share of the camera's usual view, keeping them in frame
+  finishBack: 10, // metres before the line where the finish camera's spot is (it stands frontAhead past that, facing up the course)
+  follow: 0.5, // how much fixed cameras turn toward who they're about (0 = hold the middle of the shot, 1 = keep them centred)
+  wideScale: 1.5, // skiers drawn this much bigger in wide shots, so they read on a phone
+  wordsPerSecond: 2.3, // how fast the voice speaks, to warn when a script line won't fit before the next one
 };
 
 export const VISUAL = {

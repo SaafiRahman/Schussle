@@ -3,12 +3,17 @@
 import { gameDate, profile, type Profile } from '../net/online.ts';
 import { createWorld } from '../sim/world.ts';
 import type { Track } from '../track/types.ts';
+import { RECAP } from '../config.ts';
+import { analyse } from './analysis.ts';
+import { CAMS, direct, lengthOf, startsOf, type Cam, type Edit, type Shot } from './director.ts';
 import { fetchRuns, replayRun, type OverlayRun, type RawRun } from './runs.ts';
 import { Stage } from './stage.ts';
 import { canRender, renderVideo } from './video.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const HIDDEN = 'skidle.overlayHide'; // names left out of the video, kept on this device
+const MODE = 'skidle.overlayMode'; // 'classic' or 'recap'
+const EDITS = 'skidle.recap.'; // + date: your changes to that day's Recap v2 edit
 const query = new URLSearchParams(location.search);
 const say = (text: string): void => {
   $('status').textContent = text;
@@ -124,6 +129,193 @@ async function main(): Promise<void> {
     play.textContent = on ? 'Pause' : 'Play';
   };
   const profiles = new Map<string, Profile | null>(); // the winner's, for the end (none for a made-up crowd)
+  const sayLength = () => {
+    const n = stage.runs.length;
+    say(n ? `${n} ${n === 1 ? 'skier' : 'skiers'}, ${Math.round(stage.length)} seconds${stage.edit ? `, ${stage.edit.shots.length} shots` : ''}` : 'Nobody is ticked.');
+  };
+
+  // --- Recap v2: the director's edit, which you can change shot by shot (kept on this device per day).
+  let recap = localStorage.getItem(MODE) === 'recap';
+  const sig = () => 'v16|' + stage.runs.map((r) => r.name).join('|'); // v2: edits saved before the camera fixes are rebuilt
+  function saveEdit(): void {
+    if (!stage.edit) return;
+    try {
+      localStorage.setItem(EDITS + date, JSON.stringify({ sig: sig(), shots: stage.edit.shots }));
+    } catch {
+      /* storage full or blocked: this visit only */
+    }
+  }
+  function buildEdit(fresh = false): void {
+    if (!recap || !stage.runs.length) {
+      stage.setEdit(null);
+      renderShots();
+      return;
+    }
+    let edit: Edit | null = null;
+    if (!fresh) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(EDITS + date) ?? 'null') as { sig: string; shots: Shot[] } | null;
+        if (saved?.sig === sig() && Array.isArray(saved.shots) && saved.shots.length) edit = { shots: saved.shots, length: lengthOf(saved.shots) };
+      } catch {
+        /* ignore a broken save */
+      }
+    }
+    edit ??= direct(world, stage.runs, stage.info, stage.endTick);
+    if (import.meta.env.DEV) { // what the analysis found, for tuning RECAP
+      const a = analyse(world, stage.runs), nm = (k: number) => stage.runs[k].name;
+      console.info('[recap] off-piste', a.off.map((l) => `${nm(l.who)} ${(l.from / 60).toFixed(1)}s ${((l.to - l.from) / 60).toFixed(1)}s long, s ${l.s0.toFixed(0)}→${l.s1.toFixed(0)} side ${l.side}, saved ${l.saved.toFixed(2)}, air ${l.air.toFixed(1)}, +${l.also}`).join(' | '));
+      console.info('[recap] own air', a.air.map((j) => `${nm(j.who)} ${j.air.toFixed(1)}s`).join(' | '));
+      console.info('[recap] shortcuts', a.shortcuts.map((s) => `#${s.i} ${s.takers.length} took, ${s.crashed.length} crashed, saves ${s.saved.toFixed(2)}${s.winnerSkipped ? ', winner skipped' : ''}`).join(' | '));
+      console.info('[recap] hotspots', a.hotspots.map((h) => `${h.kind} ×${h.hits.length}`).join(' | '));
+    }
+    stage.setEdit(edit);
+    if (fresh) saveEdit();
+    renderShots();
+  }
+  const clockOf = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+  /** Roughly how long a line takes to say. */
+  const sayTime = (line: string) => line.split(/\s+/).filter(Boolean).length / RECAP.wordsPerSecond;
+  function fits(): void {
+    const e = stage.edit;
+    if (!e) return;
+    const starts = startsOf(e);
+    document.querySelectorAll<HTMLElement>('#shots .shot').forEach((li, i) => {
+      const s = e.shots[i], note = li.querySelector('small')!;
+      if (!s.line.trim()) {
+        note.textContent = '';
+        return;
+      }
+      let free = e.length - starts[i];
+      for (let j = i + 1; j < e.shots.length; j++) if (e.shots[j].line.trim()) {
+        free = starts[j] - starts[i];
+        break;
+      }
+      const need = sayTime(s.line);
+      note.textContent = `About ${need.toFixed(1)} s to say, ${free.toFixed(1)} s before the next line`;
+      note.classList.toggle('over', need > free);
+    });
+  }
+  function renderShots(): void {
+    $('recap').hidden = !recap;
+    document.body.classList.toggle('recap', recap);
+    $('mode-classic').classList.toggle('on', !recap);
+    $('mode-recap').classList.toggle('on', recap);
+    const list = $('shots'), e = stage.edit;
+    list.innerHTML = '';
+    if (!e) return;
+    const starts = startsOf(e);
+    e.shots.forEach((s, i) => {
+      const li = document.createElement('li');
+      li.className = `shot ${s.kind}`;
+      const head = document.createElement('div');
+      head.className = 'head';
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'go';
+      go.textContent = clockOf(starts[i]);
+      go.title = 'Jump here';
+      go.addEventListener('click', () => {
+        setPlaying(false);
+        time = startsOf(stage.edit!)[i] + 0.01;
+      });
+      const what = document.createElement('span');
+      const used = stage.camFor(s), label = (c: Cam) => CAMS.find(([v]) => v === c)?.[1] ?? c;
+      what.textContent = `${s.what} · ${s.length.toFixed(1)} s` + (used.why ? ` · ${label(s.cam)} ${used.why}, using ${label(used.cam)}` : '');
+      what.title = what.textContent;
+      head.append(go, what);
+      if (s.kind !== 'ending') {
+        const cam = document.createElement('select');
+        for (const [v, label] of CAMS) cam.add(new Option(label, v, false, v === s.cam));
+        cam.addEventListener('change', () => {
+          s.cam = cam.value as Cam;
+          saveEdit();
+        });
+        head.append(cam);
+      }
+      li.append(head);
+      const input = (placeholder: string, value: string, set: (v: string) => void) => {
+        const el = document.createElement('input');
+        el.placeholder = placeholder;
+        el.value = value;
+        el.addEventListener('input', () => {
+          set(el.value);
+          saveEdit();
+        });
+        li.append(el);
+      };
+      if (s.kind === 'hook') input('Words on screen', s.caption, (v) => (s.caption = v));
+      if (s.stat) {
+        const st = s.stat;
+        input('Header label (e.g. Found the ditch)', st.label, (v) => (st.label = v));
+        input('Big number (e.g. 8/25)', st.big, (v) => (st.big = v));
+        input('Note under it (optional)', st.note ?? '', (v) => (st.note = v || undefined));
+      }
+      const line = document.createElement('textarea');
+      line.rows = 2;
+      line.placeholder = 'Voiceover (leave empty for none)';
+      line.value = s.line;
+      line.addEventListener('input', () => {
+        s.line = line.value;
+        saveEdit();
+        fits();
+      });
+      li.append(line, document.createElement('small'));
+      list.append(li);
+    });
+    fits();
+  }
+  let shown = -1;
+  function markShot(): void {
+    const e = stage.edit;
+    if (!e) return;
+    const starts = startsOf(e);
+    let i = starts.length - 1;
+    while (i > 0 && starts[i] > time) i--;
+    if (i === shown) return;
+    shown = i;
+    document.querySelectorAll('#shots .shot').forEach((li, k) => li.classList.toggle('now', k === i));
+    if (playing) document.querySelectorAll('#shots .shot')[i]?.scrollIntoView({ block: 'nearest' });
+  }
+  const setMode = (on: boolean) => {
+    recap = on;
+    try {
+      localStorage.setItem(MODE, on ? 'recap' : 'classic');
+    } catch {
+      /* this visit only */
+    }
+    setPlaying(false);
+    time = 0;
+    buildEdit();
+    seek.max = String(stage.length);
+    sayLength();
+  };
+  $('mode-classic').addEventListener('click', () => setMode(false));
+  $('mode-recap').addEventListener('click', () => setMode(true));
+  $('recap-rebuild').addEventListener('click', () => {
+    buildEdit(true);
+    seek.max = String(stage.length);
+    sayLength();
+  });
+  const download = (name: string, text: string, type: string) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const lines = () => {
+    const e = stage.edit!, starts = startsOf(e);
+    return e.shots.map((s, i) => ({ at: Math.round(starts[i] * 100) / 100, text: s.line.trim() })).filter((l) => l.text);
+  };
+  $('recap-script').addEventListener('click', () => {
+    if (!stage.edit) return;
+    const head = `Schussle recap · ${stage.info.mountain} · ${date} · ${stage.length.toFixed(1)} s`;
+    download(`schussle-${date}-script.txt`, [head, '', ...lines().map((l) => `${clockOf(l.at)}  ${l.text}`)].join('\n') + '\n', 'text/plain');
+  });
+  $('recap-voice').addEventListener('click', () => {
+    if (!stage.edit) return;
+    download(`schussle-${date}-voice.json`, JSON.stringify({ date, length: stage.length, lines: lines() }, null, 2), 'application/json');
+  });
   async function recast(): Promise<void> {
     const token = ++casting;
     ready = false;
@@ -137,30 +329,32 @@ async function main(): Promise<void> {
     }
     if (token !== casting) return; // another tick of a box since
     stage.profile = profiles.get(first ?? '') ?? null;
-    seek.max = String(stage.cut.length);
-    time = Math.min(time, stage.cut.length);
+    buildEdit();
+    seek.max = String(stage.length);
+    time = Math.min(time, stage.length);
     ready = true;
     for (const b of [play, rec, seek]) b.disabled = !runs.length;
-    say(runs.length ? `${runs.length} ${runs.length === 1 ? 'skier' : 'skiers'}, ${Math.round(stage.cut.length)} seconds` : 'Nobody is ticked.');
+    sayLength();
   }
   const frame = (now: number) => {
     const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
     last = now;
     if (ready && !making) {
       if (playing) time += dt;
-      if (playing && time >= stage.cut.length) {
-        time = stage.cut.length;
+      if (playing && time >= stage.length) {
+        time = stage.length;
         setPlaying(false);
       }
       stage.draw(time);
       seek.value = String(time);
-      $('clock').textContent = `${time.toFixed(1)} / ${stage.cut.length.toFixed(1)} s`;
+      $('clock').textContent = `${time.toFixed(1)} / ${stage.length.toFixed(1)} s`;
+      markShot();
     }
     requestAnimationFrame(frame);
   };
   const toggle = () => {
     if (making || !ready || !stage.runs.length) return;
-    if (!playing && time >= stage.cut.length) time = 0;
+    if (!playing && time >= stage.length) time = 0;
     setPlaying(!playing);
   };
   play.addEventListener('click', toggle);
@@ -186,12 +380,12 @@ async function main(): Promise<void> {
     rec.textContent = 'Cancel';
     say('Making the video …');
     try {
-      const blob = await renderVideo(stage.canvas, stage.cut.length, (t, step) => stage.draw(t, step), (k) => say(`Making the video … ${Math.round(k * 100)}%`), () => !making);
+      const blob = await renderVideo(stage.canvas, stage.length, (t, step) => stage.draw(t, step), (k) => say(`Making the video … ${Math.round(k * 100)}%`), () => !making);
       if (blob) {
         const a = $<HTMLAnchorElement>('file');
         if (a.href) URL.revokeObjectURL(a.href);
         a.href = URL.createObjectURL(blob);
-        a.download = `schussle-${date}.mp4`;
+        a.download = `schussle-${date}${stage.edit ? '-recap' : ''}.mp4`;
         a.textContent = `${a.download} (${(blob.size / 1e6).toFixed(0)} MB)`;
         a.hidden = false;
         a.click();

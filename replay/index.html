@@ -35,6 +35,25 @@
       #cast { overflow-y: auto; min-height: 60px; }
       #cast label { display: flex; align-items: center; gap: 10px; padding: 6px 2px; cursor: pointer; }
       #cast span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .seg { display: flex; gap: 0; }
+      .seg button { flex: 1; border-radius: 0; }
+      .seg button:first-child { border-radius: 10px 0 0 10px; }
+      .seg button:last-child { border-radius: 0 10px 10px 0; border-left: 0; }
+      .seg button.on { background: #14213d; border-color: #14213d; color: #fff; }
+      body.recap #panel { width: 460px; }
+      #recap { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+      #shots { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; max-height: 52vh; }
+      .shot { padding: 10px; border-radius: 12px; background: #fff; border: 1.5px solid #dbe5f1; display: flex; flex-direction: column; gap: 6px; }
+      .shot.now { border-color: #1e8fff; box-shadow: 0 0 0 2px rgba(30, 143, 255, 0.25); }
+      .shot.hook { background: #fff8e1; }
+      .shot.replay { background: #fff1f1; }
+      .shot .head { display: flex; gap: 8px; align-items: center; }
+      .shot .head .go { height: 30px; padding: 0 8px; font-variant-numeric: tabular-nums; font-size: 13px; }
+      .shot .head span { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .shot select { height: 30px; border: 1.5px solid #c3d2e4; border-radius: 8px; font: inherit; font-size: 13px; }
+      .shot input, .shot textarea { width: 100%; border: 1.5px solid #c3d2e4; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 14px; resize: vertical; }
+      .shot small { font-size: 12px; color: #55607a; }
+      .shot small.over { color: #b3261e; font-weight: 800; }
       [hidden] { display: none !important; }
       @media (max-aspect-ratio: 1/1) {
         body { height: auto; flex-direction: column; align-items: center; justify-content: flex-start; }
@@ -59,6 +78,11 @@
         <input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position" disabled />
       </div>
       <div id="clock"></div>
+      <div class="row seg"><button id="mode-classic" type="button">Classic</button><button id="mode-recap" type="button">Recap v2</button></div>
+      <div id="recap" hidden>
+        <div class="row"><button id="recap-rebuild" type="button" title="Throw away your changes and let the director pick again">Rebuild</button><button id="recap-script" type="button">Script (.txt)</button><button id="recap-voice" type="button">Voice file (.json)</button></div>
+        <ol id="shots"></ol>
+      </div>
       <button id="record" type="button" disabled>Make video</button>
       <a id="file" hidden></a>
       <div id="cast"></div>

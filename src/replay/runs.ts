@@ -33,6 +33,7 @@ export interface OverlayRun {
   topSpeed: number; // m/s
   longestAir: number; // seconds, the longest jump
   progress: Float32Array; // metres down the course, every PROGRESS_EVERY ticks
+  shortcuts: { i: number; tick: number }[]; // shortcuts taken (index in the track's list) and when (crossing its decide line)
 }
 export interface RawRun { name: string; time: number; inputs: number[]; loadout: unknown; title?: string | null }
 export const PROGRESS_EVERY = 5;
@@ -58,6 +59,7 @@ export function replayRun(world: World, raw: RawRun): OverlayRun | null {
   const progress: number[] = [];
   const hit = newHit();
   const s = createState(world);
+  const shortcuts: { i: number; tick: number }[] = [];
   let finishTick = -1, far = 0, topSpeed = 0, air = 0;
   for (let i = 0; i < max; i++) {
     frames.x[i] = s.x;
@@ -77,8 +79,9 @@ export function replayRun(world: World, raw: RawRun): OverlayRun | null {
       if (s.airborne) air = Math.max(air, s.airTicks);
     }
     if (finishTick < 0 ? i >= inputs.length : i >= finishTick + past) break;
-    const { crashes, falling, x, z } = s;
+    const { crashes, falling, x, z, shortcutsTaken } = s;
     step(s, inputs[i] ?? 0, world);
+    for (let k = 0; k < 16; k++) if (s.shortcutsTaken & ~shortcutsTaken & (1 << k)) shortcuts.push({ i: k, tick: i + 1 });
     if (s.crashes > crashes) mishaps.push({ tick: i + 1, x, z, heading: s.crashHeading, dx: s.crashX, dz: s.crashZ, fall: false });
     else if (falling === 0 && s.falling > 0) mishaps.push({ tick: i + 1, x, z, heading: s.heading, dx: 0, dz: 1, fall: true });
   }
@@ -95,7 +98,7 @@ export function replayRun(world: World, raw: RawRun): OverlayRun | null {
   };
   return {
     name: raw.name, title: raw.title ?? null, time: raw.time, loadout, paint, colour, finishTick, frames, mishaps,
-    topSpeed, longestAir: air / SIM.tickRate, progress: Float32Array.from(progress),
+    topSpeed, longestAir: air / SIM.tickRate, progress: Float32Array.from(progress), shortcuts,
   };
 }
 

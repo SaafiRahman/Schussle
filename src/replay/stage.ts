@@ -2,7 +2,7 @@
 // marks (Three.js), then the words on top (a 2D canvas, which is also what gets recorded).
 // Render-only: any Math is fine here.
 import * as THREE from 'three';
-import { COSMETICS, CRASH, CRASH_LOOK, FINISH_STOP, OVERLAY, OVERVIEW, SIM } from '../config.ts';
+import { CAMERA, COSMETICS, CRASH, CRASH_LOOK, FINISH_STOP, OVERLAY, OVERVIEW, RECAP, SIM } from '../config.ts';
 import type { Profile } from '../net/online.ts';
 import { LOOK, outlineGeometry, outlineMaterial, skyTexture } from '../render/look.ts';
 import { scenery } from '../render/mountains.ts';
@@ -16,7 +16,23 @@ import { TITLES } from '../titles.ts';
 import { videoStep } from '../render/clock.ts';
 import { mountainName, shortDate } from '../track/names.ts';
 import { weatherOf } from '../track/weather.ts';
+import { startsOf, type Cam, type Edit, type Shot } from './director.ts';
 import { FLAG, PROGRESS_EVERY, forCrowd, type Mishap, type OverlayRun } from './runs.ts';
+
+/** A shot's planned camera: per sample, where it stands, what it looks at, and its field of view. */
+interface Plan { key: string; cam: Cam; why: string; from: Float64Array; look: Float64Array; fov: Float64Array; size: number }
+const PLAN_HZ = 30; // camera samples per second of video
+/** Gaussian smoothing, in place, of a series of `stride`-long vectors (sigma in samples). */
+function smooth(v: Float64Array, stride: number, sigma: number): void {
+  if (sigma < 0.5) return;
+  const n = v.length / stride, r = Math.ceil(sigma * 3), src = v.slice(), w: number[] = [];
+  for (let j = -r; j <= r; j++) w.push(Math.exp(-(j * j) / (2 * sigma * sigma)));
+  for (let i = 0; i < n; i++) for (let c = 0; c < stride; c++) {
+    let sum = 0, tw = 0;
+    for (let j = Math.max(0, i - r); j <= Math.min(n - 1, i + r); j++) [sum, tw] = [sum + src[j * stride + c] * w[j - i + r], tw + w[j - i + r]];
+    v[i * stride + c] = sum / tw;
+  }
+}
 
 const W = OVERLAY.width, H = OVERLAY.height, RATE = SIM.tickRate;
 const DISPLAY = "'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif";
@@ -60,6 +76,9 @@ export class Stage {
   /** Moments of the video, in seconds: the winner crosses the line, the camera goes to them, the results come up, the end. */
   cut = { winnerAt: 0, endAt: 0, resultsAt: 0, length: 0 };
   profile: Profile | null = null; // the winner's, if it could be fetched
+  /** Recap v2: the shots to film (null = the classic one-camera video). */
+  edit: Edit | null = null;
+  private editStarts: number[] = [];
   private readonly g: CanvasRenderingContext2D;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -118,6 +137,24 @@ export class Stage {
     this.scene.add(this.sun, this.sun.target);
     this.snowfall = weather.snowfall === 'none' ? null : new Snowfall(this.scene, weather.snowfall, weather.night, false);
     this.worldView = buildWorld(this.scene, world, { overlay: true });
+  }
+
+  /** Use an edit (Recap v2), or null for the classic video. Call again after changing its shots. */
+  setEdit(e: Edit | null): void {
+    this.edit = e;
+    this.editStarts = e ? startsOf(e) : [];
+  }
+  /** The video's length in seconds. */
+  get length(): number {
+    return this.edit ? this.edit.length : this.cut.length;
+  }
+  /** Where the live race hands over to the winner's close-up, in race ticks. */
+  get endTick(): number {
+    return Math.round((this.cut.endAt - OVERLAY.intro) * RATE);
+  }
+  /** Mountain name and day number, for the director's script. */
+  get info(): { mountain: string; dayNo: string } {
+    return { mountain: this.mountain, dayNo: this.dayNo };
   }
 
   /** Set the cast (fastest first) and build their trails. */
@@ -405,8 +442,37 @@ export class Stage {
     const now = performance.now();
     const dt = step ?? Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
+    if (this.edit && this.runs.length) return this.drawEdit(time, dt);
+    this.tagCheck = false;
     const tick = Math.max(0, (time - OVERLAY.intro) * RATE);
     if (this.runs.length) this.aim(time);
+    this.film(tick, dt, this.scale + (1 - this.scale) * this.close);
+    if (this.runs.length) this.words(time, tick, dt);
+    if (this.runs.length) this.brand(time);
+  }
+
+  /** schussle.com on every frame (marketing: the name should always be on screen). Just above the
+   * captions; above the winner's card while that's up. t: time on the classic video's timeline. */
+  private brand(t: number): void {
+    const g = this.g, size = OVERLAY.brandSize;
+    g.save();
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    if (OVERLAY.brandStyle === 'header') { // white lettering like the rest of the header, above it
+      this.note('schussle.com', W / 2, OVERLAY.brandTop, size);
+    } else { // a white card like the captions', low down
+      const y = t >= this.cut.endAt && t < this.cut.resultsAt ? OVERLAY.brandHigh : OVERLAY.brandY;
+      g.font = `800 ${size}px ${BODY}`;
+      const w = g.measureText('schussle.com').width + size * 1.4, h = size * 1.75;
+      this.card(W / 2 - w / 2, y - h / 2, w, h, h / 2, 18);
+      g.fillStyle = INK;
+      g.fillText('schussle.com', W / 2, y + size * 0.36);
+    }
+    g.restore();
+  }
+
+  /** The mountain and everyone on it at a tick, through the camera as it's set; `size`: the skiers' scale. */
+  private film(tick: number, dt: number, size: number): void {
     for (const t of this.trails) {
       t.ribbon.showTo(tick + 1);
       t.ribbon.fade(t.opacity + (t.close - t.opacity) * this.close);
@@ -414,7 +480,7 @@ export class Stage {
     // Close up the winner is life-size, and alone: the others stop in the same spot.
     const alone = this.close > 0.4;
     for (const { view, run } of this.skiers) {
-      view.root.scale.setScalar(this.scale + (1 - this.scale) * this.close);
+      view.root.scale.setScalar(size);
       const p = this.place(run, tick);
       view.update(p.x, p.y, p.z, this.world.height(p.x, p.z), p.heading, p.steer, p.speed,
         !!(p.flags & FLAG.TUCK), !!(p.flags & FLAG.CARVE), !!(p.flags & FLAG.AIR), this.crashAt(run, tick, p.flags), false);
@@ -423,13 +489,493 @@ export class Stage {
     for (const m of this.marks) {
       const t = (tick - m.tick) / RATE;
       m.group.visible = t > 0.3;
-      m.group.scale.setScalar(Math.max(0.01, pop((t - 0.3) / 0.35)));
+      m.group.scale.setScalar(Math.max(0.01, pop((t - 0.3) / 0.35)) * (size / (this.scale + (1 - this.scale) * this.close))); // close up: life-size
     }
-    this.worldView.updateGates(this.noGates, -1, false, time * 1000);
+    this.worldView.updateGates(this.noGates, -1, false, (tick / RATE) * 1000);
     this.snowfall?.update(this.camera, dt);
     this.renderer.render(this.scene, this.camera);
     this.g.drawImage(this.renderer.domElement, 0, 0);
-    if (this.runs.length) this.words(time, tick, dt);
+  }
+
+  // --- Recap v2: one shot of the edit at a time.
+  private drawEdit(time: number, dt: number): void {
+    const shots = this.edit!.shots, starts = this.editStarts;
+    let i = starts.length - 1;
+    while (i > 0 && starts[i] > time) i--;
+    const s = shots[i], local = Math.max(0, time - starts[i]);
+    if (s.kind === 'ending') { // the classic video's winner close-up and results, from where the race ends
+      const t = this.cut.endAt + OVERLAY.swoop + local, tick = (t - OVERLAY.intro) * RATE; // already close in: the slide to a stop just showed them
+      this.tagCheck = false;
+      this.aim(t);
+      this.film(tick, dt, this.scale + (1 - this.scale) * this.close);
+      this.words(t, tick, dt);
+      this.brand(t);
+      return;
+    }
+    const tick = Math.max(0, s.from + local * s.rate * RATE);
+    this.close = 0;
+    const size = this.shoot(s, tick, local);
+    this.tagCheck = size !== this.scale;
+    this.film(tick, dt, size);
+    this.shotWords(s, i, local, tick, dt);
+    this.brand(0);
+  }
+
+  /** Where a run is (x, y, z) at a tick, and which way it's moving over the `over` ticks before. */
+  private track(r: OverlayRun, tick: number, over: number): { x: number; y: number; z: number; dx: number; dz: number; heading: number } {
+    const p = this.place(r, tick), x = p.x, y = p.y, z = p.z, heading = p.heading;
+    const q = this.place(r, Math.max(0, tick - over));
+    let dx = x - q.x, dz = z - q.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.5) [dx, dz] = [Math.sin(heading), Math.cos(heading)]; // standing or tumbling: the way they face
+    else [dx, dz] = [dx / d, dz / d];
+    return { x, y, z, dx, dz, heading };
+  }
+
+  /** Point the camera for a shot, from its planned (smoothed) path; returns the skiers' scale. */
+  private shoot(s: Shot, tick: number, local: number): number {
+    const p = s.cam === 'overview' ? null : this.plan(s);
+    if (!p || p.cam === 'overview') {
+      this.aim(OVERLAY.intro + tick / RATE);
+      return this.scale;
+    }
+    const n = p.fov.length, f = Math.min(n - 1, Math.max(0, local * PLAN_HZ)), a = Math.floor(f), b = Math.min(n - 1, a + 1), k = f - a;
+    const at = (v: Float64Array, i: number) => v[a * 3 + i] + (v[b * 3 + i] - v[a * 3 + i]) * k;
+    this.from.set(at(p.from, 0), at(p.from, 1), at(p.from, 2));
+    this.look.set(at(p.look, 0), at(p.look, 1), at(p.look, 2));
+    this.put(p.fov[a] + (p.fov[b] - p.fov[a]) * k);
+    return p.size;
+  }
+
+  private plans = new WeakMap<Shot, Plan>();
+  /** A shot's camera, worked out over the whole shot before it plays and smoothed (no jolts), then
+   * checked: if it still turns or zooms too fast, loses its skiers or shows them tiny, another camera
+   * takes the shot (see judge). */
+  private plan(s: Shot): Plan {
+    const key = JSON.stringify([s.cam, s.who, s.from, s.length, s.rate, s.spot, s.span, s.also]), old = this.plans.get(s);
+    if (old && old.key === key) return old;
+    const tries: Cam[] = [s.cam, ...((s.who >= 0 ? ['side', 'chase'] : ['wide', 'front']) as Cam[])].filter((c, i, l) => l.indexOf(c) === i);
+    let out: Plan | null = null, why = '';
+    for (const cam of tries) {
+      const p = this.path(s, cam), bad = this.judge(s, p);
+      if (!bad) {
+        out = p;
+        break;
+      }
+      why ||= bad;
+    }
+    out ??= { key, cam: 'overview', why, from: new Float64Array(0), look: new Float64Array(0), fov: new Float64Array(0), size: this.scale };
+    out.key = key;
+    out.why = out.cam === s.cam ? '' : why;
+    if (out.why && import.meta.env.DEV) console.info(`[recap] ${s.what}: ${s.cam} camera ${why}, using ${out.cam}`);
+    this.plans.set(s, out);
+    return out;
+  }
+  /** Which camera actually films a shot, and why it isn't the one asked for ('' if it is). */
+  camFor(s: Shot): { cam: Cam; why: string } {
+    if (s.kind === 'ending' || s.cam === 'overview') return { cam: s.cam, why: '' };
+    const p = this.plan(s);
+    return { cam: p.cam, why: p.why };
+  }
+
+  /** A camera's path through a shot: sampled PLAN_HZ times a second, then smoothed. */
+  private path(s: Shot, cam: Cam): Plan {
+    const t: Shot = { ...s, cam }, n = Math.max(2, Math.ceil(s.length * PLAN_HZ) + 1);
+    const from = new Float64Array(n * 3), dir = new Float64Array(n * 3), fov = new Float64Array(n);
+    let size = 1;
+    for (let i = 0; i < n; i++) {
+      const local = i / PLAN_HZ;
+      size = this.raw(t, Math.max(0, s.from + local * s.rate * RATE), local);
+      const d = this.look.clone().sub(this.from).normalize();
+      [from[i * 3], from[i * 3 + 1], from[i * 3 + 2]] = [this.from.x, this.from.y, this.from.z];
+      [dir[i * 3], dir[i * 3 + 1], dir[i * 3 + 2]] = [d.x, d.y, d.z];
+      fov[i] = this.rawFov;
+    }
+    const moving = cam === 'chase' || cam === 'drone';
+    smooth(from, 3, (moving ? RECAP.smoothMove : 0) * PLAN_HZ);
+    smooth(dir, 3, RECAP.smoothTurn * PLAN_HZ);
+    smooth(fov, 1, RECAP.smoothZoom * PLAN_HZ);
+    const look = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      if (moving) from[i * 3 + 1] = Math.max(from[i * 3 + 1], this.world.height(from[i * 3], from[i * 3 + 2]) + 1.2);
+      const l = Math.hypot(dir[i * 3], dir[i * 3 + 1], dir[i * 3 + 2]) || 1;
+      for (let j = 0; j < 3; j++) look[i * 3 + j] = from[i * 3 + j] + (dir[i * 3 + j] / l) * 30;
+    }
+    return { key: '', cam, why: '', from, look, fov, size };
+  }
+
+  /** What's wrong with a planned camera ('' if nothing): turning or zooming too fast, the skiers out
+   * of frame or behind the snow too much of the time, or too small to make out. */
+  private judge(s: Shot, p: Plan): string {
+    const n = p.fov.length, v = (a: Float64Array, i: number) => new THREE.Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]);
+    let turn = 0, zoom = 0;
+    for (let i = 1; i < n; i++) {
+      const a = v(p.look, i - 1).sub(v(p.from, i - 1)).normalize(), b = v(p.look, i).sub(v(p.from, i)).normalize();
+      turn = Math.max(turn, Math.acos(Math.min(1, a.dot(b))) * (180 / Math.PI) * PLAN_HZ);
+      zoom = Math.max(zoom, Math.abs(p.fov[i] - p.fov[i - 1]) * PLAN_HZ);
+    }
+    if (turn > RECAP.maxTurn || zoom > RECAP.maxZoom) return 'too shaky';
+    const [x, z] = s.spot ?? [this.runs[0].frames.x[0], this.runs[0].frames.z[0]];
+    let seen = 0, looks = 0, px = 0;
+    for (let i = 0; i < n; i += 3) {
+      const cam = v(p.from, i), dir = v(p.look, i).sub(cam).normalize(), tick = Math.max(0, s.from + (i / PLAN_HZ) * s.rate * RATE);
+      const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(right, dir);
+      const half = Math.tan((p.fov[i] * Math.PI) / 360) * 0.92;
+      const subs = this.subjects(s, tick, x, z).slice(0, s.who >= 0 ? 1 : undefined); // a skier's shot: them; the field's: anyone
+      looks++;
+      for (const q of subs) {
+        const w = new THREE.Vector3(q.x, q.y, q.z).sub(cam), d = w.dot(dir);
+        if (d < 2 || Math.abs(w.dot(up) / d) > half || Math.abs(w.dot(right) / d) > half * (W / H) || !this.clearLine(cam, q)) continue;
+        seen++;
+        px = Math.max(px, (1.8 * p.size * H) / (2 * half * d));
+        break;
+      }
+    }
+    if (seen < looks * RECAP.minSeen) return 'loses them';
+    if (px < RECAP.minPx) return 'shows them too small';
+    return '';
+  }
+  /** Whether the snow is out of the way between a camera and a point. */
+  private clearLine(c: THREE.Vector3, p: { x: number; y: number; z: number }): boolean {
+    for (let i = 1; i < 12; i++) {
+      const k = i / 12, qx = c.x + (p.x - c.x) * k, qz = c.z + (p.z - c.z) * k;
+      if (c.y + (p.y - c.y) * k < this.world.height(qx, qz) + 0.3) return false;
+    }
+    return true;
+  }
+  private rawFov = 60;
+  private tagCheck = false; // name tags only for skiers in sight (the recap's own cameras)
+
+  /** Where a camera would point for a shot at a tick, before smoothing (sets from, look, rawFov). */
+  private raw(s: Shot, tick: number, local: number): number {
+    const r = this.runs[Math.max(0, Math.min(s.who, this.runs.length - 1))], ground = (x: number, z: number) => this.world.height(x, z);
+    const from = this.from, look = this.look;
+    let fov: number, size = 1;
+    /** What a fixed camera turns toward: the skier it's about, or the middle of the field near its spot. */
+    const subject = (x: number, z: number) => {
+      if (s.who >= 0) return this.place(r, tick);
+      let n = 0, sx = 0, sy = 0, sz = 0;
+      for (const run of this.runs) {
+        const p = this.place(run, tick);
+        if (Math.hypot(p.x - x, p.z - z) > 70) continue;
+        [n, sx, sy, sz] = [n + 1, sx + p.x, sy + p.y, sz + p.z];
+      }
+      return n ? { x: sx / n, y: sy / n, z: sz / n } : { x, y: ground(x, z), z };
+    };
+    if (s.cam === 'chase') {
+      // The game's chase camera: farther back, higher and wider the faster they go.
+      const p = this.track(r, tick, RECAP.chaseTurn * RATE), q = this.place(r, Math.max(0, tick - 6));
+      const speed = (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * RATE) / 6, k = Math.min(1, speed / CAMERA.speedForMax);
+      const back = CAMERA.distMin + (CAMERA.distMax - CAMERA.distMin) * k, up = CAMERA.heightMin + (CAMERA.heightMax - CAMERA.heightMin) * k;
+      from.set(p.x - p.dx * back, 0, p.z - p.dz * back);
+      from.y = Math.max(p.y + up, ground(from.x, from.z) + 1.2);
+      look.set(p.x + p.dx * CAMERA.lookAhead, p.y + CAMERA.lookHeight, p.z + p.dz * CAMERA.lookAhead);
+      fov = Math.min(CAMERA.fovCap, (CAMERA.fovMin + (CAMERA.fovMax - CAMERA.fovMin) * k) * CAMERA.portraitFovMul);
+    } else if (s.cam === 'side') {
+      // A cameraman standing still well off to the side, panning to keep the skier in frame. Placed
+      // beside the whole moment (a jump: take-off to landing), or beside the spot.
+      let a: { x: number; y: number; z: number; heading: number }, b: typeof a;
+      if (s.span) [a, b] = [this.place(r, s.span[0]), this.place(r, s.span[1])];
+      else {
+        const [x, z, dx, dz] = s.spot ?? [r.frames.x[0], r.frames.z[0], 0, 1];
+        a = { x: x - dx * 8, y: ground(x - dx * 8, z - dz * 8), z: z - dz * 8, heading: Math.atan2(dx, dz) };
+        b = { x: x + dx * 8, y: ground(x + dx * 8, z + dz * 8), z: z + dz * 8, heading: a.heading };
+      }
+      const p = s.who >= 0 ? this.place(r, tick) : subject((a.x + b.x) / 2, (a.z + b.z) / 2);
+      let dx = b.x - a.x, dz = b.z - a.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 1) [dx, dz] = [Math.sin(a.heading), Math.cos(a.heading)];
+      else [dx, dz] = [dx / d, dz / d];
+      const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, my = (a.y + b.y) / 2 + 1, away = RECAP.sideAway + d * RECAP.sideAwayPerM;
+      // Either side, nearer or farther: wherever he can actually see them (see pick).
+      const cands: [number, number, number][] = [];
+      for (const side of [-1, 1]) for (const k of [1, 0.6]) {
+        const cx = mx - dz * away * k * side, cz = mz + dx * away * k * side;
+        cands.push([cx, cz, Math.max(ground(cx, cz) + 2, my + RECAP.sideLevel)]);
+      }
+      from.copy(this.pick(s, cands, mx, mz));
+      look.set(p.x, p.y + 1, p.z);
+      fov = this.frame(s, tick, mx, mz, RECAP.sideFov, look);
+    } else if (s.cam === 'wide' || s.cam === 'low' || s.cam === 'front') {
+      // Fixed cameras at a spot on the course. wide: high up beside it, the field pouring through;
+      // low: down by the snow past it, looking back up as skiers come at the camera; front: higher
+      // and farther down, face-on to everyone coming (the opening).
+      const [x, z, dx, dz] = s.spot ?? [r.frames.x[0], r.frames.z[0], 0, 1], y = ground(x, z);
+      // Several places it could stand (both sides, nearer and farther); it takes the one that sees most.
+      const cands: [number, number, number][] = [];
+      if (s.cam === 'wide') {
+        for (const side of [-1, 1]) for (const k of [1, 0.7]) {
+          const cx = x - dz * RECAP.wideAway * k * side - dx * RECAP.wideBack, cz = z + dx * RECAP.wideAway * k * side - dz * RECAP.wideBack;
+          cands.push([cx, cz, Math.max(ground(cx, cz) + 4, y + RECAP.wideUp)]);
+        }
+        fov = RECAP.wideFov;
+        size = RECAP.wideScale;
+      } else if (s.cam === 'front') {
+        for (const side of [0, -1, 1, -2, 2]) {
+          const cx = x + dx * RECAP.frontAhead - dz * 12 * side, cz = z + dz * RECAP.frontAhead + dx * 12 * side;
+          cands.push([cx, cz, Math.max(ground(cx, cz), y) + RECAP.frontUp]);
+        }
+        fov = RECAP.frontFov;
+        size = RECAP.wideScale;
+      } else {
+        for (const side of [1, -1]) for (const k of [1, 1.7]) {
+          const cx = x + dx * RECAP.lowAhead * k - dz * RECAP.lowAway * side, cz = z + dz * RECAP.lowAhead * k + dx * RECAP.lowAway * side;
+          cands.push([cx, cz, ground(cx, cz) + RECAP.lowUp]);
+        }
+        fov = RECAP.lowFov;
+      }
+      from.copy(this.pick(s, cands, x, z));
+      fov = this.frame(s, tick, x, z, fov, look);
+    } else { // drone: high over the course, flying down the winner's line
+      const w = this.runs[0], k = Math.min(1, local / Math.max(0.1, s.length));
+      const p = this.track(w, Math.max(0, s.from + k * RECAP.droneReach * w.finishTick), RATE);
+      from.set(p.x - p.dx * RECAP.droneBack, 0, p.z - p.dz * RECAP.droneBack);
+      from.y = Math.max(p.y + RECAP.droneUp, ground(from.x, from.z) + 8);
+      look.set(p.x + p.dx * 20, p.y, p.z + p.dz * 20);
+      fov = RECAP.droneFov;
+    }
+    this.rawFov = fov;
+    return size;
+  }
+
+  /** Put the camera at this.from, looking at this.look. */
+  private put(fov: number): void {
+    const { from, look } = this;
+    if (fov !== this.camera.fov) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.position.copy(from);
+    this.camera.lookAt(look);
+    this.camera.updateMatrixWorld();
+    this.sun.position.set(look.x + LOOK.sunDir[0] * 200, look.y + LOOK.sunDir[1] * 200, look.z + LOOK.sunDir[2] * 200);
+    this.sun.target.position.copy(look);
+  }
+
+  /** The vertical field of view (degrees) a camera at `cam` looking along `dir` needs to hold all the points on a 9:16 screen. */
+  private fitView(pts: THREE.Vector3[], cam: THREE.Vector3, dir: THREE.Vector3): number {
+    const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(right, dir);
+    let ax = 0, ay = 0;
+    for (const p of pts) {
+      const v = p.clone().sub(cam), d = v.dot(dir);
+      if (d < 1) continue;
+      ax = Math.max(ax, Math.atan(Math.abs(v.dot(right)) / d));
+      ay = Math.max(ay, Math.atan(Math.abs(v.dot(up)) / d));
+    }
+    return Math.max(2 * ay, 2 * Math.atan(Math.tan(ax) / (W / H))) * (180 / Math.PI);
+  }
+
+  /** Who a fixed camera's shot is about at a tick: its skier, or everyone near its spot. */
+  private subjects(s: Shot, tick: number, x: number, z: number): { x: number; y: number; z: number }[] {
+    if (s.who >= 0) return [s.who, ...(s.also ?? [])].filter((k) => k < this.runs.length).map((k) => {
+      const p = this.place(this.runs[k], tick);
+      return { x: p.x, y: p.y + 1, z: p.z };
+    });
+    const out: { x: number; y: number; z: number }[] = [];
+    for (const r of this.runs) {
+      const p = this.place(r, tick);
+      if (Math.hypot(p.x - x, p.z - z) <= RECAP.near) out.push({ x: p.x, y: p.y + 1, z: p.z });
+    }
+    return out;
+  }
+
+  private picked = new WeakMap<Shot, { key: string; at: THREE.Vector3 }>();
+  /** Where a fixed camera stands: of the candidate spots (x, z, lowest height), the one that can see
+   * the shot's skiers for the most of it, raised (up to pickRise) where the snow is in the way.
+   * Worked out once per shot. */
+  private pick(s: Shot, cands: [number, number, number][], x: number, z: number): THREE.Vector3 {
+    const key = `${s.cam}|${s.who}|${s.from}|${s.length}|${x.toFixed(1)},${z.toFixed(1)}`, old = this.picked.get(s);
+    if (old && old.key === key) return old.at;
+    const ground = (a: number, b: number) => this.world.height(a, b), pts: { x: number; y: number; z: number }[] = [];
+    const end = s.from + s.length * s.rate * RATE;
+    for (let t = s.from; t <= end; t += 10) pts.push(...this.subjects(s, t, x, z));
+    if (!pts.length) pts.push({ x, y: ground(x, z) + 1, z });
+    const avgY = pts.reduce((t, p) => t + p.y, 0) / pts.length;
+    const sees = (c: THREE.Vector3, p: { x: number; y: number; z: number }) => {
+      for (let i = 1; i < 16; i++) {
+        const k = i / 16, qx = c.x + (p.x - c.x) * k, qz = c.z + (p.z - c.z) * k;
+        if (c.y + (p.y - c.y) * k < ground(qx, qz) + RECAP.pickClear * Math.min(1, (1 - k) * 4)) return false; // a margin over the snow, not grazing a crest
+      }
+      return true;
+    };
+    let best = new THREE.Vector3(cands[0][0], cands[0][2], cands[0][1]), score = -Infinity;
+    for (const [cx, cz, cy] of cands) for (const rise of [0, RECAP.pickRise / 2, RECAP.pickRise]) {
+      const c = new THREE.Vector3(cx, cy + rise, cz), seen = pts.filter((p) => sees(c, p)).length / pts.length;
+      const below = Math.max(0, avgY - c.y); // looking up at them from under a crest reads badly
+      const close = Math.max(0, RECAP.pickNear - Math.min(...pts.map((p) => Math.hypot(p.x - c.x, p.z - c.z)))); // skiers passing right under it: looking straight down
+      const sc = seen * 100 - rise * 0.6 - below * 2 - close * 4;
+      if (sc > score) [best, score] = [c, sc];
+    }
+    this.picked.set(s, { key, at: best });
+    return best;
+  }
+
+  private framing = new WeakMap<Shot, { key: string; dir: THREE.Vector3; fov: number }>();
+  /** Frame a fixed camera (already placed at this.from) on a tall screen: zoomed out enough that
+   * everyone the shot is about stays in view for all of it, turning (partly) to follow them.
+   * Sets `look` and returns the field of view (vertical, degrees). */
+  private frame(s: Shot, tick: number, x: number, z: number, minFov: number, look: THREE.Vector3): number {
+    const cam = this.from;
+    if (s.who >= 0) { // about one skier (or a few): turn to keep them centred, zoomed just enough to hold them all
+      const pts: THREE.Vector3[] = [];
+      for (let t = tick - 12; t <= tick + 12; t += 6) for (const p of this.subjects(s, Math.max(0, t), x, z)) pts.push(new THREE.Vector3(p.x, p.y, p.z));
+      const dir = new THREE.Vector3();
+      for (const p of pts) dir.add(p.clone().sub(cam).normalize());
+      dir.normalize();
+      look.copy(cam).addScaledVector(dir, 30);
+      return Math.min(RECAP.fovMax, Math.max(minFov * RECAP.trackZoom, this.fitView(pts, cam, dir) * RECAP.frameMargin + 4));
+    }
+    const key = `${s.cam}|${s.who}|${s.from}|${s.length}|${cam.x.toFixed(1)},${cam.z.toFixed(1)}`;
+    let f = this.framing.get(s);
+    if (!f || f.key !== key) {
+      // Every point the shot will need to show, from its first tick to its last.
+      const pts: THREE.Vector3[] = [], end = s.from + s.length * s.rate * RATE;
+      for (let t = s.from; t <= end; t += 6) for (const p of this.subjects(s, t, x, z)) pts.push(new THREE.Vector3(p.x, p.y, p.z));
+      if (!pts.length) pts.push(new THREE.Vector3(x, this.world.height(x, z) + 1, z));
+      const dir = new THREE.Vector3();
+      for (const p of pts) dir.add(p.clone().sub(cam).normalize());
+      dir.normalize();
+      f = { key, dir, fov: Math.min(RECAP.fovMax, Math.max(minFov, this.fitView(pts, cam, dir) * RECAP.frameMargin + 6)) };
+      this.framing.set(s, f);
+    }
+    // Turn partly toward where they are now; the zoom above leaves room for it.
+    // Weighted by how near the spot they are, so nobody pops in or out of the sum.
+    const d = f.dir.clone(), c = new THREE.Vector3();
+    let wt = 0;
+    for (const r of this.runs) {
+      const p = this.place(r, tick), w = Math.max(0, 1 - Math.hypot(p.x - x, p.z - z) / RECAP.near) ** 2;
+      if (w > 0) [wt, c.x, c.y, c.z] = [wt + w, c.x + p.x * w, c.y + (p.y + 1) * w, c.z + p.z * w];
+    }
+    if (wt > 0.05) d.lerp(c.divideScalar(wt).sub(cam).normalize(), RECAP.follow * Math.min(1, wt)).normalize();
+    look.copy(cam).addScaledVector(d, 30);
+    return f.fov;
+  }
+
+
+
+  /** The words over a shot of the edit: the hook, the clock, REPLAY, captions and the script. */
+  private shotWords(s: Shot, i: number, local: number, tick: number, dt: number): void {
+    const g = this.g;
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    const first = this.edit!.shots.findIndex((x) => x.kind === 'live') === i;
+    const title = first ? 1 - ease((local - RECAP.titleTime + 0.4) / 0.4) : 0; // the mountain's name over the start
+    this.fade(640, 0.5);
+    if (s.kind === 'hook') {
+      this.eyebrow(`${this.mountain} · ${this.dayNo}`, W / 2, 205, 32);
+      this.headline(s.caption, 360, pop(local / 0.35));
+    } else {
+      g.globalAlpha = title;
+      if (title > 0) {
+        this.eyebrow(`${shortDate(this.world.track.date)} · ${this.runs.length} ${this.runs.length === 1 ? 'skier' : 'skiers'}`, W / 2, 230, 38);
+        this.title(this.mountain, W / 2, 400, this.fit(this.mountain, 220, W - 140));
+        if (this.dayNo.startsWith('Day')) {
+          g.font = `900 italic 120px ${DISPLAY}`;
+          this.soft(this.dayNo.toUpperCase(), W / 2, 540, 120, OVERLAY.medals[0]);
+        }
+      }
+      g.globalAlpha = 1 - title;
+      if (s.stat) { // the number this spot is about, where the clock goes: a label over it, a note under it
+        const k = pop((local - 0.15) / 0.4);
+        g.globalAlpha = (1 - title) * Math.min(1, k * 1.5);
+        this.eyebrow(s.stat.label, W / 2, 215, 40);
+        g.save();
+        g.translate(W / 2, 375);
+        g.scale(0.8 + 0.2 * k, 0.8 + 0.2 * k);
+        this.title(s.stat.big, 0, 0, this.fit(s.stat.big, 190, W - 160));
+        g.restore();
+        if (s.stat.note) this.note(s.stat.note, W / 2, 460, 44);
+      } else {
+        // Following one skier: their own clock (gold once the winner is home). The whole field: no clock.
+        this.eyebrow(`${this.mountain} · ${this.dayNo}`, W / 2, 205, 32);
+        const r = s.who >= 0 ? this.runs[s.who] : null;
+        if (r) {
+          const home = tick >= r.finishTick;
+          this.clock(home ? r.time : tick / RATE, W / 2, 365, 190, home && s.who === 0 ? OVERLAY.medals[0] : '#fff');
+        }
+      }
+      g.globalAlpha = 1;
+      if (s.kind === 'replay') this.pill('REPLAY', W / 2, s.stat ? 530 : 455);
+      this.labels(tick, 1, dt);
+      if (s.who >= 3) this.followTag(s.who, tick);
+    }
+    if (RECAP.captions && s.line) this.subtitles(s.line, local);
+    g.globalAlpha = 1;
+  }
+
+  /** Big words for the hook, on one or two lines. */
+  private headline(text: string, y: number, k: number): void {
+    const g = this.g, words = text.split(' ');
+    let lines = [text];
+    g.font = `900 italic 130px ${DISPLAY}`;
+    if (g.measureText(text).width > W - 140 && words.length > 1) {
+      let best = 1, diff = Infinity;
+      for (let j = 1; j < words.length; j++) {
+        const d = Math.abs(g.measureText(words.slice(0, j).join(' ')).width - g.measureText(words.slice(j).join(' ')).width);
+        if (d < diff) [best, diff] = [j, d];
+      }
+      lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')];
+    }
+    const size = Math.min(130, ...lines.map((l) => this.fit(l, 130, W - 140)));
+    g.save();
+    g.globalAlpha = Math.min(1, k * 1.5);
+    g.translate(W / 2, y);
+    g.scale(0.85 + 0.15 * k, 0.85 + 0.15 * k);
+    lines.forEach((l, j) => this.title(l, 0, j * size * 0.95, size));
+    g.restore();
+  }
+
+  /** A red pill (REPLAY). */
+  private pill(text: string, x: number, y: number): void {
+    const g = this.g;
+    g.font = `800 30px ${BODY}`;
+    g.letterSpacing = '4px';
+    const w = g.measureText(text).width + 60, h = 54;
+    this.card(x - w / 2, y - h / 2, w, h, h / 2, 16, '#e5484d');
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(x - w / 2 + 26, y, 7, 0, Math.PI * 2);
+    g.fill();
+    g.fillText(text, x + 12, y + 11);
+    g.letterSpacing = '0px';
+  }
+
+  /** The followed skier's name over them (close-up shots). */
+  private followTag(k: number, tick: number): void {
+    const r = this.runs[k];
+    if (!r) return;
+    const p = this.place(r, tick);
+    this.v.set(p.x, p.y + 2.2, p.z).project(this.camera);
+    if (this.v.z > 1 || Math.abs(this.v.x) > 1.1 || Math.abs(this.v.y) > 1.1) return;
+    const g = this.g, size = 40, h = size * 1.75, x = ((this.v.x + 1) / 2) * W, y = ((1 - this.v.y) / 2) * H;
+    g.font = `700 ${size}px ${BODY}`;
+    const ranked = k < 3, w = (ranked ? h : size * 0.75) + g.measureText(r.name).width + size * 0.75;
+    const cx = Math.min(W - 40 - w / 2, Math.max(40 + w / 2, x)), cy = Math.max(640 + h / 2, y - h / 2 - 20);
+    this.card(cx - w / 2, cy - h / 2, w, h, h / 2, 14);
+    if (ranked) this.rank(k, cx - w / 2 + h / 2, cy, h * 0.37);
+    g.textAlign = 'left';
+    g.font = `700 ${size}px ${BODY}`;
+    g.fillStyle = INK;
+    g.fillText(r.name, cx - w / 2 + (ranked ? h : size * 0.75), cy + size * 0.34);
+    g.textAlign = 'center';
+  }
+
+  /** The script as captions, a few words at a time at speaking pace, above TikTok's own caption area. */
+  private subtitles(line: string, local: number): void {
+    const words = line.split(/\s+/).filter(Boolean), per = 3;
+    const at = Math.floor((local * RECAP.wordsPerSecond) / per);
+    if (at * per >= words.length) return;
+    const text = words.slice(at * per, at * per + per).join(' ');
+    const g = this.g, y = H * 0.74;
+    g.font = `900 italic 76px ${DISPLAY}`;
+    const size = Math.min(76, (76 * (W - 160)) / g.measureText(text).width);
+    g.font = `900 italic ${size}px ${DISPLAY}`;
+    g.lineJoin = 'round';
+    g.lineWidth = size * 0.16;
+    g.strokeStyle = INK;
+    g.strokeText(text, W / 2, y);
+    g.fillStyle = '#fff';
+    g.fillText(text, W / 2, y);
   }
 
   // --- The words, in the game's style (style.css): white display lettering with a soft blue shadow,
@@ -484,6 +1030,8 @@ export class Stage {
       const r = this.runs[i], p = this.place(r, tick);
       this.v.set(p.x, p.y + 1.9 * this.scale, p.z).project(this.camera);
       if (this.v.z > 1 || Math.abs(this.v.x) > 1.05 || Math.abs(this.v.y) > 1.05) continue;
+      // In the recap's own cameras: no tag for someone far off or behind the snow.
+      if (this.tagCheck && (this.camera.position.distanceTo(new THREE.Vector3(p.x, p.y, p.z)) > RECAP.tagFar || !this.clearLine(this.camera.position, { x: p.x, y: p.y + 1, z: p.z }))) continue;
       const x = ((this.v.x + 1) / 2) * W, y = ((1 - this.v.y) / 2) * H - 8;
       const size = i === 0 ? 42 : 33, h = size * 1.75;
       g.font = `700 ${size}px ${BODY}`;

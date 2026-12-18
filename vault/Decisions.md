@@ -497,3 +497,12 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-17: Players can report names
 - **Decision (the user):** a report button on the leaderboard, as a grey "!" that appears on hover and turns red (not a flag). Options considered: only a stricter word filter (always beaten by new spellings), or a report button. Filter tightened too.
 - Reports don't do anything by themselves: the user looks at each reported name and hides it by hand (`npm run reports -- --hide`). Auto-hiding after 3 reports was built first and dropped, because a few players could get any name removed. Revisit if the player count grows.
+
+## 2026-12-17: Recap video v2 replaces the classic recap
+- **Decision:** From 2026-12-18 the daily video uses Recap v2 (`/replay/` → Recap v2): course-order cuts between fixed and chase cameras, stats on what players found (shortcuts, own lines, launches, most-hit obstacles), 1–2 normal-speed replays, a long finish shot then the winner's view and slide to a stop, schussle.com always on screen, voiceover script from the editor.
+- **Options:** keep the classic overhead video; v2.
+- **Why:** the first two classic videos averaged 1 s watched per viewer. v2 follows what works in short-form (and Swervle's recaps) without copying their stat cards. Approved after 7 feedback rounds ([[Tuning]]).
+
+## 2026-12-17: Every recap opens with "Welcome to day X of Schussle."
+- **Decision (user):** the voiceover always starts "Welcome to day X of Schussle." over the opening shot. The hook still shows on screen there and is said on the next shot.
+- **Why:** a recognisable opening for every video.
