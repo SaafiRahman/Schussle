@@ -2,6 +2,31 @@
 // One card for the whole page, on <body> so no panel can clip it; badges opt in with data-tip
 // (titleTag(..., hint = true)). Mouse hover only: phones have no hover.
 import { TITLES } from './titles.ts';
+import { titleShares } from './net/online.ts';
+
+// How many players own each title: asked for once, the first time a card shows.
+let shares: { players: number; owners: Record<string, number> } | null = null;
+let asked = false;
+function askShares(): void {
+  if (asked) return;
+  asked = true;
+  void titleShares().then((s) => {
+    shares = s;
+    if (s && shownFor instanceof HTMLElement) show(shownFor); // add the line to a card that's up
+  });
+}
+
+/** "12% of players own it" ('' until it's known). */
+function shareLine(id: string): string {
+  if (!shares || shares.players < 1) return '';
+  const n = shares.owners[id] ?? 0;
+  if (n === 0) return 'No one owns it yet';
+  if (n >= shares.players) return 'Every player owns it';
+  const pct = (n / shares.players) * 100;
+  // Whole numbers from 1%, tenths below that, down to 0.1%.
+  const shown = pct < 0.1 ? '<0.1' : pct < 1 ? String(Math.max(0.1, Math.round(pct * 10) / 10)) : String(Math.min(99, Math.round(pct)));
+  return `${shown}% of players own it`;
+}
 
 let tip: HTMLElement | null = null;
 let shownFor: Element | null = null;
@@ -25,6 +50,9 @@ function show(badge: HTMLElement): void {
   el.innerHTML = `<span class="rarity ${t.rarity}"></span><b></b><i class="arrow"></i>`;
   el.querySelector('.rarity')!.textContent = `${t.rarity} title`;
   el.querySelector('b')!.textContent = t.how;
+  const share = shareLine(t.id);
+  if (share) el.querySelector('b')!.insertAdjacentHTML('afterend', `<small>${share}</small>`);
+  askShares();
   el.hidden = false;
   // Beside the badge (above it would hide the player's name): right, or left if there's no room.
   const r = badge.getBoundingClientRect();

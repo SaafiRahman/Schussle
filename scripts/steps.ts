@@ -44,7 +44,7 @@ async function sql<T>(query: string): Promise<T[]> {
 const args = process.argv.slice(2);
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const day = args.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a)) ?? today;
-const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)} %` : '–');
+const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : '–');
 
 // One row per player that day: which steps, where from, which device, name, and whether they'd come before.
 type Row = { uid: string; steps: string[]; src: string | null; device: string | null; name: string | null; back: boolean; first: string };

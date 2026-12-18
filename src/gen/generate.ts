@@ -1232,7 +1232,7 @@ export function generateValidated(date: string, firstReroll = 0, previous: Track
       const themeCfg = GEN.themes.list[track.theme ?? 'classic'];
       const need = (B.minCorners[0] + (B.minCorners[1] - B.minCorners[0]) * track.settings.difficulty) * themeCfg.minCorners;
       if (corners < need) {
-        log.push(`reroll ${reroll}: dull (corners on ${Math.round(corners * 100)} % of it)`);
+        log.push(`reroll ${reroll}: dull (corners on ${Math.round(corners * 100)}% of it)`);
         break;
       }
       const { res, repaired } = repairAndRun(track);

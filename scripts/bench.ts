@@ -216,6 +216,6 @@ for (const p of PROFILES) {
 }
 console.log(`\nGraphics card: ${rows[0]?.gpu}`);
 console.table(rows.map(({ gpu: _g, ...r }) => r));
-console.log('fps: uncapped frames a second · frameMs/p95/p99: frame length (half / 95 % / 99 % of frames are shorter)\n' +
+console.log('fps: uncapped frames a second · frameMs/p95/p99: frame length (half / 95% / 99% of frames are shorter)\n' +
   'over33ms: frames slower than 30 fps (stutters) · jsMs: the game\'s own work per frame (CPU) · gpuMs: the graphics card\'s time per frame · calls / trisK: draw calls and thousands of triangles');
 process.exit(0);

@@ -58,9 +58,9 @@ export const AIR = {
   mogulHop: 2.2, // m/s: most upward speed you leave a mogul with (a little hop off each crest, no boost)
   steerMul: 0.5, // turn rate multiplier in the air; air steering turns your direction of travel too
   // Landing boost grows with air time: landBoost + boostPerAirSecond × (air time − boostMinAir).
-  landBoost: 0.08, // boost (fraction of speed) for a jump of exactly boostMinAir (0.08 = +8 %)
+  landBoost: 0.08, // boost (fraction of speed) for a jump of exactly boostMinAir (0.08 = +8%)
   boostPerAirSecond: 0.2, // extra boost per second in the air beyond boostMinAir
-  maxBoost: 0.3, // the boost never exceeds this (+30 %)
+  maxBoost: 0.3, // the boost never exceeds this (+30%)
   boostMinAir: 0.3, // seconds in the air needed for any boost (no boosts off small bumps)
   boostCarry: 1.5, // seconds the boost carries after landing: drag is reduced, fading back to normal
   boostDragMul: 0.4, // drag multiplier right after a boosted landing (1 = no carry, lower = boost lasts longer)
@@ -527,7 +527,7 @@ export const COUNTDOWN = {
 type SoundFile = [file: string, volume: number]; // in public/sounds/trail
 interface TrailSounds { loop?: SoundFile; hits: { files: SoundFile[]; every: [number, number]; pitch: number }[]; land: SoundFile[] }
 export const AUDIO = {
-  master: 0.7, // overall volume at 100 % on the settings slider (M mutes)
+  master: 0.7, // overall volume at 100% on the settings slider (M mutes)
   defaultVolume: 0.5, // starting position of the ambience and effects sliders (0 … 1) until the player changes them
   fullSpeed: 40, // m/s where wind and hiss are at full volume
   wind: 0.35, // wind volume at full speed
@@ -559,7 +559,7 @@ export const AUDIO = {
     landAfter: 0.35, // seconds off the snow before touching down sets off the landing sound
     preview: 1.6, // seconds you hear when you pick the trail in Customize
     // The user picked Storm's and Crystal's by ear. loop: the steady sound. hits: single sounds at uneven moments,
-    // `every` = how many per second [slow, fast], one of the files at random, pitch up or down by up to `pitch` (0.1 = 10 %).
+    // `every` = how many per second [slow, fast], one of the files at random, pitch up or down by up to `pitch` (0.1 = 10%).
     // land: touching down after a jump (one of them). Each file comes with its volume.
     kinds: {
       flame: { loop: ['fire-loop', 1], hits: [], land: [['fire-land', 1]] },

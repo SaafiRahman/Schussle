@@ -26,7 +26,7 @@ export interface PowderPatch {
   s0: number;
   s1: number;
   side: 1 | -1; // which side of the piste (sign of the across offset)
-  from: number; // e.g. 0.3 = powder from 30 % of the half width out; -0.2 = just past the centre
+  from: number; // e.g. 0.3 = powder from 30% of the half width out; -0.2 = just past the centre
 }
 export type ShortcutKind = 'trees' | 'gully' | 'cliff' | 'fork'; // fork (generator 16): a second real way round a rock outcrop
 export type CornerKind = 'straight' | 'sweeper' | 'scurve' | 'hairpin' | 'switchbacks' | 'tightener' | 'wiggle' | 'berm' | 'fork';

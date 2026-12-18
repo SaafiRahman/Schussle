@@ -76,8 +76,8 @@ _No playtest feedback yet._
 - Knobs: `landBoost` (size of the boost), `steerMul` (air steering).
 - _Waiting for the user to try it._
 
-## 2026-12-10: top speed +20 % (user: "fun to go fast")
-- SKI.drag 0.02 → 0.014. Normal top 97 → 116 km/h (90 % after 3.2 s), tuck 126 → 151 km/h (3.8 s).
+## 2026-12-10: top speed +20% (user: "fun to go fast")
+- SKI.drag 0.02 → 0.014. Normal top 97 → 116 km/h (90% after 3.2 s), tuck 126 → 151 km/h (3.8 s).
 - HUD.speedBarMax 150 → 180; CAMERA.speedForMax 32 → 38 m/s (FOV keeps widening to the new speeds).
 - Generator: expectedSpeed 21 → 25, bendSpacing [150, 75] → [178, 90]; bot.maxRerolls is 60.
 - Note: above ~100 km/h a full-lock turn now skids a little (grip limit 60 m/s²). Knob if turns at top speed feel too slidey: SKI.gripAccel.
@@ -98,10 +98,10 @@ _No playtest feedback yet._
 
 ## 2026-12-10: gravity and moguls
 - User: moguls launch you constantly; whole game feels floaty.
-- Measured (sim, Wednesday moguls, no input): g 16 → 69 % / 92 % / 99 % of the time airborne at 54 / 90 / 119 km/h, hops up to 11 m high. Kicker 1.25 m at 108 km/h: 1.1 s air.
-- Tried: AIR.gravity 26, absorb 3, mogulGrip 0.4 → moguls 0 % airborne, kickers 0.55–0.8 s.
+- Measured (sim, Wednesday moguls, no input): g 16 → 69% / 92% / 99% of the time airborne at 54 / 90 / 119 km/h, hops up to 11 m high. Kicker 1.25 m at 108 km/h: 1.1 s air.
+- Tried: AIR.gravity 26, absorb 3, mogulGrip 0.4 → moguls 0% airborne, kickers 0.55–0.8 s.
 - User: "reduced way too much… you don't jump at all", camera shakes the whole time. Wants little mogul hops, airtime between before and now.
-- Grip sweep (g 20, grip 0…0.25): all-or-nothing. Hop cap alone: no help (the trough behind each crest is ~1.1 m deep). Pull ×2/3/4/5 sweep → ×4: 23 / 57 / 83 % airborne at 54 / 90 / 119 km/h, hops ≤ 0.17–0.37 s.
+- Grip sweep (g 20, grip 0…0.25): all-or-nothing. Hop cap alone: no help (the trough behind each crest is ~1.1 m deep). Pull ×2/3/4/5 sweep → ×4: 23 / 57 / 83% airborne at 54 / 90 / 119 km/h, hops ≤ 0.17–0.37 s.
 - Now: gravity 20, absorb 3, mogulHop 2.2, mogulPull 4, boostMinAir 0.3, boostPerAirSecond 0.13; CAMERA.vertLag 0.12. Kickers 0.68–1.02 s air, boosts +6 / +10 / +14 km/h at 60 / 90 / 120.
 - _Waiting for the user to try it._
 
@@ -115,12 +115,12 @@ _No playtest feedback yet._
 - Spray `SPRAY`: carveRate 160/s, skidRate 140/s, turnRate 35/s, powderRate 22/s, bits 0.05–0.13 m, life 0.35–0.8 s, burst 70.
 - Shake `CAMERA`: shakeMax 0.35 m, decay 1.8/s, landShakeMinAir 0.3 s, landShakeMin 5 m/s, landShakeFull 14 m/s, crashShake 0.75. Measured impacts: mogul hops 4–7 m/s, big jumps 9–10 m/s.
 - Audio `AUDIO`: master 0.7, wind 0.35, hiss 0.22, land 0.9, crash 0.9, gate 0.12, beep 0.16.
-- Countdown step 0.6 s; touch drag 6 % of screen height; portrait FOV ×1.3, cap 100°.
+- Countdown step 0.6 s; touch drag 6% of screen height; portrait FOV ×1.3, cap 100°.
 - User first reaction: "this is not bad". Detailed feel feedback still to come.
 - 2026-12-10: user: sound effects "super loud". Added a volume slider in the settings panel, starting at `AUDIO.defaultVolume` 0.5 (= half the old loudness). Player setting saved in localStorage.
-- 2026-12-10: user: not enough snow spray when turning. Spray: turnRate 35 → 110/s (and 35 % of it even at low speed, `turnMinSpeed`), extra sideways throw from steering (`turnKick` 3 m/s), carveRate 160 → 220, skidRate 140 → 200, bits bigger (0.07–0.19 m), thrown higher, a touch bluer (0xe8f0fa) so they read on white snow, maxBits 600 → 1200. Awaiting the user's verdict.
-- Ski tracks `TRACKS` (new): groove 0.09 m, gap 0.26 m, smear band 0.9 m at full skid (carve smears 70 %), colour 0xcbd8ea multiplied onto the snow, a piece every 0.35 m, 6000 pieces per ski kept.
-- 2026-12-10: user: carve L/R poses look great, plain and tucked turns too subtle, "exaggerate them". Cause: plain and tucked turns only blended 35 % into their poses (`steerCarve`). Now `SKIER_POSE`: steerLean 0.8 (plain → Carve_L/R), tuckTurnLean 1.25 (Tuck_L/R, extrapolated past the authored pose), turnLowSpeed 0.5, plus a whole-body bank onto the edges: bankPlain 10°, bankTuck 15°, bankCarve 4°. Awaiting the user's verdict.
+- 2026-12-10: user: not enough snow spray when turning. Spray: turnRate 35 → 110/s (and 35% of it even at low speed, `turnMinSpeed`), extra sideways throw from steering (`turnKick` 3 m/s), carveRate 160 → 220, skidRate 140 → 200, bits bigger (0.07–0.19 m), thrown higher, a touch bluer (0xe8f0fa) so they read on white snow, maxBits 600 → 1200. Awaiting the user's verdict.
+- Ski tracks `TRACKS` (new): groove 0.09 m, gap 0.26 m, smear band 0.9 m at full skid (carve smears 70%), colour 0xcbd8ea multiplied onto the snow, a piece every 0.35 m, 6000 pieces per ski kept.
+- 2026-12-10: user: carve L/R poses look great, plain and tucked turns too subtle, "exaggerate them". Cause: plain and tucked turns only blended 35% into their poses (`steerCarve`). Now `SKIER_POSE`: steerLean 0.8 (plain → Carve_L/R), tuckTurnLean 1.25 (Tuck_L/R, extrapolated past the authored pose), turnLowSpeed 0.5, plus a whole-body bank onto the edges: bankPlain 10°, bankTuck 15°, bankCarve 4°. Awaiting the user's verdict.
 - 2026-12-10: user: pole shafts clip through the body in tucked turns, "angle them outwards". `SKIER_POSE.poleSplayYaw` 18° (outward seen from above) and `poleSplayRoll` 8° (outward seen from behind), applied to the hand bones by tuck weight. User: "a bit too outwards", wants the middle → yaw 9°, roll 4° (inside pole near the leg again in tucked turns) → tried 12°/6°; user: back to 9°/4°, and instead push the outside pole of a tucked turn out (left pole when turning right): `poleTurnSplayYaw` 10°, `poleTurnSplayRoll` 6° extra, weighted by turn × tuck.
 - 2026-12-10: user: moguls hard to see and too many, wants room to swerve between them. Generator 10: `mogulShape` 'bumps', `mogulSpacing` 7.5 m (crest to crest), `mogulHeight` 0.8 m (was an egg-crate of ±0.55 m, 5.5 m). Render: mogul cells split 3×3, `LOOK.mogulShade` 1.8 (1.1 looked too soft). Awaiting the user's verdict.
 - 2026-12-10: user: on ice the trail should be smaller and a different colour, and spray reduced or gone. Ice now gets its own track layer: thin white scratches (`TRACKS.iceColor` white, `iceOpacity` 0.35, `iceWidth` 0.04 m, `iceSmearWidth` 0.35 m) instead of grooves. `SPRAY.iceMul` 0: no spray or landing bursts on ice (crash bursts kept).
@@ -150,12 +150,12 @@ _No playtest feedback yet._
 - 2026-12-10: user: side mountains looked like plain snow slopes. Now rock with snow ledges: `snowSlope 0.74`, `snowLine 28`, `snowCap 120`, rock `0x6f7591` / dark `0x4b4f66` / light `0x8b91aa`.
 
 ## Medals (`GEN.medals`, 2026-12-11)
-- First try: bronze 1.0 × bot, silver 0.92 / gold 0.78 × bot best line. User: too hard ("Dec 7 gold, I don't know how you're supposed to get that"); days without shortcuts were worst (gold 22 % under the bot).
+- First try: bronze 1.0 × bot, silver 0.92 / gold 0.78 × bot best line. User: too hard ("Dec 7 gold, I don't know how you're supposed to get that"); days without shortcuts were worst (gold 22% under the bot).
 - Now: bronze 1.08, silver 0.95, gold 0.86. Dec 7: 19.0 / 21.0 / 23.9; Dec 11: 31.8 / 35.1 / 47.9. Recomputed all files with `npm run medals -- --force`.
 - Still too hard on Dec 7 (easy day, no shortcuts, "not much place to cut time"). The bot can't measure how much a track has to cut: even at its most aggressive it does Dec 11 in 36.7 s vs the user's 25.95, and Dec 7 stays 22.1 s.
 - Tried author times (Trackmania style: user's own run sets medals). Built, then **dropped at the user's request** before use.
-- **Now:** gold = bot's fastest line + 35 % of the shortcuts' saving (no shortcuts: gold = bot time), silver 1.12 × gold, bronze 1.3 × gold. Dec 7: 22.1 / 24.8 / 28.8; Dec 11: 39.5 / 44.3 / 51.4; Dec 12: 46.4 / 51.9 / 60.3. Gold is easy for the user on hard days; that's accepted (more players get medals).
-- **2026-12-13:** all runs on the board beat gold by 9-20 s. From 2026-12-14, gold is cut by up to 20 % on long days with shortcuts (10 % without, nothing at 24 s of bot time or less, so short simple days stay fair); silver takes half the cut, bronze none. Dec 14: 26.9 / 32.4 / 40.3; Dec 19: 40.6 / 51.2 / 66.0. Knobs: `cutFrom`, `cutFull`, `cutPlain`, `cutShortcuts`, `cutSaved`. User after playing Dec 14: "feels pretty good".
+- **Now:** gold = bot's fastest line + 35% of the shortcuts' saving (no shortcuts: gold = bot time), silver 1.12 × gold, bronze 1.3 × gold. Dec 7: 22.1 / 24.8 / 28.8; Dec 11: 39.5 / 44.3 / 51.4; Dec 12: 46.4 / 51.9 / 60.3. Gold is easy for the user on hard days; that's accepted (more players get medals).
+- **2026-12-13:** all runs on the board beat gold by 9-20 s. From 2026-12-14, gold is cut by up to 20% on long days with shortcuts (10% without, nothing at 24 s of bot time or less, so short simple days stay fair); silver takes half the cut, bronze none. Dec 14: 26.9 / 32.4 / 40.3; Dec 19: 40.6 / 51.2 / 66.0. Knobs: `cutFrom`, `cutFull`, `cutPlain`, `cutShortcuts`, `cutSaved`. User after playing Dec 14: "feels pretty good".
 - `SNOW.corduroy`: drag 0.85 made Dec 14's first shortcut pointless (saved 0.03 s); 0.9 keeps it worth 1.1 s.
 
 ## Exploit caps (2026-12-11)
@@ -171,7 +171,7 @@ _No playtest feedback yet._
 - Later that day: user: phone controls still really difficult. Drags removed, four buttons instead: `TOUCH.padSize` 84 px, Button size slider in Settings (`padMin` 60, `padMax` 120, 50 = 84 px), `padFill` 0.5 (0.34 was too faint on day snow). User after trying it live: "100 times better than it was before". Keep this scheme.
 
 ## 2026-12-14: track generator 14
-- User: easy tracks "way too easy", shortcut obvious, main path doesn't look like a path, no room for improvement. Share of the course that forces you out of the tuck went from 0-22 % on Mon-Wed to about 40 %. User after playing Dec 14: "feels pretty good".
+- User: easy tracks "way too easy", shortcut obvious, main path doesn't look like a path, no room for improvement. Share of the course that forces you out of the tuck went from 0-22% on Mon-Wed to about 40%. User after playing Dec 14: "feels pretty good".
 - `SNOW.corduroy`: drag 0.85 made Dec 14's first shortcut pointless (saved 0.03 s); 0.9 keeps it worth 1.1 s.
 
 ## 2026-12-16: redwoods (untested first guesses)

@@ -609,7 +609,7 @@ function buildObstacles(world: World, opts: WorldOptions): Props {
       const ctx = edge ? 'edge' : s < len * 0.12 ? 'top' : zone === 'forest' ? 'forest' : 'normal';
       const kind = pickFrom(TREE_MIX[ctx], r1, (k) => (wintry && (k === 'frosted' || k === 'frostedspruce' || k === 'snowpine') ? 2 : 1));
       const seed = 1 + Math.floor(r2 * (SEEDS[kind] ?? 4));
-      // Sized from the collision radius (0.5–0.75 m) so bigger trunks get bigger trees, ±10 %.
+      // Sized from the collision radius (0.5–0.75 m) so bigger trunks get bigger trees, ±10%.
       const k = (o.r / 0.62) * 1.15 * (0.9 + hash(o.x, o.z, 4) * 0.2);
       batch.add('tree', kind, seed, { x: o.x, y: ground - 0.15, z: o.z, rot, sx: k, sy: k, sz: k });
     } else {

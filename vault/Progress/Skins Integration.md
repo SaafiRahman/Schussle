@@ -21,7 +21,7 @@ The outside design agent's skins arrived on 2026-12-11: `C:\Users\saafi\OneDrive
 2. Build in Blender from the spec format (`art/skier/build_skidle.py`, `art/blender/skidle_skier.blend`), export GLBs.
 3. Render each in-game (headless screenshots: Customize preview + gameplay camera, Tuck/Carve) for the user to approve.
 4. Add to `CATEGORIES` in `src/cosmetics.ts` (rarity, name; poles may need a new category; heads are free). New trail paints in `trailPaint`/`trailCss`; `needs_effect` trails need engine work.
-5. `npm run db` (regenerates `shop.sql` from the pool and pushes it). Legendaries switch on the 1 % tier.
+5. `npm run db` (regenerates `shop.sql` from the pool and pushes it). Legendaries switch on the 1% tier.
 6. Then: globe **finishes** (Gold, Chrome, Midnight, Frost, Neon), see [[Cosmetics and Economy]].
 
 ## Triage (2026-12-11, approved by the user, incl. the Poles slot and the two trail effects)

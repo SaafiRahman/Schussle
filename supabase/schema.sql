@@ -356,7 +356,7 @@ language sql immutable as $$
     when 'podium1' then 200  -- final place on a closed day with at least 5 skiers
     when 'podium2' then 120
     when 'podium3' then 80
-    when 'top10' then 30     -- top 10 % of a closed day with at least 10 skiers
+    when 'top10' then 30     -- top 10% of a closed day with at least 10 skiers
     else 0
   end
 $$;
@@ -487,7 +487,7 @@ language sql stable security definer set search_path = public as $$
   select coins from profiles where id = auth.uid()
 $$;
 
--- Podium and top-10 % rewards are paid to every player as soon as a day closes, whether or not they
+-- Podium and top-10% rewards are paid to every player as soon as a day closes, whether or not they
 -- come back: 20 minutes after midnight US Eastern (runs may finish just after it). Paid by
 -- settle_closed_days(), which any player opening the game sets off (settle_rewards); each day once.
 -- A reward paid this way is logged unseen (coin_log.seen): the player is told about it when they next
@@ -536,7 +536,7 @@ end
 $$;
 
 -- When the game opens: settle any closed days, catch up run rewards, then tell the player about the
--- podium and top-10 % rewards they haven't seen yet.
+-- podium and top-10% rewards they haven't seen yet.
 create or replace function public.settle_rewards() returns json
 language plpgsql security definer set search_path = public as $$
 declare
@@ -555,7 +555,7 @@ begin
       res := res || (x || jsonb_build_object('day', r.day));
     end loop;
   end loop;
-  -- Podium and top 10 %, paid when the day closed: news, however long ago.
+  -- Podium and top 10%, paid when the day closed: news, however long ago.
   for r in
     select c.day, c.reason, c.amount,
       (select count(*) from runs ru where ru.day = c.day and ru.track = me.track and (ru.time, ru.achieved_at) < (me.time, me.achieved_at)) + 1 as rk,
@@ -912,7 +912,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- What a player has done, for titles: days skied, longest daily streak, gold medals (days where the
--- best run beat that day's gold), top 10 % finishes and podiums and wins (closed days, from the coin
+-- best run beat that day's gold), top 10% finishes and podiums and wins (closed days, from the coin
 -- rewards), epics from cases, and skins owned from cases.
 create or replace function public.title_stats(uid uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
@@ -1143,6 +1143,37 @@ begin
 end
 $$;
 
+-- How many players own each title, for the hover card ("12% of players have it"). Working it out
+-- runs title_stats for every player, so the answer is kept in title_owners and redone at most once
+-- an hour, by whoever asks first after that. Players = everyone with a name (a profile).
+create table if not exists public.title_owners (
+  id text primary key,              -- a title id, or '' for the row holding the player count
+  owners int not null,
+  counted_at timestamptz not null default now()
+);
+alter table public.title_owners enable row level security;
+revoke all on public.title_owners from anon, authenticated;
+
+create or replace function public.title_shares() returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce((select counted_at from title_owners where id = ''), '-infinity') < now() - interval '1 hour'
+     and pg_try_advisory_xact_lock(hashtext('title_shares')) then -- one recount at a time; others get the last one
+    delete from title_owners;
+    insert into title_owners (id, owners)
+      select '', count(*) from profiles
+      union all
+      select t.id, count(*) filter (where coalesce((s.st->>t.stat)::int, 0) >= t.goal)
+      from titles t cross join (select title_stats(p.id) as st from profiles p) s
+      group by t.id;
+  end if;
+  return (select json_build_object(
+    'players', coalesce(max(owners) filter (where id = ''), 0),
+    'owners', coalesce(json_object_agg(id, owners) filter (where id <> ''), '{}'::json))
+    from title_owners);
+end
+$$;
+
 -- ---------------------------------------------------------------------------------------------
 -- Who may call what
 -- ---------------------------------------------------------------------------------------------
@@ -1168,6 +1199,8 @@ revoke execute on function public.my_titles(), public.set_title(text), public.cl
 grant execute on function public.my_titles(), public.set_title(text), public.claim_titles() to authenticated;
 revoke execute on function public.profile(text) from public, anon;
 grant execute on function public.profile(text) to authenticated;
+revoke execute on function public.title_shares() from public, anon;
+grant execute on function public.title_shares() to authenticated;
 revoke execute on function public.is_supporter(uuid), public.pack_price(), public.pay_start(uuid),
   public.pay_done(text, uuid, text, int, text, boolean), public.pay_undone(text) from public, anon, authenticated;
 grant execute on function public.pay_start(uuid), public.pay_done(text, uuid, text, int, text, boolean), public.pay_undone(text) to service_role;

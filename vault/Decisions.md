@@ -10,7 +10,7 @@ Dated log: decision, options considered, why. Newest first.
 - **Decision:** all of: day themes (8, no repeat within 3 days), new corners (switchbacks, tightener, wiggle, berm, fork), steepness that changes along the run, drift across the mountain, rollers, gap jumps, jump/lake finishes, ice arches, chairlift, and a reroll when a day shares 3+ of 5 traits with the last 3 days.
 - **Options:** only new corner types (would still average out over ~10 sections); only a repeat check (rerolls the same recipe).
 - **Why:** user: yesterday and today "look very similar … way too similar". A theme changes the whole recipe, so days differ even with the same pieces.
-- **Physics:** three new rules that only switch on where a track has the feature (berm grip ×1.6 and turn ×1.3, roller hops ≤ 3 m/s with no boost, pit landing keeps 60 % speed). User: keep them "as long as it doesn't mess up anything for today" (verified: old tracks and real runs replay identically).
+- **Physics:** three new rules that only switch on where a track has the feature (berm grip ×1.6 and turn ×1.3, roller hops ≤ 3 m/s with no boost, pit landing keeps 60% speed). User: keep them "as long as it doesn't mess up anything for today" (verified: old tracks and real runs replay identically).
 - Regenerated from 2026-12-17; today and earlier unchanged.
 - Ice arch → wooden ski bridge (the arch read as a pipe) → removed (user: the bridge didn't look good either). Set pieces are now the chairlift and fork signposts.
 
@@ -56,8 +56,8 @@ Dated log: decision, options considered, why. Newest first.
 - **Why:** user: in the daily TikTok overlay, runs that skipped gates and rushed down would look like winners and the video can't show the penalty. With mandatory gates every finishing run took the same gates, so the fastest trail really is the fastest valid run.
 
 ## 2026-12-10: Jump boost carry
-- **Decision:** after a boosted landing, drag is reduced for `AIR.boostCarry` 1.5 s (starts at `boostDragMul` 0.4×, fades back to 1), and the boost itself is bigger (+8 % + 20 %/s of air, max +30 %). New sim state field `boostTicks`.
-- **Options:** only a bigger instant boost. Measured: even +40 % saved only ≈ 0.25 s, because the extra speed sits above top speed where drag is strongest; it also made cliffs nearly worthless.
+- **Decision:** after a boosted landing, drag is reduced for `AIR.boostCarry` 1.5 s (starts at `boostDragMul` 0.4×, fades back to 1), and the boost itself is bigger (+8% + 20%/s of air, max +30%). New sim state field `boostTicks`.
+- **Options:** only a bigger instant boost. Measured: even +40% saved only ≈ 0.25 s, because the extra speed sits above top speed where drag is strongest; it also made cliffs nearly worthless.
 - **Why:** user: jumps hindered or gave no clear advantage. Measured before: −0.07 to +0.07 s per jump (the kicker ramp climb costs ~8 km/h, no slope push in the air, the boost drained in a second). Now ≈ +0.3–0.4 s for every jump size. Saved best runs from older physics no longer replay; the next finished run replaces them.
 
 ## 2026-12-10: Milestone 4 ghost choices
@@ -99,8 +99,8 @@ Dated log: decision, options considered, why. Newest first.
 - **Why:** user: with grip "you don't jump at all… your camera's just shaking"; wants "little hops on the moguls" and airtime between the old and the 26 m/s² version.
 
 ## 2026-12-10: Heavier air gravity; moguls keep you on the snow (superseded the same day)
-- **Decision:** air gravity 16 → 26 m/s², jump boost rescaled to air time (boostMinAir 0.25 s, +14 %/s) so jumps pay the same. Mogul fields add 0.4 m to the stick gap (you ride the bumps). Ordinary bumps soak up 3 m/s of launch speed; kickers keep full launch.
-- **Options:** only more gravity (measured: moguls still 86–99 % airborne at 90–120 km/h with any gravity up to 28, the bumps curve away faster than any gravity); smaller/longer moguls (lose the mogul feel).
+- **Decision:** air gravity 16 → 26 m/s², jump boost rescaled to air time (boostMinAir 0.25 s, +14%/s) so jumps pay the same. Mogul fields add 0.4 m to the stick gap (you ride the bumps). Ordinary bumps soak up 3 m/s of launch speed; kickers keep full launch.
+- **Options:** only more gravity (measured: moguls still 86–99% airborne at 90–120 km/h with any gravity up to 28, the bumps curve away faster than any gravity); smaller/longer moguls (lose the mogul feel).
 - **Why:** user on Wednesday's moguls: "so much airtime… you don't really even get to bump", and "the gravity of our game is way too floaty overall".
 
 ## 2026-12-10: Terrain types (overhaul stage B), plus a ridge type
@@ -119,16 +119,16 @@ Dated log: decision, options considered, why. Newest first.
 - **Why:** user: tracks feel like "a straight line down to the bottom, and then there's just obstacles in the way"; wants traditional racing corners and varied terrain.
 
 ## 2026-12-10: Planning validation bot + gate repair (generatorVersion 6)
-- **Decision:** replace the reactive bot with a planner (racing line through gate windows + speed profile from curvature and grip + backward braking pass). If the bot only misses gates, move those gates towards its line (up to 3 rounds) instead of rerolling. Shortcut rule: save ≥ 0.5 s (no upper limit). Time tolerance tightened to 90–110 % of target.
+- **Decision:** replace the reactive bot with a planner (racing line through gate windows + speed profile from curvature and grip + backward braking pass). If the bot only misses gates, move those gates towards its line (up to 3 rounds) instead of rerolling. Shortcut rule: save ≥ 0.5 s (no upper limit). Time tolerance tightened to 90–110% of target.
 - **Options:** keep patching the reactive bot (more caution levels, more rerolls).
 - **Why:** the reactive bot's time varied ±2 s on the same line, so shortcut checks passed by chance and hard days needed 30–50 rerolls. Now 53 of 56 test dates pass first try, none fail; the bot's time is a usable par.
 
 ## 2026-12-10: Jump boost grows with air time
-- **Decision:** boost = 4 % + 8 % per second of air beyond 0.35 s, max 20 %. Replaces the flat +6 %.
+- **Decision:** boost = 4% + 8% per second of air beyond 0.35 s, max 20%. Replaces the flat +6%.
 - **Why:** user: the longer you're in the air, the bigger the boost should be.
-- **Knock-on:** bigger boosts plus the +20 % speed made the main-route detour beside shortcuts too sharp for the validation bot; shortcut spans scaled ×1.19 ([130, 200] → [155, 240] m), generatorVersion 5.
+- **Knock-on:** bigger boosts plus the +20% speed made the main-route detour beside shortcuts too sharp for the validation bot; shortcut spans scaled ×1.19 ([130, 200] → [155, 240] m), generatorVersion 5.
 
-## 2026-12-10: Top speed +20 %, tracks scaled to match (generatorVersion 4)
+## 2026-12-10: Top speed +20%, tracks scaled to match (generatorVersion 4)
 - **Decision:** drag 0.02 → 0.014 (normal ≈ 116 km/h, tuck ≈ 151 km/h). The generator's expected speed 21 → 25 m/s and bend spacing ×1.19, so gates and bends keep the same rhythm in seconds.
 - **Why:** user: hits max speed too often, "it's just fun to go fast". Without scaling, the faster skier met bends and gates sooner and the bot failed most hard days.
 - **Bot:** its safe bend speed now also respects grip (v²/r ≤ 0.85 × gripAccel); above the old top speed a full-lock turn skids. It also steers in the air now that air steering turns your direction (hands off, it drifted off line).
@@ -138,8 +138,8 @@ Dated log: decision, options considered, why. Newest first.
 - **Why:** the user wants to try every generated map easily; players should only see today's. No login or real admin auth yet (accounts are out of scope); `?date=` already worked before, so this exposes nothing new.
 
 ## 2026-12-10: Jumps = always a small boost, simple air steering
-- **Decision:** every jump (≥ 0.35 s of air) gives +6 % speed on landing, with no landing losses. In the air you only steer left/right (0.5× the ground turn rate), and steering turns your direction of travel too.
-- **Options:** first built a pitch model (W/S tip the skis, landing graded on pitch and slip, boost up to +15 %, bad landings cost speed, an in-air gauge). The user tried the idea and found it too complex.
+- **Decision:** every jump (≥ 0.35 s of air) gives +6% speed on landing, with no landing losses. In the air you only steer left/right (0.5× the ground turn rate), and steering turns your direction of travel too.
+- **Options:** first built a pitch model (W/S tip the skis, landing graded on pitch and slip, boost up to +15%, bad landings cost speed, an in-air gauge). The user tried the idea and found it too complex.
 - **Why:** user: "keep it simple… it should always just give you a small speed boost every time you take a jump."
 
 ## 2026-12-10: Shortcut taken = nearer its line than the route's
@@ -161,7 +161,7 @@ Dated log: decision, options considered, why. Newest first.
 - **Why:** the user pictured a cliffside with a risk of falling off, not a valley. The bot validation also fails a track if the bot falls.
 
 ## 2026-12-08: Harder tracks
-- **Decision:** narrower gates (10 → 6 m), gates further off the line, 2–5 jumps (±1 per day, heights vary per jump), denser piste obstacles on hard days (1/900 → 1/260 per m²) with a tighter clear line. The generator then skis every line with the bot and removes only the obstacles it hits, so a clean line always exists. Shoulders before a drop keep only 15 % of the off-piste trees so edges stay open.
+- **Decision:** narrower gates (10 → 6 m), gates further off the line, 2–5 jumps (±1 per day, heights vary per jump), denser piste obstacles on hard days (1/900 → 1/260 per m²) with a tighter clear line. The generator then skis every line with the bot and removes only the obstacles it hits, so a clean line always exists. Shoulders before a drop keep only 15% of the off-piste trees so edges stay open.
 - **Why:** user found the first tracks far too easy: too few obstacles and jumps.
 
 ## 2026-12-08: Shortcuts = main route detours, with skippable gates
@@ -171,7 +171,7 @@ Dated log: decision, options considered, why. Newest first.
 
 ## 2026-12-08: Cliffs are drop-offs, landing loss by angle
 - **Decision:** cliff = the ground falls away at an edge and recovers over 60 m (no run-up ramp), with soft sides. Landing loss depends on how much steeper you fall than the slope you land on (`landTolerance`, `lossPerSlope`), plus a sideways-landing loss. Speed is fully kept in the air (no air drag). Air steering is weak (0.2) so mid-air steering can't easily ruin landings.
-- **Why:** first versions made every jump cost 25–50 % of speed (speed-based impact, air drag, kicker run-ups that slowed you), contradicting "speed is kept in the air".
+- **Why:** first versions made every jump cost 25–50% of speed (speed-based impact, air drag, kicker run-ups that slowed you), contradicting "speed is kept in the air".
 
 ## 2026-12-08: Validation bot with caution levels
 - **Decision:** the bot aims at the inside of each gate, steers by its velocity, brakes for turns it can't make (radius model), and retries at lower "caution" speeds before declaring a track unskiable.
@@ -259,7 +259,7 @@ Dated log: decision, options considered, why. Newest first.
 - **Why:** the old flags and plain red finish posts didn't read from a distance or feel like a race; banners also show progress (gate number) in the world.
 
 ## 2026-12-10: Run lengths raised (generator v13)
-- **Decision:** players should take ~25–30 s on the easiest day and ~40–50 s on Saturday. Weekday bot targets raised to 36–56 s (players are ~20–25 % faster than the bot). Future days (Dec 11–20) regenerated; past days and today left unchanged so their times and replays stay valid.
+- **Decision:** players should take ~25–30 s on the easiest day and ~40–50 s on Saturday. Weekday bot targets raised to 36–56 s (players are ~20–25% faster than the bot). Future days (Dec 11–20) regenerated; past days and today left unchanged so their times and replays stay valid.
 - **Why:** the user found the short days under 20 s, too short.
 
 ## 2026-12-10: Gates and splits drawn as holograms
@@ -288,7 +288,7 @@ Dated log: decision, options considered, why. Newest first.
 - **Saving:** coins and items live on the same anonymous Supabase account as the leaderboard; clearing browser data loses them. Accepted for launch; real login later.
 
 ## 2026-12-11: Medals from a gentle bot formula
-- **Decision:** gold = the bot's time (plus 35 % of shortcut savings back on days with shortcuts); silver and bronze are fixed steps above gold. See [[Tuning]].
+- **Decision:** gold = the bot's time (plus 35% of shortcut savings back on days with shortcuts); silver and bronze are fixed steps above gold. See [[Tuning]].
 - **Options considered:** fixed ratios under the bot (too hard on easy days); author times like Trackmania (user skis each day first; built, then dropped by the user); medals from the leaderboard (needs players).
 - **Why:** user wants medals reachable by many players, especially on easy days with nothing to cut.
 
@@ -306,7 +306,7 @@ Dated log: decision, options considered, why. Newest first.
 - **Why:** user: "I want the shop to basically only be like the case opening skins… All the skins should be part of the pool." Small pool for now; more skins to come.
 
 ## 2026-12-11: Titles are earned, server-checked
-- **Decision:** titles come only from achievements (days, streaks, golds, top 10 %, podiums, wins, an epic, every skin), computed on the server from real records; never in cases. Cases live inside Customize (user: "shouldn't be its own thing in the main menu").
+- **Decision:** titles come only from achievements (days, streaks, golds, top 10%, podiums, wins, an epic, every skin), computed on the server from real records; never in cases. Cases live inside Customize (user: "shouldn't be its own thing in the main menu").
 - **Why:** user picked achievements so a title means something when shown on TikTok.
 - **Addendum (same day):** titles also come from run stats (airtime, speed, shortcuts, clean runs, crashes …) and **unlock mid-run with a toast** (user request). The game sends per-run stats (`log_run`); trusted like run times, with caps.
 
@@ -396,9 +396,9 @@ Dated log: decision, options considered, why. Newest first.
 - **Decision:** Auto by default, with High and Low in Settings. Only things that can change mid-run without a stutter are lowered. **Why:** TikTok will bring players with cheaper phones than the user's.
 
 ## 2026-12-14: No more dull days (generatorVersion 14)
-- **Why:** the user found today's track too easy, with a shortcut that looked like the main path and a main path that didn't look like one. Both times on the board (23.13 and 23.51) were skied 93-94 % in tuck without braking once: no corner forced you out of the tuck.
-- **Layout:** easiest day is now difficulty 0.18 (was 0.1). Tighter corners, pistes 25-27 m wide (was 30-34), 30-50 % of the course must be real corners, at least 2 ramps and 2 shortcuts a day. Shortcuts leave the piste sideways through trees, never straight ahead, and save 0.5-4 s.
-- **Lined snow (corduroy)** is its own snow type on about 1 day in 4-5 (`GEN.corduroyChance`, `track.corduroy`, `SNOW.corduroy`), Dec 14 included: 10 % less drag, 15 % less grip. Plain white stays the default. **Rule from the user: if snow looks different, it plays different.** So shortcuts are drawn as the snow they ski as, too. (generatorVersion 15)
+- **Why:** the user found today's track too easy, with a shortcut that looked like the main path and a main path that didn't look like one. Both times on the board (23.13 and 23.51) were skied 93-94% in tuck without braking once: no corner forced you out of the tuck.
+- **Layout:** easiest day is now difficulty 0.18 (was 0.1). Tighter corners, pistes 25-27 m wide (was 30-34), 30-50% of the course must be real corners, at least 2 ramps and 2 shortcuts a day. Shortcuts leave the piste sideways through trees, never straight ahead, and save 0.5-4 s.
+- **Lined snow (corduroy)** is its own snow type on about 1 day in 4-5 (`GEN.corduroyChance`, `track.corduroy`, `SNOW.corduroy`), Dec 14 included: 10% less drag, 15% less grip. Plain white stays the default. **Rule from the user: if snow looks different, it plays different.** So shortcuts are drawn as the snow they ski as, too. (generatorVersion 15)
 - **Look (every day, old tracks too):** bluer off-piste, taller and closer edge poles, yellow arrow boards on sharp corners.
 - Dec 14 to Jan 31 regenerated. Dec 14's old times needn't be deleted: the board only shows runs on the current version of the day's track.
 - **Week (the user's pick):** Mon Easy 0.18, Tue Medium 0.35, Wed Tricky 0.46, Thu Hard 0.68, Fri Tricky 0.55, Sat Expert 0.9, Sun Chaos 0.65. Dec 14 is a one-off Medium Monday the user played and liked: never regenerate it.
@@ -418,12 +418,12 @@ Dated log: decision, options considered, why. Newest first.
 - **Why:** new players skipped the small card, skied again, and never showed up on the leaderboard. The user wanted it pushed harder but never forced.
 
 ## 2026-12-15: Podium rewards are paid when the day closes, to everyone
-- **Decision:** podium (5+ skiers) and top 10 % (10+) rewards are paid to every player once a day closes (`settle_closed_days()` in `supabase/schema.sql`, set off by any player opening the game), not only when that player next opens the game, and with no one-week limit. The player is told when they next open the game, however long that takes (`coin_log.seen`); only days they skied can pay, so it's a day or two of news at most. (First built with news for the last week only; changed the same day.) Wins count toward Champion and Dynasty right away.
+- **Decision:** podium (5+ skiers) and top 10% (10+) rewards are paid to every player once a day closes (`settle_closed_days()` in `supabase/schema.sql`, set off by any player opening the game), not only when that player next opens the game, and with no one-week limit. The player is told when they next open the game, however long that takes (`coin_log.seen`); only days they skied can pay, so it's a day or two of news at most. (First built with news for the last week only; changed the same day.) Wins count toward Champion and Dynasty right away.
 - **Why:** before, a player who stayed away more than a week lost their podium rewards and wins. The user: give it to them off screen, and tell them when they come back.
 - **Unchanged:** the 5-player minimum for a win (it stops easy wins on empty days; the user can lower it to 3 if wanted).
 
 ## 2026-12-15: 18 more titles (49 in all)
-- **Added:** Upper Half (top 50 %, 4+ skiers), Contender (top 25 %, 8+), Photo Finish (2nd, under 0.1 s behind), Bridesmaid (2nd three times), Thumbs of Steel (podium on a phone), Runaway (win by over 0.5 s), Back to Back (two wins in a row), Early Bird (ski in a mountain's first hour), Buzzer Beater (best set in the day's last hour), Chaos Tamer (Sunday gold), Expert (Saturday gold), Golden Week (gold Monday to Sunday), Snow Angel (crash in the first 3 s), Rewind (restart 50 times), Ice Skater (2 km on ice), Powder Hound (1 km in powder), First Try (gold on the day's first finished run), Ski Bum (500 runs).
+- **Added:** Upper Half (top 50%, 4+ skiers), Contender (top 25%, 8+), Photo Finish (2nd, under 0.1 s behind), Bridesmaid (2nd three times), Thumbs of Steel (podium on a phone), Runaway (win by over 0.5 s), Back to Back (two wins in a row), Early Bird (ski in a mountain's first hour), Buzzer Beater (best set in the day's last hour), Chaos Tamer (Sunday gold), Expert (Saturday gold), Golden Week (gold Monday to Sunday), Snow Angel (crash in the first 3 s), Rewind (restart 50 times), Ice Skater (2 km on ice), Powder Hound (1 km in powder), First Try (gold on the day's first finished run), Ski Bum (500 runs).
 - **User's changes to the proposal:** Runaway margin 0.5 s, not 1 s (gaps shrink as more people play); Buzzer Beater the last hour, not 10 minutes; Rewind counts restarts (unfinished runs), not going back to a gate.
 - **Rewind stays at 50 restarts, made common** (user, 2026-12-15): regulars already have hundreds, so it's an easy one; it's live and people have it. Coins stay 50 (one player had already collected them).
 - **Tuned:** Powder Hound 1 km (a bot run on the piste skis ~0–40 m of powder; ice ~40–160 m a run, so Ice Skater stays 2 km).
@@ -441,9 +441,9 @@ Dated log: decision, options considered, why. Newest first.
 - A 4th graphics level for slow phones: 0.75 sharpness. Auto goes there only if the 3rd is still too slow; Settings' "Low" is now this one.
 - **Mountain Cam shadow square fixed:** the sun's shadow box was ±25 m around the skier, and the mountain view sees far past it (its edge showed as a moving square). In that view the box is now ±140 m, centred 90 m uphill (`OVERVIEW.shadowBox`, `shadowUphill`), with a 2048 shadow map; back to ±25 m / 1024 in the chase view.
 - **Benchmark (`npm run bench`, scripts/bench.ts):** Edge in the background on this PC's graphics card plays the bot's run of today's mountain as a replay (the same run every time), uncapped, and reports fps, slow frames, the game's CPU work per frame, draw calls and triangles; `--only pc|phone`, `--view mountain`, `--profile`. "phone" = 390×844 at 3×, CPU 4× slower, but still the PC's GPU, so it can't show triangle cost on a real phone GPU.
-- **Measured before → after (bench):** PC 541 → 529 fps, CPU 1.35 → 1.40 ms; phone 100 → 98 fps, 7.0 → 7.2 ms; triangles 2,468k → 491k; calls 364 → 329. On the RTX 3070 Ti triangles are nearly free, so the win is for phone GPUs; the culling first cost ~12 % more CPU until it stopped re-sending unchanged tree lists.
-- **Profile (phone):** time is spread over three.js's per-object work (~300 objects a frame): fewer objects is the next lever (gates 11 meshes each, skier parts). Leads: `getParameters` 3.4 % (a material marked changed every frame?), snowfall 3 %.
-- **GPU timing (bench `gpuMs`):** PC 1.33 → 1.05 ms with the tree culling. The phone profile's GPU time is only valid with `--cpu 1` (a slowed CPU makes the card wait, and that counts). Phone resolution 2× vs 1.5× (44 % fewer pixels): same GPU time on the RTX 3070 Ti, so this PC can't show phone GPU costs. **Not shipped:** a 1.5× phone cap (unproven benefit, softer look; auto already drops slow phones to 1.5×). Next: measure on real phones.
+- **Measured before → after (bench):** PC 541 → 529 fps, CPU 1.35 → 1.40 ms; phone 100 → 98 fps, 7.0 → 7.2 ms; triangles 2,468k → 491k; calls 364 → 329. On the RTX 3070 Ti triangles are nearly free, so the win is for phone GPUs; the culling first cost ~12% more CPU until it stopped re-sending unchanged tree lists.
+- **Profile (phone):** time is spread over three.js's per-object work (~300 objects a frame): fewer objects is the next lever (gates 11 meshes each, skier parts). Leads: `getParameters` 3.4% (a material marked changed every frame?), snowfall 3%.
+- **GPU timing (bench `gpuMs`):** PC 1.33 → 1.05 ms with the tree culling. The phone profile's GPU time is only valid with `--cpu 1` (a slowed CPU makes the card wait, and that counts). Phone resolution 2× vs 1.5× (44% fewer pixels): same GPU time on the RTX 3070 Ti, so this PC can't show phone GPU costs. **Not shipped:** a 1.5× phone cap (unproven benefit, softer look; auto already drops slow phones to 1.5×). Next: measure on real phones.
 - **Not done (next if still laggy):** gates are 11 hologram meshes each (~90 calls); 58 tree variants could be fewer; antialiasing and soft shadows are fixed at start (changing them needs a reload).
 
 ## 2026-12-15 Search result icon

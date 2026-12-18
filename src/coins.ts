@@ -24,7 +24,7 @@ export function rewardLabel(r: Reward): string {
     case 'silver': return 'Silver medal';
     case 'gold': return 'Gold medal';
     case 'podium1': case 'podium2': case 'podium3': return `${ord(r.rank ?? Number(r.reason.slice(-1)))} of ${r.of ?? '?'} · ${shortDay(r.day)}`;
-    case 'top10': return `Top 10 % · ${shortDay(r.day)}`;
+    case 'top10': return `Top 10% · ${shortDay(r.day)}`;
     case 'earlier': return 'Earlier runs';
     case 'title': return `New title · ${titleName(r.title) ?? r.title ?? ''}`;
     default: return r.reason;

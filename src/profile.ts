@@ -60,7 +60,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
     const days = st.days ?? 0, streak = st.streak ?? 0;
     const third = (st.wins ?? 0) > 0 ? [num(st.wins), plural(st.wins!, 'Daily win', 'Daily wins')]
       : (st.podiums ?? 0) > 0 ? [num(st.podiums), plural(st.podiums!, 'Podium', 'Podiums')]
-      : (st.top10 ?? 0) > 0 ? [num(st.top10), 'Top 10 %']
+      : (st.top10 ?? 0) > 0 ? [num(st.top10), 'Top 10%']
       : [num(p.earned.length), plural(p.earned.length, 'Title', 'Titles')];
     const big = (v: string, label: string) => `<div class="pf-big"><b>${v}</b><span>${label}</span></div>`;
 

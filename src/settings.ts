@@ -24,7 +24,7 @@ export interface SettingsOptions {
 }
 
 export interface SettingsUI {
-  /** Back to the defaults (sound 50 %, unmuted, ghosts on, compact speedometer, automatic graphics, camera and touch buttons as tuned). */
+  /** Back to the defaults (sound 50%, unmuted, ghosts on, compact speedometer, automatic graphics, camera and touch buttons as tuned). */
   reset(): void;
 }
 

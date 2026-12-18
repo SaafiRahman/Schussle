@@ -254,7 +254,12 @@ export function claimTitles(): Promise<{ rewards: Reward[]; coins: number | null
   return rpc('claim_titles');
 }
 
-/** Collect podium / top-10 % rewards for days that have closed. */
+/** How many players there are and how many own each title (recounted by the server at most hourly). */
+export function titleShares(): Promise<{ players: number; owners: Record<string, number> } | null> {
+  return rpc('title_shares');
+}
+
+/** Collect podium / top-10% rewards for days that have closed. */
 export function settleRewards(): Promise<{ rewards: Reward[]; coins: number | null } | null> {
   return rpc('settle_rewards');
 }
