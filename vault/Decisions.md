@@ -531,3 +531,10 @@ Dated log: decision, options considered, why. Newest first.
 ## 2026-12-17: Every recap opens with "Welcome to day X of Schussle."
 - **Decision (user):** the voiceover always starts "Welcome to day X of Schussle." over the opening shot. The hook still shows on screen there and is said on the next shot.
 - **Why:** a recognisable opening for every video.
+
+## 2026-12-20: Supabase Pro + Micro, and the game asks the database less
+- **Problem:** with ~300 players a day the leaderboard stopped loading: board calls hung for minutes. The database was on the free plan at **Nano** compute (0.5 GB RAM, 30 connections) and ran out of room; every request queued behind the others. Not a bug in the board code.
+- **Decision (the user):** org upgraded to **Pro**, project to **Micro** compute (1 GB RAM, 60 connections; no extra cost on Pro). After: ~15 connections, everything in milliseconds. A "Disk IO budget" warning still shows: the burst budget above 11 MB/s. Not urgent (the database is 31 MB and fits in RAM); upgrade to Small (paid) only if it slows down again.
+- **What was slow:** timed afterwards, no single query was slow (busiest player's titles ~13 ms). The waste was the game asking too often: the streak on every menu visit and finish, quests after every run, titles twice per run (restarts too). Fixed: the streak isn't asked again once today counts; quests aren't asked again once all three are done today; title reloads within 800 ms share one request. Plus a missing index (`case_log_user`: title checks scanned every globe opening). Also fixed `title_shares` (its bare DELETE was refused, so title % had stopped updating).
+- **Rule:** don't run the full `npm run db` while lots of people are playing (it deadlocked with live requests once); push single functions instead.
+- **Later:** if players grow ~10×, store each player's placing when a day closes instead of ranking every day in `title_stats`.

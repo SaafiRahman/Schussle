@@ -13,6 +13,8 @@ export type TitleStat = 'bunny' | 'days' | 'streak' | 'golds' | 'top10' | 'podiu
 /** rarity: how hard it is to earn; sets how it looks (titleTag.ts). */
 export interface Title { id: string; name: string; rarity: Rarity; coins: number; stat: TitleStat; goal: number; how: string } // coins: paid once, when earned
 
+const TITLES_BATCH_MS = 800; // title reloads this close together share one request
+
 const STAT_UNIT: Record<TitleStat, [string, string]> = {
   bunny: ['bunny hill', 'bunny hills'],
   days: ['day skied', 'days skied'],
@@ -158,6 +160,19 @@ export function setupTitles(): TitlesState {
   let found = new Set<string>();
   let current: string | null = null;
   let loaded = false;
+  let queued: Promise<string[]> | null = null;
+  async function fetchTitles(): Promise<string[]> {
+    const r = await online.myTitles();
+    if (!r) return [];
+    const fresh = loaded ? r.earned.filter((id) => !earned.has(id)) : [];
+    stats = r.stats ?? {};
+    found = new Set(r.found ?? []);
+    for (const id of earned) if (!r.earned.includes(id)) r.earned.push(id); // unlocked mid-run, still being saved
+    earned = new Set(r.earned);
+    current = r.title;
+    loaded = true;
+    return fresh;
+  }
   return {
     get stats() {
       return stats;
@@ -174,17 +189,13 @@ export function setupTitles(): TitlesState {
     get current() {
       return current;
     },
-    async load() {
-      const r = await online.myTitles();
-      if (!r) return [];
-      const fresh = loaded ? r.earned.filter((id) => !earned.has(id)) : [];
-      stats = r.stats ?? {};
-      found = new Set(r.found ?? []);
-      for (const id of earned) if (!r.earned.includes(id)) r.earned.push(id); // unlocked mid-run, still being saved
-      earned = new Set(r.earned);
-      current = r.title;
-      loaded = true;
-      return fresh;
+    load() {
+      // Calls within TITLES_BATCH_MS of each other share one request (after a run, its stats and its result both ask).
+      queued ??= new Promise((done) => setTimeout(() => {
+        queued = null;
+        done(fetchTitles());
+      }, loaded ? TITLES_BATCH_MS : 0));
+      return queued;
     },
     claim: () => online.claimTitles(),
     async set(id) {

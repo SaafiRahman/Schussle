@@ -87,6 +87,7 @@ create table if not exists public.case_log (
   opened_at timestamptz not null default now()
 );
 alter table public.case_log add column if not exists finish text; -- the finish it came in, if any
+create index if not exists case_log_user on public.case_log (user_id); -- titles count your globes
 -- Titles: earned by achievements (never in cases), shown next to your name. The list (which stat,
 -- what goal) is filled by supabase/shop.sql from src/titles.ts; profiles.title is the one you show.
 create table if not exists public.titles (
@@ -1160,7 +1161,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   if coalesce((select counted_at from title_owners where id = ''), '-infinity') < now() - interval '1 hour'
      and pg_try_advisory_xact_lock(hashtext('title_shares')) then -- one recount at a time; others get the last one
-    delete from title_owners;
+    delete from title_owners where true; -- (a bare DELETE is refused when called through the API: "DELETE requires a WHERE clause")
     insert into title_owners (id, owners)
       select '', count(*) from profiles
       union all

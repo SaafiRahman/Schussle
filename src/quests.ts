@@ -31,6 +31,7 @@ export interface QuestHooks {
 
 export function setupQuests(box: HTMLElement, h: QuestHooks): Quests {
   let last: online.DailyQuests | null = null;
+  let lastDay = ''; // the game day `last` is from
   let asking = false;
   let again = false;
   let visible = false;
@@ -62,15 +63,18 @@ export function setupQuests(box: HTMLElement, h: QuestHooks): Quests {
   }
 
   async function ask(): Promise<void> {
+    if (last?.named && last.quests.length && last.quests.every((q) => q.done) && lastDay === online.gameDate()) return; // all done today
     if (asking) {
       again = true; // something more happened meanwhile
       return;
     }
     asking = true;
+    const day = online.gameDate();
     const r = await online.dailyQuests();
     asking = false;
     if (r) {
       last = r;
+      lastDay = day;
       h.shop.free = r.free;
       const host = h.host();
       const rewards = r.rewards.map((q) => ({ reason: 'quest', amount: q.amount, label: questText(q.stat, q.goal) }));

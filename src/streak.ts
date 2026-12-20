@@ -87,6 +87,7 @@ export function setupStreak(h: StreakHooks): StreakUI {
   const box = $('streak');
   const card = box.querySelector<HTMLElement>('.card')!;
   let last: Streak | null = null;
+  let lastDay = ''; // the game day `last` is from
   let won: online.StreakPaid[] = []; // rewards not shown yet
   let openedAt = 0;
   let waiting = 0;
@@ -223,9 +224,11 @@ export function setupStreak(h: StreakHooks): StreakUI {
 
   return {
     async refresh() {
+      if (last?.today && lastDay === h.today()) return last; // already counted today: nothing more until tomorrow
       const s = await load();
       if (!s) return null;
       last = s;
+      lastDay = h.today();
       drawPill(s);
       if (s.gifts?.length) {
         won.push(...s.gifts);
