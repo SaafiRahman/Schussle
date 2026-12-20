@@ -696,8 +696,9 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from purchases where user_id = uid and status = 'paid')
 $$;
 
--- The top of one day's leaderboard, plus your own standing.
-create or replace function public.board(p_day date, p_track text, p_limit int default 100) returns json
+-- One page of a day's leaderboard (p_limit rows from rank p_offset + 1, at most 200), plus your own standing.
+drop function if exists public.board(date, text, int); -- before paging (p_offset), only the top 100
+create or replace function public.board(p_day date, p_track text, p_limit int default 100, p_offset int default 0) returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object(
     'rows', coalesce((
@@ -707,7 +708,7 @@ language sql stable security definer set search_path = public as $$
         from runs ru join profiles p on p.id = ru.user_id
         where ru.day = p_day and ru.track = p_track
         order by ru.time, ru.achieved_at
-        limit least(greatest(p_limit, 1), 100)
+        limit least(greatest(p_limit, 1), 200) offset greatest(p_offset, 0)
       ) top
     ), '[]'::json),
     'me', standing(p_day, p_track)
@@ -1198,9 +1199,9 @@ revoke execute on function public.today_et(), public.closed_day(), public.fold_n
   public.run_rewards(uuid, date, text, double precision), public.settle_closed_days() from public, anon, authenticated;
 grant execute on function public.post_runs(uuid, date, text, jsonb, boolean, jsonb) to service_role;
 revoke execute on function public.my_name(), public.set_name(text),
-  public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) from public, anon;
+  public.board(date, text, int, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) from public, anon;
 grant execute on function public.my_name(), public.set_name(text),
-  public.board(date, text, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) to authenticated;
+  public.board(date, text, int, int), public.top_run(date, text), public.next_run(date, text, double precision), public.watch_run(date, text, text) to authenticated;
 revoke execute on function public.streak_globe_every() from public, anon, authenticated;
 revoke execute on function public.my_coins(), public.my_streak(), public.claim_streak(), public.settle_rewards() from public, anon;
 grant execute on function public.my_coins(), public.my_streak(), public.claim_streak(), public.settle_rewards() to authenticated;

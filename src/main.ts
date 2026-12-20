@@ -52,6 +52,7 @@ import { setupMedalReveal } from './medalReveal.ts';
 import { setupCoins, summarize } from './coins.ts';
 import { shareRun } from './share.ts';
 import { setupStreak, streakNote } from './streak.ts';
+import { setupNews } from './news.ts';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const GEAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -828,7 +829,8 @@ function start(world: World): void {
   }
   /** First visit: ask whether they want the tutorial before anything else. */
   function askWelcome(): void {
-    if (!newHere() || stored('skidle.welcomed') === '1' || new URLSearchParams(location.search).has('watch')) return;
+    if (!newHere() || stored('skidle.welcomed') === '1' || new URLSearchParams(location.search).has('watch')) return news.maybeShow();
+    news.markSeen(); // new here: no patch notes popup
     $('welcome-title-tag').innerHTML = titleTag('snow_bunny');
     $('welcome').hidden = false;
   }
@@ -847,6 +849,16 @@ function start(world: World): void {
       el.classList.remove('leaving');
     }, UI.slideOutTime * 1000);
   }
+  // Patch notes: the newest once on the menu for returning players (src/news.ts, src/patchNotes.ts).
+  const news = setupNews({
+    stored,
+    store,
+    newHere: () => newHere(),
+    leave: leavePopup,
+    ok: () => mode === 'menu' && !coach && !reveal.active && !account.isOpen && $('welcome').hidden && $('challenge').hidden
+      && $('name-ask').hidden && $('streak').hidden && !('waiting' in hud.root.dataset) && !new URLSearchParams(location.search).has('watch'),
+  });
+  $('menu-news').addEventListener('click', () => mode === 'menu' && news.openAll());
 
   // A shared link, /?race=Name: race that skier's ghost on today's mountain. It comes back after
   // the bunny hill, for friends who want to learn first.
@@ -1167,6 +1179,7 @@ function start(world: World): void {
     setMode('menu');
     runTitles.end(); // send the run you left (quests and titles on the menu count it)
     refreshMenu();
+    news.maybeShow();
   }
 
   let toldRemoved = false; // the "your name was removed" popup was shown this visit
@@ -1197,7 +1210,7 @@ function start(world: World): void {
       // Name taken away after reports (npm run reports -- --hide): say so, once per visit.
       if (n === '' && !toldRemoved) {
         void online.nameRemoved().then((gone) => {
-          if (!gone || toldRemoved || mode !== 'menu' || !nameAsk.hidden || !$('welcome').hidden || (newHere() && stored('skidle.welcomed') !== '1')) return; // (the welcome popup comes first: next time)
+          if (!gone || toldRemoved || mode !== 'menu' || !nameAsk.hidden || !$('welcome').hidden || news.isOpen || (newHere() && stored('skidle.welcomed') !== '1')) return; // (the welcome popup comes first: next time)
           toldRemoved = true;
           askName('removed');
         });
@@ -1222,7 +1235,7 @@ function start(world: World): void {
     stored,
     store,
     clear: () => (mode === 'finish' || mode === 'menu') && !reveal.active && !account.isOpen && hud.nameCard.hidden
-      && $('welcome').hidden && $('challenge').hidden && !('waiting' in hud.root.dataset) && !document.querySelector('.fly-coin'),
+      && $('welcome').hidden && $('challenge').hidden && !news.isOpen && !('waiting' in hud.root.dataset) && !document.querySelector('.fly-coin'),
     changed: () => {
       customizer.sync();
       globeDot();
@@ -1702,6 +1715,9 @@ function start(world: World): void {
         } else if (!$('welcome').hidden) {
           if (go) closeWelcome(true);
           else if (k === 'Escape') closeWelcome(false);
+          else return;
+        } else if (news.isOpen) {
+          if (go || k === 'Escape') news.close();
           else return;
         } else if (go) startRun();
         else if (k === 'KeyL') openBoard();

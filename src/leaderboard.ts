@@ -147,10 +147,14 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
       }
       return st;
     }
-    return (await online.fetchBoard(day, trackKey))?.me ?? null;
+    return (await online.fetchBoard(day, trackKey, 0, 1))?.me ?? null;
   }
 
   // --- The screen.
+  // Rows per page. On the dev server only, ?page=N in the address shrinks it, to try paging and the
+  // pinned row with few players.
+  const devPage = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('page')) : 0;
+  const pageSize = devPage >= 1 ? Math.floor(devPage) : UI.boardPage;
   function closesText(): void {
     const ms = online.msToReset();
     const live = open(shown.date);
@@ -191,7 +195,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     $('board-foot').classList.remove('note');
     el.list.innerHTML = '<li class="msg">Loading…</li>';
     el.count.textContent = '';
-    const [board, n] = await Promise.all([online.fetchBoard(here.date, keyOf(here)), getName()]);
+    const [board, n] = await Promise.all([online.fetchBoard(here.date, keyOf(here), 0, pageSize), getName()]);
     if (mine !== token) return; // flipped on meanwhile
     el.renameButton.textContent = n ? 'Change name' : 'Pick a name';
     el.renameButton.hidden = n === null;
@@ -200,6 +204,17 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
       el.total.textContent = '–';
       return;
     }
+    // Dev server only: ?me=Name shows the board as that player (their row is "you"), to try the pinned row.
+    const devMe = import.meta.env.DEV ? new URLSearchParams(location.search).get('me')?.toLowerCase() : null;
+    let myName = n;
+    if (devMe) {
+      const run = (await online.watchRun(here.date, keyOf(here), devMe))?.run;
+      if (mine !== token) return;
+      board.me = { ...board.me, rank: run?.rank ?? null, time: run?.time ?? null };
+      myName = run?.name ?? n;
+    }
+    const asMe = (rows: online.BoardRow[]) => (devMe ? rows.map((r) => ({ ...r, me: r.name.toLowerCase() === devMe })) : rows);
+    board.rows = asMe(board.rows);
     total = board.me.total;
     el.total.textContent = String(total);
     closesText();
@@ -208,13 +223,58 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
       `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nm">${esc(r.name)}</span>${r.device ? DEVICE[r.device] : ''}${supporterMark(r.supporter)}${r.me ? '<small>YOU</small>' : ''}${titleTag(r.title, false, true)}</span>` +
       `<span class="rep">${r.me ? '' : reportButton(r.name)}</span>` + // its own column: the same place on every row
       `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}</span>${here !== track ? '' : r.me ? '<span class="race"></span>' : '<button type="button" class="race"></button>'}<button type="button" class="watch" title="Watch this run" aria-label="Watch ${r.me ? 'your' : `${esc(r.name)}'s`} run">${PLAY}</button></li>`;
-    let html = board.rows.map(row).join('');
     const me = board.me;
-    if (me.rank !== null && me.time !== null && !board.rows.some((r) => r.me)) html += row({ rank: me.rank, name: n || 'You', time: me.time, me: true });
-    el.list.innerHTML = html || `<li class="msg">${open(here.date) ? 'No runs yet today. Be the first!' : 'Nobody posted a run that day.'}</li>`;
-    el.count.textContent = board.rows.length ? `Showing 1–${board.rows.length} of ${total} · top 100 kept` : '';
+    let loaded = board.rows.length, meShown = board.rows.some((r) => r.me), loading = false;
+    // Your row pinned under the list while your rank isn't loaded yet.
+    const pinMe = () => (me.rank !== null && me.time !== null && !meShown ? row({ rank: me.rank, name: myName || 'You', time: me.time, me: true }).replace('board-row', 'board-row pinned') : '');
+    const more = () => (loaded < (total ?? 0) ? '<li class="msg more"><button type="button">Show more</button></li>' : '');
+    const counted = () => (el.count.textContent = loaded ? `Showing 1–${loaded} of ${total}` : '');
+    el.list.innerHTML = board.rows.map(row).join('') + more() + pinMe() || `<li class="msg">${open(here.date) ? 'No runs yet today. Be the first!' : 'Nobody posted a run that day.'}</li>`;
+    counted();
     mark();
-    el.list.querySelector('.me')?.scrollIntoView({ block: 'nearest' });
+    el.list.querySelector('.me:not(.pinned)')?.scrollIntoView({ block: 'nearest' });
+
+    // The next page, when "Show more" is clicked or scrolled into view.
+    const loadMore = async () => {
+      const slot = el.list.querySelector<HTMLElement>('li.more');
+      if (loading || !slot || mine !== token) return;
+      loading = true;
+      slot.querySelector('button')!.textContent = 'Loading…';
+      const page = await online.fetchBoard(here.date, keyOf(here), loaded, pageSize);
+      loading = false;
+      if (mine !== token) return; // flipped or reopened meanwhile
+      if (!page) {
+        slot.querySelector('button')!.textContent = "Couldn't load more. Try again";
+        return;
+      }
+      const fresh = asMe(page.rows).filter((r) => r.rank > loaded); // (runs posted meanwhile can shift ranks; never repeat one)
+      if (fresh.length) loaded = fresh[fresh.length - 1].rank;
+      total = Math.max(page.me.total, loaded);
+      el.total.textContent = String(total);
+      if (!page.rows.length) total = loaded; // nothing past here after all
+      meShown ||= fresh.some((r) => r.me);
+      el.list.querySelector('li.pinned')?.remove();
+      slot.insertAdjacentHTML('beforebegin', fresh.map(row).join(''));
+      slot.insertAdjacentHTML('afterend', more() + pinMe());
+      slot.remove();
+      counted();
+      mark();
+      watchMore();
+    };
+    const watchMore = () => {
+      const slot = el.list.querySelector<HTMLElement>('li.more');
+      if (!slot) return;
+      slot.querySelector('button')!.addEventListener('click', () => void loadMore());
+      if ('IntersectionObserver' in window) {
+        const io = new IntersectionObserver((es) => {
+          if (!es.some((e) => e.isIntersecting)) return;
+          io.disconnect();
+          void loadMore();
+        }, { root: el.list, rootMargin: '0px 0px 300px 0px' });
+        io.observe(slot);
+      }
+    };
+    watchMore();
   }
 
   /** A message under the list (phones hide that line otherwise). */
@@ -286,7 +346,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     postBest,
     async standing() {
       if (!live() || !getBest()) return null;
-      const st = (await online.fetchBoard(day, trackKey))?.me ?? null;
+      const st = (await online.fetchBoard(day, trackKey, 0, 1))?.me ?? null;
       if (st && st.rank !== null) {
         lastRank = st.rank;
         return st;

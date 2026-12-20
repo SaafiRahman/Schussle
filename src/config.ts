@@ -678,6 +678,7 @@ export const LOADING = {
 export const UI = {
   calmFps: 30, // frame rate on screens where nothing moves fast (menu, finish, boards); skiing and replays get every frame
   dayOne: '2026-12-07', // the first day: the leaderboard flips back no further than this
+  boardPage: 100, // leaderboard rows loaded at a time; scrolling to the bottom loads the next page (server max 200)
   // Difficulty badge: one level per pip. Mon–Sat: the day's difficulty (0…1) split into the first 5;
   // Sunday is always the 6th, CHAOS. Colour per level, green (easy) to red (expert), chaos purple.
   slideOutTime: 0.34, // seconds an old screen gets to slide out (matches slide-away in style.css)

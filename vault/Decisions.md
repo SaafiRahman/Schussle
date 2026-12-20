@@ -1,10 +1,25 @@
 ---
 tags: [log]
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 # Decisions
 
 Dated log: decision, options considered, why. Newest first.
+
+## 2026-12-20: Work on the `next` branch, release when ready
+- **Decision:** all work happens on the `next` branch from now on; `main` is what's live (Vercel deploys it). A batch is merged into `main` when the user wants to release, with a patch note. No fixed release days. Hotfixes can still go straight to `main`. See [[Release Process]].
+- **Options:** fixed days (twice a week after the reset) vs whenever a batch is ready; `next` branch vs working on `main` and only pushing on release day.
+- **Why:** the user: "the timings of releases dont really matter. but yea I guess work off of a branch from now on". With ~300 players a day, half-finished work shouldn't reach `main` by accident.
+
+## 2026-12-20: Patch notes in the game, updates in batches
+- **Decision:** updates ship in batches, each with an entry in `src/patchNotes.ts`. Returning players see the newest entry once in a popup on the menu; the bell button at the top right of the menu opens all of them (a red badge while unseen); the popup closes with "Got it". New players never get the popup. The first entry is the user's thank-you note for the overnight jump to ~300 players. Process: [[Release Process]].
+- **Options:** a separate patch notes page, a popup only, posting on socials only.
+- **Why:** the user, after the jump to ~300 players: "we should only release updates in batches, and maybe start creating patch notes too? and a way for players to see them". In the game is where players are; a popup once per release is enough to reach them without nagging.
+
+## 2026-12-20: The leaderboard shows everyone, 100 rows at a time
+- **Decision:** the board loads in pages of 100 (`UI.boardPage`); scrolling to the bottom (or "Show more") loads the next page. The `board` SQL function takes `p_offset` and allows up to 200 rows a call. Your row stays pinned under the list until your page loads.
+- **Options:** raise the cap and send every row at once vs page it.
+- **Why:** 280 Schusslers on 2026-12-20, past the old top-100 cap. All at once is fine at 300 (rows carry no inputs, ~40 KB) but grows with every player and redraws hundreds of rows on each open; most people look at the top and their own spot. Pages keep opening the board as fast at 10,000 players as at 100.
 
 ## 2026-12-19: The recap never singles out a player who did badly
 - **Decision:** no names on crashes, crash spots or poor runs in the recap (no name tags on those shots, no names in their lines; counts only). Moments are spread round the field instead of all going to the winner.

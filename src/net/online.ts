@@ -281,8 +281,9 @@ export function dayTotals(day: string): Promise<DayTotals | null> {
   return rpc<DayTotals>('day_totals', { p_day: day });
 }
 
-export function fetchBoard(day: string, track: string): Promise<Board | null> {
-  return rpc<Board>('board', { p_day: day, p_track: track, p_limit: 100 });
+/** One page of a day's board: `limit` rows (server caps it at 200) from rank offset + 1, plus your standing. */
+export function fetchBoard(day: string, track: string, offset = 0, limit = 100): Promise<Board | null> {
+  return rpc<Board>('board', { p_day: day, p_track: track, p_limit: limit, p_offset: offset });
 }
 
 export interface NextRun { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; inputs: number[]; loadout?: unknown }
