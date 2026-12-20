@@ -1,10 +1,12 @@
 ---
 tags: [log]
-updated: 2026-12-14
+updated: 2026-12-18
 ---
 # Open Questions
 
 When answered, move to [[Decisions]].
+
+- **Past mountains (raised 2026-12-18, the user's idea, not decided):** let people ski past days, competitively, with two boards per mountain: **That day** (frozen final standings) and **All time** (best ever, including later runs; stored apart from `runs` so a late run never overwrites the day's result). Leaning: first 7 days free, the full archive for supporters, launched that way from the start (worry: charging for old days annoys people; taking free access away later would be worse). Rewards on past mountains: medals yes; coins, quests, streak, titles stay on today. Also more supporter perks (trail effects in the video: done 2026-12-18; end-card thanks; gold mark on boards; a monthly skin). Never pay-to-get-faster things (more ghosts, run analysis).
 
 - **Overlay graveyard (raised 2026-12-13):** crash marks only come from the best runs, which rarely have crashes, so it's nearly empty. Filling it means sending where each failed attempt crashed to the database (a new table and a small change to the game). Wanted?
 - **Mountains end 2027-01-31:** generate more before then (`npm run gen`), or everyone gets the last one.

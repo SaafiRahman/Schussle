@@ -161,6 +161,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .round i { width: 4px; height: 13px; border-radius: 2px; background: var(--ink); }
 .round:hover, .keypill:hover { background: rgba(255, 255, 255, 0.82) !important; }
 .back.round { display: none; }
+.back.round svg.arrow { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; } /* drawn, not the ← character: that sat low and off-centre in the circle (user, 2026-12-19) */
 
 /* ---- Menu ---- */
 #corner .coin-pill { height: 46px; padding: 0 18px 0 14px; box-shadow: 0 8px 22px rgba(15, 45, 110, 0.16); }
@@ -831,7 +832,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #board .top-row, .board-stats { display: none; }
   #board .title-block { top: calc(70px + var(--safe-t)); right: 20px; gap: 4px; }
   #board-stats-phone { display: block; }
-  #board-card, #board-name { top: calc(214px + var(--safe-t)); left: 10px; right: 10px; width: auto; bottom: calc(96px + var(--safe-b)); padding: 10px 8px; }
+  #board-card, #board-name { top: max(calc(214px + var(--safe-t)), var(--board-top, 0px)); /* below the title, however tall it gets (user, 2026-12-19: it covered the player count) */ left: 10px; right: 10px; width: auto; bottom: calc(96px + var(--safe-b)); padding: 10px 8px; }
   #board-name { bottom: auto; }
   .board-head { display: none; }
   .board-days { position: absolute; top: -52px; right: 0; gap: 8px; } /* across from the back button */
@@ -1431,3 +1432,13 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #hud.clean #clip-mark span { font: italic 900 22px/1 var(--display); letter-spacing: 0.04em; color: #fff; text-shadow: 0 2px 6px rgba(20, 33, 61, 0.45); }
 #hud.clean :is(#debug, #nametag, #race-left, #race-right, #gapline, #gates-phone, #split, #popup, #flash, #title-toast, #void-note, #void-back, #hint, #cd-hint, #cd-steer, #speedo, #replay-tag, #replay-exit, #replay-bar, #pads) { display: none !important; }
 #hud.clean { cursor: none; }
+
+/* Narrow phones (360 px): the name column was 70 px and title badges were cut off (user, 2026-12-19).
+   Tighter time, Race and spacing give it about 100 px. */
+@media (max-aspect-ratio: 1/1) and (max-width: 380px) {
+  .board-row { gap: 6px; padding: 5px 6px; }
+  .board-row .time { width: 66px; gap: 5px; }
+  #board-list li .time { font-size: 20px; }
+  .board-row .race { width: 48px; }
+  #hud #board-list button.race { font-size: 12px; }
+}

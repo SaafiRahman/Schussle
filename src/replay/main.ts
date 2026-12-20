@@ -1,11 +1,11 @@
 // /replay/: makes the daily overlay video. Pick a day (yesterday unless ?date=YYYY-MM-DD), untick
 // anyone who shouldn't be in it, watch it, and save it as a video file.
-import { gameDate, profile, type Profile } from '../net/online.ts';
+import { dayTotals, gameDate, profile, type DayTotals, type Profile } from '../net/online.ts';
 import { createWorld } from '../sim/world.ts';
 import type { Track } from '../track/types.ts';
 import { RECAP } from '../config.ts';
 import { analyse } from './analysis.ts';
-import { CAMS, direct, lengthOf, lineStartsOf, startsOf, type Cam, type Edit, type Shot } from './director.ts';
+import { CAMS, direct, handOf, lengthOf, lineStartsOf, startsOf, type Cam, type Edit, type Hand, type Shot } from './director.ts';
 import { fetchRuns, replayRun, type OverlayRun, type RawRun } from './runs.ts';
 import { Stage } from './stage.ts';
 import { canRender, renderVideo } from './video.ts';
@@ -60,6 +60,7 @@ async function main(): Promise<void> {
 
   let raws: RawRun[];
   const lost: string[] = [];
+  let totals: DayTotals | null = null; // for the recap's voiceover (how many played, how many new …); null: not said
   const crowd = import.meta.env.DEV ? Number(query.get('crowd') ?? 0) : 0;
   if (import.meta.env.DEV && crowd > 0) {
     say(`Making up ${crowd} players …`);
@@ -67,7 +68,8 @@ async function main(): Promise<void> {
     raws = (await import('./crowd.ts')).crowd(world, crowd);
   } else {
     say('Getting the runs …');
-    const got = await fetchRuns(world, (n, of) => say(`Getting the runs … ${n} of ${of}`));
+    const [got, tot] = await Promise.all([fetchRuns(world, (n, of) => say(`Getting the runs … ${n} of ${of}`)), dayTotals(date)]);
+    totals = tot;
     if (!got) return say("Couldn't reach the leaderboard. Reload to try again.");
     raws = got.runs;
     lost.push(...got.failed);
@@ -93,6 +95,7 @@ async function main(): Promise<void> {
   const fonts = ['italic 900 80px "Sofia Sans Extra Condensed"', '800 80px "Sofia Sans Extra Condensed"', '700 40px "Sofia Sans"', '800 40px "Sofia Sans"'];
   await Promise.allSettled(fonts.map((f) => document.fonts.load(f, 'Schussle 0123'))); // offline: a plain font
   const stage = new Stage(world);
+  if (import.meta.env.DEV) (window as unknown as { recapStage: Stage }).recapStage = stage; // for checking cameras from the dev tools
   $('view').append(stage.canvas);
 
   // --- Who's in it.
@@ -137,30 +140,78 @@ async function main(): Promise<void> {
   // --- Recap v2: the director's edit, which you can change shot by shot (kept on this device per day).
   let recap = localStorage.getItem(MODE) === 'recap';
   const sig = () => 'v16|' + stage.runs.map((r) => r.name).join('|'); // v2: edits saved before the camera fixes are rebuilt
+  // Saved on this device, and in dev also in recaps/DATE.json (see vite.config.ts), so the edit can be
+  // read and changed there: the page picks up changes to the file at once. User, 2026-12-19.
+  type Saved = { sig: string; at?: number; shots: Shot[] };
+  const fileUrl = `/__recap/${date}`;
+  let disk: Saved | null = null, diskTimer = 0;
+  async function readDisk(): Promise<Saved | null> {
+    if (!import.meta.env.DEV) return null;
+    try {
+      const r = await fetch(fileUrl, { cache: 'no-store' });
+      return r.ok ? ((await r.json()) as Saved) : null;
+    } catch {
+      return null;
+    }
+  }
+  disk = await readDisk();
   function saveEdit(): void {
     if (!stage.edit) return;
+    const saved: Saved = { sig: sig(), at: Date.now(), shots: stage.edit.shots };
+    disk = saved;
     try {
-      localStorage.setItem(EDITS + date, JSON.stringify({ sig: sig(), shots: stage.edit.shots }));
+      localStorage.setItem(EDITS + date, JSON.stringify(saved));
     } catch {
       /* storage full or blocked: this visit only */
     }
+    if (!import.meta.env.DEV) return;
+    clearTimeout(diskTimer);
+    diskTimer = window.setTimeout(() => void fetch(fileUrl, { method: 'PUT', body: JSON.stringify(saved, null, 2) }).catch(() => {}), 400);
   }
-  function buildEdit(fresh = false): void {
+  /** The newest save of this day's edit: on this device or in the file. */
+  function lastSave(): Saved | null {
+    let local: Saved | null = null;
+    try {
+      local = JSON.parse(localStorage.getItem(EDITS + date) ?? 'null') as Saved | null;
+    } catch {
+      /* ignore a broken save */
+    }
+    const ok = (s: Saved | null) => !!s && Array.isArray(s.shots) && s.shots.length > 0;
+    if (!ok(disk)) return ok(local) ? local : null;
+    if (!ok(local)) return disk;
+    return (local!.at ?? 0) > (disk!.at ?? 0) ? local : disk;
+  }
+  /** Carry your changes over to a new edit: each shot matched by what it shows (kind and name). A
+   * field counts as yours where it differs from what the director first gave it (for saves from
+   * before that was kept: from what the director gives it now). */
+  function keepHand(shots: Shot[], old: Shot[]): void {
+    const left = [...old];
+    for (const s of shots) {
+      const i = left.findIndex((o) => o.kind === s.kind && o.what === s.what);
+      if (i < 0) continue;
+      const o = left.splice(i, 1)[0], was: Hand = o.auto ?? handOf(s);
+      if (o.line !== was.line) s.line = o.line;
+      if (o.caption !== was.caption) s.caption = o.caption;
+      if (o.cam !== was.cam) s.cam = o.cam;
+      if ((o.delay ?? 0) !== (was.delay ?? 0)) s.delay = o.delay;
+      if (s.stat && o.stat && JSON.stringify(o.stat) !== JSON.stringify(was.stat)) s.stat = { ...o.stat };
+    }
+  }
+  /** Fresh: let the director pick again (keeping your text unless `drop`). */
+  function buildEdit(fresh = false, drop = false): void {
     if (!recap || !stage.runs.length) {
       stage.setEdit(null);
       renderShots();
       return;
     }
     let edit: Edit | null = null;
-    if (!fresh) {
-      try {
-        const saved = JSON.parse(localStorage.getItem(EDITS + date) ?? 'null') as { sig: string; shots: Shot[] } | null;
-        if (saved?.sig === sig() && Array.isArray(saved.shots) && saved.shots.length) edit = { shots: saved.shots, length: lengthOf(saved.shots) };
-      } catch {
-        /* ignore a broken save */
-      }
+    const saved = drop ? null : lastSave();
+    if (!fresh && saved?.sig === sig()) edit = { shots: saved.shots, length: lengthOf(saved.shots) };
+    if (!edit) {
+      edit = direct(world, stage.runs, { ...stage.info, totals }, stage.endTick);
+      if (saved) keepHand(edit.shots, saved.shots); // the cast or the director changed: keep your text
+      fresh = true;
     }
-    edit ??= direct(world, stage.runs, stage.info, stage.endTick);
     if (import.meta.env.DEV) { // what the analysis found, for tuning RECAP
       const a = analyse(world, stage.runs), nm = (k: number) => stage.runs[k].name;
       console.info('[recap] off-piste', a.off.map((l) => `${nm(l.who)} ${(l.from / 60).toFixed(1)}s ${((l.to - l.from) / 60).toFixed(1)}s long, s ${l.s0.toFixed(0)}→${l.s1.toFixed(0)} side ${l.side}, saved ${l.saved.toFixed(2)}, air ${l.air.toFixed(1)}, +${l.also}`).join(' | '));
@@ -169,7 +220,7 @@ async function main(): Promise<void> {
       console.info('[recap] hotspots', a.hotspots.map((h) => `${h.kind} ×${h.hits.length}`).join(' | '));
     }
     stage.setEdit(edit);
-    if (fresh) saveEdit();
+    if (fresh || !disk) saveEdit(); // and the first time, so the file has it
     renderShots();
   }
   const clockOf = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -310,6 +361,26 @@ async function main(): Promise<void> {
     buildEdit(true);
     seek.max = String(stage.length);
     sayLength();
+  });
+  $('recap-reset').addEventListener('click', () => {
+    if (!confirm('Throw away all your changes to this day\'s edit?')) return;
+    buildEdit(true, true);
+    seek.max = String(stage.length);
+    sayLength();
+  });
+  // The file was changed outside the page (by hand, or by Claude): use it now, staying where you are.
+  import.meta.hot?.on('recap-file', async (d: { date: string }) => {
+    if (d.date !== date || !recap) return;
+    const f = await readDisk();
+    if (!f || !Array.isArray(f.shots) || !f.shots.length) return;
+    disk = { ...f, at: Date.now() };
+    stage.setEdit({ shots: f.shots, length: lengthOf(f.shots) });
+    saveEdit();
+    renderShots();
+    seek.max = String(stage.length);
+    time = Math.min(time, stage.length);
+    sayLength();
+    say('Edit reloaded from recaps/' + date + '.json');
   });
   const download = (name: string, text: string, type: string) => {
     const a = document.createElement('a');

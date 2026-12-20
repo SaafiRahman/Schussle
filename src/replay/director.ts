@@ -8,6 +8,7 @@
 import { OVERLAY, RECAP, SIM } from '../config.ts';
 import { newHit, type World } from '../sim/world.ts';
 import { analyse, type Analysis } from './analysis.ts';
+import type { DayTotals } from '../net/online.ts';
 import { FLAG, PROGRESS_EVERY, type OverlayRun } from './runs.ts';
 
 const RATE = SIM.tickRate;
@@ -27,11 +28,16 @@ export interface Shot {
   caption: string; // big words on screen (the hook)
   stat?: Stat; // a number in the header
   also?: number[]; // other skiers the shot keeps in frame (the finish: 2nd)
+  anon?: boolean; // no name tag on who it follows (crashes: never single out a player who crashed, user 2026-12-19)
   line: string; // voiceover script (also shown as captions)
   delay?: number; // seconds into the shot the line is said (set by hand in /replay/; default 0)
   span?: [number, number]; // race ticks the moment itself covers (a jump: take-off to landing), for the side camera
   spot?: [number, number, number, number]; // fixed cameras: the place they film (x, z) and the way skiers come at it (dx, dz)
+  auto?: Hand; // what the director first gave the fields you can change, so a Rebuild keeps only your changes
 }
+/** The parts of a shot you change by hand in /replay/. */
+export interface Hand { line: string; caption: string; cam: Cam; delay?: number; stat?: Stat }
+export const handOf = (s: Shot): Hand => ({ line: s.line, caption: s.caption, cam: s.cam, delay: s.delay, stat: s.stat && { ...s.stat } });
 export interface Edit { shots: Shot[]; length: number }
 
 /** When each shot starts, in video seconds. */
@@ -63,7 +69,9 @@ interface Moment {
   again?: string; // the line instead, when another of the same kind was already shown
   stat?: Stat; // its number, in the header
   spot?: [number, number, number, number]; // a fixed place to film (x, z) and the way skiers come at it (dx, dz)
-  more?: { who: number; tick: number }[]; // more skiers doing the same thing there, shown one after another
+  more?: { who: number; tick: number; spot?: Shot['spot'] }[]; // more skiers doing the same thing there, shown one after another
+  anon?: boolean; // about a spot, not a player: no names (see Shot.anon)
+  alt?: { who: number; tick: number; end: number }; // another player doing the same, for its second look (not the same run twice: user, 2026-12-19)
 }
 
 const SHORTCUT: Record<string, string> = { trees: 'path through the trees', gully: 'ditch', cliff: 'cliff jump', fork: 'secret way round' }; // plain words: most viewers don't ski
@@ -71,7 +79,24 @@ const THING: Record<string, string> = { tree: 'tree', rock: 'rock', pylon: 'lift
 const fmt = (t: number) => t.toFixed(2);
 /** A time the way you'd say it: "3", "1.9", "0.96", "0.3" (seconds). */
 const spoken = (t: number) => (t >= 1 ? t.toFixed(1).replace(/\.0$/, '') : t.toFixed(2).replace(/0$/, ''));
+/** The same, with its unit: "1 second", "2.5 seconds". */
+const secs = (t: number) => `${spoken(t)} ${spoken(t) === '1' ? 'second' : 'seconds'}`;
 const sec = (t: number) => `${t.toFixed(1)} ${t.toFixed(1) === '1.0' ? 'second' : 'seconds'}`;
+// Several ways to say each line (user, 2026-12-19: Dec 18's script read the same as Dec 17's). Each
+// kind of line moves on to its next wording every day, so two days running never sound alike; `key`
+// staggers the kinds so they don't all start on their first wording together.
+/** Days since 1970 of a track date (YYYY-MM-DD). */
+const dayOf = (date: string) => Math.floor(Date.parse(`${date}T00:00:00Z`) / 864e5) || 0;
+type Chooser = (key: number, ways: string[]) => string;
+const picker = (day: number): Chooser => {
+  const used = new Map<number, number>(); // a kind said twice in one video (two shortcuts) takes its next wording the second time
+  return (key, ways) => {
+    const u = used.get(key) ?? 0;
+    used.set(key, u + 1);
+    return ways[(day + key + u) % ways.length];
+  };
+};
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 // How many skiers did something, worded a different way each time it comes up (user, 2026-12-18:
 // "we can't just keep repeating the same thing"). The moments write placeholders; once the edit is
 // cut, wording() fills them in the order they appear in the video, so neighbours never match.
@@ -135,7 +160,7 @@ function stopTick(r: OverlayRun): number {
 }
 
 /** The moments worth showing again, best first: what people found and what caught them out. */
-function moments(world: World, runs: OverlayRun[], a: Analysis): Moment[] {
+function moments(world: World, runs: OverlayRun[], a: Analysis, pick: Chooser): Moment[] {
   const out: Moment[] = [], n = runs.length, name = (k: number) => runs[k].name;
 
   // Lines nobody planned: off the piste, not a shortcut, and faster. The best saver of each way round.
@@ -143,11 +168,30 @@ function moments(world: World, runs: OverlayRun[], a: Analysis): Moment[] {
   const shown: typeof lines = [];
   for (const l of lines) {
     if (shown.length >= RECAP.offMax || shown.some((m) => m.side === l.side && m.s0 < l.s1 && m.s1 > l.s0)) continue;
-    const found = l.also + 1, how = l.air >= 0.8 ? 'over the side' : 'off the track', who = name(l.who), saved = fmt(l.saved), say = spoken(l.saved);
+    if (l.who === 0 && lines.some((o) => o.who !== 0 && o.side === l.side && o.s0 < l.s1 && o.s1 > l.s0 && o.saved >= l.saved - RECAP.tieSlack)) continue; // a near tie with the winner: show the other one
+    const found = l.also + 1, how = l.air >= 0.8 ? 'over the side' : 'off the track', who = name(l.who), saved = fmt(l.saved);
     // In the user's own words (2026-12-18): who found it, who did it best, what it was worth.
-    const line = found > 1 ? `${crowd(found, n)} cut this corner, but ${who} saved the most time, shaving off ${say} seconds.`
-      : `${who} cut this corner ${how} and saved ${say} seconds.`;
-    const again = !shown.length ? `But ${who} found the biggest cut of the day, a full ${say} seconds faster.` : `And ${who} found another cut here, ${say} seconds faster.`;
+    const c = crowd(found, n), s = secs(l.saved);
+    const line = found > 1 ? pick(0, [
+      `${c} cut this corner, but ${who} saved the most time, shaving off ${s}.`,
+      `${c} skipped this bend. ${who} did it best, ${s} faster than the rest.`,
+      `Look at this corner: ${c} went straight off the track here, and ${who} gained ${s} doing it.`,
+      `This corner isn't a shortcut, but ${c} cut it anyway. ${who} made the most of it: ${s} saved.`,
+    ]) : pick(1, [
+      `${who} cut this corner ${how} and saved ${s}.`,
+      `Nobody else tried this: ${who} went ${how} here and gained ${s}.`,
+      `${who} found their own way round this corner, ${s} faster.`,
+      `Off the map, ${who} went ${how} and came out ${s} ahead.`,
+    ]);
+    const again = !shown.length ? pick(2, [
+      `But ${who} found the biggest cut of the day, a full ${s} faster.`,
+      `The biggest cut of the day went to ${who}: ${s} faster, right here.`,
+      `And the best cut of all? ${who}, ${s} faster through here.`,
+    ]) : pick(3, [
+      `And ${who} found another cut here, ${s} faster.`,
+      `Another one: ${who} cuts this corner, ${s} faster.`,
+      `${who} found one more, worth ${s}.`,
+    ]);
     shown.push(l);
     out.push({
       tick: l.from, end: l.to, who: l.who, cam: l.air >= RECAP.jumpMin ? 'side' : 'wide', score: 15 + l.saved * 3 + (found === 1 ? 2 : 0),
@@ -155,8 +199,10 @@ function moments(world: World, runs: OverlayRun[], a: Analysis): Moment[] {
       what: `Own line: ${who} saves ${saved} s (${found} of ${n})`,
       caption: `Not a shortcut · ${saved} s faster`,
       line, again,
+      alt: ((o) => (o ? { who: o.who, tick: o.from, end: o.to } : undefined))(lines.find((o) => o !== l && o.who !== l.who && o.side === l.side && o.s0 < l.s1 && o.s1 > l.s0)),
       hook: found === 1 ? `${crowd(1, n)} found this line` : `This isn't a shortcut`,
-      hookLine: found === 1 ? `Only one Schussler found this way down.` : `${found} Schusslers found this, and it's not on the map.`,
+      hookLine: found === 1 ? pick(4, [`Only one Schussler found this way down.`, `One Schussler found a way down nobody else saw.`, `Just one Schussler spotted this.`])
+        : pick(4, [`${found} Schusslers found this, and it's not on the map.`, `${found} Schusslers found a way the map doesn't show.`, `This isn't a shortcut. ${found} Schusslers took it anyway.`]),
     });
   }
 
@@ -170,9 +216,14 @@ function moments(world: World, runs: OverlayRun[], a: Analysis): Moment[] {
       stat: { label: 'No jump here', big: `${j.air.toFixed(1)} s`, note: 'of air' },
       what: `Own launch: ${j.air.toFixed(1)} s (${name(j.who)})`,
       caption: `No jump here. ${j.air.toFixed(1)} s of air`,
-      line: `${name(j.who)} found a jump that isn't there.`,
-      again: `${name(j.who)} found another.`,
-      hook: `There's no jump here`, hookLine: `There's no jump here.`,
+      line: pick(5, [
+        `${name(j.who)} found a jump that isn't there.`,
+        `There's no jump here, but ${name(j.who)} still got ${secs(j.air)} of air.`,
+        `${name(j.who)} turned a bump into a ${spoken(j.air)} second jump.`,
+        `No ramp, no problem: ${name(j.who)} flew for ${secs(j.air)}.`,
+      ]),
+      again: pick(6, [`${name(j.who)} found another.`, `And ${name(j.who)} did it too.`, `${name(j.who)} found one too.`]),
+      hook: `There's no jump here`, hookLine: pick(7, [`There's no jump here.`, `Wait, there's no jump here.`, `Nobody built a jump here.`]),
     });
   }
 
@@ -184,33 +235,66 @@ function moments(world: World, runs: OverlayRun[], a: Analysis): Moment[] {
       nobody.push(kind);
       continue;
     }
-    const k = st.takers[0], t = runs[k].shortcuts.find((s) => s.i === st.i)!.tick, rare = m <= n / 3;
-    const skipped = st.winnerSkipped ? ` ${name(0)} skipped it and still won.` : '';
+    // On whoever was quickest through it, but not the winner, who has the finish (user, 2026-12-19: spread it round).
+    const k = st.quick.find((x) => x !== 0) ?? st.takers[0], t = runs[k].shortcuts.find((s) => s.i === st.i)!.tick, rare = m <= n / 3;
+    const c = crowd(m, n), cr = st.crashed.length;
+    const found = m / n >= 0.75
+      ? pick(8, [`The ${kind} was no secret: ${c} took it.`, `No secret here: ${c} took the ${kind}.`, `${c} went for the ${kind}.`])
+      : pick(9, [`${c} found the ${kind}.`, `${c} spotted the ${kind}.`, `The ${kind}? ${c} found it.`]);
+    const tail = st.winnerSkipped ? pick(10, [` ${name(0)} skipped it and still won.`, ` ${name(0)} didn't bother, and won anyway.`])
+      : st.saved <= -RECAP.scSay ? pick(11, [` But it's actually ${secs(-st.saved)} slower.`, ` The catch: it's ${secs(-st.saved)} slower.`, ` Funny thing is, it's ${secs(-st.saved)} slower.`])
+        : cr > 1 ? pick(12, [` ${cr} of them crashed in it.`, ` ${cr} of them didn't make it out clean.`, ` It caught out ${cr} of them.`])
+          : st.saved >= RECAP.scSay ? pick(13, [` It saves ${secs(st.saved)}.`, ` Worth ${secs(st.saved)}.`, ` That's ${secs(st.saved)} saved.`]) : '';
+    const quick = m < 2 || !st.quick.length ? ''
+      : st.quick[0] === k ? pick(25, [` ${name(k)} was quickest through it.`, ` Nobody did it faster than ${name(k)}.`, ` ${name(k)} flew through it fastest.`])
+        : pick(25, [` ${name(k)} was one of the quickest through it.`, ` ${name(k)} flew through it too.`, ` Here's ${name(k)} doing it.`]);
     out.push({
-      tick: t, end: t + RATE, who: k, cam: sc.kind === 'cliff' ? 'side' : 'wide', score: 14 + (rare ? 3 : 0) + (st.saved <= -0.15 || st.winnerSkipped ? 2 : 0),
-      stat: { label: `Found the ${kind}`, big: share(m, n), note: Number.isFinite(st.saved) && Math.abs(st.saved) >= 0.15 ? (st.saved > 0 ? `saves ${st.saved.toFixed(1)} s` : `${(-st.saved).toFixed(1)} s slower`) : undefined },
+      tick: t, end: t + RATE, who: k, cam: sc.kind === 'cliff' ? 'side' : 'wide', score: 14 + (rare ? 3 : 0) + (st.saved <= -RECAP.scSay || st.winnerSkipped ? 2 : 0) + (st.saved >= RECAP.scSay ? Math.min(5, st.saved) : 0), // one that saves a lot is the day's story
+      stat: { label: `Found the ${kind}`, big: share(m, n), note: Number.isFinite(st.saved) && Math.abs(st.saved) >= RECAP.scSay ? (st.saved > 0 ? `saves ${st.saved.toFixed(1)} s` : `${(-st.saved).toFixed(1)} s slower`) : undefined },
       what: `Shortcut: ${kind} (${m} of ${n})`,
-      caption: `${crowd(m, n)} found this ${kind}` + (Number.isFinite(st.saved) && Math.abs(st.saved) >= 0.15 ? ` · ${st.saved > 0 ? '−' : '+'}${Math.abs(st.saved).toFixed(1)} s` : ''),
-      line: `${m / n >= 0.75 ? `The ${kind} was no secret: ${crowd(m, n)} took it.` : `${crowd(m, n)} found the ${kind}.`}${skipped || (st.saved <= -0.15 ? ` But it's actually ${spoken(-st.saved)} seconds slower.` : '') || (st.crashed.length > 1 ? ` ${st.crashed.length} of them crashed in it.` : '')}`,
-      hook: rare ? `${crowd(m, n)} found this shortcut` : `Is the shortcut worth it?`, hookLine: rare ? `${crowd(m, n)} found this shortcut.` : `Is the shortcut even worth it?`,
+      caption: `${crowd(m, n)} found this ${kind}` + (Number.isFinite(st.saved) && Math.abs(st.saved) >= RECAP.scSay ? ` · ${st.saved > 0 ? '−' : '+'}${Math.abs(st.saved).toFixed(1)} s` : ''),
+      line: found + tail + quick,
+      alt: ((j) => {
+        const at = j === undefined ? undefined : runs[j].shortcuts.find((x) => x.i === st.i)?.tick;
+        return j === undefined || at === undefined ? undefined : { who: j, tick: at, end: at + RATE };
+      })(st.quick.find((x) => x !== 0 && x !== k)),
+      hook: rare ? `${crowd(m, n)} found this shortcut` : `Is the shortcut worth it?`,
+      hookLine: rare ? pick(14, [`${c} found this shortcut.`, `Did you find this shortcut? ${c} did.`, `Here's a shortcut ${c} found.`])
+        : pick(14, [`Is the shortcut even worth it?`, `Shortcut or trap?`, `Does this shortcut actually pay off?`]),
     });
   }
 
   // The tree, rock or edge that caught the most people: their crashes there, one after another.
-  for (const h of a.hotspots.slice(0, 2)) {
-    const first = h.hits[0], r = runs[first.who], i0 = Math.max(0, first.tick - RATE / 2);
-    let dx = h.x - r.frames.x[i0], dz = h.z - r.frames.z[i0];
-    const d = Math.hypot(dx, dz) || 1;
-    [dx, dz] = [dx / d, dz / d];
+  for (const h of a.hotspots.slice(0, 1)) { // one: a second crash montage is too much of the same
+    // Each crash filmed from the way that Schussler came at it (user, 2026-12-19: the second crash
+    // came from another side, the tree hid it and the camera fell back to another view).
+    const toward = (hit: { who: number; tick: number }): [number, number, number, number] => {
+      const r = runs[hit.who], i0 = Math.max(0, hit.tick - RATE / 2), dx = h.x - r.frames.x[i0], dz = h.z - r.frames.z[i0], d = Math.hypot(dx, dz) || 1;
+      return [h.x, h.z, dx / d, dz / d];
+    };
+    // Only crashes where they stay in shot: some are put back up the hill (a checkpoint) a second
+    // after, and the camera loses them halfway (user, 2026-12-19). Then their other hit there, if any.
+    const stays = (x: { who: number; tick: number }, len: number) => {
+      const f = runs[x.who].frames, a = Math.max(1, x.tick - RECAP.lead * RATE), b = Math.min(f.length - 1, x.tick + (len - RECAP.lead) * RATE);
+      for (let i = a; i <= b; i++) if (Math.hypot(f.x[i] - f.x[i - 1], f.z[i] - f.z[i - 1]) > RECAP.jumpGap) return false;
+      return true;
+    };
+    const shown = h.hits.map((x) => h.every.find((y) => y.who === x.who && stays(y, RECAP.montage + 1.5))).filter((x) => !!x);
+    if (!shown.length) continue;
+    const first = shown[0];
     const c = h.hits.length, thing = THING[h.kind];
     out.push({
       tick: first.tick, end: first.tick + RATE / 2, who: first.who, cam: 'low', score: 10 + c * 1.5,
       stat: { label: h.kind === 'edge' ? 'Went over this edge' : `Hit this ${thing}`, big: `${c}×` },
       what: `Hotspot: ${thing} (${c} crashes)`,
       caption: h.kind === 'edge' ? `${c} Schusslers went over this edge` : `This ${thing} was hit ${c} times`,
-      line: h.kind === 'edge' ? `${c} players went over this exact edge today.` : `And this ${thing}. ${c} Schusslers hit it today.`,
-      hook: h.kind === 'edge' ? `${c} Schusslers went over this edge` : `This ${thing} got hit ${c} times`, hookLine: h.kind === 'edge' ? `${c} Schusslers went over this edge.` : `This ${thing} got hit ${c} times today.`,
-      spot: [h.x, h.z, dx, dz], more: h.hits.slice(1, RECAP.montageMax),
+      line: h.kind === 'edge'
+        ? pick(15, [`${c} players went over this exact edge today.`, `This edge sent ${c} Schusslers flying.`, `${c} Schusslers went over the side right here.`])
+        : pick(16, [`And this ${thing}. ${c} Schusslers hit it today.`, `This ${thing} took out ${c} Schusslers today.`, `Watch out for this ${thing}: ${c} players ran into it.`, `${c} crashes, one ${thing}.`]),
+      hook: h.kind === 'edge' ? `${c} Schusslers went over this edge` : `This ${thing} got hit ${c} times`,
+      hookLine: h.kind === 'edge' ? pick(17, [`${c} Schusslers went over this edge.`, `This edge caught ${c} Schusslers.`])
+        : pick(17, [`This ${thing} got hit ${c} times today.`, `${c} crashes into this one ${thing}.`, `This ${thing} caught ${c} players today.`]),
+      spot: toward(first), more: shown.slice(1, RECAP.montageMax).map((x) => ({ ...x, spot: toward(x) })), anon: true,
     });
   }
 
@@ -233,13 +317,13 @@ function moments(world: World, runs: OverlayRun[], a: Analysis): Moment[] {
     stat: { label: 'Biggest air today', big: `${s.toFixed(1)} s` },
     what: `Biggest air: ${s.toFixed(1)} s (${name(big.k)})`,
     caption: `Biggest air today: ${s.toFixed(1)} s`,
-    line: `The biggest air today: ${sec(s)}, from ${name(big.k)}.`,
-    hook: `${s.toFixed(1)} seconds of air`, hookLine: `${sec(s)} of air.`,
+    line: pick(18, [`The biggest air today: ${sec(s)}, from ${name(big.k)}.`, `${name(big.k)} had the biggest air of the day: ${sec(s)}.`, `Biggest jump today? ${name(big.k)}, ${sec(s)} in the air.`]),
+    hook: `${s.toFixed(1)} seconds of air`, hookLine: pick(19, [`${sec(s)} of air.`, `${cap(sec(s))} in the air.`]),
   });
 
   if (nobody.length) out.push({ // not a replay: said over the race (see direct)
     tick: -1, end: -1, who: 0, cam: 'wide', score: -1, what: 'nobody', caption: '', hook: '', hookLine: '',
-    line: `Nobody found the ${nobody.join(' or the ')} today.`,
+    line: pick(20, [`Nobody found the ${nobody.join(' or the ')} today.`, `Not a single Schussler found the ${nobody.join(' or the ')}.`, `And the ${nobody.join(' or the ')}? Nobody found it.`]),
   });
   return out.sort((x, y) => y.score - x.score);
 }
@@ -268,10 +352,10 @@ function steal(runs: OverlayRun[]): { by: number; from: number; pass: number; en
 
 /** The edit for a cast (fastest first). endTick: where the race hands over to the winner's close-up
  * and the results (the classic video's ending, in race ticks). */
-export function direct(world: World, runs: OverlayRun[], info: { mountain: string; dayNo: string }, endTick: number): Edit {
+export function direct(world: World, runs: OverlayRun[], info: { mountain: string; dayNo: string; totals?: DayTotals | null }, endTick: number): Edit {
   const n = runs.length, win = runs[0], track = world.track, hit = newHit();
-  const found = moments(world, runs, analyse(world, runs));
-  const all = found.filter((m) => m.score >= 0), notes = found.filter((m) => m.score < 0);
+  const pick = picker(dayOf(track.date));
+  const found = moments(world, runs, analyse(world, runs), pick);
   const ending = OVERLAY.winnerCard + OVERLAY.endCard - OVERLAY.swoop; // the winner card starts already close in (stage.ts)
   const say = (line: string) => line.split(/\s+/).filter(Boolean).length / RECAP.wordsPerSecond;
   const fit = (base: number, line: string) => Math.min(RECAP.shotMax, Math.max(base, say(line) + 0.3));
@@ -280,6 +364,21 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
     return [hit.x, hit.z, hit.dx, hit.dz];
   };
   const posAt = (k: number, tick: number) => runs[k].progress[Math.max(0, Math.min(runs[k].progress.length - 1, Math.floor(tick / PROGRESS_EVERY)))];
+  // Variety first: the second of a kind (another corner cut) counts for less than something new.
+  // The winner's own moments a little lower too: they have the finish (user, 2026-12-19: spread it round).
+  // A corner cut right beside a shortcut gives way to the shortcut: it's what the track was built with.
+  const kindOf = (m: Moment) => m.what.split(':')[0], had = new Map<string, number>();
+  const spotOf = (m: Moment) => posAt(m.who, m.tick);
+  const real = found.filter((m) => m.score >= 0), cuts = real.filter((m) => kindOf(m) === 'Shortcut');
+  const all = real
+    .filter((m) => kindOf(m) !== 'Own line' || !cuts.some((c) => Math.abs(spotOf(c) - spotOf(m)) < RECAP.spotGap / 2))
+    .map((m) => ({ m, rank: m.score - (m.who === 0 ? RECAP.winnerDip : 0) }))
+    .sort((x, y) => y.rank - x.rank)
+    .map(({ m, rank }) => {
+      const c = had.get(kindOf(m)) ?? 0;
+      had.set(kindOf(m), c + 1);
+      return { m, rank: rank - (kindOf(m) === 'Shortcut' ? 0 : c * RECAP.sameKind) }; // each shortcut is its own thing
+    }).sort((x, y) => y.rank - x.rank).map((x) => x.m), notes = found.filter((m) => m.score < 0);
   /** When skier k gets to course position s (ticks; NaN if they never do). */
   const passTick = (k: number, s: number) => {
     const p = runs[k].progress;
@@ -307,28 +406,49 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
   // Moments get the time left after a few shots of the field and the leaders (fillMin) are kept back.
   // A podium place stolen at the line: told over the finish shot (no replay: user, 2026-12-18), with time kept for it.
   const st = steal(runs), stName = (k: number) => runs[k].name;
-  const stLine = st ? `Now watch the fight for ${st.by === 1 ? 'second' : 'third'}: ${stName(st.from)} held it almost the whole way… until ${stName(st.by)} stole it right at the line!` : '';
+  const pl = st?.by === 1 ? 'second' : 'third';
+  const stLine = st ? pick(21, [
+    `Now watch the fight for ${pl}: ${stName(st.from)} held it almost the whole way… until ${stName(st.by)} stole it right at the line!`,
+    `Keep an eye on ${pl} place: ${stName(st.from)} had it nearly all the way down, but ${stName(st.by)} snatched it at the very end!`,
+    `The fight for ${pl}: ${stName(st.from)} led it for most of the run… then ${stName(st.by)} stole it right at the finish!`,
+  ]) : '';
   const stLen = st ? Math.max(RECAP.shotMin, (st.end - st.pass) / RATE + 3, say(stLine) + 0.3) : 0; // as long as its line needs: earlier shows more of them side by side
-  let budget = RECAP.length - RECAP.hook - ending - RECAP.finish - (stopTick(win) - win.finishTick) / RATE - RECAP.finishHold - RECAP.fillMin * RECAP.shotLen - stLen, replays = 0;
+  // The opening: "Welcome to day X", then how many played and, on a day with many, how many were new (user, 2026-12-19).
+  const tot = info.totals, fmtN = (k: number) => k.toLocaleString('en-US');
+  const many = tot && tot.played > 0 ? tot.played : n, fresh = tot && tot.fresh >= RECAP.freshMin && tot.fresh >= many * RECAP.freshShare ? tot.fresh : 0;
+  const openLine = (info.dayNo.startsWith('Day') ? `Welcome to day ${info.dayNo.slice(4)} of Schussle.` : `Welcome to Schussle, ${info.dayNo}.`) + (fresh
+    ? pick(29, [` ${fmtN(many)} Schusslers raced this mountain, ${fmtN(fresh)} of them for the first time.`, ` ${fmtN(many)} Schusslers took it on, and ${fmtN(fresh)} were brand new.`, ` ${fmtN(fresh)} new Schusslers joined in, ${fmtN(many)} in all.`])
+    : pick(29, [` ${fmtN(many)} Schusslers raced this mountain.`, ` ${fmtN(many)} Schusslers took it on.`, ` This mountain had ${fmtN(many)} Schusslers on it.`]));
+  const hookLen = Math.max(RECAP.hook, say(openLine) + 0.3);
+  let budget = RECAP.length - hookLen - ending - RECAP.finish - (stopTick(win) - win.finishTick) / RATE - RECAP.finishHold - RECAP.fillMin * RECAP.shotLen - stLen, replays = 0;
   const kept: Moment[] = [];
   for (const m of all) {
     if (kept.length >= RECAP.momentsMax) break;
     if (kept.some((c) => c.who === m.who && Math.abs(c.tick - m.tick) < RECAP.replayGap * RATE)) continue;
+    // Spread the video round the field (user, 2026-12-19): a few moments each at most; the winner has the finish too.
+    if (!m.anon && kept.filter((c) => c.who === m.who && !c.anon).length >= RECAP.perPlayer - (m.who === 0 ? 1 : 0)) continue;
     const s = posAt(m.who, m.tick);
+    // One moment a spot: two in a row at the same place look the same.
+    const near = kept.find((c) => Math.abs(posAt(c.who, c.tick) - s) < RECAP.spotGap / 2);
+    if (near) continue;
     if (s > finishFrom && m.who === 0) continue; // the winner on the last stretch: that's the finish shot (others' moments there go just before it)
     const len = fit(Math.max(RECAP.shotMin, (m.end - m.tick) / RATE + RECAP.lead + 0.8), m.line);
-    const more = (m.more ?? []).map((h) => shot({ cam: m.cam, spot: m.spot, who: h.who, from: Math.round(h.tick - RECAP.lead * RATE), length: RECAP.montage, what: `… and ${runs[h.who].name}`, span: [h.tick, h.tick + RATE / 2], stat: m.stat }));
-    const special = m.score >= RECAP.replayScore && replays < RECAP.replaysMax;
-    const again = special ? fit((m.end - m.tick) / RATE + 2, '') : 0;
+    const again1 = pick(38, [['And again.', 'And again!'], ['Another one.', 'And another.'], ['Here we go again.', 'And one more.']].map((x) => x.join('|'))).split('|');
+    const more = (m.more ?? []).map((h, j) => shot({ line: again1[j] ?? '', cam: m.cam, spot: h.spot ?? m.spot, who: h.who, from: Math.round(h.tick - RECAP.lead * RATE), length: RECAP.montage, what: `… and ${runs[h.who].name}`, span: [h.tick, h.tick + RATE / 2], stat: m.stat, anon: m.anon }));
+    // A second look, from the chase camera, at another player doing the same (the same run twice looked like a repeat).
+    const special = !!m.alt && m.score >= RECAP.replayScore && replays < RECAP.replaysMax;
+    const altName = m.alt ? runs[m.alt.who].name : '';
+    const altLine = m.alt ? pick(28, [`Here's ${altName} taking it too.`, `${altName} took it as well.`, `And here's ${altName} doing the same.`]) : '';
+    const again = special ? fit((m.alt!.end - m.alt!.tick) / RATE + 2, altLine) : 0;
     const cost = len + more.reduce((t, x) => t + x.length, 0) + again;
     if (cost > budget) continue;
     budget -= cost;
     kept.push(m);
-    const main = shot({ cam: m.cam, spot: m.spot ?? spotAt(s), who: m.who, from: Math.max(0, Math.round(m.tick - RECAP.lead * RATE)), length: len, what: m.what, line: m.line, stat: m.stat, span: [m.tick, m.end] });
+    const main = shot({ cam: m.cam, spot: m.spot ?? spotAt(s), who: m.who, from: Math.max(0, Math.round(m.tick - RECAP.lead * RATE)), length: len, what: m.what, line: m.line, stat: m.stat, span: [m.tick, m.end], anon: m.anon });
     const shots = [main, ...more];
     if (special) {
       replays++;
-      shots.push(shot({ kind: 'replay', cam: 'chase', who: m.who, from: Math.max(0, Math.round(m.tick - RATE)), length: again, what: `Replay: ${m.what}`, span: [m.tick, m.end] }));
+      shots.push(shot({ cam: 'chase', who: m.alt!.who, from: Math.max(0, Math.round(m.alt!.tick - RATE)), length: again, what: `Also: ${altName} (${m.what})`, line: altLine, span: [m.alt!.tick, m.alt!.end] }));
     }
     stops.push({ s, shots });
   }
@@ -355,12 +475,15 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
   stops.sort((a, b) => a.s - b.s);
 
   // The opening: everyone dropping in at once, from high above the start, with the hook.
-  const hook = all[0];
+  // The hook's big words show over the first shot after the title (stage.ts): when that shot is a
+  // moment, the hook is that moment's (its own line says it); else the day's best moment, said there.
+  const lead = stops[0]?.shots[0], leadM = lead ? kept.find((m) => m.what === lead.what) : undefined;
+  const hook = leadM ?? all[0];
   const shots: Shot[] = [shot({
-    kind: 'hook', cam: 'front', spot: spotAt(track.startS), who: -1, from: 0, length: RECAP.hook, what: 'Opening: everyone drops in',
+    kind: 'hook', cam: 'front', spot: spotAt(track.startS), who: -1, from: 0, length: hookLen, what: 'Opening: everyone drops in',
     caption: hook?.hook ?? `${n} Schusslers, one mountain`,
     // Every video opens the same way (user, 2026-12-17); the hook is on screen meanwhile and said next.
-    line: info.dayNo.startsWith('Day') ? `Welcome to day ${info.dayNo.slice(4)} of Schussle.` : `Welcome to Schussle, ${info.dayNo}.`,
+    line: openLine,
   })];
   for (const st of stops) shots.push(...st.shots);
 
@@ -390,7 +513,7 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
 
   // The script: the opening, the finish, the sign-off, and anything with no shot of its own.
   const first = shots.find((s) => s.kind === 'live' && !s.line);
-  if (first) first.line = hook?.hookLine ?? `${n} Schusslers, one mountain.`;
+  if (first && !leadM) first.line = hook?.hookLine ?? pick(22, [`${n} Schusslers, one mountain.`, `${n} Schusslers took on this mountain.`]);
   for (const note of notes) {
     const quiet = shots.find((s) => s.kind === 'live' && !s.line && s.who < 0 && s !== first);
     if (quiet) quiet.line = note.line;
@@ -401,10 +524,88 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
     if (m?.again && seen.has(k)) s.line = m.again;
     seen.add(k);
   }
+  // A big winning margin is worth saying (user, 2026-12-19), and so is never being caught: the winner
+  // got to every point down the course first (to within RECAP.ledSlack), everyone having started together.
+  const gap = n > 1 ? runs[1].time - win.time : 0;
+  let ledAll = n > 1;
+  for (let s = track.startS + RECAP.firstSpot; ledAll && s < track.finishS; s += 25) {
+    if (track.shortcuts.some((sc) => s > sc.s0 - 25 && s < sc.s1 + 25)) continue; // course positions jump on a shortcut: not comparable there
+    const w = passTick(0, s);
+    for (let k = 1; k < n && ledAll; k++) if (passTick(k, s) < w - RECAP.ledSlack * RATE) ledAll = false;
+  }
   shots.find((x) => x.what.endsWith('slides to a stop'))!.line = close // once they're both across: on the slide to a stop
-    ? `${win.name} holds off ${runs[1].name} by just ${spoken(runs[1].time - win.time)} seconds!`
-    : `${win.name} crosses the line in ${fmt(win.time)}.`;
-  shots[shots.length - 1].line = `${win.name} takes ${info.dayNo.startsWith('Day') ? `day ${info.dayNo.slice(4)}` : 'the day'}! New mountain tomorrow.`;
+    ? pick(23, [
+      `${win.name} holds off ${runs[1].name} by just ${secs(runs[1].time - win.time)}!`,
+      `${win.name} beats ${runs[1].name} by only ${secs(runs[1].time - win.time)}!`,
+      `So close! ${win.name} wins it over ${runs[1].name} by ${secs(runs[1].time - win.time)}.`,
+      `${runs[1].name} pushed hard, but ${win.name} is ${secs(runs[1].time - win.time)} faster!`,
+    ])
+    : gap >= RECAP.bigWin ? (ledAll
+      ? pick(23, [
+        `${win.name} led from start to finish and won by ${secs(gap)}.`,
+        `Nobody caught ${win.name}: in front from the very start, and ${secs(gap)} clear at the line.`,
+        `${win.name} led the whole way down and won by ${secs(gap)}. Nobody got close.`,
+      ])
+      : pick(23, [
+        `${win.name} crosses the line in ${secs(win.time)}, a full ${secs(gap)} ahead of ${runs[1].name}.`,
+        `${win.name} wins by ${secs(gap)}, a huge gap on a run this short.`,
+        `${win.name} stops the clock at ${secs(win.time)}, ${secs(gap)} clear of ${runs[1].name}.`,
+      ]))
+    : pick(23, [`${win.name} crosses the line in ${secs(win.time)}.`, `${win.name} stops the clock at ${secs(win.time)}.`, `And ${win.name} finishes in ${secs(win.time)}.`]);
+  const day = info.dayNo.startsWith('Day') ? `day ${info.dayNo.slice(4)}` : 'the day';
+  shots[shots.length - 1].line = pick(24, [
+    `${win.name} takes ${day}! New mountain tomorrow.`,
+    `${cap(day)} goes to ${win.name}! See you on tomorrow's mountain.`,
+    `That's ${day}, and it belongs to ${win.name}! New mountain tomorrow.`,
+    `${win.name} wins ${day}. Tomorrow's mountain is already waiting.`,
+  ]);
+  // Quiet shots of the field and the leaders get a line where the voice would otherwise stop (user,
+  // 2026-12-19: "a lot of dead time"): the day's totals over the field (counts, never a name), how
+  // the leaders stand at that point over the leaders. Only where the last line is done and this one
+  // fits before the next.
+  const facts: string[] = [];
+  if (tot && tot.attempts > many) facts.push(pick(30, [`${fmtN(tot.attempts)} attempts in all.`, `Schusslers made ${fmtN(tot.attempts)} attempts.`, `${fmtN(tot.attempts)} attempts at this mountain.`]));
+  if (tot && tot.crashes > 0) facts.push(pick(31, [`${fmtN(tot.crashes)} crashes in total.`, `All together, ${fmtN(tot.crashes)} crashes.`, `And ${fmtN(tot.crashes)} crashes along the way.`]));
+  const clean = runs.filter((r) => !r.mishaps.some((m) => m.tick <= r.finishTick)).length;
+  if (n >= 4 && clean < n) facts.push(pick(32, [`Only ${clean} of ${n} finishers never crashed.`, `Just ${clean} of ${n} finishers ran clean.`]));
+  if (tot && tot.played - tot.finishers >= 3) facts.push(pick(33, [`${fmtN(tot.played - tot.finishers)} more never reached the finish.`, `${fmtN(tot.played - tot.finishers)} more never made it down.`]));
+  const onShortcut = (sv: number) => track.shortcuts.some((sc) => sv > sc.s0 - 25 && sv < sc.s1 + 25);
+  let leaderNo = 0;
+  const standing = (sh: Shot): string => { // at the spot the leaders shot is about: who's ahead of whom, by how much
+    const sv = posAt(0, sh.from + RECAP.lead * RATE), a = leaderNo++ % 2 === 0 ? 0 : 1, b = a + 1;
+    if (n <= b || onShortcut(sv)) return '';
+    const ta = passTick(a, sv), tb = passTick(b, sv), gap = (tb - ta) / RATE, A = runs[a].name, B = runs[b].name;
+    if (!Number.isFinite(gap)) return '';
+    if (gap > 0.3) return a === 0
+      ? pick(34, [`${A} leads by ${secs(gap)}.`, `${A}, ${secs(gap)} up on ${B}.`, `${B} is ${secs(gap)} back.`])
+      : pick(35, [`${A} holds second, ${secs(gap)} up.`, `${A} is second here.`]);
+    if (gap >= -0.3) return pick(36, [`${A} and ${B}, neck and neck.`, `Nothing between ${A} and ${B}.`]);
+    return pick(37, [`${B} is ahead here!`]);
+  };
+  {
+    const at: number[] = [];
+    shots.reduce((t, sh) => (at.push(t), t + sh.length), 0);
+    let done = 0; // when the last line said ends
+    shots.forEach((sh, i) => {
+      if (sh.line) {
+        done = Math.max(done, at[i] + (sh.delay ?? 0) + say(sh.line));
+        return;
+      }
+      if (sh.kind !== 'live' || at[i] < done - 0.2) return;
+      const leaders = sh.what.startsWith('The leaders'), field = sh.who < 0 && sh.what === 'Everyone';
+      if (!leaders && !field) return;
+      const next = shots.findIndex((x, j) => j > i && !!x.line), room = (next < 0 ? at[at.length - 1] + shots[shots.length - 1].length : at[next]) - at[i];
+      const tryLine = (t: string) => !!t && say(t) + 0.3 <= room;
+      let line = '';
+      if (leaders) line = standing(sh);
+      if (!tryLine(line)) line = facts.find(tryLine) ?? '';
+      if (!line) return;
+      if (facts.includes(line)) facts.splice(facts.indexOf(line), 1);
+      sh.line = line;
+      done = at[i] + say(line);
+    });
+  }
   wording(shots, [...track.date].reduce((h, c) => h * 31 + c.charCodeAt(0), 7) >>> 0); // a different start each day
+  for (const s of shots) s.auto = handOf(s);
   return { shots, length: lengthOf(shots) };
 }

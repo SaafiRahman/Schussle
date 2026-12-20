@@ -1,10 +1,15 @@
 ---
 tags: [log]
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 # Decisions
 
 Dated log: decision, options considered, why. Newest first.
+
+## 2026-12-19: The recap never singles out a player who did badly
+- **Decision:** no names on crashes, crash spots or poor runs in the recap (no name tags on those shots, no names in their lines; counts only). Moments are spread round the field instead of all going to the winner.
+- **Options:** name the crash-heavy players for laughs (the suggestion "kapi15 and dub crashed 7 times") vs keep crashes anonymous.
+- **Why:** the user: "we shouldn't single out individual players that played poorly or crashed a lot." Being shown for something good is the reward; being shown for crashing would put people off.
 
 ## 2026-12-18: Players are called "Schusslers"
 - **Decision:** our players are **Schusslers** (one player: a Schussler). "Players" is fine too, mixed in; **never "skiers"** for players (user). Applies to everything players see: game, recap video, captions, posts.

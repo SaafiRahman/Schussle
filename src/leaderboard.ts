@@ -107,6 +107,12 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     prev: $<HTMLButtonElement>('board-prev'),
     next: $<HTMLButtonElement>('board-next'),
   };
+  // Phones: the card starts below the title, which grows when the difficulty pill or a long name
+  // wraps (user, 2026-12-19: it covered "49 Schusslers").
+  const titleBlock = document.querySelector<HTMLElement>('#board .title-block'), boardEl = $('board');
+  if (titleBlock && 'ResizeObserver' in window) new ResizeObserver(() => {
+    boardEl.style.setProperty('--board-top', `${titleBlock.offsetTop + titleBlock.offsetHeight + 10}px`);
+  }).observe(titleBlock);
   let name: string | null | undefined; // undefined = not asked yet, null = offline, '' = none picked
   let lastRank: number | null = null;
   let total: number | null = null;

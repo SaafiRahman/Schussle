@@ -275,6 +275,12 @@ export async function nameRemoved(): Promise<boolean> {
   return (await rpc<boolean>('name_removed')) ?? false;
 }
 
+/** A day's totals (everyone, not one player): who played, finished, played for the first time; attempts, crashes, finished runs. Needs day_totals in schema.sql. */
+export interface DayTotals { played: number; finishers: number; fresh: number; attempts: number; crashes: number; finished: number }
+export function dayTotals(day: string): Promise<DayTotals | null> {
+  return rpc<DayTotals>('day_totals', { p_day: day });
+}
+
 export function fetchBoard(day: string, track: string): Promise<Board | null> {
   return rpc<Board>('board', { p_day: day, p_track: track, p_limit: 100 });
 }

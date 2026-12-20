@@ -182,6 +182,7 @@ export const OVERLAY = {
   width: 1080,
   height: 1920,
   maxRuns: 100, // most runs shown (the leaderboard gives 100)
+  trailFx: 12, // the fastest this many with an effect trail (Blaze, Storm, Confetti …) show the effect, as in the game
   models: 30, // the fastest this many are drawn as solid skiers; everyone after them as see-through ghost skiers (never dots)
   ghostOpacity: 0.5, // how solid those ghost skiers are (0 … 1)
   ghostTint: 0.3, // how far their colours are pulled towards the ghost blue (0 = their own outfit, as solid skiers)
@@ -252,9 +253,20 @@ export const RECAP = {
   shotMin: 2.5, // seconds: shortest shot of a moment …
   shotMax: 5, // … longest (a shot grows to fit its line of script, up to this)
   lead: 1.2, // race seconds a shot starts before the skier gets to the spot
+  bigWin: 1, // seconds: a winning margin this big gets said at the finish …
+  ledSlack: 0.15, // … and 'led from start to finish' when nobody got anywhere down the course more than this many seconds before the winner
+  paceStep: 50, // metres: the sections a run's own pace is measured over (times on a stretch are compared at the same pace)
+  freshMin: 5, // the opening says how many played for the first time when at least this many …
+  freshShare: 0.2, // … and at least this share of everyone who played
+  winnerDip: 3, // score taken off the winner's own moments: they already have the finish
+  sameKind: 5, // score taken off each further moment of the same kind (a second corner cut), so the video shows different things
+  scSay: 1, // seconds: what a shortcut saves (or costs), at the same pace, is only said this big or bigger (smaller is within what the replays can tell)
+  tieSlack: 0.09, // seconds: a corner cut the winner tied with someone else's (within what the replays can measure) goes to the other player
+  perPlayer: 2, // most moments about one player (the winner one fewer: they have the finish), so the video isn't all the winner
   momentsMax: 5, // most moments (corner cuts, shortcuts, launches, hotspots) in one video …
   fillMin: 5, // … and time kept for at least this many shots of the field and the leaders in between
   montage: 2, // seconds of each extra skier crashing at a hotspot
+  jumpGap: 4, // metres in one tick that mean a skier was put back (a checkpoint): crash shots that would show it are left out
   replayScore: 18, // a moment scoring this much (see director.ts) also gets a replay, at normal speed, from the chase camera …
   replaysMax: 2, // … at most this many
   replayGap: 2, // race seconds: two moments of the same skier closer than this aren't both shown
@@ -277,7 +289,8 @@ export const RECAP = {
   offPisteMargin: 4, // metres past the piste's edge that count as off it (not just a wide line)
   offMin: 1, // seconds off the piste (and off every shortcut) for it to count as a line of their own …
   offGap: 0.3, // … a dip back onto the piste shorter than this doesn't end it
-  offSaveMin: 0.3, // seconds it must save on the field's median over the same stretch to be shown
+  offAfter: 40, // metres of track past where they came back that still count when timing a line off the piste (getting back on line costs time too)
+  offSaveMin: 1, // seconds it must save on the field's median over the same stretch (at the same pace) to be shown: as big as a shortcut's saving must be to be said (scSay)
   ownAirMin: 1, // seconds of air with no jump near the take-off to count as finding their own launch …
   jumpNear: 25, // … metres from a built jump's lip that still counts as that jump …
   airNear: 15, // … and only if at most ownAirShare of the field got air within this many metres (along the course) of it
@@ -320,6 +333,8 @@ export const RECAP = {
   smoothMove: 0.25, // … and a moving camera's (chase, drone) position
   maxTurn: 70, // most degrees a second a camera may turn …
   maxZoom: 40, // … or zoom
+  canopy: 1.6, // metres: how wide a pine counts as, for whether a tree blocks a recap camera's view …
+  propKeep: 3, // … except trees and rocks this close to the skier (the one they hit is what the shot's about)
   maxMove: 1, // most metres a second a fixed camera (wide, low, front, side) may move: they stand still
   minSeen: 0.7, // share of the shot its skier (or someone, for the field) must be in frame and not behind the snow
   tagFar: 120, // name tags in those cameras: none for skiers farther than this (m) or behind the snow

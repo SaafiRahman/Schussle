@@ -1174,6 +1174,21 @@ begin
 end
 $$;
 
+-- A day's totals, for the recap video's voiceover (user, 2026-12-19: say how many played, how many
+-- were new): everyone who played (finished or not), who finished, who played for the first time that
+-- day, and all attempts, crashes and finished runs. Counts only, nothing about any one player.
+create or replace function public.day_totals(p_day date) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'played', (select count(distinct user_id) from run_stats where day = p_day),
+    'finishers', (select count(distinct user_id) from runs where day = p_day),
+    'fresh', (select count(*) from (select user_id from (select user_id, day from runs union all select user_id, day from run_stats) x
+                group by user_id having min(day) = p_day) f),
+    'attempts', (select count(*) from run_stats where day = p_day),
+    'crashes', (select coalesce(sum(crashes), 0) from run_stats where day = p_day),
+    'finished', (select count(*) filter (where finished) from run_stats where day = p_day))
+$$;
+
 -- ---------------------------------------------------------------------------------------------
 -- Who may call what
 -- ---------------------------------------------------------------------------------------------
@@ -1201,6 +1216,8 @@ revoke execute on function public.profile(text) from public, anon;
 grant execute on function public.profile(text) to authenticated;
 revoke execute on function public.title_shares() from public, anon;
 grant execute on function public.title_shares() to authenticated;
+revoke execute on function public.day_totals(date) from public, anon;
+grant execute on function public.day_totals(date) to authenticated;
 revoke execute on function public.is_supporter(uuid), public.pack_price(), public.pay_start(uuid),
   public.pay_done(text, uuid, text, int, text, boolean), public.pay_undone(text) from public, anon, authenticated;
 grant execute on function public.pay_start(uuid), public.pay_done(text, uuid, text, int, text, boolean), public.pay_undone(text) to service_role;

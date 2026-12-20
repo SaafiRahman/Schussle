@@ -30,6 +30,7 @@ export interface ShortcutStats {
   crashed: number[]; // takers who crashed or fell in it
   saved: number; // seconds: the field's median time over its stretch minus the takers' median (negative: slower)
   winnerSkipped: boolean;
+  quick: number[]; // the takers timed through its stretch, quickest first (the better placed on a tie)
 }
 /** One tree, rock or edge that caught several skiers. */
 export interface Hotspot {
@@ -37,6 +38,7 @@ export interface Hotspot {
   x: number;
   z: number;
   hits: { who: number; tick: number }[]; // each skier's (first) hit there
+  every: { who: number; tick: number }[]; // every hit there, a skier's second one too
 }
 export interface Analysis { off: OffLine[]; air: OwnAir[]; shortcuts: ShortcutStats[]; hotspots: Hotspot[] }
 
@@ -78,8 +80,20 @@ export function analyse(world: World, runs: OverlayRun[]): Analysis {
     }
     return lo * EVERY;
   };
-  /** Each run's time (s) from route position s0 to s1. */
-  const stretch = (s0: number, s1: number) => runs.map((_, k) => (tickAt(k, s1) - tickAt(k, s0)) / RATE);
+  /** Each run's time (s) from route position s0 to s1 … */
+  const raw = (s0: number, s1: number) => runs.map((_, k) => (tickAt(k, s1) - tickAt(k, s0)) / RATE);
+  // … at the same pace (below), so a line is compared like with like: the good players
+  // find the shortcuts, so unscaled, a shortcut "saved" what its takers were faster everywhere
+  // (Dec 18: the ditch looked worth 4.5 s; among the top 10 it saved nothing).
+  // A run's pace: the median, over short sections down the route, of its time against the field's
+  // median there. A median, so a few crashes (or a shortcut) don't move it, unlike the finish time.
+  const ratios: number[][] = runs.map(() => []);
+  for (let s0 = track.startS; s0 + RECAP.paceStep <= track.finishS; s0 += RECAP.paceStep) {
+    const t = raw(s0, s0 + RECAP.paceStep), m = median(t.filter((x) => x > 0));
+    if (m > 0) t.forEach((x, k) => x > 0 && ratios[k].push(x / m));
+  }
+  const pace = ratios.map((v) => median(v) || 1);
+  const stretch = (s0: number, s1: number) => raw(s0, s1).map((t, k) => t / pace[k]);
   const airIn = (r: OverlayRun, a: number, b: number) => {
     let best = 0, run = 0;
     for (let i = a; i < b; i++) {
@@ -107,8 +121,11 @@ export function analyse(world: World, runs: OverlayRun[]): Analysis {
       }
       const from = Math.max(0, a - 1) * EVERY, to = Math.min(o.length - 1, b + 1) * EVERY;
       if ((to - from) / RATE >= RECAP.offMin && b + 1 < o.length) {
-        const s0 = s[Math.max(0, a - 1)], s1 = s[b + 1], field = stretch(s0, s1).filter((t, j) => j !== k && t > 0);
-        off.push({ who: k, from, to, s0, s1, side: o[a], saved: median(field) - (to - from) / RATE, air: airIn(r, from, to), also: 0 });
+        // Timed on to a bit past where they came back, so the cost of getting back on line counts too
+        // (a skier who cuts across a hairpin, hits a tree and gets sent back looks fast up to the cut's end).
+        const s0 = s[Math.max(0, a - 1)], s1 = s[b + 1], all = stretch(s0, s1 + RECAP.offAfter), field = all.filter((t, j) => j !== k && t > 0);
+        const mine = all[k] > 0 ? all[k] : (to - from) / RATE / pace[k] + median(stretch(s1, s1 + RECAP.offAfter).filter((t) => t > 0));
+        off.push({ who: k, from, to, s0, s1, side: o[a], saved: median(field) - mine, air: airIn(r, from, to), also: 0 });
       }
       a = b + 1;
     }
@@ -142,9 +159,10 @@ export function analyse(world: World, runs: OverlayRun[]): Analysis {
   const shortcuts: ShortcutStats[] = track.shortcuts.map((sc, i) => {
     const takers = runs.flatMap((r, k) => (r.shortcuts.some((t) => t.i === i) ? [k] : []));
     const crashed = takers.filter((k) => runs[k].mishaps.some((m) => world.nearShortcut(i, m.x, m.z, scHit).d < sc.halfWidth * 1.6 && scHit.s > 0));
-    const times = stretch(sc.s0, sc.s1);
+    const times = stretch(sc.s0 - RECAP.offAfter, sc.s1 + RECAP.offAfter), real = raw(sc.s0, sc.s1); // timed from a bit before to a bit after, like lines off the piste
     const took = takers.map((k) => times[k]).filter((t) => t > 0), not = times.filter((t, k) => t > 0 && !takers.includes(k));
-    return { i, takers, crashed, saved: took.length && not.length ? median(not) - median(took) : NaN, winnerSkipped: runs.length > 1 && !takers.includes(0) && takers.length > runs.length / 2 };
+    const quick = takers.filter((k) => real[k] > 0).sort((x, y) => real[x] - real[y] || x - y); // the real times: who actually went through quickest
+    return { i, takers, crashed, saved: took.length && not.length ? median(not) - median(took) : NaN, winnerSkipped: runs.length > 1 && !takers.includes(0) && takers.length > runs.length / 2, quick };
   });
 
   // The trees, rocks and edges that caught the most skiers.
@@ -152,7 +170,7 @@ export function analyse(world: World, runs: OverlayRun[]): Analysis {
   runs.forEach((r, k) => {
     for (const m of r.mishaps) {
       if (m.tick > r.finishTick) continue;
-      let key: string, spot: Omit<Hotspot, 'hits'>;
+      let key: string, spot: Omit<Hotspot, 'hits' | 'every'>;
       if (m.fall) { // edges: by where they went over, in cells
         const cx = Math.round(m.x / RECAP.edgeCell), cz = Math.round(m.z / RECAP.edgeCell);
         [key, spot] = [`e${cx},${cz}`, { kind: 'edge', x: cx * RECAP.edgeCell, z: cz * RECAP.edgeCell }];
@@ -166,8 +184,9 @@ export function analyse(world: World, runs: OverlayRun[]): Analysis {
         if (!o) continue;
         [key, spot] = [`o${o.x},${o.z}`, { kind: o.kind, x: o.x, z: o.z }];
       }
-      const h = spots.get(key) ?? { ...spot, hits: [] };
+      const h = spots.get(key) ?? { ...spot, hits: [], every: [] };
       if (!h.hits.some((x) => x.who === k)) h.hits.push({ who: k, tick: m.tick });
+      h.every.push({ who: k, tick: m.tick });
       spots.set(key, h);
     }
   });

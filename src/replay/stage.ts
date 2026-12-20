@@ -8,6 +8,8 @@ import { LOOK, outlineGeometry, outlineMaterial, skyTexture } from '../render/lo
 import { scenery } from '../render/mountains.ts';
 import { OverviewTrail } from '../render/overview.ts';
 import { SkierView, type Crash } from '../render/skierView.ts';
+import { TrailFx } from '../render/trailFx.ts';
+import { trailEffect } from '../cosmetics.ts';
 import { Snowfall, weatherLook } from '../render/weather.ts';
 import { buildWorld, type WorldView } from '../render/world.ts';
 import type { World } from '../sim/world.ts';
@@ -94,6 +96,8 @@ export class Stage {
   private readonly spareGhosts: SkierView[] = []; // … and ghost skiers
   private trails: { ribbon: OverviewTrail; opacity: number; close: number }[] = []; // close: its opacity in the winner's close-up
   private skiers: { view: SkierView; run: OverlayRun; ghost: boolean }[] = [];
+  private fx: { fx: TrailFx; run: OverlayRun; last: number }[] = []; // trail effects, as in the game (OVERLAY.trailFx)
+  private readonly spareFx: TrailFx[] = [];
   private marks: { group: THREE.Group; tick: number }[] = [];
   private focus = { x: new Float32Array(0), y: new Float32Array(0), z: new Float32Array(0), up: new Float32Array(0), yaw: new Float32Array(0) }; // up: the camera's height above it; yaw: its way round from straight downhill
   private zoom = 1;
@@ -183,6 +187,17 @@ export class Stage {
       this.skiers.push({ view, run: r, ghost });
     });
     for (const v of [...this.spare, ...this.spareGhosts]) v.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true); // out of sight, shadow too
+    // Trail effects for the fastest few who wear one (the effect trails are what people show off).
+    for (const f of this.fx) {
+      f.fx.setTrail({ item: 'tint', colour: 0 }); // none
+      this.spareFx.push(f.fx);
+    }
+    this.fx = runs.filter((r) => trailEffect(r.loadout.trail)).slice(0, OVERLAY.trailFx).map((run) => {
+      const fx = this.spareFx.pop() ?? new TrailFx(this.scene, this.world);
+      fx.setTrail(run.loadout.trail);
+      fx.clear();
+      return { fx, run, last: -1 };
+    });
     if (!runs.length) {
       this.cut = { winnerAt: 0, endAt: 0, resultsAt: 0, length: 0 };
       return;
@@ -488,9 +503,19 @@ export class Stage {
         !!(p.flags & FLAG.TUCK), !!(p.flags & FLAG.CARVE), !!(p.flags & FLAG.AIR), this.crashAt(run, tick, p.flags), false);
       if (alone && run !== this.runs[0]) view.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true);
     }
+    for (const f of this.fx) {
+      const step = tick - f.last;
+      if (step < 0 || step > 12 || (alone && f.run !== this.runs[0])) f.fx.clear(); // a cut back in time (a replay) or ahead: start the effect afresh
+      if (!(alone && f.run !== this.runs[0])) {
+        const p = this.place(f.run, tick);
+        const laying = !(p.flags & (FLAG.AIR | FLAG.FALLING)) && !this.crashAt(f.run, tick, p.flags) && p.speed > 1;
+        f.fx.update(step > 0 && step <= 12 ? step / RATE : 0, { x: p.x, z: p.z, heading: p.heading, laying }, this.camera);
+      }
+      f.last = tick;
+    }
     for (const m of this.marks) {
       const t = (tick - m.tick) / RATE;
-      m.group.visible = t > 0.3;
+      m.group.visible = t > 0.3 && !this.edit; // the crash crosses: the classic video only (user, 2026-12-19: not in the recap)
       m.group.scale.setScalar(Math.max(0.01, pop((t - 0.3) / 0.35)) * (size / (this.scale + (1 - this.scale) * this.close))); // close up: life-size
     }
     this.worldView.updateGates(this.noGates, -1, false, (tick / RATE) * 1000);
@@ -558,7 +583,7 @@ export class Stage {
   private plan(s: Shot): Plan {
     const key = JSON.stringify([s.cam, s.who, s.from, s.length, s.rate, s.spot, s.span, s.also]), old = this.plans.get(s);
     if (old && old.key === key) return old;
-    const tries: Cam[] = [s.cam, ...((s.who >= 0 ? ['side', 'chase'] : ['wide', 'front']) as Cam[])].filter((c, i, l) => l.indexOf(c) === i);
+    const tries: Cam[] = [s.cam, ...((s.who >= 0 ? [...(s.spot ? ['wide'] : []), 'side', 'chase'] : ['wide', 'front']) as Cam[])] // a skier at a spot (a crash): high over the same spot before a moving camera.filter((c, i, l) => l.indexOf(c) === i);
     let out: Plan | null = null, why = '';
     for (const cam of tries) {
       const p = this.path(s, cam), bad = this.judge(s, p);
@@ -641,13 +666,31 @@ export class Stage {
     if (px < RECAP.minPx) return 'shows them too small';
     return '';
   }
-  /** Whether the snow is out of the way between a camera and a point. */
+  /** Whether the snow, and every tree and rock, is out of the way between a camera and a point. */
   private clearLine(c: THREE.Vector3, p: { x: number; y: number; z: number }): boolean {
     for (let i = 1; i < 12; i++) {
       const k = i / 12, qx = c.x + (p.x - c.x) * k, qz = c.z + (p.z - c.z) * k;
       if (c.y + (p.y - c.y) * k < this.world.height(qx, qz) + 0.3) return false;
     }
-    return true;
+    return !this.propInWay(c, p);
+  }
+  /** Whether a tree or rock (as a solid column about its drawn size) stands between a camera and a
+   * point. Not one right by the point: the tree a skier hits is what the shot is about. User,
+   * 2026-12-19: a tree cut off the ditch shot; the camera checks only knew about the snow. */
+  private propInWay(c: { x: number; y: number; z: number }, p: { x: number; y: number; z: number }): boolean {
+    const len = Math.hypot(p.x - c.x, p.z - c.z), steps = Math.ceil(len / 1.5);
+    let hit = false;
+    for (let i = 0; i < steps && !hit; i++) {
+      const k = i / steps, qx = c.x + (p.x - c.x) * k, qz = c.z + (p.z - c.z) * k, qy = c.y + (p.y - c.y) * k;
+      if ((1 - k) * len < RECAP.propKeep) break;
+      this.world.forNearbyObstacles(qx, qz, (o) => {
+        if (hit) return;
+        const wide = o.kind === 'tree' ? (o.h >= 20 ? o.r * 1.2 : Math.max(RECAP.canopy, o.r * 2.6)) : o.r * 1.05;
+        const tall = o.kind === 'tree' ? o.h * 1.2 : o.h;
+        if (Math.hypot(o.x - qx, o.z - qz) < wide + 0.4 && qy < this.world.height(o.x, o.z) + tall) hit = true;
+      });
+    }
+    return hit;
   }
   private rawFov = 60;
   private tagCheck = false; // name tags only for skiers in sight (the recap's own cameras)
@@ -802,7 +845,7 @@ export class Stage {
         const k = i / 16, qx = c.x + (p.x - c.x) * k, qz = c.z + (p.z - c.z) * k;
         if (c.y + (p.y - c.y) * k < ground(qx, qz) + RECAP.pickClear * Math.min(1, (1 - k) * 4)) return false; // a margin over the snow, not grazing a crest
       }
-      return true;
+      return !this.propInWay(c, p);
     };
     let best = new THREE.Vector3(cands[0][0], cands[0][2], cands[0][1]), score = -Infinity;
     for (const [cx, cz, cy] of cands) for (const rise of [0, RECAP.pickRise / 2, RECAP.pickRise]) {
@@ -912,7 +955,7 @@ export class Stage {
       g.globalAlpha = 1;
       if (s.kind === 'replay') this.pill('REPLAY', W / 2, s.stat ? 530 : 455);
       this.labels(tick, 1, dt);
-      if (s.who >= 3) this.followTag(s.who, tick);
+      if (s.who >= 3 && !s.anon) this.followTag(s.who, tick);
     }
     g.globalAlpha = 1;
   }
