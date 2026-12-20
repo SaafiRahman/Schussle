@@ -65,6 +65,10 @@ const ease = (k: number) => k * k * (3 - 2 * k);
 
 /** onChange: the real balance changed. */
 export function setupCoins(sound: Sound, busy: () => boolean = () => false, onChange: () => void = () => {}): CoinsUI {
+  // Every reward chip (finish, menu, quests) pops in once, then stays put when its screen shows again.
+  document.addEventListener('animationend', (e) => {
+    if (e.animationName === 'reward-in' && e.target instanceof HTMLElement) e.target.classList.add('shown');
+  });
   const pill = document.getElementById('coins')!;
   const num = document.getElementById('coins-n')!;
   const icon = pill.querySelector<HTMLElement>('.coin')!;
@@ -140,6 +144,7 @@ export function setupCoins(sound: Sound, busy: () => boolean = () => false, onCh
     rewards.forEach((r, i) => {
       const chip = chips[i];
       chip.style.animationDelay = `${(i * COIN_FX.chipGap) / 1000}s`;
+      setTimeout(() => chip.classList.add('shown'), i * COIN_FX.chipGap + 600); // (in case the screen hid it mid-pop)
       setTimeout(() => {
         sound.rewardPop(i);
         const c = (chip.querySelector('.coin') ?? chip).getBoundingClientRect();

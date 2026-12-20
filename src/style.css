@@ -214,6 +214,10 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .reward.off { background: rgba(255, 255, 255, 0.55); color: rgba(20, 30, 50, 0.75); }
 .reward.off .coin { filter: grayscale(1); opacity: 0.6; }
 @keyframes reward-in { from { transform: translateY(8px) scale(0.8); opacity: 0; } }
+/* Popped in once: no replay when the screen shows again (coming back from the leaderboard). */
+:is(.reward, .save-note).shown { animation: none; }
+/* Many rewards wrap instead of running across the skier. */
+:is(#finish-rewards, #menu-rewards) { max-width: 600px; }
 @media (prefers-reduced-motion: reduce) { .reward, .coin-pill.bump { animation: none; } }
 
 /* ---- Racing HUD ---- */
