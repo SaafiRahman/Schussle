@@ -66,7 +66,7 @@ export function setupNews(opts: {
 
   return {
     maybeShow() {
-      if (!unseen() || retry) return;
+      if (!unseen() || retry || newest.quiet) return; // a quiet note: the red dot on the bell only
       if (opts.newHere()) return markSeen();
       // Something else may be on screen (the menu still sliding in, another popup): try again for a while.
       let tries = 0;
