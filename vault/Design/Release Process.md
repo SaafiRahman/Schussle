@@ -14,6 +14,9 @@ From 2026-12-20, with ~300 players a day, changes ship in **batches** with patch
 
 **v1.1 database: all live (2026-12-22, ~23:50 MST).** Pushed one at a time: `run_stats` columns + index, `past_rewards` (locked to the server in the same push; it was missing from the revoke list), `post_past_runs`, `day_stats`, `day_totals`, `title_stats`, then `shop.sql` (Time Traveler, History Maker). A function-by-function check against the live database showed nothing else differing. Released 2026-12-23 (ce941b9); Dead Heat given the same night.
 
+## Did people read it? (v1.1.2, 2026-12-23)
+Each patch note's views are counted per player (`note_views`, `log_note`, sent by `src/news.ts`): popup or bell, seconds on screen (stops while the tab is hidden, at most 5 minutes), whether they scrolled to the last line, how they closed it. Shown in the daily email on days someone opens one. The v1.1 note was out before counting began, so its numbers are partial and have no "of N".
+
 ## Versions (user, 2026-12-21)
 Everything up to 2026-12-21 was **1.0**. Each batch with patch notes bumps the middle number (**1.1** is the first: past mountains, thousandths, Dead Heat, feedback, new-day popup); a quiet fix in between bumps the last (1.1.1), with no patch note; **2.0** for something that changes the game. On release: set `VERSION` in `src/config.ts` and `version` on the patch note. Shown as "v1.1 · date" on the patch note, at the bottom of Settings, and sent with feedback reports.
 

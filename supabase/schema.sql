@@ -1497,6 +1497,38 @@ $$;
 revoke execute on function public.log_unnamed(date, int, int, int) from public, anon;
 grant execute on function public.log_unnamed(date, int, int, int) to authenticated;
 
+-- Patch notes (2026-12-23): who had each one open, for how long, whether they reached its last line and how they
+-- closed it. For the daily report only. One row per player and note; the time adds up, to 5 minutes.
+create table if not exists public.note_views (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  note text not null,         -- its id in src/patchNotes.ts (the release date)
+  how text not null,          -- the first time: popup (by itself) or bell
+  seconds real not null default 0,
+  reached_end boolean,        -- null: it fit on their screen without scrolling
+  closed text,                -- the first time: ok (GOT IT), all (All updates), close (Esc); null: left the page
+  day date not null,          -- first seen
+  primary key (user_id, note)
+);
+alter table public.note_views enable row level security; -- no policies: written by log_note only, read by us
+
+create or replace function public.log_note(p_note text, p_how text, p_seconds real, p_end boolean, p_left text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null or p_note is null or p_note !~ '^20\d\d-\d\d-\d\d[a-z]?$' or left(p_note, 10) > (today_et() + 1)::text
+    or p_how is null or p_how not in ('popup', 'bell') or p_seconds is null or not (p_seconds >= 0 and p_seconds <= 300) then return; end if;
+  insert into note_views as v (user_id, note, how, seconds, reached_end, closed, day)
+  values (uid, p_note, p_how, p_seconds, p_end, case when p_left in ('ok', 'all', 'close') then p_left end, today_et())
+  on conflict (user_id, note) do update set
+    seconds = least(v.seconds + excluded.seconds, 300),
+    reached_end = case when v.reached_end or excluded.reached_end then true else coalesce(v.reached_end, excluded.reached_end) end,
+    closed = coalesce(v.closed, excluded.closed);
+end
+$$;
+revoke execute on function public.log_note(text, text, real, boolean, text) from public, anon;
+grant execute on function public.log_note(text, text, real, boolean, text) to authenticated;
+
 -- ---------------------------------------------------------------------------------------------
 -- Reporting names
 -- From the leaderboard's "!" button. Reports only collect: nothing happens to the name by itself (a few

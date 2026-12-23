@@ -99,6 +99,19 @@ begin
       'locked', count(*) filter (where step = 'cal_locked'), 'pack', count(*) filter (where step = 'cal_pack'))
     from steps s where day = p_day));
 
+  -- Patch notes someone first opened that day, with everyone who has opened them up to then. due: players from
+  -- before the note who have opened the game since (only for notes after 2026-12-23, when counting began).
+  out := out || jsonb_build_object('notes', (
+    select coalesce(jsonb_agg(to_jsonb(t) order by t.note desc), '[]') from (
+      select v.note, count(*) filter (where v.day = p_day) today, count(*) seen, count(*) filter (where v.how = 'popup') popup,
+        round((percentile_cont(0.5) within group (order by v.seconds))::numeric, 1) median_seconds,
+        count(*) filter (where v.reached_end) reached, count(v.reached_end) scrollable,
+        count(*) filter (where v.closed = 'ok') ok, count(*) filter (where v.closed = 'all') more,
+        case when left(v.note, 10) > '2026-12-23' then (
+          select count(distinct s.user_id) from steps s where s.step = 'open' and s.day between left(v.note, 10)::date and p_day
+            and exists (select 1 from steps o where o.user_id = s.user_id and o.day < left(v.note, 10)::date)) end due
+      from note_views v where v.day <= p_day group by v.note having count(*) filter (where v.day = p_day) > 0) t));
+
   -- Players without a name (not in any number above).
   out := out || jsonb_build_object('unnamed', (
     select jsonb_build_object('players', count(distinct user_id), 'runs', coalesce(sum(runs), 0), 'finishes', coalesce(sum(finishes), 0),

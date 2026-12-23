@@ -361,16 +361,28 @@ export function logStep(step: Step): void {
 }
 
 /** Skiing by a player with no name: how much, on which mountain (src/unnamedPlay.ts). Only on the live site. False: not saved. */
-export async function logUnnamed(day: string, runs: number, ticks: number, finished: number, leaving = false): Promise<boolean> {
+export function logUnnamed(day: string, runs: number, ticks: number, finished: number, leaving = false): Promise<boolean> {
+  return count('log_unnamed', { p_day: day, p_runs: runs, p_ticks: ticks, p_finished: finished }, leaving);
+}
+
+/** A patch note was on screen (src/news.ts). seconds: since the last call. end: its last line was reached (null: it fits
+ * without scrolling). left: how it was closed (null: still open, or the page was left). */
+export interface NoteView { how: 'popup' | 'bell'; seconds: number; end: boolean | null; left: 'ok' | 'all' | 'close' | null }
+export function logNote(note: string, v: NoteView, leaving = false): Promise<boolean> {
+  return count('log_note', { p_note: note, p_how: v.how, p_seconds: v.seconds, p_end: v.end, p_left: v.left }, leaving);
+}
+
+/** Send a number for the daily report. Only from the live site. leaving: the page may be closing. False: not saved. */
+async function count(fn: string, args: Record<string, unknown>, leaving: boolean): Promise<boolean> {
   if (!/^(www\.)?schussle\.com$/.test(location.hostname)) return true;
   const c = await client();
   const { data } = (await c?.auth.getSession()) ?? { data: { session: null } };
   if (!data.session) return false;
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/log_unnamed`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
       method: 'POST',
       headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${data.session.access_token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ p_day: day, p_runs: runs, p_ticks: ticks, p_finished: finished }),
+      body: JSON.stringify(args),
       keepalive: leaving,
     });
     return res.ok;

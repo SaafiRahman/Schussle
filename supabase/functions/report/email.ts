@@ -151,6 +151,15 @@ export function email(r: R): string {
   if (cal.opened || cal.locked)
     out.push(p(`Calendar: <b>${n(cal.opened)}</b> opened it, <b>${n(cal.skied)}</b> of them skied a past mountain · <b>${n(cal.locked)}</b> picked a locked one, <b>${n(cal.pack)}</b> went on to the supporter pack`));
 
+  // Patch notes: who saw them, for how long.
+  const notes: R[] = r.notes ?? [];
+  if (notes.length) {
+    out.push(h2('Patch notes'));
+    out.push(table(['Note', 'New today', 'Seen by', 'Median time', 'Reached the end', 'Got it'], notes.map((x) => [
+      day(x.note.slice(0, 10)), n(x.today), `${n(x.seen)}${x.due ? ` of ${n(x.due)}` : ''}`, `${x.median_seconds} s`, x.scrollable ? pct(x.reached, x.scrollable) : '–', pct(x.ok, x.seen)]), [1, 2, 3, 4, 5]));
+    out.push(note('Seen by: of the players who were around before the note and have opened the game since. Reached the end: only counts players who had to scroll. Counting began Dec 23, after most players had seen that day\'s note.'));
+  }
+
   // The economy.
   out.push(h2('Coins and cases'));
   out.push(bars(Object.entries(coins.by_kind ?? {}).sort((a, b) => Number(b[1]) - Number(a[1])).map(([k, v]) => ({ label: esc(k), value: Number(v) }))));

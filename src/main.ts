@@ -1848,7 +1848,7 @@ function start(world: World): void {
           else if (k === 'Escape') closeWelcome(false);
           else return;
         } else if (news.isOpen) {
-          if (go || k === 'Escape') news.close();
+          if (go || k === 'Escape') news.close(go);
           else return;
         } else if (news.menuOpen && k === 'Escape') {
           news.closeMenu();

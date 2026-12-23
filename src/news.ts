@@ -2,6 +2,7 @@
 // popup on the menu. The bell opens a dropdown listing every note, unread ones marked; clicking one
 // opens it in the full panel (user, 2026-12-22). New players never get the popup (everything counts as
 // read), since nothing has changed for them.
+import { logNote, type NoteView } from './net/online.ts';
 import { PATCH_NOTES, type PatchNote } from './patchNotes.ts';
 
 const SEEN_KEY = 'skidle.newsSeen'; // id of the newest patch note this player has seen (the popup)
@@ -14,7 +15,8 @@ export interface NewsUI {
   toggleMenu(): void;
   closeMenu(): void;
   readonly menuOpen: boolean;
-  close(): void;
+  /** ok: closed with the GOT IT key. */
+  close(ok?: boolean): void;
   readonly isOpen: boolean;
   /** Count everything as seen (new players). */
   markSeen(): void;
@@ -75,21 +77,47 @@ export function setupNews(opts: {
     (n.message ?? []).map((p) => `<p>${esc(p)}</p>`).join('') +
     (n.notes.length ? `<div class="news-changes"><b>What's changed</b><ul>${n.notes.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '') + '</section>';
 
+  // How long a note is on screen, and whether its last line was reached (counted for the daily report).
+  const MAX_SECONDS = 300; // someone who walked away
+  let view: { note: string; how: NoteView['how']; end: boolean | null; since: number; total: number } | null = null;
+  const atEnd = () => card.querySelector('.news-entry')!.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom + 4;
+  /** Send the time since the last send. */
+  function sendView(left: NoteView['left'], leaving = false): void {
+    if (!view) return;
+    const now = performance.now();
+    const seconds = Math.min(MAX_SECONDS - view.total, view.since ? (now - view.since) / 1000 : 0);
+    view.total += seconds;
+    view.since = leaving ? 0 : now; // hidden: the clock stops until the tab is back
+    void logNote(view.note, { how: view.how, seconds: Math.round(seconds * 10) / 10, end: view.end, left }, leaving);
+    if (left) view = null;
+  }
+  card.addEventListener('scroll', () => {
+    if (view?.end === false && atEnd()) view.end = true;
+  }, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (!view) return;
+    if (document.hidden) sendView(null, true);
+    else view.since = performance.now();
+  });
+
   /** One note in the full panel. */
-  function open(n: PatchNote | undefined = newest): void {
+  function open(n: PatchNote | undefined = newest, how: NoteView['how'] = 'bell'): void {
     if (!n) return;
     closeMenu();
     card.innerHTML = entry(n, true) +
       '<button id="news-ok" class="cta" type="button"><span>GOT IT</span><kbd class="keys">Space</kbd></button>' +
       (PATCH_NOTES.length > 1 ? '<button id="news-all" class="popup-skip" type="button">All updates</button>' : '');
-    card.querySelector('#news-ok')!.addEventListener('click', close);
+    card.querySelector('#news-ok')!.addEventListener('click', () => close(true));
     card.querySelector('#news-all')?.addEventListener('click', () => {
+      sendView('all');
       root.hidden = true;
       openMenu();
     });
     card.scrollTop = 0;
     root.hidden = false;
     markRead(n);
+    view = { note: n.id, how, end: atEnd() ? null : false, since: document.hidden ? 0 : performance.now(), total: 0 };
+    sendView(null); // seen, even if they leave right away
   }
 
   // The dropdown under the bell: every note, newest first; unread ones have a dot and bold titles.
@@ -115,8 +143,9 @@ export function setupNews(opts: {
     const t = e.target as HTMLElement;
     if (!menu.hidden && !menu.contains(t) && !t.closest('#menu-news')) closeMenu();
   }, true);
-  function close(): void {
+  function close(ok = false): void {
     if (root.hidden || root.classList.contains('leaving')) return;
+    sendView(ok ? 'ok' : 'close');
     opts.leave(root);
   }
 
@@ -129,7 +158,7 @@ export function setupNews(opts: {
       const attempt = () => {
         retry = 0;
         if (!unseen()) return;
-        if (opts.ok()) open();
+        if (opts.ok()) open(newest, 'popup');
         else if (++tries < 20) retry = window.setTimeout(attempt, 1000);
       };
       attempt();
