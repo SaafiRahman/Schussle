@@ -3,6 +3,7 @@ declare module 'node:fs' {
   export function readFileSync(path: string, encoding: 'utf8'): string;
   export function writeFileSync(path: string, data: string): void;
   export function existsSync(path: string): boolean;
+  export function appendFileSync(path: string, data: string): void;
   export function mkdirSync(path: string, opts?: { recursive?: boolean }): void;
   export function readdirSync(path: string): string[];
   export function mkdtempSync(prefix: string): string;
@@ -11,6 +12,7 @@ declare module 'node:fs' {
 declare module 'node:child_process' {
   export function execFileSync(file: string, args: string[], opts?: { stdio?: 'inherit' | 'pipe' }): unknown;
   export function spawn(file: string, args: string[]): { kill(): void };
+  export function exec(command: string): unknown;
 }
 declare module 'node:os' {
   export function tmpdir(): string;
@@ -20,5 +22,6 @@ declare module 'node:path' {
 }
 declare module 'node:crypto' {
   export function createHash(alg: string): { update(data: string): { digest(enc: 'hex'): string } };
+  export function randomBytes(size: number): { toString(enc: 'hex'): string };
 }
-declare const process: { argv: string[]; exitCode?: number; env: Record<string, string | undefined>; execPath: string; exit(code?: number): never; stdout: { write(s: string): void } };
+declare const process: { argv: string[]; exitCode?: number; env: Record<string, string | undefined>; execPath: string; platform: string; exit(code?: number): never; stdout: { write(s: string): void } };

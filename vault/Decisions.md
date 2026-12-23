@@ -6,6 +6,9 @@ updated: 2026-12-20
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-23: Daily analytics by email
+The user wanted automatic daily reports with every number worth having. **Chosen:** an email every morning (Resend), sent from Supabase (pg_cron → Edge Function), so it arrives even with the PC off. **Considered:** a dashboard page (nothing pushed to you), a Discord webhook (no server yet), Task Scheduler on the PC (misses days it's off). Covers players (new, returning, back from yesterday, new-player return after 1 and 7 days, 7/30-day actives), 14-day trend, funnel, sources, devices, the board and medals, play stats, top grinders, past mountains, coins/cases/streaks/titles, revenue, saved accounts, and the day's feedback and name reports in full.
+
 ## 2026-12-20: Past mountains: last 7 days free, every day for supporters
 - **Decision:** any past day can be skied again from a **calendar** on the menu. Each past mountain has two boards: **That day** (final, never changes) and **All time** (plus runs since, stored apart in `archive_runs`). The last 7 days are free to ski for the board; older days are a **supporter pack perk**. Past mountains pay no coins and don't count for quests, streak or titles; medals still show. Ships with the next patch. Design: [[Past Mountains]].
 - **Options:** all free; free first 7 days + supporters (chosen); more mountains per day; endless random mountains.

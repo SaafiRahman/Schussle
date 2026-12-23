@@ -26,7 +26,9 @@
     "feedback": "node --experimental-strip-types --no-warnings scripts/feedback.ts",
     "steps": "node --experimental-strip-types --no-warnings scripts/steps.ts",
     "recap:watch": "node --experimental-strip-types --no-warnings scripts/recap-watch.ts",
-    "gift": "node --experimental-strip-types --no-warnings scripts/gift-title.ts"
+    "gift": "node --experimental-strip-types --no-warnings scripts/gift-title.ts",
+    "report": "node --experimental-strip-types --no-warnings scripts/report.ts",
+    "report:deploy": "node --experimental-strip-types --no-warnings scripts/report-deploy.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

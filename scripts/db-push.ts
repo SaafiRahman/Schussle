@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
-const FILES = ['supabase/schema.sql', 'supabase/shop.sql', 'supabase/medals.sql', 'supabase/quests.sql']; // in this order
+const FILES = ['supabase/schema.sql', 'supabase/shop.sql', 'supabase/medals.sql', 'supabase/quests.sql', 'supabase/report.sql']; // in this order
 const STATE = 'supabase/.pushed.local'; // hashes of what was last pushed (git-ignored)
 
 function token(): string | undefined {
