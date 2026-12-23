@@ -124,6 +124,9 @@ export function email(r: R): string {
   ].map(([label, k]) => ({ label, value: f[k] ?? 0, text: `${n(f[k])} · ${pct(f[k] ?? 0, open)}` }))));
   if (f.bunny_start) out.push(note(`Bunny hill: ${n(f.bunny_start)} started, ${n(f.bunny_done)} finished (${pct(f.bunny_done, f.bunny_start)}).`));
 
+  const un = r.unnamed ?? {};
+  if (un.players) out.push(p(`Without a name: <b>${n(un.players)}</b> players skied <b>${n(un.runs)}</b> runs (${n(un.finishes)} finished, ${un.hours} hours). They aren't in the numbers above.`));
+
   // Where they came from.
   const dev = r.devices ?? {}, devTotal = Object.values(dev).reduce((a: number, b) => a + Number(b), 0);
   out.push(h2('Where they came from'));
@@ -139,9 +142,14 @@ export function email(r: R): string {
   out.push(p(`Median player: <b>${runs.median_runs ?? 0}</b> runs · ${n(runs.played_10)} played 10+ runs · ${n(runs.played_100)} played 100+`));
   out.push(table(['Most runs', 'Runs', 'Minutes'], (r.grinders ?? []).map((g: R) => [esc(g.name), n(g.runs), n(g.minutes)]), [1, 2]));
   const past = r.past ?? {};
+  out.push(h2('Past mountains'));
   if (past.runs)
-    out.push(p(`Past mountains: <b>${n(past.runs)}</b> runs by <b>${n(past.players)}</b> players. Most skied: ${(past.days ?? []).map((d: R) => `${day(d.day)} (${n(d.runs)})`).join(', ')}`));
+    out.push(p(`<b>${n(past.players)}</b> players (${pct(past.players, pl.total)}) · <b>${n(past.runs)}</b> runs · <b>${past.hours ?? 0}</b> hours · median ${past.median_minutes ?? 0} min a player`),
+      table(['Mountain', 'Players', 'Runs', 'Finished', 'Minutes'], (past.days ?? []).map((d: R) => [day(d.day), n(d.players), n(d.runs), n(d.finishes), n(d.minutes)]), [1, 2, 3, 4]));
   else out.push(note('No runs on past mountains.'));
+  const cal = r.calendar ?? {};
+  if (cal.opened || cal.locked)
+    out.push(p(`Calendar: <b>${n(cal.opened)}</b> opened it, <b>${n(cal.skied)}</b> of them skied a past mountain · <b>${n(cal.locked)}</b> picked a locked one, <b>${n(cal.pack)}</b> went on to the supporter pack`));
 
   // The economy.
   out.push(h2('Coins and cases'));

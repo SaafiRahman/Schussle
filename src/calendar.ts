@@ -58,6 +58,8 @@ export function setupCalendar(opts: {
   /** Show the supporter pack. */
   unlock: () => void;
   leave: (el: HTMLElement) => void;
+  /** A mountain that's locked for this player was picked (counted, src/net/online.ts logStep). */
+  locked: () => void;
 }): CalendarUI {
   const root = document.getElementById('calendar')!;
   const card = root.querySelector<HTMLElement>('.card')!;
@@ -150,6 +152,7 @@ export function setupCalendar(opts: {
     if (!t) return;
     if (t.dataset.date) {
       picked = t.dataset.date;
+      if (state(picked) === 'locked') opts.locked();
       return render();
     }
     const [y, m] = month.split('-').map(Number);
@@ -184,6 +187,7 @@ export function setupCalendar(opts: {
   return {
     open(day = opts.here, why = '') {
       picked = day;
+      if (state(day) === 'locked') opts.locked();
       note = why;
       month = day.slice(0, 7);
       card.innerHTML = '<p class="cal-loading">Loading…</p>';

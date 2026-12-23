@@ -1449,7 +1449,8 @@ language plpgsql security definer set search_path = public as $$
 declare
   uid uuid := auth.uid();
 begin
-  if uid is null or p_step not in ('open', 'bunny_start', 'bunny_done', 'race_start', 'race_finish', 'race_2', 'race_5', 'race_10') then return; end if;
+  if uid is null or p_step not in ('open', 'bunny_start', 'bunny_done', 'race_start', 'race_finish', 'race_2', 'race_5', 'race_10',
+    'calendar', 'cal_locked', 'cal_pack') then return; end if; -- (the calendar: opened, picked a locked mountain, on to the supporter pack)
   insert into steps (user_id, step, day, src, device)
   values (uid, p_step, today_et(),
     nullif(left(regexp_replace(lower(coalesce(p_src, '')), '[^a-z0-9/:._-]', '', 'g'), 40), ''),
@@ -1459,6 +1460,42 @@ end
 $$;
 revoke execute on function public.log_step(text, text, text) from public, anon;
 grant execute on function public.log_step(text, text, text) to authenticated;
+
+-- Skiing by players without a name (2026-12-23). Runs are kept by name (run_stats), so for the others only
+-- how much: runs, ticks and finishes per mountain and day played. Counted by the game, not checked: for the
+-- daily report only, never for rewards or boards.
+create table if not exists public.unnamed_play (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null,        -- the mountain
+  played_on date not null,  -- the day it was skied
+  runs int not null default 0,
+  ticks bigint not null default 0,
+  finishes int not null default 0,
+  primary key (user_id, day, played_on)
+);
+create index if not exists unnamed_play_on on public.unnamed_play (played_on);
+alter table public.unnamed_play enable row level security; -- no policies: written by log_unnamed only, read by us
+
+create or replace function public.log_unnamed(p_day date, p_runs int, p_ticks int, p_finished int) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  today date := today_et();
+begin
+  if uid is null or p_day > today or p_runs is null or p_ticks is null or p_finished is null
+    or p_runs < 0 or p_ticks < 1 or p_finished < 0
+    or not exists (select 1 from day_medals where day = p_day) then return; end if;
+  if p_day = today - 1 and (now() at time zone 'America/New_York')::time < time '00:15' then today := p_day; end if; -- finishing up just after midnight
+  insert into unnamed_play as u (user_id, day, played_on, runs, ticks, finishes)
+  values (uid, p_day, today, least(p_runs, 3000), least(p_ticks, 5184000), least(p_finished, 3000)) -- 5184000: a whole day at 60 Hz
+  on conflict (user_id, day, played_on) do update set
+    runs = least(u.runs + excluded.runs, 3000),
+    ticks = least(u.ticks + excluded.ticks, 5184000),
+    finishes = least(u.finishes + excluded.finishes, 3000);
+end
+$$;
+revoke execute on function public.log_unnamed(date, int, int, int) from public, anon;
+grant execute on function public.log_unnamed(date, int, int, int) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- Reporting names

@@ -1,6 +1,6 @@
 ---
 tags: [design]
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 # Past Mountains
 
@@ -12,6 +12,15 @@ Ski any earlier day's mountain again. Decided 2026-12-20 ([[Decisions]]); on `ne
 - **Older:** supporters only (a supporter pack perk). Others get the calendar with a lock and a "Get the supporter pack" button. Opening an older day by link (`/?date=`) sends them back to today with the calendar open and a note (`/?calendar=DATE`).
 - **Future days:** admin only (`?admin` / dev server).
 - Watching runs on any day from the leaderboard stays free.
+
+## A name is needed (user, 2026-12-23; v1.1.1)
+- Without a name, SCHUSS on a past mountain (menu, Customize, racing someone from the board, ski again) and the calendar's SCHUSS IT open the "Pick a name" popup; saving carries on, "Not now" doesn't ski (`nameFirst` in `src/main.ts`). Offline: not blocked.
+
+## What's counted
+- Named players: every run in `run_stats` (mountain, day played, ticks).
+- Calendar steps, once per player and day (`steps`): `calendar` (opened), `cal_locked` (picked a locked mountain), `cal_pack` (went on to the supporter pack).
+- Players without a name, any mountain: `unnamed_play` (`src/unnamedPlay.ts`, `log_unnamed`).
+- Shown in the daily email (players, runs, finishes, minutes per past mountain) and `npm run steps`.
 
 ## Rewards (user, 2026-12-21: "no rewards at all is too harsh")
 - **Coins, every past mountain:** the first finish and each medal pay **half** (25 / 10 / 15 / 25), once per day and reason (`past_rewards`; `coin_log` is shared with the day's own rewards, so a day you already finished or medalled on pays nothing again). Older days (supporters only) pay too: the user, 2026-12-21: "it's fine if supporters get coins. Literally all you can buy with it are cosmetics anyways." No streak, podium or top-10 bonus.

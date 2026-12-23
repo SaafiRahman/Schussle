@@ -41,6 +41,7 @@ import * as online from './net/online.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
 import { setupTitles } from './titles.ts';
 import { setupRunTitles } from './runTitles.ts';
+import { setupUnnamedPlay } from './unnamedPlay.ts';
 import { Quality } from './render/quality.ts';
 import { setupProfile } from './profile.ts';
 import { CameraDirector, newPose, type Pose } from './render/director.ts';
@@ -285,7 +286,6 @@ function start(world: World): void {
   const shop = setupShop();
   let coinsUI: { balance: number | null; setBalance(c: number | null | undefined): void } | null = null;
   const titles = setupTitles();
-  let hasName = false; // known once the leaderboard name loads (runs only count for titles with one)
   const customizer = setupCustomize(dressUp, { shop, titles, tryTrail: () => sound.tryTrail(), titleChanged: () => refreshMenu(), buyPack: () => void buyPack() });
   const cases = setupCases({
     shop,
@@ -919,8 +919,14 @@ function start(world: World): void {
     here: track.date,
     today: gameDate,
     supporter: () => shop.supporter,
-    ski: (d) => goTo(d === gameDate() ? '/' : `/?date=${d}`),
+    ski: (d) => {
+      if (d === gameDate()) return goTo('/');
+      if (leaderboard.knownName === '') return askName('past', () => goTo(`/?date=${d}`));
+      goTo(`/?date=${d}`);
+    },
+    locked: () => online.logStep('cal_locked'),
     unlock: () => {
+      online.logStep('cal_pack');
       openCustomize();
       customizer.showPack();
     },
@@ -932,6 +938,7 @@ function start(world: World): void {
   calNew().forEach((el) => (el.hidden = stored('skidle.calendarSeen') === '1'));
   const openCalendar = calendar.open;
   calendar.open = (...a) => {
+    online.logStep('calendar');
     store('skidle.calendarSeen', '1');
     calNew().forEach((el) => (el.hidden = true));
     openCalendar(...a);
@@ -1024,7 +1031,9 @@ function start(world: World): void {
   const startAt = adminEnabled() ? Number(new URLSearchParams(location.search).get('at')) || 0 : 0;
   // Titles that unlock mid-run (airtime, speed, shortcuts …): only runs that count.
   const runTitles = setupRunTitles(titles, track.date, `${track.seed}.${track.reroll}.${track.generatorVersion}`, sound, $('title-toast'),
-    () => leaderboard.ranked() && startAt === 0 && hasName && replay === null, () => claimTitleCoins(), () => quests.refresh()); // past mountains count too (2026-12-21)
+    () => leaderboard.ranked() && startAt === 0 && !!leaderboard.knownName && replay === null, () => claimTitleCoins(), () => quests.refresh()); // past mountains count too (2026-12-21)
+  // Players without a name: only how much they ski.
+  const unnamed = setupUnnamedPlay(track.date, () => leaderboard.ranked() && startAt === 0 && leaderboard.knownName === '' && replay === null);
   function startState(): SkierState {
     const s = createState(world);
     if (startAt > 0) {
@@ -1070,6 +1079,7 @@ function start(world: World): void {
     recorder.reset();
     coach?.reset();
     runTitles.begin();
+    unnamed.begin();
     speedo.reset();
     acc = 0;
     syncSeen();
@@ -1109,8 +1119,32 @@ function start(world: World): void {
     else if (n === 10) online.logStep('race_10');
   }
 
+  /** Past mountains need a name (user, 2026-12-23). True: they have none, and the popup is asking for one
+   * (then carries on with go). Offline, or the name not known yet: let them ski. */
+  function nameFirst(go: () => void): boolean {
+    if (coach || !leaderboard.past() || leaderboard.knownName !== '') return false;
+    if (mode !== 'menu' && mode !== 'finish') showMenu(); // the popup belongs to those two
+    askName('past', go);
+    return true;
+  }
+
   /** SCHUSS: a fresh run with the 3-2-1. */
+  let nameWait = false;
   function startRun(): void {
+    if (nameWait) return;
+    if (!coach && leaderboard.past() && leaderboard.knownName === undefined) {
+      // A past mountain, pressed before the name has loaded: wait for it a moment.
+      nameWait = true;
+      const from = mode;
+      void Promise.race([leaderboard.name(), new Promise((ok) => setTimeout(ok, 2500))]).then(() => {
+        nameWait = false;
+        if (mode === from && !nameFirst(startRun)) setOff();
+      });
+      return;
+    }
+    if (!nameFirst(startRun)) setOff();
+  }
+  function setOff(): void {
     const fromCloseUp = shot !== 'chase';
     restart();
     // From the menu / Customize: the camera swings round behind the skier first, then the 3-2-1.
@@ -1266,6 +1300,7 @@ function start(world: World): void {
     restart();
     setMode('menu');
     runTitles.end(); // send the run you left (quests and titles on the menu count it)
+    unnamed.send();
     refreshMenu();
     news.maybeShow();
   }
@@ -1292,7 +1327,6 @@ function start(world: World): void {
       if (st) hud.menuRank.innerHTML = `#${st.rank} <small>of ${st.total}</small>`;
     });
     void leaderboard.name().then((n) => {
-      hasName = !!n;
       if (n && !coach && stored('skidle.bunnyOwed') === '1') void collectBunny(); // finished the bunny hill before picking a name
       hud.menuName.hidden = !n;
       // No name yet (and online): a nudge to pick one, since otherwise it's only in the leaderboard. New
@@ -1500,7 +1534,10 @@ function start(world: World): void {
   // Switched to another app or tab mid-run (or in the 3-2-1): wait for them.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && (state.started || countdownEnd > 0)) pause();
-    if (document.hidden) runTitles.end(true); // they may not come back: send what's waiting
+    if (document.hidden) {
+      runTitles.end(true); // they may not come back: send what's waiting
+      unnamed.send(true);
+    }
   });
 
   /** Race one skier from the leaderboard: their ghost takes the next skier's place (yours stays). */
@@ -1903,6 +1940,7 @@ function start(world: World): void {
   });
 
   const input = new Input(() => {
+    if (mode === 'finish' && nameFirst(restart)) return;
     if (mode === 'race' || mode === 'finish' || mode === 'pause') restart();
   });
 
@@ -2014,7 +2052,11 @@ function start(world: World): void {
       step(state, mask, world);
       if (racing && !replay && !wasFinished) {
         runTitles.tick(state, mask);
-        if (state.finished) runTitles.end();
+        unnamed.tick(state.finished);
+        if (state.finished) {
+          runTitles.end();
+          unnamed.send();
+        }
       }
       if (state.started && !state.finished) youProgress = Math.max(youProgress, progressOf(world, state));
       if (coach && racing && !state.finished) coach.tick(state, mask, youProgress);
@@ -2322,7 +2364,7 @@ function start(world: World): void {
       if (bunnyNext === 'globe') return openCases();
       return askName('bunny');
     }
-    if (!hud.nameCard.hidden && !hud.nameInput.value.trim()) return askName('finish'); // no name typed: ask once more
+    if (!hud.nameCard.hidden && !hud.nameInput.value.trim()) return nameFirst(restart) ? undefined : askName('finish'); // no name typed: ask once more
     if (!hud.nameCard.hidden && hud.nameInput.value.trim()) {
       hud.nameErr.textContent = 'Saving…';
       const err = await leaderboard.saveName(hud.nameInput.value);
@@ -2339,15 +2381,19 @@ function start(world: World): void {
   const nameAsk = $('name-ask');
   const nameAskInput = $<HTMLInputElement>('name-ask-input');
   /** why: after a run ('finish'), with the bunny hill's rewards waiting ('bunny', its finish screen or the
-   * menu), from the menu's "Pick a name" button ('menu'), or on the menu after your name was taken away ('removed'). */
-  function askName(why: 'finish' | 'bunny' | 'menu' | 'removed'): void {
-    const bunny = why === 'bunny', removed = why === 'removed';
-    $('name-ask-eyebrow').textContent = bunny ? 'Your rewards are waiting' : removed ? 'Your name was removed' : "You're not on the leaderboard yet";
+   * menu), from the menu's "Pick a name" button ('menu'), or on the menu after your name was taken away ('removed').
+   * 'past': skiing a past mountain needs one; then: what to do once it's saved. */
+  let askThen: (() => void) | null = null;
+  function askName(why: 'finish' | 'bunny' | 'menu' | 'removed' | 'past', then: (() => void) | null = null): void {
+    askThen = then;
+    const bunny = why === 'bunny', removed = why === 'removed', past = why === 'past';
+    $('name-ask-eyebrow').textContent = bunny ? 'Your rewards are waiting' : removed ? 'Your name was removed' : past ? 'Past mountains' : "You're not on the leaderboard yet";
     $('name-ask-title').textContent = removed ? 'Pick a new name' : 'Pick a name';
     $('name-ask-text').textContent = bunny ? 'Your new title and free snow globe are kept under it, along with your best times.'
       : removed ? "Other players reported it. Your times, coins and items are safe: pick a new name to get back on the leaderboard."
+      : past ? 'You need a name to ski past mountains. Your runs go on their leaderboards.'
       : "Without one, your time doesn't show on today's leaderboard.";
-    $('name-ask-go').textContent = bunny ? 'GET MY REWARDS' : why === 'menu' || removed ? 'SAVE' : 'SAVE & SCHUSS AGAIN';
+    $('name-ask-go').textContent = bunny ? 'GET MY REWARDS' : past ? 'SAVE & SCHUSS' : why === 'menu' || removed ? 'SAVE' : 'SAVE & SCHUSS AGAIN';
     $('name-ask-skip-label').textContent = why === 'finish' ? 'Schuss without a name' : 'Not now';
     nameAskInput.value = '';
     nameAskInput.dispatchEvent(new Event('input'));
@@ -2375,7 +2421,8 @@ function start(world: World): void {
     }
     void leaderboard.postBest();
     closeNameAsk();
-    if (mode === 'finish') restart();
+    if (askThen) askThen();
+    else if (mode === 'finish') restart();
     else if (mode === 'menu') refreshMenu(); // shows the name, and hands over any bunny hill rewards
   });
   $('name-ask-skip').addEventListener('click', () => {
@@ -2387,7 +2434,7 @@ function start(world: World): void {
       }
       return;
     }
-    if (mode === 'finish') restart();
+    if (mode === 'finish') askThen ? showMenu() : restart(); // (no skiing a past mountain without one)
   });
 
   /** Estimated rank for a time against today's board (before it's posted): "#k of n". */

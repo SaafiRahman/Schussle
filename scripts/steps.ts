@@ -78,6 +78,8 @@ function by(key: (r: Row) => string, title: string): void {
 by((r) => r.src ?? '(unknown)', 'By source');
 by((r) => (r.device === 'mobile' ? 'phone' : r.device === 'pc' ? 'computer' : '(unknown)'), 'By device');
 
+const did = (s: string) => rows.filter((r) => r.steps.includes(s)).length;
+console.log(`Calendar: ${did('calendar')} opened it, ${did('cal_locked')} picked a locked mountain, ${did('cal_pack')} went on to the supporter pack`);
 const back = rows.filter((r) => r.back).length;
 console.log(`Came back from an earlier day: ${back} of ${rows.length} (${pct(back, rows.length)})`);
 console.log(`Picked a name: ${rows.filter((r) => r.name).length} of ${rows.length}`);

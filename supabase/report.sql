@@ -85,9 +85,25 @@ begin
   -- Past mountains: runs skied today on older days.
   out := out || jsonb_build_object('past', (
     select jsonb_build_object('runs', count(*), 'players', count(distinct user_id),
-      'days', (select coalesce(jsonb_agg(jsonb_build_object('day', day, 'runs', n) order by n desc), '[]')
-               from (select day, count(*) n from run_stats where past and played_on = p_day group by 1 order by 2 desc limit 5) t))
+      'hours', round(coalesce(sum(ticks), 0) / 60.0 / 3600, 1),
+      'median_minutes', (select round((percentile_cont(0.5) within group (order by t) / 3600.0)::numeric, 1)
+                         from (select sum(ticks) t from run_stats where past and played_on = p_day group by user_id) x),
+      'days', (select coalesce(jsonb_agg(jsonb_build_object('day', day, 'players', pl, 'runs', n, 'finishes', f, 'minutes', m) order by m desc), '[]')
+               from (select day, count(distinct user_id) pl, count(*) n, count(*) filter (where finished) f, round(sum(ticks) / 3600.0) m
+                     from run_stats where past and played_on = p_day group by 1) t))
     from run_stats where past and played_on = p_day));
+  -- The calendar: who opened it, how many of them skied a past mountain, who met the supporter lock.
+  out := out || jsonb_build_object('calendar', (
+    select jsonb_build_object('opened', count(*) filter (where step = 'calendar'),
+      'skied', count(*) filter (where step = 'calendar' and exists (select 1 from run_stats r where r.user_id = s.user_id and r.past and r.played_on = p_day)),
+      'locked', count(*) filter (where step = 'cal_locked'), 'pack', count(*) filter (where step = 'cal_pack'))
+    from steps s where day = p_day));
+
+  -- Players without a name (not in any number above).
+  out := out || jsonb_build_object('unnamed', (
+    select jsonb_build_object('players', count(distinct user_id), 'runs', coalesce(sum(runs), 0), 'finishes', coalesce(sum(finishes), 0),
+      'hours', round(coalesce(sum(ticks), 0) / 60.0 / 3600, 1), 'past_players', count(distinct user_id) filter (where day < played_on))
+    from unnamed_play where played_on = p_day));
 
   -- Where players came from and on what (the step log).
   out := out || jsonb_build_object('funnel', (

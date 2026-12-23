@@ -25,6 +25,8 @@ export interface LeaderboardUI {
   readonly scope: 'day' | 'all';
   /** Your display name ('' = none yet, null = offline). */
   name(): Promise<string | null>;
+  /** The same without asking: undefined = not loaded yet. */
+  readonly knownName: string | null | undefined;
   /** Save a name: null if saved, else the reason it wasn't. */
   saveName(raw: string): Promise<string | null>;
   /** Post your saved best if it isn't yet; your standing (null if offline / not posted). */
@@ -374,6 +376,9 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
       return scope;
     },
     name: getName,
+    get knownName() {
+      return name;
+    },
     saveName,
     postBest,
     async standing() {

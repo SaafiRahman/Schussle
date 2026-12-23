@@ -1,10 +1,14 @@
 ---
 tags: [log]
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 # Decisions
 
 Dated log: decision, options considered, why. Newest first.
+
+## 2026-12-23: Past mountains need a name, and more is counted
+- **Decision (user):** skiing a past mountain needs a leaderboard name ("they should be forced to pick if they try"). Today's mountain can still be skied without one. Offline players aren't blocked.
+- **Decision (user):** count skiing by players without a name, calendar opens and picks of locked mountains. **Chosen:** only totals for unnamed players (runs, time, finishes per mountain and day, `unnamed_play`), counted by the game and used only in reports. Design: [[Past Mountains]].
 
 ## 2026-12-23: Daily analytics by email
 The user wanted automatic daily reports with every number worth having. **Chosen:** an email every morning (Resend), sent from Supabase (pg_cron → Edge Function), so it arrives even with the PC off. **Considered:** a dashboard page (nothing pushed to you), a Discord webhook (no server yet), Task Scheduler on the PC (misses days it's off). Covers players (new, returning, back from yesterday, new-player return after 1 and 7 days, 7/30-day actives), 14-day trend, funnel, sources, devices, the board and medals, play stats, top grinders, past mountains, coins/cases/streaks/titles, revenue, saved accounts, and the day's feedback and name reports in full.

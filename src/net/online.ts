@@ -321,7 +321,8 @@ export function gameDate(now = new Date()): string {
 }
 
 /** How far players get, to see where new players stop (log_step in supabase/schema.sql). Anonymous. */
-export type Step = 'open' | 'bunny_start' | 'bunny_done' | 'race_start' | 'race_finish' | 'race_2' | 'race_5' | 'race_10';
+export type Step = 'open' | 'bunny_start' | 'bunny_done' | 'race_start' | 'race_finish' | 'race_2' | 'race_5' | 'race_10'
+  | 'calendar' | 'cal_locked' | 'cal_pack'; // opened the calendar, picked a locked mountain, went to the supporter pack from it
 const STEPS_KEY = 'skidle.steps'; // {day, done: steps already logged that day}
 const stepsSending = new Set<string>();
 function stepsDone(day: string): Step[] {
@@ -357,6 +358,25 @@ export function logStep(step: Step): void {
       /* storage blocked: stepsSending stops repeats for this visit */
     }
   })();
+}
+
+/** Skiing by a player with no name: how much, on which mountain (src/unnamedPlay.ts). Only on the live site. False: not saved. */
+export async function logUnnamed(day: string, runs: number, ticks: number, finished: number, leaving = false): Promise<boolean> {
+  if (!/^(www\.)?schussle\.com$/.test(location.hostname)) return true;
+  const c = await client();
+  const { data } = (await c?.auth.getSession()) ?? { data: { session: null } };
+  if (!data.session) return false;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/log_unnamed`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${data.session.access_token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ p_day: day, p_runs: runs, p_ticks: ticks, p_finished: finished }),
+      keepalive: leaving,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 /** Milliseconds until the next daily reset (midnight US Eastern). */
