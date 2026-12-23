@@ -11,8 +11,8 @@ const SUPABASE_KEY = 'sb_publishable_fO3VYOLwLA7ok7ldZBuhsQ_F3TcB1FN';
 import type { QuestStat } from '../questText.ts';
 export type Standing = { rank: number | null; time: number | null; total: number; rewards?: Reward[]; coins?: number | null };
 /** A coin reward the server paid (see coin_amount in schema.sql). */
-export type Reward = { reason: string; amount: number; days?: number; day?: string; rank?: number; of?: number; title?: string; label?: string };
-export type BoardRow = { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null };
+export type Reward = { reason: string; amount: number; days?: number; day?: string; rank?: number; of?: number; title?: string; label?: string; past?: boolean };
+export type BoardRow = { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null; late?: boolean };
 export type Board = { rows: BoardRow[]; me: Standing };
 
 let clientP: Promise<SupabaseClient | null> | null = null;
@@ -270,33 +270,49 @@ export function reportName(name: string): Promise<'ok' | 'name' | 'self' | 'gone
   return rpc('report_name', { p_name: name });
 }
 
+/** Send feedback or a bug report: 'ok', 'empty', 'limit' (10 a day), 'name' (not signed in), or null if offline. Needs send_feedback in schema.sql. */
+export function sendFeedback(kind: 'bug' | 'idea' | 'other', message: string, contact: string, info: Record<string, unknown>): Promise<'ok' | 'empty' | 'limit' | 'name' | null> {
+  return rpc('send_feedback', { p_kind: kind, p_message: message, p_contact: contact || null, p_info: info });
+}
+
 /** True if your name was taken away after reports (you show as "Schussler 1234" until you pick a new one). */
 export async function nameRemoved(): Promise<boolean> {
   return (await rpc<boolean>('name_removed')) ?? false;
 }
 
 /** A day's totals (everyone, not one player): who played, finished, played for the first time; attempts, crashes, finished runs. Needs day_totals in schema.sql. */
-export interface DayTotals { played: number; finishers: number; fresh: number; attempts: number; crashes: number; finished: number }
+export interface DayTotals { played: number; finishers: number; fresh: number; freshFinishers?: number; attempts: number; crashes: number; finished: number }
 export function dayTotals(day: string): Promise<DayTotals | null> {
   return rpc<DayTotals>('day_totals', { p_day: day });
 }
 
 /** One page of a day's board: `limit` rows (server caps it at 200) from rank offset + 1, plus your standing. */
-export function fetchBoard(day: string, track: string, offset = 0, limit = 100): Promise<Board | null> {
-  return rpc<Board>('board', { p_day: day, p_track: track, p_limit: limit, p_offset: offset });
+/** all: a past mountain's All time board (the day's final board plus runs since it closed). */
+export function fetchBoard(day: string, track: string, offset = 0, limit = 100, all = false): Promise<Board | null> {
+  return rpc<Board>('board', { p_day: day, p_track: track, p_limit: limit, p_offset: offset, p_all: all });
+}
+
+/** A page of a day's runs with their inputs, fastest first, up to 250 (day_runs in schema.sql): for the overlay video. */
+export function dayRuns(day: string, track: string, offset: number, limit = 250): Promise<{ name: string; title: string | null; time: number; inputs: number[]; loadout: unknown }[] | null> {
+  return rpc('day_runs', { p_day: day, p_track: track, p_offset: offset, p_limit: limit });
 }
 
 export interface NextRun { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; inputs: number[]; loadout?: unknown }
 /** The skier just ahead of a time (null = no time yet: the last one on the board), with their inputs.
  * run is null when nobody is ahead; null = couldn't ask. Needs next_run in schema.sql. */
-export function nextRun(day: string, track: string, time: number | null): Promise<{ run: NextRun | null } | null> {
-  return rpc('next_run', { p_day: day, p_track: track, p_time: time });
+export function nextRun(day: string, track: string, time: number | null, all = false): Promise<{ run: NextRun | null } | null> {
+  return rpc('next_run', { p_day: day, p_track: track, p_time: time, p_all: all });
 }
 
 /** A skier's run on a day's leaderboard, with inputs and outfit (untrusted), to watch it. name null = your own.
  * run is null if they have none; null = couldn't ask. Needs watch_run in schema.sql. */
-export function watchRun(day: string, track: string, name: string | null): Promise<{ run: NextRun | null } | null> {
-  return rpc('watch_run', { p_day: day, p_track: track, p_name: name });
+export function watchRun(day: string, track: string, name: string | null, all = false): Promise<{ run: NextRun | null } | null> {
+  return rpc('watch_run', { p_day: day, p_track: track, p_name: name, p_all: all });
+}
+
+/** Your best time on each day you've skied (that day or since), for the calendar. Null if offline. Needs my_days in schema.sql. */
+export function myDays(): Promise<Record<string, number> | null> {
+  return rpc('my_days');
 }
 
 /** The game's date: days change at midnight US Eastern, the same moment worldwide. */

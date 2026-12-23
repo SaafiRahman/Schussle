@@ -1,11 +1,11 @@
 // /replay/: makes the daily overlay video. Pick a day (yesterday unless ?date=YYYY-MM-DD), untick
 // anyone who shouldn't be in it, watch it, and save it as a video file.
 import { dayTotals, gameDate, profile, type DayTotals, type Profile } from '../net/online.ts';
+import { RECAP } from '../config.ts';
 import { createWorld } from '../sim/world.ts';
 import type { Track } from '../track/types.ts';
-import { RECAP } from '../config.ts';
 import { analyse } from './analysis.ts';
-import { CAMS, direct, handOf, lengthOf, lineStartsOf, startsOf, type Cam, type Edit, type Hand, type Shot } from './director.ts';
+import { CAMS, direct, handOf, lengthOf, lineStartsOf, sayTime, startsOf, type Cam, type Edit, type Hand, type Shot } from './director.ts';
 import { fetchRuns, replayRun, type OverlayRun, type RawRun } from './runs.ts';
 import { Stage } from './stage.ts';
 import { canRender, renderVideo } from './video.ts';
@@ -65,10 +65,10 @@ async function main(): Promise<void> {
   if (import.meta.env.DEV && crowd > 0) {
     say(`Making up ${crowd} players …`);
     await breathe();
-    raws = (await import('./crowd.ts')).crowd(world, crowd);
+    raws = await (await import('./crowd.ts')).crowd(world, crowd, (k) => say(`Making up ${crowd} players … ${k}`));
   } else {
     say('Getting the runs …');
-    const [got, tot] = await Promise.all([fetchRuns(world, (n, of) => say(`Getting the runs … ${n} of ${of}`)), dayTotals(date)]);
+    const [got, tot] = await Promise.all([fetchRuns(world, (n) => say(`Getting the runs … ${n}`)), dayTotals(date)]);
     totals = tot;
     if (!got) return say("Couldn't reach the leaderboard. Reload to try again.");
     raws = got.runs;
@@ -224,8 +224,6 @@ async function main(): Promise<void> {
     renderShots();
   }
   const clockOf = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
-  /** Roughly how long a line takes to say. */
-  const sayTime = (line: string) => line.split(/\s+/).filter(Boolean).length / RECAP.wordsPerSecond;
   function fits(): void {
     const e = stage.edit;
     if (!e) return;
@@ -433,7 +431,8 @@ async function main(): Promise<void> {
       }
       stage.draw(time);
       seek.value = String(time);
-      $('clock').textContent = `${time.toFixed(1)} / ${stage.length.toFixed(1)} s`;
+      $('clock').textContent = `${time.toFixed(1)} / ${stage.length.toFixed(1)} s${stage.length > RECAP.hardMax ? ' · OVER 60 s, cut it' : ''}`;
+      $('clock').style.color = stage.length > RECAP.hardMax ? '#ff5a5a' : '';
       markShot();
     }
     requestAnimationFrame(frame);
@@ -459,6 +458,8 @@ async function main(): Promise<void> {
   async function makeVideo(): Promise<void> {
     if (!ready || !stage.runs.length) return;
     if (!canRender()) return say("This browser can't make video files. Use Chrome.");
+    // Videos over 60 s get claimed on YouTube (user, 2026-12-22): never make one.
+    if (stage.length > RECAP.hardMax) return say(`This video is ${stage.length.toFixed(1)} s. Cut it to ${RECAP.hardMax} s or less first (YouTube claims anything over 60 s).`);
     const before = controls.map((c) => c.disabled);
     controls.forEach((c) => (c.disabled = true));
     setPlaying(false);

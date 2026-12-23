@@ -1,15 +1,19 @@
 // "What's new": the patch notes (src/patchNotes.ts). Returning players get the newest entry once in a
-// popup on the menu; the menu's "What's new" button opens all of them. New players never get the
-// popup (everything counts as seen), since nothing has changed for them.
+// popup on the menu. The bell opens a dropdown listing every note, unread ones marked; clicking one
+// opens it in the full panel (user, 2026-12-22). New players never get the popup (everything counts as
+// read), since nothing has changed for them.
 import { PATCH_NOTES, type PatchNote } from './patchNotes.ts';
 
-const SEEN_KEY = 'skidle.newsSeen'; // id of the newest patch note this player has seen
+const SEEN_KEY = 'skidle.newsSeen'; // id of the newest patch note this player has seen (the popup)
+const READ_KEY = 'skidle.newsRead'; // ids of every note opened (JSON list); ids up to SEEN_KEY count as read too
 
 export interface NewsUI {
   /** Show the newest note if it's new to this player and ok() allows a popup now. */
   maybeShow(): void;
-  /** Open every note (the menu button). */
-  openAll(): void;
+  /** The bell: open or close the dropdown list of notes. */
+  toggleMenu(): void;
+  closeMenu(): void;
+  readonly menuOpen: boolean;
   close(): void;
   readonly isOpen: boolean;
   /** Count everything as seen (new players). */
@@ -33,32 +37,84 @@ export function setupNews(opts: {
   const dot = document.getElementById('menu-news-dot');
   const newest = PATCH_NOTES[0];
   let retry = 0; // timer of a pending try to show the popup
+  const menu = document.getElementById('news-menu')!;
   const unseen = () => !!newest && opts.stored(SEEN_KEY) !== newest.id;
-  const markSeen = () => {
-    if (newest) opts.store(SEEN_KEY, newest.id);
-    if (dot) dot.hidden = true;
+  const readIds = (): Set<string> => {
+    try {
+      const a: unknown = JSON.parse(opts.stored(READ_KEY) ?? '[]');
+      return new Set(Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string') : []);
+    } catch {
+      return new Set();
+    }
   };
-  if (dot) dot.hidden = !unseen() || opts.newHere();
+  const isRead = (n: PatchNote) => {
+    const upTo = opts.stored(SEEN_KEY);
+    return readIds().has(n.id) || (!!upTo && n.id <= upTo);
+  };
+  const unread = () => PATCH_NOTES.filter((n) => !isRead(n)).length;
+  const showDot = () => {
+    if (dot) dot.hidden = opts.newHere() || unread() === 0;
+  };
+  const markRead = (n: PatchNote) => {
+    const ids = readIds();
+    ids.add(n.id);
+    opts.store(READ_KEY, JSON.stringify([...ids]));
+    if (n === newest) opts.store(SEEN_KEY, n.id);
+    showDot();
+  };
+  const markSeen = () => {
+    if (newest) opts.store(SEEN_KEY, newest.id); // (every older id counts as read through it)
+    showDot();
+  };
+  showDot();
 
   const entry = (n: PatchNote, big: boolean) =>
-    `<section class="news-entry"><span class="eyebrow">${big ? "What's new · " : ''}${esc(n.date)}</span>` +
+    `<section class="news-entry"><span class="eyebrow">${big ? "What's new · " : ''}${n.version ? `v${esc(n.version)} · ` : ''}${esc(n.date)}</span>` +
     `<${big ? 'h2 id="news-title"' : 'h3'}>${esc(n.title)}</${big ? 'h2' : 'h3'}>` +
+    (n.tldr ? `<p class="news-tldr"><b>TL;DR</b>${esc(n.tldr)}</p>` : '') +
     (n.message ?? []).map((p) => `<p>${esc(p)}</p>`).join('') +
-    (n.notes.length ? `<ul>${n.notes.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '') + '</section>';
+    (n.notes.length ? `<div class="news-changes"><b>What's changed</b><ul>${n.notes.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '') + '</section>';
 
-  function open(all: boolean): void {
-    if (!newest) return;
-    const [first, ...rest] = PATCH_NOTES;
-    card.innerHTML = entry(first, true) +
-      (all ? rest.map((n) => entry(n, false)).join('') : '') +
+  /** One note in the full panel. */
+  function open(n: PatchNote | undefined = newest): void {
+    if (!n) return;
+    closeMenu();
+    card.innerHTML = entry(n, true) +
       '<button id="news-ok" class="cta" type="button"><span>GOT IT</span><kbd class="keys">Space</kbd></button>' +
-      (!all && rest.length ? '<button id="news-all" class="popup-skip" type="button">Earlier updates</button>' : '');
+      (PATCH_NOTES.length > 1 ? '<button id="news-all" class="popup-skip" type="button">All updates</button>' : '');
     card.querySelector('#news-ok')!.addEventListener('click', close);
-    card.querySelector('#news-all')?.addEventListener('click', () => open(true));
+    card.querySelector('#news-all')?.addEventListener('click', () => {
+      root.hidden = true;
+      openMenu();
+    });
     card.scrollTop = 0;
     root.hidden = false;
-    markSeen();
+    markRead(n);
   }
+
+  // The dropdown under the bell: every note, newest first; unread ones have a dot and bold titles.
+  function openMenu(): void {
+    menu.innerHTML = `<div class="nm-head"><b>Updates</b>${unread() ? `<span>${unread()} new</span>` : ''}</div>` +
+      PATCH_NOTES.map((n, i) => `<button type="button" class="nm-item${isRead(n) ? '' : ' unread'}" data-i="${i}"><i class="nm-dot" aria-hidden="true"></i>` +
+        `<span><small>${n.version ? `v${esc(n.version)} · ` : ''}${esc(n.date)}</small><b>${esc(n.title)}</b></span>` +
+        `<em>${isRead(n) ? 'Read' : 'New'}</em></button>`).join('');
+    menu.hidden = false;
+    requestAnimationFrame(() => menu.classList.add('in'));
+  }
+  function closeMenu(): void {
+    if (menu.hidden) return;
+    menu.classList.remove('in');
+    menu.hidden = true;
+  }
+  menu.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('.nm-item');
+    if (b) open(PATCH_NOTES[Number(b.dataset.i)]);
+  });
+  // A click anywhere else closes it (the bell itself toggles it in main.ts).
+  document.addEventListener('pointerdown', (e) => {
+    const t = e.target as HTMLElement;
+    if (!menu.hidden && !menu.contains(t) && !t.closest('#menu-news')) closeMenu();
+  }, true);
   function close(): void {
     if (root.hidden || root.classList.contains('leaving')) return;
     opts.leave(root);
@@ -73,12 +129,16 @@ export function setupNews(opts: {
       const attempt = () => {
         retry = 0;
         if (!unseen()) return;
-        if (opts.ok()) open(false);
+        if (opts.ok()) open();
         else if (++tries < 20) retry = window.setTimeout(attempt, 1000);
       };
       attempt();
     },
-    openAll: () => open(true),
+    toggleMenu: () => (menu.hidden ? openMenu() : closeMenu()),
+    closeMenu,
+    get menuOpen() {
+      return !menu.hidden;
+    },
     close,
     get isOpen() {
       return !root.hidden;

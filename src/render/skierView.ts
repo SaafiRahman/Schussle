@@ -4,7 +4,8 @@
 // Tuck, Tuck_L/R, Brake, Carve_L/R, Air, Crash; L/R = the skier's left/right); each frame we blend
 // between them from the skiing state. Materials are swapped for our toon look + outline. Render-only.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CRASH, CRASH_LOOK, GHOST, SIM, SKIER_POSE, VISUAL } from '../config.ts';
 import type { SkierState } from '../sim/skier.ts';
 import { animNow } from './clock.ts';
@@ -31,6 +32,18 @@ export function fixPart(m: THREE.Object3D): void {
     if (f.scale && m.name === f.scale.piece) m.scale.multiply(new THREE.Vector3(...f.scale.s));
   }
 }
+
+/** The skier model, loaded once and copied for every skier (shared geometry: the overlay video has
+ * 750+ skiers, 2026-12-21; each loading its own copy stalled the page). */
+let baseModel: Promise<GLTF> | null = null;
+const loadModel = (): Promise<GLTF> => (baseModel ??= new GLTFLoader().loadAsync(MODEL_URL));
+/** Outlines per geometry, shared by every skier wearing it. */
+const outlines = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+const outlineOf = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
+  let o = outlines.get(g);
+  if (!o) outlines.set(g, (o = outlineGeometry(g)));
+  return o;
+};
 
 /** A cosmetic part file (helmet.viking.glb …), loaded once. */
 export function loadPart(cat: string, item: string): Promise<THREE.Object3D> {
@@ -135,6 +148,7 @@ export class SkierView {
   private readonly tq5 = new THREE.Quaternion();
 
   private readonly ghost: boolean;
+  private readonly lite: boolean; // solid, but no outline and casts no shadow (a big crowd in the overlay video)
   private readonly height: ((x: number, z: number) => number) | null;
   private pitch = 0; // tilt to the slope under the skis (radians, eased)
   private roll = 0;
@@ -145,8 +159,10 @@ export class SkierView {
 
   /** ghost: see-through, no outline or shadow (a replayed run); wears its run's outfit. */
   /** height: the snow surface, so the skis can lie along the slope instead of cutting into it. */
-  constructor(scene: THREE.Scene, opts: { ghost?: boolean; ghostColor?: number; height?: (x: number, z: number) => number } = {}) {
+  /** lite: solid but cheap, no outline and no cast shadow (the overlay video's crowd, 2026-12-21). */
+  constructor(scene: THREE.Scene, opts: { ghost?: boolean; lite?: boolean; ghostColor?: number; height?: (x: number, z: number) => number } = {}) {
     this.ghost = opts.ghost ?? false;
+    this.lite = opts.lite ?? false;
     if (opts.ghostColor !== undefined) this.tintColor.set(opts.ghostColor);
     if (this.ghost) this.tint = 1; // all blue until it's told what the run wore
     this.flames = new FlameRigs(this.ghost ? null : scene);
@@ -160,7 +176,7 @@ export class SkierView {
       new THREE.MeshBasicMaterial({ color: LOOK.hemiGround, transparent: true, opacity: 0.35, depthWrite: false }),
     );
     if (!this.ghost) scene.add(this.shadow);
-    new GLTFLoader().load(MODEL_URL, (gltf) => this.setup(gltf.scene, gltf.animations), undefined, (e) => {
+    loadModel().then((gltf) => this.setup(cloneSkinned(gltf.scene), gltf.animations), (e) => {
       console.error('skier model', e);
       this.modelIn();
     });
@@ -213,14 +229,14 @@ export class SkierView {
       this.original.set(src.name, modelled(src));
     }
     m.material = mat;
-    if (this.ghost) return; // no shadow, no outline
+    if (this.ghost || this.lite) return; // no shadow, no outline
     m.castShadow = true;
     if (m instanceof THREE.SkinnedMesh) {
-      const line = new THREE.SkinnedMesh(outlineGeometry(m.geometry), outlineMaterial(LOOK.outlineThin, LOOK.outline, true));
+      const line = new THREE.SkinnedMesh(outlineOf(m.geometry), outlineMaterial(LOOK.outlineThin, LOOK.outline, true));
       line.bind(m.skeleton, m.bindMatrix);
       line.frustumCulled = false;
       m.add(line);
-    } else m.add(new THREE.Mesh(outlineGeometry(m.geometry), outlineMaterial(LOOK.outlineThin)));
+    } else m.add(new THREE.Mesh(outlineOf(m.geometry), outlineMaterial(LOOK.outlineThin)));
   }
 
   /** Put on an outfit: swaps part models (loaded on demand) and paints the colours. */

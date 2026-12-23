@@ -97,6 +97,8 @@
       <!-- Top right on the menu and finish screens: what's new (menu only, src/news.ts), coins, and your name (menu only) -->
       <div id="corner">
         <button id="menu-news" class="news-btn" type="button" aria-label="What's new" title="What's new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 4.2 1.4 5.8 2.2 6.6.3.3.1.9-.4.9H4.2c-.5 0-.7-.6-.4-.9C4.600 15.800 6 14.200 6 10z"/><path d="M10 20.200a2.200 2.200 0 0 0 4 0" fill="none"/></svg><i id="menu-news-dot" class="news-badge" title="New update" hidden></i></button>
+        <!-- The bell's dropdown: every patch note, unread ones marked (src/news.ts). -->
+        <div id="news-menu" class="glass" role="menu" aria-label="Updates" hidden></div>
         <button id="streak-pill" class="pill" type="button" hidden></button>
         <span id="coins" class="pill coin-pill" title="Coins" hidden><i class="coin" aria-hidden="true"></i><b id="coins-n">0</b></span>
         <button id="menu-pickname" class="profile-chip glass" type="button" hidden><span class="avatar">?</span><span class="who"><b>Pick a name</b><small id="menu-pickname-sub">Get on the leaderboard</small></span><em id="menu-pickname-tag" hidden>Rewards waiting</em></button>
@@ -110,9 +112,10 @@
           <svg class="logo" role="img" aria-label="Schussle"><use href="#logo" /></svg>
         </div>
         <div class="title-block">
-          <div class="meta"><span id="menu-day" class="eyebrow"></span><span id="menu-diff" class="diff"></span></div>
+          <div class="meta"><span id="menu-day" class="eyebrow"></span><span id="menu-diff" class="diff"></span><button id="menu-calendar" class="cal-btn" type="button" title="Ski past mountains (K)"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="13.5" rx="2.5"/><path d="M2.5 8.5h15M6.5 2.5v3M13.5 2.5v3" fill="none"/><rect x="5.5" y="11" width="3" height="3" rx=".6" class="f"/></svg><span>Past mountains</span><b class="cal-new" hidden>NEW</b></button></div>
           <h1 id="menu-mountain" class="mountain"></h1>
           <div id="menu-info" class="info"></div>
+          <button id="menu-today" class="today-btn" type="button" hidden><svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4.5M9.5 4.5 4 10l5.5 5.5"/></svg>Back to today's mountain</button>
           <div id="menu-medals" class="medals"></div>
           <div id="menu-rewards" class="rewards"></div>
           <div id="quests" class="card" hidden></div>
@@ -129,6 +132,8 @@
             <i></i>
             <button id="customize" type="button">Customize <small class="keys">C</small><i class="dot" title="You can open a snow globe" hidden></i></button>
             <i></i>
+            <!-- Phones: Past mountains lives here instead of the busy top of the menu (the .meta button is hidden there). -->
+            <button id="menu-calendar-dock" class="cal-dock" type="button" aria-label="Past mountains" title="Past mountains (K)"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="13.5" rx="2.5"/><path d="M2.5 8.5h15M6.5 2.5v3M13.5 2.5v3" fill="none"/><rect x="5.5" y="11" width="3" height="3" rx=".6" class="f"/></svg><b class="cal-new" hidden>NEW</b></button>
             <button id="menu-howto" class="ask" type="button" aria-label="How to play" title="How to play">?</button>
             <button id="menu-settings" class="gear" type="button" aria-label="Settings"></button>
           </div>
@@ -225,6 +230,50 @@
       <!-- Patch notes (src/news.ts fills it in from src/patchNotes.ts): the newest once for returning players, all from the menu's "What's new". -->
       <div id="news" role="dialog" aria-modal="true" aria-labelledby="news-title" hidden><div class="card"></div></div>
 
+      <!-- The day changed while the page was open (main.ts): today's mountain is up. -->
+      <div id="new-day" role="dialog" aria-modal="true" aria-labelledby="new-day-title" hidden>
+        <div class="card">
+          <span class="eyebrow">Midnight has passed</span>
+          <h2 id="new-day-title">A new mountain is up</h2>
+          <p>This mountain's day is over and its results are final. You can keep skiing it: your runs show on its board as after-hours runs.</p>
+          <button id="new-day-go" class="cta" type="button"><span>SKI TODAY'S MOUNTAIN</span><kbd class="keys">Space</kbd></button>
+          <button id="new-day-stay" class="popup-skip" type="button">Stay on this one <small class="keys">Esc</small></button>
+        </div>
+      </div>
+
+      <!-- A secret title someone was given (src/secretTitle.ts): once, on the menu. -->
+      <div id="secret-title" role="dialog" aria-modal="true" aria-label="Secret title unlocked" hidden><div class="card"></div></div>
+
+      <!-- The calendar of mountains (src/calendar.ts fills it in; menu → Calendar). -->
+      <div id="calendar" role="dialog" aria-modal="true" aria-labelledby="calendar-title" hidden><div class="card"></div></div>
+
+      <!-- About the developer (Settings → About; main.ts). Bio and links only, no picture (user, 2026-12-23). -->
+      <div id="about" role="dialog" aria-modal="true" aria-labelledby="about-title" hidden>
+        <div class="card">
+          <span class="eyebrow">Made by</span>
+          <h2 id="about-title">Saafi Rahman</h2>
+          <p>Hi, I'm Saafi! I'm a recent computer science grad who's gotten really into making small games, mostly on Roblox and now Schussle. When I'm not working on this game, I'm likely playing League of Legends, watching F1, or hour-long video essays on YouTube. Also, my favourite Pokémon is Latias. Thanks for playing!</p>
+          <div class="about-links"><a href="https://github.com/SaafiRahman" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a><a href="https://www.linkedin.com/in/saafi-rahman/" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 1.15C0 .52.53 0 1.18 0h13.64C15.47 0 16 .52 16 1.15v13.7c0 .63-.53 1.15-1.18 1.15H1.18C.53 16 0 15.48 0 14.85V1.15zm4.94 12.24V6.17H2.54v7.22h2.4zM3.74 5.18c.84 0 1.36-.55 1.36-1.25-.02-.71-.52-1.25-1.34-1.25-.82 0-1.36.54-1.36 1.25 0 .7.52 1.25 1.33 1.25h.01zm4.91 8.21V9.36c0-.22.02-.43.08-.59.17-.43.57-.88 1.23-.88.87 0 1.21.66 1.21 1.63v3.87h2.4V9.25c0-2.22-1.18-3.25-2.76-3.25-1.27 0-1.84.7-2.16 1.19v.03h-.02l.02-.03V6.17h-2.4c.03.68 0 7.22 0 7.22h2.4z"/></svg>LinkedIn</a></div>
+          <button id="about-close" class="popup-skip" type="button">Close <small class="keys">Esc</small></button>
+        </div>
+      </div>
+
+      <!-- Feedback and bug reports (src/feedback.ts; Settings → Send feedback). -->
+      <div id="feedback" role="dialog" aria-modal="true" aria-labelledby="feedback-title" hidden>
+        <form class="card">
+          <span class="eyebrow">Help make Schussle better</span>
+          <h2 id="feedback-title">Send feedback</h2>
+          <div class="seg fb-kind" role="radiogroup" aria-label="What is it?"><button type="button" role="radio" data-kind="bug">Bug</button><button type="button" role="radio" data-kind="idea">Idea</button><button type="button" role="radio" data-kind="other">Other</button></div>
+          <textarea id="feedback-text" maxlength="2000" rows="5" aria-label="Your message"></textarea>
+          <input id="feedback-contact" maxlength="100" autocomplete="email" placeholder="Email or @handle if you'd like a reply (optional)" aria-label="How to reply (optional)" />
+          <div class="name-sub">Your device, browser and screen size are sent too, to help fix bugs.</div>
+          <div id="feedback-err"></div>
+          <button class="cta" type="submit"><span id="feedback-send">SEND</span></button>
+          <button id="feedback-cancel" class="popup-skip" type="button">Cancel <small class="keys">Esc</small></button>
+          <div class="fb-thanks"><b>Thank you!</b><span>Got it. I read every one.</span></div>
+        </form>
+      </div>
+
       <!-- Ski again without a name: one more ask (src/main.ts, askName). Every finish while they have no name; "Ski without a name" lets them go. -->
       <div id="name-ask" role="dialog" aria-modal="true" aria-labelledby="name-ask-title" hidden>
         <form class="card">
@@ -234,8 +283,8 @@
           <div class="name-box"><input id="name-ask-input" maxlength="16" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" /><span id="name-ask-count">0/16</span></div>
           <div id="name-ask-err"></div>
           <div class="name-sub">Everyone can see it, so don't use your real name.</div>
-          <button class="cta" type="submit"><span id="name-ask-go">SAVE &amp; SKI AGAIN</span><kbd class="keys">Enter</kbd></button>
-          <button id="name-ask-skip" class="popup-skip" type="button"><span id="name-ask-skip-label">Ski without a name</span> <small class="keys">Esc</small></button>
+          <button class="cta" type="submit"><span id="name-ask-go">SAVE &amp; SCHUSS AGAIN</span><kbd class="keys">Enter</kbd></button>
+          <button id="name-ask-skip" class="popup-skip" type="button"><span id="name-ask-skip-label">Schuss without a name</span> <small class="keys">Esc</small></button>
         </form>
       </div>
 
@@ -283,7 +332,7 @@
         </form>
         <div class="dock glass">
           <div class="cta-row">
-            <button id="finish-cta" class="cta" type="button"><span id="finish-cta-label">SKI AGAIN</span><kbd id="finish-cta-key" class="keys">Space</kbd></button>
+            <button id="finish-cta" class="cta" type="button"><span id="finish-cta-label">SCHUSS AGAIN</span><kbd id="finish-cta-key" class="keys">Space</kbd></button>
             <button id="finish-share" class="cta share" type="button" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12.5V20h14v-7.5"/></svg><span id="finish-share-label">SHARE</span></button>
           </div>
           <div class="dock-actions">
@@ -310,8 +359,11 @@
             <div><span id="board-closes-label">Board closes in</span><b id="board-closes">–</b></div>
           </div>
           <div id="board-stats-phone" class="info"></div>
+          <button id="board-ski" class="today-btn" type="button" hidden>Ski this mountain</button>
         </div>
         <div id="board-card" class="card">
+          <!-- A past mountain's board (src/leaderboard.ts): the day's final standings, and with this on, after-hours runs too (marked). -->
+          <button id="board-scope" class="later-toggle" type="button" aria-pressed="false" data-hint-head="After hours" data-hint="Also show runs skied after this day ended." hidden><i class="later-ico" aria-hidden="true"></i><span>After hours</span><b class="sw" aria-hidden="true"></b></button>
           <div class="board-row board-head"><span class="rank">#</span><span class="name">PLAYER</span><span class="rep"></span><span class="gap">GAP</span><span class="time">TIME</span><span id="board-race-head" class="race"></span><span class="watch"></span></div>
           <ol id="board-list"></ol>
           <div id="board-foot"><span id="board-count"></span><span class="keys">←→ other days</span></div>
@@ -424,7 +476,7 @@
         <div class="top-row"><svg class="logo" role="img" aria-label="Schussle"><use href="#logo" /></svg></div>
         <div class="title-block">
           <h1 class="mountain">How to play</h1>
-          <div class="info">A free daily ski racing game. One new mountain every day, the same one for every player in the world. Ski it as often as you like and climb the leaderboard.</div>
+          <div class="info">A free daily ski racing game. One new mountain every day, the same one for every player in the world. Schuss it as often as you like and climb the leaderboard.</div>
         </div>
         <div class="settings-cards">
           <div class="card howto-card">
@@ -527,15 +579,18 @@
             <div id="settings-account" class="set-row" hidden><span>Your progress<small class="sub" id="settings-account-sub">Only on this device</small></span><button id="settings-account-go" class="set-go" type="button">Save or sign in</button></div>
             <div class="card-head sep">LEARN</div>
             <div class="set-row"><span>How to play<small class="sub">Controls, snow types and tips</small></span><button id="settings-howto" class="set-go" type="button">Read it</button></div>
-            <div class="set-row"><span>Bunny hill<small class="sub"><span id="settings-bunny-sub">A short run that teaches the controls</span></small></span><button id="settings-bunny" class="set-go" type="button">Ski it</button></div>
-            <div class="set-links"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a></div>
+            <div class="set-row"><span>Bunny hill<small class="sub"><span id="settings-bunny-sub">A short run that teaches the controls</span></small></span><button id="settings-bunny" class="set-go" type="button">Schuss it</button></div>
+            <div class="card-head sep">HELP</div>
+            <div class="set-row"><span>Send feedback<small class="sub">Found a bug or have an idea? Tell me</small></span><button id="settings-feedback" class="set-go" type="button">Write</button></div>
+            <div class="set-row"><span>About<small class="sub">Who makes Schussle</small></span><button id="settings-about" class="set-go" type="button">Read</button></div>
+            <div class="set-links"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <span id="settings-version"></span></div>
             <button id="settings-reset-card" class="settings-reset" type="button">Reset to defaults</button>
           </div>
           <div class="card controls-card keys-only">
             <div class="card-head">CONTROLS</div>
             <div id="keybinds" class="keybinds"></div>
             <div id="keybind-hint" class="keybind-hint">Click a key to change it</div>
-            <div class="ctl sep"><kbd>Space</kbd><span>Start / ski again</span></div>
+            <div class="ctl sep"><kbd>Space</kbd><span>Start / schuss again</span></div>
             <div class="ctl"><kbd>L</kbd><span>Leaderboard</span></div>
             <div class="ctl"><kbd>Esc</kbd><span>Pause</span></div>
             <div class="ctl"><kbd>M</kbd><span>Mute</span></div>

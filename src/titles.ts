@@ -9,9 +9,13 @@ import type { RunStats } from './sim/runStats.ts';
 export type TitleStat = 'bunny' | 'days' | 'streak' | 'golds' | 'top10' | 'podiums' | 'wins' | 'epics' | 'skins'
   | 'runs' | 'clean' | 'nobrake' | 'air' | 'airtotal' | 'speed' | 'crashes' | 'falls' | 'shortcuts'
   | 'top50' | 'top25' | 'seconds' | 'photo' | 'runaway' | 'backtoback' | 'phonepodium' | 'buzzer'
-  | 'chaosgold' | 'expertgold' | 'goldenweek' | 'early' | 'firsttry' | 'snowangel' | 'restarts' | 'ice' | 'powder';
+  | 'chaosgold' | 'expertgold' | 'goldenweek' | 'early' | 'firsttry' | 'snowangel' | 'restarts' | 'ice' | 'powder'
+  | 'pastrecord' // past mountains whose winning time you beat later (within the free days)
+  | 'dead_heat'; // given by hand (title_gifts in schema.sql)
+/** A title's tier: the case rarities, and 'secret' above legendary (given by hand for one moment). */
+export type TitleRarity = Rarity | 'secret';
 /** rarity: how hard it is to earn; sets how it looks (titleTag.ts). */
-export interface Title { id: string; name: string; rarity: Rarity; coins: number; stat: TitleStat; goal: number; how: string } // coins: paid once, when earned
+export interface Title { id: string; name: string; rarity: TitleRarity; coins: number; stat: TitleStat; goal: number; how: string; secret?: boolean } // coins: paid once, when earned; secret: listed only once you have it
 
 const TITLES_BATCH_MS = 800; // title reloads this close together share one request
 
@@ -51,6 +55,8 @@ const STAT_UNIT: Record<TitleStat, [string, string]> = {
   restarts: ['restart', 'restarts'],
   ice: ['m on ice', 'm on ice'],
   powder: ['m in powder', 'm in powder'],
+  pastrecord: ['past mountain record', 'past mountain records'],
+  dead_heat: ['shared win', 'shared wins'],
 };
 
 /** A stat's number as shown (air jumps are kept in tenths of a second). */
@@ -96,6 +102,11 @@ export const TITLES: Title[] = [
   { id: 'bridesmaid', name: 'Bridesmaid', rarity: 'epic', coins: 150, stat: 'seconds', goal: 3, how: 'Finish a day 2nd three times' },
   { id: 'thumbs_of_steel', name: 'Thumbs of Steel', rarity: 'epic', coins: 150, stat: 'phonepodium', goal: 1, how: 'Finish a day on the podium, playing on a phone' },
   { id: 'runaway', name: 'Runaway', rarity: 'legendary', coins: 250, stat: 'runaway', goal: 1, how: 'Win a day by more than half a second' },
+  // Past mountains (2026-12-21): beat a day's winning time after the day closed (All time board).
+  { id: 'time_traveler', name: 'Time Traveler', rarity: 'epic', coins: 150, stat: 'pastrecord', goal: 1, how: "Beat a past mountain's winning time" },
+  { id: 'history_maker', name: 'History Maker', rarity: 'legendary', coins: 300, stat: 'pastrecord', goal: 5, how: "Beat the winning time on 5 past mountains" },
+  // Given by hand, for one moment (secret: only the players who have it see it).
+  { id: 'dead_heat', name: 'Dead Heat', rarity: 'secret', coins: 150, stat: 'dead_heat', goal: 1, how: 'Shared first place on Dec 20, 2026', secret: true },
   { id: 'back_to_back', name: 'Back to Back', rarity: 'legendary', coins: 300, stat: 'backtoback', goal: 2, how: 'Win two days in a row' },
   // The week and the clock.
   { id: 'early_bird', name: 'Early Bird', rarity: 'common', coins: 25, stat: 'early', goal: 1, how: 'Ski a new mountain in its first hour' },
@@ -113,6 +124,8 @@ export const TITLES: Title[] = [
   { id: 'collector', name: 'Collector', rarity: 'legendary', coins: 300, stat: 'skins', goal: CASE_POOL.length, how: 'Own every skin from the snow globes' },
 ];
 
+/** The titles a player sees in their list: every normal one, and the secret ones they have. */
+export const listedTitles = (earned: { has(id: string): boolean }): Title[] => TITLES.filter((t) => !t.secret || earned.has(t.id));
 export const titleName = (id: string | null | undefined): string | null => TITLES.find((t) => t.id === id)?.name ?? null;
 export const statLabel = (stat: TitleStat, n: number) => STAT_UNIT[stat][n === 1 ? 0 : 1];
 

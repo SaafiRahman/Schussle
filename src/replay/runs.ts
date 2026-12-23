@@ -2,7 +2,7 @@
 // the simulation, and kept as plain per-tick arrays so any moment of the video can be drawn directly.
 import { OVERLAY, SIM } from '../config.ts';
 import { cleanLoadout, defaultLoadout, ghostTrailPaint, type Loadout, type Paint } from '../cosmetics.ts';
-import { fetchBoard, watchRun } from '../net/online.ts';
+import { dayRuns } from '../net/online.ts';
 import { newRunPath, type RunPath } from '../render/overview.ts';
 import { decodeRLE } from '../sim/replay.ts';
 import { createState, raceTime, speedOf, step } from '../sim/skier.ts';
@@ -102,26 +102,25 @@ export function replayRun(world: World, raw: RawRun): OverlayRun | null {
   };
 }
 
-/** The day's leaderboard with everyone's inputs, fastest first. Null = couldn't ask.
- * failed: names whose run couldn't be fetched. */
-export async function fetchRuns(world: World, onProgress: (done: number, of: number) => void): Promise<{ runs: RawRun[]; failed: string[] } | null> {
+/** Everyone's best run of the day with their inputs, fastest first, in pages (day_runs in schema.sql).
+ * Null = couldn't ask. failed: kept for the page's "left out" note (a page that fails stops the list there). */
+export async function fetchRuns(world: World, onProgress: (done: number) => void): Promise<{ runs: RawRun[]; failed: string[] } | null> {
   const t = world.track;
   const key = `${t.seed}.${t.reroll}.${t.generatorVersion}`; // as in leaderboard.ts
-  const board = await fetchBoard(t.date, key);
-  if (!board) return null;
-  const rows = board.rows.slice(0, OVERLAY.maxRuns);
-  const out: (RawRun | null)[] = rows.map(() => null);
-  let next = 0, done = 0;
-  const worker = async () => {
-    while (next < rows.length) {
-      const i = next++;
-      const r = (await watchRun(t.date, key, rows[i].name))?.run;
-      if (r) out[i] = { name: r.name, time: r.time, inputs: r.inputs, loadout: r.loadout, title: r.title };
-      onProgress(++done, rows.length);
+  const runs: RawRun[] = [];
+  const PAGE = 250;
+  while (runs.length < OVERLAY.maxRuns) {
+    let page = await dayRuns(t.date, key, runs.length, PAGE);
+    if (!page) page = await dayRuns(t.date, key, runs.length, PAGE); // once more
+    if (!page) {
+      if (!runs.length) return null;
+      return { runs, failed: [`everyone after #${runs.length} (couldn't load the rest)`] };
     }
-  };
-  await Promise.all(Array.from({ length: 6 }, worker));
-  return { runs: out.filter((r) => r !== null), failed: rows.filter((_, i) => !out[i]).map((r) => r.name) };
+    for (const r of page) runs.push({ name: r.name, time: r.time, inputs: r.inputs, loadout: r.loadout, title: r.title });
+    onProgress(runs.length);
+    if (page.length < PAGE) break;
+  }
+  return { runs: runs.slice(0, OVERLAY.maxRuns), failed: [] };
 }
 
 /** A [few, many] setting for this many runs. */

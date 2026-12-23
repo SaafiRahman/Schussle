@@ -43,6 +43,10 @@
       body.recap #panel { width: 460px; }
       #recap { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
       #shots { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; max-height: 52vh; }
+      /* The shot list comes first: with a big field the skier list used to squeeze it to nothing. */
+      body.recap #recap { flex: 1 1 auto; min-height: min(380px, 50vh); }
+      body.recap #shots { flex: 1; min-height: 0; max-height: none; }
+      body.recap #cast { flex: none; max-height: 18vh; }
       .shot { padding: 10px; border-radius: 12px; background: #fff; border: 1.5px solid #dbe5f1; display: flex; flex-direction: column; gap: 6px; }
       .shot.now { border-color: #1e8fff; box-shadow: 0 0 0 2px rgba(30, 143, 255, 0.25); }
       .shot.hook { background: #fff8e1; }

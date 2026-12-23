@@ -2,7 +2,7 @@
 // marks (Three.js), then the words on top (a 2D canvas, which is also what gets recorded).
 // Render-only: any Math is fine here.
 import * as THREE from 'three';
-import { CAMERA, COSMETICS, CRASH, CRASH_LOOK, FINISH_STOP, OVERLAY, OVERVIEW, RECAP, SIM } from '../config.ts';
+import { CAMERA, COSMETICS, CRASH, CRASH_LOOK, FINISH_STOP, OVERLAY, OVERVIEW, RECAP, SIM, UI } from '../config.ts';
 import type { Profile } from '../net/online.ts';
 import { LOOK, outlineGeometry, outlineMaterial, skyTexture } from '../render/look.ts';
 import { scenery } from '../render/mountains.ts';
@@ -94,8 +94,9 @@ export class Stage {
   private readonly noGates: number[];
   private readonly spare: SkierView[] = []; // skiers from an earlier cast, to dress again
   private readonly spareGhosts: SkierView[] = []; // … and ghost skiers
+  private readonly spareLite: SkierView[] = []; // … and the crowd's plain ones (OVERLAY.fullDetail)
   private trails: { ribbon: OverviewTrail; opacity: number; close: number }[] = []; // close: its opacity in the winner's close-up
-  private skiers: { view: SkierView; run: OverlayRun; ghost: boolean }[] = [];
+  private skiers: { view: SkierView; run: OverlayRun; ghost: boolean; lite: boolean }[] = [];
   private fx: { fx: TrailFx; run: OverlayRun; last: number }[] = []; // trail effects, as in the game (OVERLAY.trailFx)
   private readonly spareFx: TrailFx[] = [];
   private marks: { group: THREE.Group; tick: number }[] = [];
@@ -167,7 +168,7 @@ export class Stage {
   async setRuns(runs: OverlayRun[]): Promise<void> {
     for (const t of this.trails) t.ribbon.dispose();
     for (const m of this.marks) this.scene.remove(m.group);
-    for (const s of this.skiers) (s.ghost ? this.spareGhosts : this.spare).push(s.view);
+    for (const s of this.skiers) (s.ghost ? this.spareGhosts : s.lite ? this.spareLite : this.spare).push(s.view);
     this.trails = [];
     this.marks = [];
     this.skiers = [];
@@ -177,16 +178,16 @@ export class Stage {
     // Everyone is a skier: the fastest solid, the rest (a big day) see-through ghosts in their own outfit.
     const height = (x: number, z: number) => this.world.height(x, z);
     runs.forEach((r, i) => {
-      const ghost = i >= OVERLAY.models;
-      const view = (ghost ? this.spareGhosts : this.spare).pop() ?? new SkierView(this.scene, ghost ? { ghost, height } : { height });
+      const ghost = i >= OVERLAY.models, lite = !ghost && i >= OVERLAY.fullDetail;
+      const view = (ghost ? this.spareGhosts : lite ? this.spareLite : this.spare).pop() ?? new SkierView(this.scene, ghost ? { ghost, height } : { lite, height });
       view.wear(r.loadout);
       if (ghost) {
         view.setTint(OVERLAY.ghostTint);
         view.setOpacity(OVERLAY.ghostOpacity);
       }
-      this.skiers.push({ view, run: r, ghost });
+      this.skiers.push({ view, run: r, ghost, lite });
     });
-    for (const v of [...this.spare, ...this.spareGhosts]) v.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true); // out of sight, shadow too
+    for (const v of [...this.spare, ...this.spareGhosts, ...this.spareLite]) v.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true); // out of sight, shadow too
     // Trail effects for the fastest few who wear one (the effect trails are what people show off).
     for (const f of this.fx) {
       f.fx.setTrail({ item: 'tint', colour: 0 }); // none
@@ -1163,7 +1164,7 @@ export class Stage {
     this.card(x, y, w, 318, 44, 34);
     g.fillStyle = INK;
     g.font = `900 italic 168px ${DISPLAY}`;
-    g.fillText(fmt(r.time), W / 2, y + 148);
+    g.fillText(r.time.toFixed(UI.timeDecimals), W / 2, y + 148);
     g.fillStyle = 'rgba(20, 33, 61, 0.1)';
     g.fillRect(x + 36, y + 182, w - 72, 2);
     cells.forEach(([n, label], i) => {
@@ -1235,7 +1236,7 @@ export class Stage {
       g.fillStyle = INK;
       g.textAlign = 'right';
       g.font = `800 76px ${DISPLAY}`;
-      const time = fmt(r.time), tw = g.measureText(time).width;
+      const time = r.time.toFixed(UI.timeDecimals), tw = g.measureText(time).width;
       g.fillText(time, x + wide - 48, mid + 26);
       g.textAlign = 'left';
       g.font = `700 50px ${BODY}`;

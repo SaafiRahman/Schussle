@@ -6,6 +6,17 @@ updated: 2026-12-20
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-20: Past mountains: last 7 days free, every day for supporters
+- **Decision:** any past day can be skied again from a **calendar** on the menu. Each past mountain has two boards: **That day** (final, never changes) and **All time** (plus runs since, stored apart in `archive_runs`). The last 7 days are free to ski for the board; older days are a **supporter pack perk**. Past mountains pay no coins and don't count for quests, streak or titles; medals still show. Ships with the next patch. Design: [[Past Mountains]].
+- **Options:** all free; free first 7 days + supporters (chosen); more mountains per day; endless random mountains.
+- **Why:** a 5-star Listdle review: "very fun wish it have more level on each day". Past mountains already exist and keep "one mountain a day" as the main event. The user: "last 7 days for free and every level for supporters is the way to go." Launched gated from the start: taking free access away later would annoy more than never giving it.
+- **Note:** this is the first supporter perk that isn't looks: the pack no longer "only changes how you look". It still never makes anyone faster. Terms (supporter pack section) and the pack screen updated to say so.
+
+## 2026-12-20: Feedback and bug form in the game
+- **Decision:** Settings → HELP → **Send feedback** opens a form: Bug / Idea / Other, a message (up to 2,000 characters) and an optional reply address or handle. The game also sends device type, browser, screen size, graphics mode, the day and the game version (the newest patch note's id). Stored in the `feedback` table (`send_feedback`, 10 a day per player; nobody can read the table through the API). Read with `npm run feedback`; `--done ID` marks one handled. Privacy page updated. Ships with the next patch.
+- **Options:** an email link, a Google Form or Discord (outside the game, lose the device details), vs our own table.
+- **Why:** the user asked for a feedback/bug form after the jump to ~300 players. Inside the game, with the details attached automatically, makes bug reports usable without back-and-forth.
+
 ## 2026-12-20: Work on the `next` branch, release when ready
 - **Decision:** all work happens on the `next` branch from now on; `main` is what's live (Vercel deploys it). A batch is merged into `main` when the user wants to release, with a patch note. No fixed release days. Hotfixes can still go straight to `main`. See [[Release Process]].
 - **Options:** fixed days (twice a week after the reset) vs whenever a batch is ready; `next` branch vs working on `main` and only pushing on release day.
@@ -27,7 +38,7 @@ Dated log: decision, options considered, why. Newest first.
 - **Why:** the user: "we shouldn't single out individual players that played poorly or crashed a lot." Being shown for something good is the reward; being shown for crashing would put people off.
 
 ## 2026-12-18: Players are called "Schusslers"
-- **Decision:** our players are **Schusslers** (one player: a Schussler). "Players" is fine too, mixed in; **never "skiers"** for players (user). Applies to everything players see: game, recap video, captions, posts.
+- **Decision:** our players are **Schusslers** (one player: a Schussler). "Players" is fine too, mixed in; **never "skiers"** for players (user). Applies to everything players see: game, recap video, captions, posts. Likewise (user, 2026-12-22): buttons say **"Schuss it"**, never "Ski it".
 - **Why:** the user's call, a name for the community.
 - **Done 2026-12-18:** leaderboard ("Schusslers today", column PLAYER), profile ("SCHUSSLER · SINCE …"), sign-in boxes ("your Schussler"), settings ("Next player's ghost"), title hints ("4+ players"), the recap's counts and title cards (mixing Schusslers and players), the name given after reports ("Schussler 1234"). Code names (`sim/skier.ts`, the skier model) and image descriptions of the cartoon skier stay.
 
@@ -538,3 +549,26 @@ Dated log: decision, options considered, why. Newest first.
 - **What was slow:** timed afterwards, no single query was slow (busiest player's titles ~13 ms). The waste was the game asking too often: the streak on every menu visit and finish, quests after every run, titles twice per run (restarts too). Fixed: the streak isn't asked again once today counts; quests aren't asked again once all three are done today; title reloads within 800 ms share one request. Plus a missing index (`case_log_user`: title checks scanned every globe opening). Also fixed `title_shares` (its bare DELETE was refused, so title % had stopped updating).
 - **Rule:** don't run the full `npm run db` while lots of people are playing (it deadlocked with live requests once); push single functions instead.
 - **Later:** if players grow ~10×, store each player's placing when a day closes instead of ranking every day in `title_stats`.
+
+## 2026-12-21: Finished times to the thousandth
+- **Problem (user):** two players looked tied for #1 on Dec 20: martijn 25.645 and Kryck007 25.651 both showed "25.65". Times were always stored exactly (sub-tick) and ranked right; only the display rounded.
+- **Decision:** finished times show 3 decimals (`UI.timeDecimals`): board, finish screen, bests, ghosts, share text, calendar, the recap's results. The running clock, pause time and splits stay at 2 (fewer digits flicker less while skiing). Medal targets stay at 2. Board time column widened. Ships with the next patch.
+
+## 2026-12-21: Version numbers
+- **Decision (user):** everything until now counts as 1.0; the next batch is 1.1. Batches with patch notes bump the middle number, quiet fixes the last (1.1.1), 2.0 for something that changes the game. Shown on patch notes ("v1.1 · Dec 21"), in Settings and sent with feedback. Options: number every past fix (rejected: inventing history nobody saw), or start at 1.0 now. See [[Release Process]].
+
+## 2026-12-21: Rewards on past mountains
+- **Decision (user):** past mountains pay, but carefully. Every past mountain pays half coins for the first finish and each medal, once per day, older (supporter-only) days too: the user, same day: "it's fine if supporters get coins. Literally all you can buy with it are cosmetics anyways." This relaxes the "real money never buys coins" rule for the supporter pack's past mountains (coins still can't be bought directly). Past runs count for titles and today's quests; streaks, podiums and top-10 stay with today. New titles for beating a past day's winning time (Time Traveler, History Maker). Options: nothing at all (too harsh, user), full coins, or half. See [[Past Mountains]].
+
+## 2026-12-22: Recap videos always under 60 s
+- **Decision (user):** every recap video stays under 60 seconds. YouTube claimed the Dec 21 post (Dec 20's runs, ~62 s) for running over 60. `RECAP.length` 60 → 57 (what the director plans for, leaving room for edits), new `RECAP.hardMax` 59.5: `/replay/` shows the length in red over it and Make video refuses; `voiceover.py` refuses a longer Voice file and never makes audio longer than the video (warns if the last line gets cut). See [[Recap Video v2]].
+
+## 2026-12-22: One leaderboard for a past mountain, later runs as a toggle
+- **Decision (user):** no separate "All time" board. A past mountain's board shows that day's results by default; an "After hours" switch adds runs skied after the day ended, each marked with a clock icon (hover explains). Options: two boards with a switch (built 2026-12-20, felt split), or always mixed. See [[Past Mountains]].
+
+## 2026-12-22: Patch notes in a dropdown
+- **Decision (user):** the bell opens a dropdown that slides out with every update, read and unread marked; clicking one opens it in the full panel. The newest still pops up once for returning players. Read state per note on the device (`skidle.newsRead`).
+
+## 2026-12-22: No theme in the day heading
+- **Decision (user):** the menu/board heading shows date and weekday only, not the day's theme (e.g. "SWITCHBACKS").
+

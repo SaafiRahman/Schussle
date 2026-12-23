@@ -18,11 +18,11 @@ const shortDay = (d?: string) => {
 export function rewardLabel(r: Reward): string {
   if (r.label) return r.label;
   switch (r.reason) {
-    case 'first': return 'First run today';
+    case 'first': return r.past ? 'First finish · half' : 'First run today'; // past: a past mountain's (half coins)
     case 'streak': return `${r.days ?? 2}-day streak`;
-    case 'bronze': return 'Bronze medal';
-    case 'silver': return 'Silver medal';
-    case 'gold': return 'Gold medal';
+    case 'bronze': return `Bronze medal${r.past ? ' · half' : ''}`;
+    case 'silver': return `Silver medal${r.past ? ' · half' : ''}`;
+    case 'gold': return `Gold medal${r.past ? ' · half' : ''}`;
     case 'podium1': case 'podium2': case 'podium3': return `${ord(r.rank ?? Number(r.reason.slice(-1)))} of ${r.of ?? '?'} · ${shortDay(r.day)}`;
     case 'top10': return `Top 10% · ${shortDay(r.day)}`;
     case 'earlier': return 'Earlier runs';

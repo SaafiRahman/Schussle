@@ -1,6 +1,8 @@
 // The card that pops up over a title badge (leaderboard, profile) saying how that title is earned.
 // One card for the whole page, on <body> so no panel can clip it; badges opt in with data-tip
-// (titleTag(..., hint = true)). Mouse hover only: phones have no hover.
+// (titleTag(..., hint = true)). Anything else can use the same card with data-hint="text" and
+// data-hint-head="Heading" (user, 2026-12-22: no plain browser tooltips). Mouse hover, or a long
+// press on phones.
 import { TITLES } from './titles.ts';
 import { titleShares } from './net/online.ts';
 
@@ -16,10 +18,11 @@ function askShares(): void {
   });
 }
 
-/** "12% of players own it" ('' until it's known). */
+/** "12% of players own it" ('' until it's known); a secret title: "Only 2 players own it". */
 function shareLine(id: string): string {
   if (!shares || shares.players < 1) return '';
   const n = shares.owners[id] ?? 0;
+  if (TITLES.find((t) => t.id === id)?.secret) return n < 1 ? '' : n === 1 ? 'Only 1 player owns it' : `Only ${n} players own it`;
   if (n === 0) return 'No one owns it yet';
   if (n >= shares.players) return 'Every player owns it';
   const pct = (n / shares.players) * 100;
@@ -28,6 +31,7 @@ function shareLine(id: string): string {
   return `${shown}% of players own it`;
 }
 
+const LONG_PRESS_MS = 450; // phones: how long a press shows the card
 let tip: HTMLElement | null = null;
 let shownFor: Element | null = null;
 
@@ -43,16 +47,23 @@ function card(): HTMLElement {
 }
 
 function show(badge: HTMLElement): void {
-  const t = TITLES.find((x) => x.id === badge.dataset.tip);
-  if (!t) return;
   const el = card();
-  shownFor = badge;
-  el.innerHTML = `<span class="rarity ${t.rarity}"></span><b></b><i class="arrow"></i>`;
-  el.querySelector('.rarity')!.textContent = `${t.rarity} title`;
-  el.querySelector('b')!.textContent = t.how;
-  const share = shareLine(t.id);
-  if (share) el.querySelector('b')!.insertAdjacentHTML('afterend', `<small>${share}</small>`);
-  askShares();
+  if (badge.dataset.hint) {
+    shownFor = badge;
+    el.innerHTML = `<span class="rarity hint"></span><b></b><i class="arrow"></i>`;
+    el.querySelector('.rarity')!.textContent = badge.dataset.hintHead ?? '';
+    el.querySelector('b')!.textContent = badge.dataset.hint;
+  } else {
+    const t = TITLES.find((x) => x.id === badge.dataset.tip);
+    if (!t) return;
+    shownFor = badge;
+    el.innerHTML = `<span class="rarity ${t.rarity}"></span><b></b><i class="arrow"></i>`;
+    el.querySelector('.rarity')!.textContent = t.rarity === 'secret' ? 'secret tier' : `${t.rarity} title`;
+    el.querySelector('b')!.textContent = t.how;
+    const share = shareLine(t.id);
+    if (share) el.querySelector('b')!.insertAdjacentHTML('afterend', `<small>${share}</small>`);
+    askShares();
+  }
   el.hidden = false;
   // Beside the badge (above it would hide the player's name): right, or left if there's no room.
   const r = badge.getBoundingClientRect();
@@ -72,7 +83,7 @@ function hide(): void {
   if (tip) tip.hidden = true;
 }
 
-const badgeOf = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>('[data-tip]') : null);
+const badgeOf = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>('[data-tip], [data-hint]') : null);
 
 let watching = false;
 /** Start listening (once): called the first time a badge with a hint is drawn. */
@@ -84,6 +95,34 @@ export function watchTips(): void {
     const b = badgeOf(e);
     if (b && b !== shownFor) show(b);
     else if (!b && shownFor) hide();
+  });
+  // Phones: a long press shows the card (and the press doesn't also click what's under it).
+  let press = 0, pressed = false, sx = 0, sy = 0;
+  document.addEventListener('pointerdown', (e) => {
+    clearTimeout(press);
+    pressed = false;
+    if (e.pointerType !== 'touch') return;
+    const b = badgeOf(e);
+    if (!b) return;
+    sx = e.clientX;
+    sy = e.clientY;
+    press = window.setTimeout(() => {
+      pressed = true;
+      show(b);
+    }, LONG_PRESS_MS);
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (press && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) clearTimeout(press); // scrolling, not pressing
+  });
+  for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => clearTimeout(press));
+  document.addEventListener('click', (e) => {
+    if (!pressed) return;
+    pressed = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  document.addEventListener('contextmenu', (e) => {
+    if (badgeOf(e)) e.preventDefault(); // (the long press would open the browser's menu)
   });
   // The badge may scroll or vanish under a still mouse: don't leave the card floating.
   document.addEventListener('scroll', hide, true);

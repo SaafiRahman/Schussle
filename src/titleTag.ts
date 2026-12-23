@@ -42,6 +42,8 @@ const STAT_ICON: Record<TitleStat, string> = {
   restarts: 'M12 3a9 9 0 1 1-8.5 6h3.2A6 6 0 1 0 12 6v3L6.5 4.5 12 0z',
   ice: 'M11 0h2v24h-2zM1.6 5.5l1-1.7 19.8 11.4-1 1.7zM21.4 3.8l1 1.7L2.6 16.9l-1-1.7zM8.5 1.5 12 5l3.5-3.5 1.4 1.4L12 7.8 7.1 2.9zM8.5 22.5 12 19l3.5 3.5 1.4-1.4L12 16.2l-4.9 4.9z',
   powder: 'M7 18a5 5 0 0 1-.6-10A6.5 6.5 0 0 1 19 9.5a4.3 4.3 0 0 1-.5 8.5zM6 20.5h2v2H6zM11 20.5h2v2h-2zM16 20.5h2v2h-2z',
+  pastrecord: 'M12 2a10 10 0 1 1-9.4 6.6l2.8 1A7 7 0 1 0 12 5v3L7 4l5-4zM11 7h2v5.2l3.6 2.1-1 1.7L11 13.4z', // a clock turning back
+  dead_heat: 'M1 8l2.7 2.3L6 6.5l2.3 3.8L11 8l-1 9H2zM13 8l2.7 2.3L18 6.5l2.3 3.8L23 8l-1 9h-8z', // two crowns: a shared win
 };
 /** … and a few of their own. */
 const ICON: Record<string, string> = {

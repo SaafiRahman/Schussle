@@ -79,6 +79,8 @@ for (let k = -400; k <= 400; k++) {
   const file = `${DIR}/${date}.json`;
   if (!existsSync(file)) continue;
   const t = JSON.parse(readFileSync(file, 'utf8')) as Track;
-  index[date] = { difficulty: t.settings.difficulty, targetSeconds: t.settings.targetSeconds, botTime: t.bot.time, twist: weatherLabel(weatherOf(t)) || 'none' };
+  // name, weekday, theme and medals: for the calendar of past mountains (src/calendar.ts).
+  index[date] = { difficulty: t.settings.difficulty, targetSeconds: t.settings.targetSeconds, botTime: t.bot.time, twist: weatherLabel(weatherOf(t)) || 'none',
+    name: t.name ?? null, weekday: t.settings.weekday, theme: t.theme ?? null, medals: t.medals ?? null };
 }
 writeFileSync(`${DIR}/index.json`, JSON.stringify({ dates: Object.keys(index).sort(), tracks: index }, null, 1));

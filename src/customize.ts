@@ -1,12 +1,15 @@
 // The Customize screen (10k / 11l): pick a category, wear an item, choose its colour. Items you own
 // are worn and saved at once. Locked ones (they come from snow globes) are only shown, greyed out.
-import { SUPPORTER } from './config.ts';
+import { SUPPORTER, UI } from './config.ts';
 import { CATEGORIES, FINISHES, PACK_ITEMS, packShown, finishKey, takesFinish, hexCss, isOwned, loadLoadout, ownedOnly, randomLoadout, saveLoadout, trailCss, type Category, type CategoryId, type FinishId, type Loadout } from './cosmetics.ts';
 import { partThumb } from './render/thumbs.ts';
 import type { Shop } from './shop.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
 import { trailPic } from './trailShapes.ts';
-import { TITLES, statLabel, statValue, titleName, type TitlesState } from './titles.ts';
+import { gameDate } from './net/online.ts';
+
+const CAL_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="13.5" rx="2.5"/><path d="M2.5 8.5h15M6.5 2.5v3M13.5 2.5v3" fill="none"/><rect x="5.5" y="11" width="3" height="3" rx=".6" class="f"/></svg>';
+import { listedTitles, statLabel, statValue, titleName, type TitlesState } from './titles.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -72,9 +75,10 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
   function renderTitles(): void {
     const T = hooks.titles;
     $('custom-title').textContent = 'Title';
-    $('custom-count').textContent = `${T.earned.size} of ${TITLES.length} earned`;
+    const list = listedTitles(T.earned);
+    $('custom-count').textContent = `${T.earned.size} of ${list.length} earned`;
     const none = `<button type="button" data-t="" class="title-row ${T.current === null ? 'on' : ''}"><b>No title</b><span>Just your name</span><em>${T.current === null ? 'Shown' : 'Show'}</em></button>`;
-    items.innerHTML = none + TITLES.map((tt) => {
+    items.innerHTML = none + list.map((tt) => {
       const got = T.earned.has(tt.id);
       const n = Math.min(T.stats[tt.stat] ?? 0, tt.goal);
       const on = T.current === tt.id;
@@ -100,12 +104,21 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     items.classList.add('pack');
     items.innerHTML =
       `<p>${own ? 'Thank you! You keep Schussle going.' : 'Schussle is free and has no ads. If you like it, this keeps it going.'}</p>` +
+      // The headline perk (user, 2026-12-22): above the button, not the last line.
+      `<div class="pack-past"><i class="pack-cal">${CAL_ICON}</i><div><span>${own ? 'Every past mountain is yours' : 'Unlock every past mountain'}</span>` +
+      `<small><b id="pack-past-count">Every mountain so far</b>, and one more each day. Race any of them and get on its board, forever.</small>` +
+      `<small class="pack-past-free">The last ${UI.pastFreeDays} days stay free for everyone.</small></div></div>` +
       (own ? '<button type="button" class="cta pack-go" data-pack="wear"><span>WEAR THE SET</span></button>'
         : `<button type="button" class="cta pack-go" data-pack="buy"><span>GET IT · ${price}</span></button>`) +
       `<div class="pack-note" role="status">${esc(packNote)}</div>` +
       `<div class="pack-items">${PACK_ITEMS.map((p) => `<div><div class="thumb">${p.cat.id === 'trail' ? trailPic({ item: p.item.id, colour: loadout.trail.colour }) : `<img alt="" data-thumb="${p.key}" />`}</div><b>${esc(p.item.name)}</b><small>${p.cat.name}</small></div>`).join('')}</div>` +
       `<div class="pack-flame"><span>Your name${supporterMark(true)}</span><small>A flame by your name on the leaderboard</small></div>` +
-      (own ? '' : `<small class="pack-small">One payment in US dollars, plus tax in some countries. Looks only: it never makes you faster. Under 18? Ask a parent first. <a href="/terms.html" target="_blank" rel="noopener">Terms and refunds</a></small>`);
+      (own ? '' : `<small class="pack-small">One payment in US dollars, plus tax in some countries. It never makes you faster. Under 18? Ask a parent first. <a href="/terms.html" target="_blank" rel="noopener">Terms and refunds</a></small>`);
+    // How many mountains there are so far (from the track index; the text above stands until then).
+    void fetch('/tracks/index.json').then((r) => r.json()).then((ix: { dates?: string[] }) => {
+      const n = (ix.dates ?? []).filter((d) => d < gameDate()).length, el = document.getElementById('pack-past-count');
+      if (el && n > 1) el.textContent = `All ${n} mountains so far`;
+    }).catch(() => {});
     items.querySelectorAll<HTMLImageElement>('img[data-thumb]').forEach((img) => {
       const p = PACK_ITEMS.find((x) => x.key === img.dataset.thumb)!;
       void partThumb(p.cat.id, p.item.id, p.cat.materials, null, null).then((url) => {

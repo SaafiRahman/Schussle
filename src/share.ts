@@ -1,5 +1,6 @@
 // Share a run: the phone's share sheet, or a copied link on a computer. The link (/?race=Name)
 // opens today's mountain with that skier's ghost to race (see main.ts).
+import { UI } from './config.ts';
 import type { Medal } from './medals.ts';
 
 const SITE = 'https://schussle.com/';
@@ -22,7 +23,7 @@ export function shareText(r: ShareRun): string {
   const day = new Date(`${r.date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   return [
     `Schussle · ${day}`,
-    `⛷️ ${r.mountain} in ${r.time.toFixed(2)} s${r.medal ? ` ${MEDAL_EMOJI[r.medal]}` : ''}`,
+    `⛷️ ${r.mountain} in ${r.time.toFixed(UI.timeDecimals)} s${r.medal ? ` ${MEDAL_EMOJI[r.medal]}` : ''}`,
     ...(r.standing ? [`🏁 #${r.standing.rank} of ${r.standing.total} today`] : []),
     r.name ? 'Race my ghost:' : 'Beat my time:',
   ].join('\n');

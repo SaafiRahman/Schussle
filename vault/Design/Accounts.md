@@ -28,3 +28,11 @@ The database key can't change sign-in settings (403), so this is by hand.
 All done 2026-12-13. **Before advertising:** raise the emails per hour (Supabase → Authentication → Rate Limits; 30 by default with your own email service). Resend's free plan also stops at 100 emails a day and 3,000 a month.
 
 See [[Cosmetics and Economy]] (the supporter pack needs this), [[Decisions]].
+
+## Who saves, and why it matters (2026-12-21)
+- **37 accounts saved with an email** (all confirmed) out of ~4,570 player ids: 35 players plus Bubby (the user) and star (friend). 30 of them saved on Dec 20–21, during the traffic spike. Includes regulars: pister, pizzaboy, martijn, lana. 3 saved without ever picking a name.
+- **They are the core players** (user, 2026-12-21). Named players who joined by Dec 19: saved ones averaged 5.1 days played, 89% came back a second day, 56% played in the last 2 days; not saved: 1.4 days, 20%, 15% (9 vs 124 players, small sample; check again in a week).
+- **Keep in mind** (user: "keep those things in mind"):
+  - Ask at the right moment: a gentle "Save your progress" nudge on a player's second day, or after a first podium or title, rather than early. Not built yet.
+  - When deciding things, think of these players first: they read patch notes, send feedback and are the natural first members of the [[Open Questions|Discord server]].
+- Check: `auth.users` where `not is_anonymous` (never share their emails).

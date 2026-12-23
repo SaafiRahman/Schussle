@@ -23,7 +23,10 @@
     "postgen": "npm run db",
     "bench": "node --experimental-strip-types --no-warnings scripts/bench.ts",
     "reports": "node --experimental-strip-types --no-warnings scripts/reports.ts",
-    "steps": "node --experimental-strip-types --no-warnings scripts/steps.ts"
+    "feedback": "node --experimental-strip-types --no-warnings scripts/feedback.ts",
+    "steps": "node --experimental-strip-types --no-warnings scripts/steps.ts",
+    "recap:watch": "node --experimental-strip-types --no-warnings scripts/recap-watch.ts",
+    "gift": "node --experimental-strip-types --no-warnings scripts/gift-title.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

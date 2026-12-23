@@ -8,13 +8,21 @@ import * as online from './net/online.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
 import { closeReport, reportButton, watchReports } from './reportName.ts';
 import type { Track } from './track/types.ts';
-import { mountainName } from './track/names.ts';
+import { mountainName, shortDate } from './track/names.ts';
 import { UI } from './config.ts';
 import { medalDot, medalFor, medalsOf } from './medals.ts';
+import { dayState } from './pastDays.ts';
+import { watchTips } from './titleTip.ts';
 
 export interface LeaderboardUI {
-  /** True while this track is today's mountain (only today's board takes runs). */
+  /** True while this track is today's mountain (coins, quests, streak and titles only count there). */
   live(): boolean;
+  /** True if runs on this mountain go on a board: today's, or a past mountain you may ski (src/pastDays.ts). */
+  ranked(): boolean;
+  /** True if this mountain's day has closed (a past mountain). */
+  past(): boolean;
+  /** Which board of a past mountain is showing: the day's final one, or with after-hours runs too. */
+  readonly scope: 'day' | 'all';
   /** Your display name ('' = none yet, null = offline). */
   name(): Promise<string | null>;
   /** Save a name: null if saved, else the reason it wasn't. */
@@ -51,7 +59,7 @@ const DEVICE = {
   mobile: '<span class="dev" title="Played on a phone"><svg viewBox="0 0 16 16" aria-label="phone"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"/><path d="M7 12.2h2"/></svg></span>',
 };
 const PLAY = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6v8.8a.6.6 0 0 0 .9.5l7-4.4a.6.6 0 0 0 0-1l-7-4.4a.6.6 0 0 0-.9.5z"/></svg>';
-const fmt = (t: number) => t.toFixed(2);
+const fmt = (t: number) => t.toFixed(UI.timeDecimals);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const hms = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -71,7 +79,8 @@ export function nameCounter(input: HTMLInputElement, count: HTMLElement): void {
 
 /** head: fill the screen's heading (day, difficulty) for a mountain. onCoins: the server paid rewards and/or told us the balance (after posting a run, or when the game opens). */
 export function setupLeaderboard(track: Track, getBest: () => Best | null, head: (t: Track) => void,
-  onCoins: (rewards: online.Reward[], coins: number | null | undefined) => void = () => {}): LeaderboardUI {
+  onCoins: (rewards: online.Reward[], coins: number | null | undefined) => void = () => {},
+  supporter: () => boolean = () => false): LeaderboardUI {
   const day = track.date;
   const keyOf = (t: Track) => `${t.seed}.${t.reroll}.${t.generatorVersion}`;
   const trackKey = keyOf(track);
@@ -105,6 +114,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     renameErr: $('board-name-err'),
     renameButton: $('board-rename'),
     prev: $<HTMLButtonElement>('board-prev'),
+    scope: $('board-scope'),
     next: $<HTMLButtonElement>('board-next'),
   };
   // Phones: the card starts below the title, which grows when the difficulty pill or a long name
@@ -120,6 +130,14 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   // Only today's mountain is on the leaderboard (with 15 minutes of grace after midnight).
   const open = (d: string) => d === online.gameDate() || d === online.gameDate(new Date(Date.now() - 15 * 60 * 1000));
   const live = () => open(day);
+  // Past mountains: a closed day has two boards, the day's final one and All time (with runs since).
+  watchTips(); // the After hours hints use the game's hover card (src/titleTip.ts)
+  const isPast = (d: string) => d < online.gameDate() && !open(d);
+  const ranked = () => live() || (isPast(day) && dayState(day, online.gameDate(), supporter()) === 'open');
+  const urlScope = new URLSearchParams(location.search).get('scope'); // (watching a run from another day's board reloads the page)
+  // Past mountains open on the day's own results; after-hours runs (skied after it closed) are a toggle (user, 2026-12-22).
+  let scope: 'day' | 'all' = urlScope === 'all' ? 'all' : 'day';
+  const allTime = (d: string) => isPast(d) && scope === 'all';
 
   async function getName(): Promise<string | null> {
     if (name === undefined || name === null) name = await online.myName();
@@ -147,7 +165,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
       }
       return st;
     }
-    return (await online.fetchBoard(day, trackKey, 0, 1))?.me ?? null;
+    return (await online.fetchBoard(day, trackKey, 0, 1, isPast(day)))?.me ?? null;
   }
 
   // --- The screen.
@@ -157,12 +175,12 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   const pageSize = devPage >= 1 ? Math.floor(devPage) : UI.boardPage;
   function closesText(): void {
     const ms = online.msToReset();
-    const live = open(shown.date);
-    $('board-total-label').textContent = live ? 'Schusslers today' : 'Schusslers';
-    el.closes.textContent = live ? hms(ms) : 'closed';
+    const live = open(shown.date), all = allTime(shown.date);
+    $('board-total-label').textContent = live ? 'Schusslers today' : all ? 'Schusslers, after hours too' : 'Schusslers that day';
+    el.closes.textContent = live ? hms(ms) : 'final';
     el.closesLabel.textContent = live ? 'Board closes in' : 'Board';
     const t = total === null ? '' : `${total} Schussler${total === 1 ? '' : 's'} · `;
-    el.phone.textContent = `${t}${live ? `closes in ${hms(ms)}` : 'a past day'}`;
+    el.phone.textContent = `${t}${live ? `closes in ${hms(ms)}` : all ? 'final standings + after hours' : 'final standings'}`;
   }
   setInterval(() => {
     if (document.getElementById('hud')?.dataset.mode === 'board') closesText();
@@ -191,11 +209,16 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     el.next.disabled = here.date >= online.gameDate();
     total = null;
     el.total.textContent = '–';
+    const all = allTime(here.date);
+    el.scope.hidden = !isPast(here.date);
+    // Another day's board: ski that mountain (the calendar says if it's for supporters).
+    $('board-ski').hidden = here.date === track.date || (here.date !== online.gameDate() && !isPast(here.date));
+    el.scope.setAttribute('aria-pressed', String(all));
     closesText();
     $('board-foot').classList.remove('note');
     el.list.innerHTML = '<li class="msg">Loading…</li>';
     el.count.textContent = '';
-    const [board, n] = await Promise.all([online.fetchBoard(here.date, keyOf(here), 0, pageSize), getName()]);
+    const [board, n] = await Promise.all([online.fetchBoard(here.date, keyOf(here), 0, pageSize, all), getName()]);
     if (mine !== token) return; // flipped on meanwhile
     el.renameButton.textContent = n ? 'Change name' : 'Pick a name';
     el.renameButton.hidden = n === null;
@@ -208,7 +231,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     const devMe = import.meta.env.DEV ? new URLSearchParams(location.search).get('me')?.toLowerCase() : null;
     let myName = n;
     if (devMe) {
-      const run = (await online.watchRun(here.date, keyOf(here), devMe))?.run;
+      const run = (await online.watchRun(here.date, keyOf(here), devMe, all))?.run;
       if (mine !== token) return;
       board.me = { ...board.me, rank: run?.rank ?? null, time: run?.time ?? null };
       myName = run?.name ?? n;
@@ -219,8 +242,8 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     el.total.textContent = String(total);
     closesText();
     const first = board.rows[0]?.time;
-    const row = (r: { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null }) =>
-      `<li class="board-row${r.me ? ' me' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nm">${esc(r.name)}</span>${r.device ? DEVICE[r.device] : ''}${supporterMark(r.supporter)}${r.me ? '<small>YOU</small>' : ''}${titleTag(r.title, false, true)}</span>` +
+    const row = (r: { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null; late?: boolean }) =>
+      `<li class="board-row${r.me ? ' me' : ''}${r.late ? ' late' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nm">${esc(r.name)}</span>${r.late ? `<i class="later-ico" data-hint-head="After hours" data-hint="Skied after ${shortDate(here.date)} ended, so it's not in that day's results." aria-label="After hours"></i>` : ''}${r.device ? DEVICE[r.device] : ''}${supporterMark(r.supporter)}${r.me ? '<small>YOU</small>' : ''}${titleTag(r.title, false, true)}</span>` +
       `<span class="rep">${r.me ? '' : reportButton(r.name)}</span>` + // its own column: the same place on every row
       `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}</span>${here !== track ? '' : r.me ? '<span class="race"></span>' : '<button type="button" class="race"></button>'}<button type="button" class="watch" title="Watch this run" aria-label="Watch ${r.me ? 'your' : `${esc(r.name)}'s`} run">${PLAY}</button></li>`;
     const me = board.me;
@@ -229,7 +252,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     const pinMe = () => (me.rank !== null && me.time !== null && !meShown ? row({ rank: me.rank, name: myName || 'You', time: me.time, me: true }).replace('board-row', 'board-row pinned') : '');
     const more = () => (loaded < (total ?? 0) ? '<li class="msg more"><button type="button">Show more</button></li>' : '');
     const counted = () => (el.count.textContent = loaded ? `Showing 1–${loaded} of ${total}` : '');
-    el.list.innerHTML = board.rows.map(row).join('') + more() + pinMe() || `<li class="msg">${open(here.date) ? 'No runs yet today. Be the first!' : 'Nobody posted a run that day.'}</li>`;
+    el.list.innerHTML = board.rows.map(row).join('') + more() + pinMe() || `<li class="msg">${open(here.date) ? 'No runs yet today. Be the first!' : all ? 'No runs on this mountain yet. Be the first!' : 'Nobody posted a run that day.'}</li>`;
     counted();
     mark();
     el.list.querySelector('.me:not(.pinned)')?.scrollIntoView({ block: 'nearest' });
@@ -240,7 +263,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
       if (loading || !slot || mine !== token) return;
       loading = true;
       slot.querySelector('button')!.textContent = 'Loading…';
-      const page = await online.fetchBoard(here.date, keyOf(here), loaded, pageSize);
+      const page = await online.fetchBoard(here.date, keyOf(here), loaded, pageSize, all);
       loading = false;
       if (mine !== token) return; // flipped or reopened meanwhile
       if (!page) {
@@ -298,6 +321,10 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   }
   watchReports(el.list);
   el.prev.addEventListener('click', () => flip(-1));
+  el.scope.addEventListener('click', () => {
+    scope = scope === 'all' ? 'day' : 'all';
+    void render();
+  });
   el.next.addEventListener('click', () => flip(1));
 
   function openRename(): void {
@@ -341,12 +368,17 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
 
   return {
     live,
+    ranked,
+    past: () => isPast(day),
+    get scope() {
+      return scope;
+    },
     name: getName,
     saveName,
     postBest,
     async standing() {
-      if (!live() || !getBest()) return null;
-      const st = (await online.fetchBoard(day, trackKey, 0, 1))?.me ?? null;
+      if (!ranked() || !getBest()) return null;
+      const st = (await online.fetchBoard(day, trackKey, 0, 1, isPast(day)))?.me ?? null;
       if (st && st.rank !== null) {
         lastRank = st.rank;
         return st;
@@ -356,13 +388,13 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     get lastRank() {
       return lastRank;
     },
-    board: () => online.fetchBoard(day, trackKey),
+    board: () => online.fetchBoard(day, trackKey, 0, 100, isPast(day)),
     markRacing(n) {
       racing = n;
       mark();
     },
-    nextRun: (time) => online.nextRun(day, trackKey, time),
-    watchRun: (n) => online.watchRun(day, trackKey, n),
+    nextRun: (time) => online.nextRun(day, trackKey, time, isPast(day)),
+    watchRun: (n) => online.watchRun(day, trackKey, n, allTime(day)),
     render() {
       shown = track;
       return render();

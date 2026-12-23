@@ -4,7 +4,7 @@
 import * as online from './net/online.ts';
 import { CATEGORIES, cleanLoadout, defaultLoadout, trailCss, type Loadout } from './cosmetics.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
-import { TITLES } from './titles.ts';
+import { TITLES, listedTitles } from './titles.ts';
 import { shortDate } from './track/names.ts';
 
 export interface ProfileHooks {
@@ -79,7 +79,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
     // Titles: the earned ones, and the closest one still to get.
     const earned = TITLES.filter((t) => p.earned.includes(t.id));
     const chips = earned.map((t) => titleTag(t, false, true)).join('');
-    const next = TITLES.filter((t) => !p.earned.includes(t.id))
+    const next = TITLES.filter((t) => !t.secret && !p.earned.includes(t.id))
       .map((t) => ({ t, k: Math.min(1, (st[t.stat] ?? 0) / t.goal) }))
       .sort((a, b) => b.k - a.k || a.t.goal - b.t.goal)[0];
     const nextHtml = mine && next
@@ -90,7 +90,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
       `<div class="pf-medals">${medal('gold', 'Gold')}${medal('silver', 'Silver')}${medal('bronze', 'Bronze')}</div>` +
       `<div class="pf-bigs">${big(num(days), plural(days, 'Day skied', 'Days skied'))}${big(num(streak), 'Best streak')}${big(third[0], third[1])}</div>` +
       `<section><h3>Records</h3>${records}</section>` +
-      `<section><h3>Titles <span>${earned.length} / ${TITLES.length}</span></h3>` +
+      `<section><h3>Titles <span>${earned.length} / ${listedTitles(new Set(p.earned)).length}</span></h3>` +
       `<div class="pf-chips">${chips || '<span class="pf-empty">None yet</span>'}</div>${nextHtml}</section>`;
   }
 

@@ -181,9 +181,10 @@ export const OVERLAY = {
   brandSize: 40, // its text size (px)
   width: 1080,
   height: 1920,
-  maxRuns: 100, // most runs shown (the leaderboard gives 100)
+  maxRuns: 5000, // most runs shown: everyone (user, 2026-12-21: 750 players a day); fetched 250 at a time
   trailFx: 12, // the fastest this many with an effect trail (Blaze, Storm, Confetti …) show the effect, as in the game
-  models: 30, // the fastest this many are drawn as solid skiers; everyone after them as see-through ghost skiers (never dots)
+  models: 100000, // the fastest this many are drawn as solid skiers; everyone after them as see-through ghost skiers (never dots). User 2026-12-20: everyone solid
+  fullDetail: 150, // the fastest this many get outlines and cast shadows; everyone after them is solid but plain (cheaper: 750+ skiers a day)
   ghostOpacity: 0.5, // how solid those ghost skiers are (0 … 1)
   ghostTint: 0.3, // how far their colours are pulled towards the ghost blue (0 = their own outfit, as solid skiers)
   // [with 3 runs or fewer, with manyRuns or more]: in between, in between.
@@ -244,7 +245,8 @@ export const RECAP = {
   // The video goes down the course in order (the style of the user's favourite daily recaps): everyone
   // dropping in together, cameras at spots along the way, the field and the leaders in turn, the places
   // where people found something with its number in the header, then the finish and the results.
-  length: 60, // most seconds the video may run (a ceiling, not a target)
+  length: 57, // most seconds the director plans for (a ceiling, not a target); leaves room for edits under hardMax
+  hardMax: 59.5, // never longer: YouTube claimed the Dec 21 post for running over 60 s. Make video refuses above this
   // Short-form viewers decide in the first 1–3 s (2026-12-17: the first recaps averaged 1 s watched).
   hook: 3.5, // seconds of the opening: everyone dropping in, with the hook line in big letters
   titleTime: 2.2, // seconds the hook's big words stay up over the first shot after the opening (the opening itself is the title)
@@ -256,8 +258,6 @@ export const RECAP = {
   bigWin: 1, // seconds: a winning margin this big gets said at the finish …
   ledSlack: 0.15, // … and 'led from start to finish' when nobody got anywhere down the course more than this many seconds before the winner
   paceStep: 50, // metres: the sections a run's own pace is measured over (times on a stretch are compared at the same pace)
-  freshMin: 5, // the opening says how many played for the first time when at least this many …
-  freshShare: 0.2, // … and at least this share of everyone who played
   winnerDip: 3, // score taken off the winner's own moments: they already have the finish
   sameKind: 5, // score taken off each further moment of the same kind (a second corner cut), so the video shows different things
   scSay: 1, // seconds: what a shortcut saves (or costs), at the same pace, is only said this big or bigger (smaller is within what the replays can tell)
@@ -266,6 +266,8 @@ export const RECAP = {
   momentsMax: 5, // most moments (corner cuts, shortcuts, launches, hotspots) in one video …
   fillMin: 5, // … and time kept for at least this many shots of the field and the leaders in between
   montage: 2, // seconds of each extra skier crashing at a hotspot
+  hookBackNear: 150, // the opening ends before anyone is put back within this many metres of the start …
+  hookCutBefore: 0.3, // … this many seconds before it (user 2026-12-20: it lingered on a player reset to the top)
   jumpGap: 4, // metres in one tick that mean a skier was put back (a checkpoint): crash shots that would show it are left out
   replayScore: 18, // a moment scoring this much (see director.ts) also gets a replay, at normal speed, from the chase camera …
   replaysMax: 2, // … at most this many
@@ -346,7 +348,7 @@ export const RECAP = {
   finishBack: 10, // metres before the line where the finish camera's spot is (it stands frontAhead past that, facing up the course)
   follow: 0.5, // how much fixed cameras turn toward who they're about (0 = hold the middle of the shot, 1 = keep them centred)
   wideScale: 1.5, // skiers drawn this much bigger in wide shots, so they read on a phone
-  wordsPerSecond: 2.3, // how fast the voice speaks, to warn when a script line won't fit before the next one
+  wordsPerSecond: 2.2, // how fast the voice speaks (numbers count a word per digit: sayTime in director.ts), to warn when a script line won't fit before the next one. Kokoro am_michael at 1.1 measured ~2.4; a little under, to be safe
 };
 
 export const VISUAL = {
@@ -675,9 +677,16 @@ export const LOADING = {
   coverTime: 0.32, // seconds it takes to cover the game before another page loads (matches #loader.in)
 };
 
+/** The game's version, shown in Settings, on the patch notes and sent with feedback. A batch with patch
+ * notes bumps the middle number (1.2, 1.3 …); a quiet fix in between the last (1.1.1); 2.0 for something
+ * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
+export const VERSION = '1.1';
+
 export const UI = {
   calmFps: 30, // frame rate on screens where nothing moves fast (menu, finish, boards); skiing and replays get every frame
   dayOne: '2026-12-07', // the first day: the leaderboard flips back no further than this
+  pastFreeDays: 7, // past mountains anyone can ski (runs post as after-hours runs); older ones are for supporters (same as free_past_days() in schema.sql)
+  timeDecimals: 3, // decimals on every time shown, the running clock too (user: always 3, never switch). 3 since 2026-12-21: two #1s both showed 25.65
   boardPage: 100, // leaderboard rows loaded at a time; scrolling to the bottom loads the next page (server max 200)
   // Difficulty badge: one level per pip. Mon–Sat: the day's difficulty (0…1) split into the first 5;
   // Sunday is always the 6th, CHAOS. Colour per level, green (easy) to red (expert), chaos purple.

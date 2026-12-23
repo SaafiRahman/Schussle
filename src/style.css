@@ -385,10 +385,10 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .board-head { font: 800 11px var(--body); letter-spacing: 0.12em; color: var(--muted); padding-bottom: 8px; }
 .board-row .rank { width: 26px; flex: none; text-align: center; }
 .board-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.board-row .gap { width: 60px; text-align: right; }
+.board-row .gap { width: 66px; text-align: right; }
 .board-row .dev { display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--muted); }
 .board-row .dev svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-.board-row .time { width: 84px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.board-row .time { width: 96px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 #board-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; scrollbar-width: thin; }
 #board-list li .rank { display: grid; place-items: center; height: 26px; border-radius: 50%; background: rgba(20, 33, 61, 0.07); font: 800 12px var(--body); }
 #board-list li:nth-child(1) .rank { background: var(--yellow); }
@@ -634,6 +634,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .rarity.rare { color: #1e8fff; }
 .rarity.epic { color: #9b4fe0; }
 .rarity.legendary { color: #e0a000; }
+.rarity.secret { background: linear-gradient(90deg, #ff4fd8, #7a5cff, #2fd0ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .rarity.supporter { color: #f0501a; }
 .custom-items em { margin-top: 4px; font: 700 13px var(--body); font-style: normal; color: var(--muted); }
 .custom-items button.on em { color: var(--green); }
@@ -849,7 +850,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   .board-row { gap: 8px; padding: 5px 8px; }
   .board-row .gap { display: none; } /* room for Race */
   .board-row .race { width: 56px; }
-  .board-row .time { width: 76px; }
+  .board-row .time { width: 88px; }
   #board-foot:not(.note) { display: none; }
   #board-foot .keys { display: none; }
   #board .dock { flex-direction: row; align-items: center; }
@@ -906,6 +907,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #custom .dock { flex-direction: row; align-items: center; }
   #custom .dock .cta { flex: 1; }
 }
+
 
 /* ---- Cases (the shop) ---- */
 :root { --r-common: #8f9bb3; --r-rare: #1e8fff; --r-epic: #9b4fe0; --r-legendary: #e8a400; }
@@ -1088,20 +1090,97 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
 
 /* First visit popup, and the bunny hill's rewards */
-:is(#welcome, #challenge, #account, #streak, #name-ask, #news) { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; box-sizing: border-box; background: rgba(12, 34, 90, 0.5); pointer-events: auto; }
-:is(#welcome, #challenge, #account, #streak, #name-ask, #news)[hidden] { display: none; }
-:is(#welcome, #challenge, #account, #streak, #name-ask, #news) .card { width: min(460px, 100%); padding: 28px 30px 18px; background: #fff; color: var(--ink); display: flex; flex-direction: column; gap: 10px; }
-:is(#welcome, #challenge, #account, #streak, #name-ask, #news) .eyebrow { color: var(--muted); text-shadow: none; }
-:is(#welcome, #challenge, #account, #streak, #name-ask, #news) h2 { margin: 0; font: italic 900 44px/0.95 var(--display); text-wrap: balance; }
-:is(#welcome, #challenge, #account, #streak, #name-ask, #news) p { margin: 0; font: 600 16px/1.45 var(--body); color: var(--muted); }
+:is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; box-sizing: border-box; background: rgba(12, 34, 90, 0.5); pointer-events: auto; }
+:is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about)[hidden] { display: none; }
+:is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) .card { width: min(460px, 100%); padding: 28px 30px 18px; background: #fff; color: var(--ink); display: flex; flex-direction: column; gap: 10px; }
+:is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) .eyebrow { color: var(--muted); text-shadow: none; }
+:is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) h2 { margin: 0; font: italic 900 44px/0.95 var(--display); text-wrap: balance; }
+:is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) p { margin: 0; font: 600 16px/1.45 var(--body); color: var(--muted); }
 .welcome-gets { margin: 8px 0 10px; padding: 14px 16px; border-radius: 14px; background: #eaf4ff; font: 700 14px var(--body); }
 .welcome-gets > div { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 10px; }
 .welcome-gets .tt { font-size: 23px; }
 .welcome-gets b { display: inline-flex; align-items: center; gap: 9px; font: italic 900 22px/1 var(--display); }
 .mini-globe { width: 38px; height: 42px; flex: none; }
-:is(#welcome, #challenge, #account, #streak, #name-ask, #news) .cta { width: 100%; }
+:is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) .cta { width: 100%; }
 #hud .popup-skip { padding: 12px !important; font: 700 15px var(--body); color: var(--muted); }
 #hud .popup-skip:hover { color: var(--ink); }
+/* A past mountain's board: the day's results, with an After hours switch (each such run marked with a clock-back icon). */
+#hud #board-scope { align-self: flex-end; flex: none; display: inline-flex; align-items: center; gap: 7px; height: 32px; margin: 0 0 8px; /* top right of the board card, over the list (user, 2026-12-22) */ padding: 0 6px 0 11px !important; border-radius: 999px; background: rgba(20, 33, 61, 0.08) !important; color: var(--ink); font: 700 13px var(--body) !important; pointer-events: auto; cursor: pointer; }
+#hud #board-scope[hidden] { display: none; }
+#board-scope .sw { position: relative; width: 30px; height: 18px; border-radius: 999px; background: rgba(20, 33, 61, 0.25); transition: background 0.15s; }
+#board-scope .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+#board-scope[aria-pressed='true'] .sw { background: var(--green); }
+#board-scope[aria-pressed='true'] .sw::after { transform: translateX(12px); }
+.later-ico { display: inline-block; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10a6.5 6.5 0 1 0 2-4.7'/%3E%3Cpath d='M3 2.8v3.4h3.4'/%3E%3Cpath d='M10 6.5V10l2.5 1.6'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10a6.5 6.5 0 1 0 2-4.7'/%3E%3Cpath d='M3 2.8v3.4h3.4'/%3E%3Cpath d='M10 6.5V10l2.5 1.6'/%3E%3C/svg%3E") center / contain no-repeat; opacity: 0.75; }
+.board-row .later-ico { margin-left: 5px; vertical-align: -2px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { #board-scope .sw, #board-scope .sw::after { transition: none; } }
+/* Calendar of mountains (src/calendar.ts) and its menu button */
+#hud .cal-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px 0 9px !important; border-radius: 999px; background: rgba(255, 255, 255, 0.92) !important; color: var(--ink); font: 800 13px var(--body); pointer-events: auto; cursor: pointer; transition: transform 0.15s ease; }
+#hud .cal-btn:hover { transform: translateY(-1px); background: #fff !important; }
+.cal-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.cal-btn svg .f { fill: currentColor; stroke: none; }
+.cal-btn .cal-new { margin-left: 2px; padding: 2px 6px; border-radius: 999px; background: var(--red); color: #fff; font: 900 10px var(--body); letter-spacing: 0.06em; }
+.cal-btn .cal-new[hidden] { display: none; }
+/* Phones: the Past mountains button moves from the top of the menu into the dock, as an icon. */
+#hud .cal-dock { display: none; }
+.cal-dock svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.cal-dock svg .f { fill: currentColor; stroke: none; }
+.cal-dock .cal-new { position: absolute; top: 0; right: -4px; padding: 1px 5px; border-radius: 999px; background: var(--red); color: #fff; font: 900 9px var(--body); letter-spacing: 0.05em; }
+.cal-dock .cal-new[hidden] { display: none; }
+@media (max-width: 600px) {
+  #hud .meta #menu-calendar { display: none; }
+  #hud .cal-dock:not([hidden]) { display: flex; position: relative; width: 44px; padding: 0 !important; justify-content: center; }
+}
+#hud .cal-btn[hidden], #hud .today-btn[hidden] { display: none; }
+#hud .today-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 10px !important; border-radius: 999px; background: var(--yellow) !important; color: var(--ink); font: 800 14px var(--body); pointer-events: auto; cursor: pointer; }
+.today-btn .arrow { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#calendar .card { width: min(440px, 100%); max-height: calc(100% - 24px); overflow-y: auto; box-sizing: border-box; scrollbar-width: thin; gap: 8px; }
+.cal-loading { padding: 40px 0; text-align: center; }
+.cal-note { padding: 10px 12px; border-radius: 12px; background: #fff4cc; font: 700 14px/1.4 var(--body); color: var(--ink); }
+.cal-month { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.cal-month b { font: italic 900 24px var(--display); }
+#hud .cal-nav { width: 36px; height: 36px; border-radius: 50%; padding: 0 !important; display: grid; place-items: center; font: 800 22px/1 var(--body); color: var(--ink); background: rgba(20, 33, 61, 0.07) !important; cursor: pointer; }
+#hud .cal-nav:disabled { opacity: 0.3; cursor: default; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.cal-wd { text-align: center; font: 800 11px var(--body); letter-spacing: 0.08em; color: var(--muted); padding-bottom: 2px; }
+.cal-day { position: relative; aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 10px; box-sizing: border-box; font: 800 15px var(--body); color: rgba(20, 33, 61, 0.28); }
+#hud button.cal-day { padding: 0 !important; background: rgba(20, 33, 61, 0.05) !important; color: var(--ink); cursor: pointer; border-bottom: 4px solid var(--dc, transparent); transition: transform 0.12s ease; }
+#hud button.cal-day:hover { transform: translateY(-1px); background: rgba(20, 33, 61, 0.1) !important; }
+#hud button.cal-day.s-today { background: #fff4cc !important; }
+#hud button.cal-day.s-locked { color: rgba(20, 33, 61, 0.45); background: rgba(20, 33, 61, 0.03) !important; }
+#hud button.cal-day.picked { box-shadow: 0 0 0 3px var(--ink); }
+.cal-day.here::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+.cal-day .medal-dot { width: 10px; height: 10px; }
+.cal-medals { display: inline-flex; height: 10px; }
+.cal-medals .medal-dot { box-shadow: 0 0 0 1.5px #fff, inset 0 -2px 0 rgba(0, 0, 0, 0.16); }
+.cal-medals .medal-dot + .medal-dot { margin-left: -5px; }
+.cal-medals .medal-dot.none { box-sizing: border-box; background: none; box-shadow: none; border: 1.5px dashed rgba(20, 33, 61, 0.3); }
+.cal-day .cal-lock { position: absolute; top: 4px; left: 5px; } /* corner, so the medals below stay visible */
+.cal-lock svg { display: block; width: 10px; height: 10px; fill: currentColor; stroke: currentColor; stroke-width: 1.5; }
+.cal-legend { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font: 600 13px var(--body); color: var(--muted); }
+.cal-legend svg { width: 12px; height: 12px; fill: currentColor; stroke: currentColor; stroke-width: 1.5; vertical-align: -1px; }
+.cal-legend-past { flex-basis: 100%; }
+.cal-detail { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding-top: 12px; border-top: 1px solid rgba(20, 33, 61, 0.12); }
+.cal-name { font: italic 900 34px/1 var(--display); }
+.cal-mine { font: 600 15px var(--body); color: var(--muted); }
+.cal-mine b { color: var(--ink); }
+.cal-targets { display: flex; gap: 14px; font: 700 14px var(--body); font-variant-numeric: tabular-nums; }
+.cal-targets span { display: inline-flex; align-items: center; gap: 5px; }
+#calendar .cal-why { font-size: 14px; }
+#calendar .cta { flex: none; margin-top: 4px; }
+/* Feedback form (src/feedback.ts) */
+#feedback form { position: relative; }
+#feedback .fb-kind { align-self: flex-start; margin-top: 4px; }
+#feedback textarea, #feedback input { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 2px solid rgba(20, 33, 61, 0.15); border-radius: 14px; background: #fff; color: var(--ink); font: 600 15px/1.4 var(--body); outline: none; user-select: text; -webkit-user-select: text; touch-action: auto; }
+#feedback textarea { resize: vertical; min-height: 110px; max-height: 40vh; }
+#feedback :is(textarea, input):focus { border-color: var(--yellow); }
+#feedback :is(textarea, input)::placeholder { color: rgba(20, 33, 61, 0.4); }
+#feedback-err { font: 700 13px var(--body); color: var(--red); }
+#feedback-err:empty { display: none; }
+.fb-thanks { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: inherit; background: #fff; text-align: center; }
+.fb-thanks b { font: italic 900 44px/1 var(--display); }
+.fb-thanks span { font: 600 16px var(--body); color: var(--muted); }
+#feedback.sent .fb-thanks { display: flex; animation: fade-in 0.25s ease both; }
 /* What's new (src/news.ts) */
 #hud .news-btn { position: relative; display: grid; place-items: center; width: 46px; height: 46px; padding: 0 !important; border-radius: 50%; box-sizing: border-box; background: var(--glass-bg); border: var(--glass-border); box-shadow: 0 8px 22px rgba(15, 45, 110, 0.16); cursor: pointer; pointer-events: auto; transition: transform 0.15s ease; }
 #hud .news-btn:hover { transform: translateY(-1px); }
@@ -1110,12 +1189,35 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .news-btn svg { width: 22px; height: 22px; fill: var(--ink); stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .news-badge { position: absolute; top: -2px; right: -2px; width: 13px; height: 13px; border-radius: 50%; background: #ff3b4f; box-shadow: 0 0 0 2.5px #fff; animation: dot-in 0.35s cubic-bezier(0.3, 1.8, 0.5, 1); }
 .news-badge[hidden] { display: none; }
+/* The bell's dropdown (src/news.ts): every update, unread ones with a red dot; it slides down from the corner. */
+#news-menu { position: absolute; top: calc(100% + 10px); right: 0; z-index: 30; width: min(320px, calc(100vw - 20px)); max-height: min(420px, 70vh); overflow-y: auto; box-sizing: border-box; padding: 8px; border-radius: 20px; background: rgba(255, 255, 255, 0.96); color: var(--ink); box-shadow: 0 18px 44px rgba(15, 45, 110, 0.25); pointer-events: auto;
+  opacity: 0; transform: translateY(-8px) scale(0.98); transform-origin: top right; transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.2, 1.2, 0.4, 1); }
+#news-menu.in { opacity: 1; transform: none; }
+#news-menu[hidden], #hud:not([data-mode='menu']) #news-menu { display: none; }
+.nm-head { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 10px 8px; }
+.nm-head b { font: italic 900 22px/1 var(--display); }
+.nm-head span { font: 800 12px var(--body); color: #ff3b4f; }
+#hud .nm-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px !important; border-radius: 14px; background: none !important; color: var(--ink); text-align: left; cursor: pointer; }
+#hud .nm-item:hover { background: rgba(20, 33, 61, 0.06) !important; }
+.nm-item > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.nm-item small { font: 700 12px var(--body); color: var(--muted); }
+.nm-item b { font: 600 15px/1.25 var(--body); }
+.nm-item.unread b { font-weight: 800; }
+.nm-item em { flex: none; font: 700 11px var(--body); font-style: normal; color: var(--muted); }
+.nm-item.unread em { color: #ff3b4f; font-weight: 900; }
+.nm-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px rgba(20, 33, 61, 0.2); }
+.nm-item.unread .nm-dot { background: #ff3b4f; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { #news-menu { transition: none; } }
 @media (max-width: 600px) { #hud .news-btn { width: 44px; height: 44px; } }
 #news .card { width: min(520px, 100%); max-height: calc(100% - 32px); overflow-y: auto; box-sizing: border-box; scrollbar-width: thin; }
 .news-entry { display: flex; flex-direction: column; gap: 10px; }
 .news-entry + .news-entry { margin-top: 14px; padding-top: 16px; border-top: 1px solid rgba(20, 33, 61, 0.12); }
 .news-entry h3 { margin: 0; font: italic 900 28px/1 var(--display); }
-.news-entry ul { margin: 2px 0 6px; padding: 12px 16px 12px 34px; border-radius: 14px; background: #eaf4ff; font: 600 15px/1.45 var(--body); }
+#news .news-tldr { margin: 0; padding: 10px 14px; border-radius: 12px; background: #fff4cc; color: var(--ink); font: 700 15px/1.4 var(--body); }
+.news-tldr b { margin-right: 8px; font: 900 12px var(--body); letter-spacing: 0.1em; color: #9a6200; }
+.news-changes { margin: 2px 0 6px; padding: 12px 16px 12px 16px; border-radius: 14px; background: #eaf4ff; }
+.news-changes > b { display: block; margin-bottom: 6px; font: 800 12px var(--body); letter-spacing: 0.1em; text-transform: uppercase; color: #3b5a8a; }
+.news-entry ul { margin: 0; padding: 0 0 0 18px; font: 600 15px/1.45 var(--body); }
 .news-entry li + li { margin-top: 6px; }
 #news .cta { flex: none; margin-top: 6px; }
 .reward .mini-globe { width: 20px; height: 22px; }
@@ -1124,7 +1226,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #hud button.reward:hover { background: var(--yellow) !important; }
 #challenge-time { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px; background: #eaf4ff; font: italic 900 44px/1 var(--display); font-variant-numeric: tabular-nums; }
 #challenge-time small { font: 700 14px var(--body); color: var(--muted); }
-@media (max-width: 600px) { :is(#welcome, #challenge, #account, #streak, #name-ask, #news) .card { padding: 22px 20px 12px; } :is(#welcome, #challenge, #account, #streak, #name-ask, #news) h2 { font-size: 36px; } }
+@media (max-width: 600px) { :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) .card { padding: 22px 20px 12px; } :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) h2 { font-size: 36px; } }
 
 /* ---- Streak: the flame at the top, and its popup ---- */
 #hud #streak-pill { height: 46px; padding: 0 16px 0 11px !important; gap: 5px; font: 800 18px var(--display); font-variant-numeric: tabular-nums; pointer-events: auto; cursor: pointer;
@@ -1216,6 +1318,15 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .pack small { font: 600 13px/1.4 var(--body); color: var(--muted); }
 .pack-flame { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: #fff; }
 .pack-flame span { font: 800 20px var(--body); }
+.pack-past { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 16px; background: linear-gradient(110deg, #2b6cff, #6a4dff); color: #fff; box-shadow: 0 8px 20px rgba(43, 108, 255, 0.28); }
+.pack-past > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pack-past span { font: italic 900 24px/1.05 var(--display); }
+.pack-past small { font: 600 13px/1.35 var(--body); color: rgba(255, 255, 255, 0.92); }
+.pack-past small b { font-weight: 900; color: #fff; }
+.pack-past .pack-past-free { color: rgba(255, 255, 255, 0.7); }
+.pack-cal { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: rgba(255, 255, 255, 0.18); }
+.pack-cal svg { width: 30px; height: 30px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
+.pack-cal svg .f { fill: #fff; stroke: none; }
 #hud #custom-items .pack-go { display: flex; align-items: center; justify-content: center; width: 100%; height: 60px; padding: 0 !important; background: var(--yellow) !important; text-align: center; }
 #hud #custom-items .pack-go:hover { background: #ffcd3f !important; }
 #hud #custom-items .pack-go:disabled { opacity: 0.6; }
@@ -1270,13 +1381,13 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 /* Behind the loading screen: everything waits off the page */
 #hud[data-waiting] > :is(section, #corner) { visibility: hidden; }
 /* The welcome popup comes up from below, and drops away again */
-:is(#welcome, #challenge, #account, #streak, #name-ask, #news) { animation: fade-in 0.35s ease both; }
-:is(#welcome, #challenge, #account, #streak, #name-ask, #news) .card { --off: 0 100vh; animation: slide-in 0.75s var(--glide) backwards; }
-:is(#welcome, #challenge, #account, #streak, #name-ask, #news).leaving { pointer-events: none; animation: fade-out 0.32s ease both; }
-:is(#welcome, #challenge, #account, #streak, #name-ask, #news).leaving .card { animation: slide-away 0.32s cubic-bezier(0.55, 0, 0.9, 0.4) both; }
+:is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) { animation: fade-in 0.35s ease both; }
+:is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) .card { --off: 0 100vh; animation: slide-in 0.75s var(--glide) backwards; }
+:is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about).leaving { pointer-events: none; animation: fade-out 0.32s ease both; }
+:is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about).leaving .card { animation: slide-away 0.32s cubic-bezier(0.55, 0, 0.9, 0.4) both; }
 @media (prefers-reduced-motion: reduce) {
   #hud > section.leaving { display: none; }
-  #hud > section :is(.title-block > *, .card, .custom-cats, .settings-cards, .dock, .top-row, .back.round, #globe, #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar, #menu-listdle, #menu-socials), #menu-name, :is(#welcome, #challenge, #account, #streak, #name-ask, #news) .card { animation: none !important; }
+  #hud > section :is(.title-block > *, .card, .custom-cats, .settings-cards, .dock, .top-row, .back.round, #globe, #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar, #menu-listdle, #menu-socials), #menu-name, :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) .card { animation: none !important; }
   #cases[data-opening] :is(.title-block, #cases-card, .dock, .top-row, .back.round) { opacity: 0; }
   #coins { transition: none; }
 }
@@ -1313,10 +1424,10 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #hud #menu-bunny { margin-top: 2px; padding: 7px 12px !important; font-size: 13px; }
   #menu-bunny b { font-size: 18px; }
   #quests { max-height: calc(100vh - 250px); overflow-y: auto; }
-  :is(#welcome, #challenge, #account, #streak, #name-ask, #news) { padding: 8px; }
-  :is(#welcome, #challenge, #account, #streak, #name-ask, #news) .card { max-height: 100%; overflow-y: auto; padding: 14px 22px 8px; gap: 6px; }
-  :is(#welcome, #challenge, #account, #streak, #name-ask, #news) h2 { font-size: 30px; }
-  :is(#welcome, #challenge, #account, #streak, #name-ask, #news) .cta { flex: none; }
+  :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) { padding: 8px; }
+  :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) .card { max-height: 100%; overflow-y: auto; padding: 14px 22px 8px; gap: 6px; }
+  :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) h2 { font-size: 30px; }
+  :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about) .cta { flex: none; }
   #hud #streak-pill { height: 38px; }
   #hud #streak .card { width: min(680px, 100%); padding: 12px 18px; gap: 8px; }
   #streak .st-flame { width: 66px; height: 70px; }
@@ -1462,8 +1573,42 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
    Tighter time, Race and spacing give it about 100 px. */
 @media (max-aspect-ratio: 1/1) and (max-width: 380px) {
   .board-row { gap: 6px; padding: 5px 6px; }
-  .board-row .time { width: 66px; gap: 5px; }
+  .board-row .time { width: 76px; gap: 5px; }
   #board-list li .time { font-size: 20px; }
   .board-row .race { width: 48px; }
   #hud #board-list button.race { font-size: 12px; }
 }
+
+/* The secret title popup (secretTitle.ts): dark, with the rainbow sheen of the secret tier. */
+#secret-title .card { align-items: center; text-align: center; background: radial-gradient(ellipse at 50% 0, rgba(122, 92, 255, 0.45), transparent 65%), #12101f; color: #fff; box-shadow: 0 0 0 2px rgba(214, 170, 255, 0.6), 0 20px 60px rgba(90, 40, 200, 0.55); }
+#secret-title .eyebrow { background: linear-gradient(90deg, #ff4fd8, #7a5cff, #2fd0ff); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: 13px; letter-spacing: 0.22em; }
+#secret-title .st-badge { margin: 14px 0 6px; animation: st-pop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both 0.15s; }
+#secret-title .st-badge .tt { font-size: 40px; }
+#secret-title p { color: #d9d2f2; }
+#secret-title .st-how { font-size: 17px; text-wrap: balance; }
+#secret-title .st-owners { font-weight: 800; color: #fff; }
+#secret-title .st-coins { font: 900 20px var(--display); color: #ffd34d; }
+#secret-title .popup-skip { color: #b8aee0; }
+@keyframes st-pop { from { opacity: 0; transform: scale(0.4) rotate(-6deg); } }
+@media (max-width: 600px) { #secret-title .st-badge .tt { font-size: 30px; } }
+@media (prefers-reduced-motion: reduce) { #secret-title .st-badge { animation: none; } }
+
+/* Narrow phones (iPhone 16 is 393 px): bell, flame, coins and avatar ran over the logo. Smaller logo
+   (shrinks with the screen) and slimmer pills, so the corner always ends before the logo starts. */
+@media (max-width: 430px) {
+  .logo { width: clamp(104px, calc(100vw - 272px), 160px); }
+  #corner { right: 10px; gap: 5px; }
+  #hud .news-btn { width: 40px; height: 40px; }
+  .news-btn svg { width: 20px; height: 20px; }
+  #hud .profile-chip { height: 40px; }
+  #corner .coin-pill { height: 40px; padding: 0 10px 0 8px; gap: 4px; font-size: 16px; }
+  #corner .coin-pill .coin { width: 18px; height: 18px; }
+  #hud #streak-pill { height: 40px; padding: 0 10px 0 6px !important; gap: 2px; font-size: 16px; }
+  #streak-pill .flame { width: 21px; height: 21px; }
+}
+
+/* About the developer (Settings → About; user, 2026-12-23): a short bio and links, no picture. */
+.about-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+#hud .about-links a { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px; border-radius: 999px; background: rgba(20, 33, 61, 0.07); color: var(--ink); font: 800 14px var(--body); text-decoration: none; pointer-events: auto; }
+#hud .about-links a:hover { background: rgba(20, 33, 61, 0.13); }
+.about-links svg { width: 17px; height: 17px; fill: currentColor; }

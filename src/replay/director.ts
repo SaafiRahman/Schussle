@@ -53,6 +53,16 @@ export function startsOf(e: Edit): number[] {
 export function lineStartsOf(e: Edit): number[] {
   return startsOf(e).map((t, i) => t + Math.min(Math.max(0, e.shots[i].delay ?? 0), e.shots[i].length));
 }
+/** Roughly how long the voice takes to say a line, in seconds. A number is said digit by digit-ish
+ * ("1,965" is five words, "27.47" five), so it counts a word per digit, one more for a decimal point
+ * (fitted to the Kokoro voice, 2026-12-21: within about a second). */
+export function sayTime(line: string): number {
+  const words = line.split(/\s+/).filter(Boolean).reduce((n, w) => {
+    const digits = (w.match(/\d/g) ?? []).length;
+    return n + (digits ? digits + (/\d[.]\d/.test(w) ? 1 : 0) : 1);
+  }, 0);
+  return words / RECAP.wordsPerSecond;
+}
 export const lengthOf = (shots: Shot[]): number => shots.reduce((t, s) => t + s.length, 0);
 
 interface Moment {
@@ -289,11 +299,11 @@ function moments(world: World, runs: OverlayRun[], a: Analysis, pick: Chooser): 
       what: `Hotspot: ${thing} (${c} crashes)`,
       caption: h.kind === 'edge' ? `${c} Schusslers went over this edge` : `This ${thing} was hit ${c} times`,
       line: h.kind === 'edge'
-        ? pick(15, [`${c} players went over this exact edge today.`, `This edge sent ${c} Schusslers flying.`, `${c} Schusslers went over the side right here.`])
-        : pick(16, [`And this ${thing}. ${c} Schusslers hit it today.`, `This ${thing} took out ${c} Schusslers today.`, `Watch out for this ${thing}: ${c} players ran into it.`, `${c} crashes, one ${thing}.`]),
+        ? pick(15, [`${c} players went over this exact edge yesterday.`, `This edge sent ${c} Schusslers flying.`, `${c} Schusslers went over the side right here.`])
+        : pick(16, [`And this ${thing}. ${c} Schusslers hit it yesterday.`, `This ${thing} took out ${c} Schusslers yesterday.`, `Watch out for this ${thing}: ${c} players ran into it.`, `That's ${c} crashes on one ${thing}.`]),
       hook: h.kind === 'edge' ? `${c} Schusslers went over this edge` : `This ${thing} got hit ${c} times`,
       hookLine: h.kind === 'edge' ? pick(17, [`${c} Schusslers went over this edge.`, `This edge caught ${c} Schusslers.`])
-        : pick(17, [`This ${thing} got hit ${c} times today.`, `${c} crashes into this one ${thing}.`, `This ${thing} caught ${c} players today.`]),
+        : pick(17, [`This ${thing} got hit ${c} times yesterday.`, `${c} crashes into this one ${thing}.`, `This ${thing} caught ${c} players yesterday.`]),
       spot: toward(first), more: shown.slice(1, RECAP.montageMax).map((x) => ({ ...x, spot: toward(x) })), anon: true,
     });
   }
@@ -314,16 +324,16 @@ function moments(world: World, runs: OverlayRun[], a: Analysis, pick: Chooser): 
   const s = big.len / RATE;
   if (big.k >= 0 && s >= RECAP.jumpMin && !out.some((m) => m.who === big.k && Math.abs(m.tick - big.tick) < RATE * 2)) out.push({
     tick: big.tick, end: big.tick + big.len, who: big.k, cam: 'side', score: 7 + s,
-    stat: { label: 'Biggest air today', big: `${s.toFixed(1)} s` },
+    stat: { label: 'Biggest air of the day', big: `${s.toFixed(1)} s` },
     what: `Biggest air: ${s.toFixed(1)} s (${name(big.k)})`,
-    caption: `Biggest air today: ${s.toFixed(1)} s`,
-    line: pick(18, [`The biggest air today: ${sec(s)}, from ${name(big.k)}.`, `${name(big.k)} had the biggest air of the day: ${sec(s)}.`, `Biggest jump today? ${name(big.k)}, ${sec(s)} in the air.`]),
+    caption: `Biggest air of the day: ${s.toFixed(1)} s`,
+    line: pick(18, [`The biggest air yesterday: ${sec(s)}, from ${name(big.k)}.`, `${name(big.k)} had the biggest air of the day: ${sec(s)}.`, `Biggest jump yesterday? ${name(big.k)}, ${sec(s)} in the air.`]),
     hook: `${s.toFixed(1)} seconds of air`, hookLine: pick(19, [`${sec(s)} of air.`, `${cap(sec(s))} in the air.`]),
   });
 
   if (nobody.length) out.push({ // not a replay: said over the race (see direct)
     tick: -1, end: -1, who: 0, cam: 'wide', score: -1, what: 'nobody', caption: '', hook: '', hookLine: '',
-    line: pick(20, [`Nobody found the ${nobody.join(' or the ')} today.`, `Not a single Schussler found the ${nobody.join(' or the ')}.`, `And the ${nobody.join(' or the ')}? Nobody found it.`]),
+    line: pick(20, [`Nobody found the ${nobody.join(' or the ')} yesterday.`, `Not a single Schussler found the ${nobody.join(' or the ')}.`, `And the ${nobody.join(' or the ')}? Nobody found it.`]),
   });
   return out.sort((x, y) => y.score - x.score);
 }
@@ -357,12 +367,13 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
   const pick = picker(dayOf(track.date));
   const found = moments(world, runs, analyse(world, runs), pick);
   const ending = OVERLAY.winnerCard + OVERLAY.endCard - OVERLAY.swoop; // the winner card starts already close in (stage.ts)
-  const say = (line: string) => line.split(/\s+/).filter(Boolean).length / RECAP.wordsPerSecond;
+  const say = sayTime;
   const fit = (base: number, line: string) => Math.min(RECAP.shotMax, Math.max(base, say(line) + 0.3));
   const spotAt = (s: number): [number, number, number, number] => {
     world.routeAt(s, hit);
     return [hit.x, hit.z, hit.dx, hit.dz];
   };
+  const routeHit = newHit(), posAtXZ = (x: number, z: number) => world.nearRoute(x, z, routeHit).s; // metres down the course
   const posAt = (k: number, tick: number) => runs[k].progress[Math.max(0, Math.min(runs[k].progress.length - 1, Math.floor(tick / PROGRESS_EVERY)))];
   // Variety first: the second of a kind (another corner cut) counts for less than something new.
   // The winner's own moments a little lower too: they have the finish (user, 2026-12-19: spread it round).
@@ -413,13 +424,26 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
     `The fight for ${pl}: ${stName(st.from)} led it for most of the run… then ${stName(st.by)} stole it right at the finish!`,
   ]) : '';
   const stLen = st ? Math.max(RECAP.shotMin, (st.end - st.pass) / RATE + 3, say(stLine) + 0.3) : 0; // as long as its line needs: earlier shows more of them side by side
-  // The opening: "Welcome to day X", then how many played and, on a day with many, how many were new (user, 2026-12-19).
+  // The opening: "Welcome to day X", then how many finished: the skiers in the video (user, 2026-12-20:
+  // "126 raced" over 96 on screen read wrong). Never how many were new (user, 2026-12-22).
   const tot = info.totals, fmtN = (k: number) => k.toLocaleString('en-US');
-  const many = tot && tot.played > 0 ? tot.played : n, fresh = tot && tot.fresh >= RECAP.freshMin && tot.fresh >= many * RECAP.freshShare ? tot.fresh : 0;
-  const openLine = (info.dayNo.startsWith('Day') ? `Welcome to day ${info.dayNo.slice(4)} of Schussle.` : `Welcome to Schussle, ${info.dayNo}.`) + (fresh
-    ? pick(29, [` ${fmtN(many)} Schusslers raced this mountain, ${fmtN(fresh)} of them for the first time.`, ` ${fmtN(many)} Schusslers took it on, and ${fmtN(fresh)} were brand new.`, ` ${fmtN(fresh)} new Schusslers joined in, ${fmtN(many)} in all.`])
-    : pick(29, [` ${fmtN(many)} Schusslers raced this mountain.`, ` ${fmtN(many)} Schusslers took it on.`, ` This mountain had ${fmtN(many)} Schusslers on it.`]));
-  const hookLen = Math.max(RECAP.hook, say(openLine) + 0.3);
+  const many = tot && tot.finishers > 0 ? tot.finishers : n;
+  const welcome = info.dayNo.startsWith('Day') ? `Welcome to day ${info.dayNo.slice(4)} of Schussle.` : `Welcome to Schussle, ${info.dayNo}.`;
+  const counted = pick(29, [` Yesterday, ${fmtN(many)} Schusslers made it down this mountain.`, ` ${fmtN(many)} Schusslers finished yesterday's mountain.`, ` Yesterday's mountain: ${fmtN(many)} Schusslers made it down.`]).trim();
+  // The opening ends before anyone is put back near the start (user, 2026-12-20: it lingered on a
+  // player reset to the top who skied down again). If the line is longer, it runs on over the next shot,
+  // which then says nothing of its own (the hook is still on screen there).
+  const startS = track.startS;
+  let backAt = Infinity;
+  for (const r of runs) {
+    const f = r.frames;
+    for (let i = RATE; i < Math.min(f.length, backAt); i++) {
+      if (Math.hypot(f.x[i] - f.x[i - 1], f.z[i] - f.z[i - 1]) > RECAP.jumpGap && posAtXZ(f.x[i], f.z[i]) < startS + RECAP.hookBackNear) { backAt = i; break; }
+    }
+  }
+  const hookMax = Math.max(RECAP.hook, backAt / RATE - RECAP.hookCutBefore);
+  const openLine = `${welcome} ${counted}`, fits = say(openLine) + 0.3 <= hookMax;
+  const hookLen = Math.min(hookMax, Math.max(RECAP.hook, say(openLine) + 0.3));
   let budget = RECAP.length - hookLen - ending - RECAP.finish - (stopTick(win) - win.finishTick) / RATE - RECAP.finishHold - RECAP.fillMin * RECAP.shotLen - stLen, replays = 0;
   const kept: Moment[] = [];
   for (const m of all) {
@@ -433,8 +457,8 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
     if (near) continue;
     if (s > finishFrom && m.who === 0) continue; // the winner on the last stretch: that's the finish shot (others' moments there go just before it)
     const len = fit(Math.max(RECAP.shotMin, (m.end - m.tick) / RATE + RECAP.lead + 0.8), m.line);
-    const again1 = pick(38, [['And again.', 'And again!'], ['Another one.', 'And another.'], ['Here we go again.', 'And one more.']].map((x) => x.join('|'))).split('|');
-    const more = (m.more ?? []).map((h, j) => shot({ line: again1[j] ?? '', cam: m.cam, spot: h.spot ?? m.spot, who: h.who, from: Math.round(h.tick - RECAP.lead * RATE), length: RECAP.montage, what: `… and ${runs[h.who].name}`, span: [h.tick, h.tick + RATE / 2], stat: m.stat, anon: m.anon }));
+    // The other crashes at a hotspot: shown, not narrated (user, 2026-12-21: "and another, and another" is the worst line).
+    const more = (m.more ?? []).map((h) => shot({ line: '', cam: m.cam, spot: h.spot ?? m.spot, who: h.who, from: Math.round(h.tick - RECAP.lead * RATE), length: RECAP.montage, what: `… and ${runs[h.who].name}`, span: [h.tick, h.tick + RATE / 2], stat: m.stat, anon: m.anon }));
     // A second look, from the chase camera, at another player doing the same (the same run twice looked like a repeat).
     const special = !!m.alt && m.score >= RECAP.replayScore && replays < RECAP.replaysMax;
     const altName = m.alt ? runs[m.alt.who].name : '';
@@ -513,7 +537,7 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
 
   // The script: the opening, the finish, the sign-off, and anything with no shot of its own.
   const first = shots.find((s) => s.kind === 'live' && !s.line);
-  if (first && !leadM) first.line = hook?.hookLine ?? pick(22, [`${n} Schusslers, one mountain.`, `${n} Schusslers took on this mountain.`]);
+  if (first && !leadM && fits) first.line = hook?.hookLine ?? pick(22, [`${n} Schusslers took on one mountain.`, `${n} Schusslers took on yesterday's mountain.`]);
   for (const note of notes) {
     const quiet = shots.find((s) => s.kind === 'live' && !s.line && s.who < 0 && s !== first);
     if (quiet) quiet.line = note.line;
@@ -554,21 +578,21 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
     : pick(23, [`${win.name} crosses the line in ${secs(win.time)}.`, `${win.name} stops the clock at ${secs(win.time)}.`, `And ${win.name} finishes in ${secs(win.time)}.`]);
   const day = info.dayNo.startsWith('Day') ? `day ${info.dayNo.slice(4)}` : 'the day';
   shots[shots.length - 1].line = pick(24, [
-    `${win.name} takes ${day}! New mountain tomorrow.`,
-    `${cap(day)} goes to ${win.name}! See you on tomorrow's mountain.`,
-    `That's ${day}, and it belongs to ${win.name}! New mountain tomorrow.`,
-    `${win.name} wins ${day}. Tomorrow's mountain is already waiting.`,
+    `${win.name} takes ${day}! Today's mountain is already up.`,
+    `${cap(day)} goes to ${win.name}! See you on today's mountain.`,
+    `That's ${day}, and it belongs to ${win.name}! Today's mountain is waiting.`,
+    `${win.name} wins ${day}. Today's mountain is already waiting.`,
   ]);
   // Quiet shots of the field and the leaders get a line where the voice would otherwise stop (user,
   // 2026-12-19: "a lot of dead time"): the day's totals over the field (counts, never a name), how
   // the leaders stand at that point over the leaders. Only where the last line is done and this one
   // fits before the next.
   const facts: string[] = [];
-  if (tot && tot.attempts > many) facts.push(pick(30, [`${fmtN(tot.attempts)} attempts in all.`, `Schusslers made ${fmtN(tot.attempts)} attempts.`, `${fmtN(tot.attempts)} attempts at this mountain.`]));
-  if (tot && tot.crashes > 0) facts.push(pick(31, [`${fmtN(tot.crashes)} crashes in total.`, `All together, ${fmtN(tot.crashes)} crashes.`, `And ${fmtN(tot.crashes)} crashes along the way.`]));
+  if (tot && tot.attempts > many) facts.push(pick(30, [`There were ${fmtN(tot.attempts)} attempts in all.`, `Schusslers made ${fmtN(tot.attempts)} attempts.`, `This mountain got ${fmtN(tot.attempts)} attempts.`]));
+  if (tot && tot.crashes > 0) facts.push(pick(31, [`There were ${fmtN(tot.crashes)} crashes in total.`, `All together, Schusslers crashed ${fmtN(tot.crashes)} times.`, `There were ${fmtN(tot.crashes)} crashes along the way.`]));
   const clean = runs.filter((r) => !r.mishaps.some((m) => m.tick <= r.finishTick)).length;
-  if (n >= 4 && clean < n) facts.push(pick(32, [`Only ${clean} of ${n} finishers never crashed.`, `Just ${clean} of ${n} finishers ran clean.`]));
-  if (tot && tot.played - tot.finishers >= 3) facts.push(pick(33, [`${fmtN(tot.played - tot.finishers)} more never reached the finish.`, `${fmtN(tot.played - tot.finishers)} more never made it down.`]));
+  if (n >= 4 && clean < n) facts.push(pick(32, [`Only ${clean} of the ${n} finishers never crashed.`, `Just ${clean} of the ${n} finishers had a clean run.`]));
+  if (tot && tot.played - tot.finishers >= 3) facts.push(pick(33, [`Another ${fmtN(tot.played - tot.finishers)} never reached the finish.`, `Another ${fmtN(tot.played - tot.finishers)} never made it down.`]));
   const onShortcut = (sv: number) => track.shortcuts.some((sc) => sv > sc.s0 - 25 && sv < sc.s1 + 25);
   let leaderNo = 0;
   const standing = (sh: Shot): string => { // at the spot the leaders shot is about: who's ahead of whom, by how much
@@ -577,9 +601,9 @@ export function direct(world: World, runs: OverlayRun[], info: { mountain: strin
     const ta = passTick(a, sv), tb = passTick(b, sv), gap = (tb - ta) / RATE, A = runs[a].name, B = runs[b].name;
     if (!Number.isFinite(gap)) return '';
     if (gap > 0.3) return a === 0
-      ? pick(34, [`${A} leads by ${secs(gap)}.`, `${A}, ${secs(gap)} up on ${B}.`, `${B} is ${secs(gap)} back.`])
-      : pick(35, [`${A} holds second, ${secs(gap)} up.`, `${A} is second here.`]);
-    if (gap >= -0.3) return pick(36, [`${A} and ${B}, neck and neck.`, `Nothing between ${A} and ${B}.`]);
+      ? pick(34, [`${A} leads by ${secs(gap)}.`, `${A} is ${secs(gap)} ahead of ${B}.`, `${B} is ${secs(gap)} back.`])
+      : pick(35, [`${A} holds second, ${secs(gap)} ahead.`, `${A} is second here.`]);
+    if (gap >= -0.3) return pick(36, [`${A} and ${B} are neck and neck.`, `There's nothing between ${A} and ${B}.`]);
     return pick(37, [`${B} is ahead here!`]);
   };
   {

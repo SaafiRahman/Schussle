@@ -1,11 +1,10 @@
 // Game loop: loads today's track, runs the fixed 60 Hz simulation, renders interpolated between ticks.
 // Screens (index.html, "Sunny dock" design): menu, race (with countdown, void and replay states),
 // finish, leaderboard, pause and settings.
-import { THEME_LABELS } from './track/themes.ts';
 import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
-import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SOCIALS, SPRAY, UI } from './config.ts';
+import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -53,6 +52,10 @@ import { setupCoins, summarize } from './coins.ts';
 import { shareRun } from './share.ts';
 import { setupStreak, streakNote } from './streak.ts';
 import { setupNews } from './news.ts';
+import { setupSecretTitle } from './secretTitle.ts';
+import { setupFeedback } from './feedback.ts';
+import { setupCalendar } from './calendar.ts';
+import { dayState } from './pastDays.ts';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const GEAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -123,7 +126,7 @@ const hud = {
 /** Today's mountain (days change at midnight US Eastern, worldwide), or ?date=YYYY-MM-DD. */
 function wantedDate(): string {
   const q = new URLSearchParams(location.search).get('date');
-  if (q && /^\d{4}-\d{2}-\d{2}$/.test(q)) return q;
+  if (q && /^\d{4}-\d{2}-\d{2}$/.test(q) && (q <= gameDate() || adminEnabled())) return q; // (future days: admin only)
   return gameDate();
 }
 
@@ -157,7 +160,7 @@ async function loadTrack(): Promise<Track> {
   return fetch(`/tracks/${pick}.json`).then((r) => r.json());
 }
 
-const fmt = (t: number): string => t.toFixed(2);
+const fmt = (t: number): string => t.toFixed(UI.timeDecimals); // a finished time
 const signed = (d: number): string => `${d <= 0 ? '−' : '+'}${fmt(Math.abs(d))}`;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -189,7 +192,7 @@ async function main(): Promise<void> {
 /** A mountain's heading: its day line and difficulty badge (menu and leaderboard). */
 function fillHead(track: Track, day: HTMLElement, el: HTMLElement): void {
   const s = track.settings;
-  day.textContent = `${shortDate(track.date).toUpperCase()} · ${WEEKDAYS[s.weekday].toUpperCase()}${track.theme ? ` · ${THEME_LABELS[track.theme].toUpperCase()}` : ''}`;
+  day.textContent = `${shortDate(track.date).toUpperCase()} · ${WEEKDAYS[s.weekday].toUpperCase()}`; // no theme here (user, 2026-12-22)
   const labels = UI.difficultyLabels;
   const level = s.weekday === 0 ? labels.length // Sunday is chaos day: the last level
     : Math.min(labels.length - 1, Math.max(1, Math.floor(s.difficulty * (labels.length - 1)) + 1));
@@ -326,6 +329,13 @@ function start(world: World): void {
   setTimeout(() => void titles.load().then(() => {
     refreshMenu();
     claimTitleCoins(); // titles earned before they paid coins, or while offline
+    secretTitle.maybeShow(titles.earned); // a secret title given by hand: its popup
+    // Dev only: ?secret=dead_heat shows that popup (and lists the title as yours) without being given it.
+    const preview = import.meta.env.DEV ? new URLSearchParams(location.search).get('secret') : null;
+    if (preview) {
+      titles.markEarned(preview);
+      secretTitle.preview(preview);
+    }
   }), 1300);
   /** Get paid for newly earned titles: chips + flying coins on the finish screen or menu, else just the balance. */
   function claimTitleCoins(): void {
@@ -351,7 +361,7 @@ function start(world: World): void {
     else coins.setBalance(balance);
     if (mode === 'cases') cases.refresh();
     quests.refresh(); // a medal may have finished one
-  });
+  }, () => shop.supporter);
   let toastTimer = 0;
   const questsUI = setupQuests($('quests'), {
     coins,
@@ -374,7 +384,7 @@ function start(world: World): void {
     openGlobes: () => openCases(),
     changed: () => globeDot(),
   });
-  const quests = { refresh: () => !track.lessons && leaderboard.live() && questsUI.refresh(), render: (show: boolean) => questsUI.render(show && !track.lessons) };
+  const quests = { refresh: () => !track.lessons && leaderboard.ranked() && questsUI.refresh(), render: (show: boolean) => questsUI.render(show && !track.lessons) };
   whenShown(() => {
     setTimeout(() => flag('waiting', false), LOADING.slideAt * 1000); // the screen slides in as the mountains slide away
     quests.refresh();
@@ -402,7 +412,7 @@ function start(world: World): void {
   let rivalTries = 0;
   /** ahead: look for someone faster than this; tries: how many more to ask for if a run no longer replays. */
   async function findRival(ahead: number | null = best?.time ?? null, tries = 3): Promise<void> {
-    if (picked === null && (!rivalPref || !leaderboard.live())) return;
+    if (picked === null && (!rivalPref || !leaderboard.ranked())) return;
     const token = ++rivalToken;
     rivalAt = performance.now();
     rivalTries = picked === null ? tries : 0;
@@ -750,7 +760,7 @@ function start(world: World): void {
     hud.finishTime.classList.remove('struck');
     hud.finishBadges.innerHTML = state.voided ? badge('red', 'MISSED A GATE') : badge('green', `${n} OF ${learned.length} LEARNED`);
     hud.finishNote.textContent = state.voided ? "On a real mountain this run wouldn't get a time. After a miss, go back to the last gate."
-      : n === learned.length ? "You know everything you need. Now for today's mountain." : 'Ski it again to try the rest, or head for the mountain.';
+      : n === learned.length ? "You know everything you need. Now for today's mountain." : 'Schuss it again to try the rest, or head for the mountain.';
     $('finish-medals').innerHTML = $('finish-rewards').innerHTML = '';
     $('finish-card-head').textContent = 'LESSONS';
     hud.finishSplits.innerHTML = learned.map((l) => `<div class="lesson-row${l.done ? ' done' : ''}"><i>${l.done ? '✓' : ''}</i>${l.name}</div>`).join('');
@@ -855,10 +865,88 @@ function start(world: World): void {
     store,
     newHere: () => newHere(),
     leave: leavePopup,
-    ok: () => mode === 'menu' && !coach && !reveal.active && !account.isOpen && $('welcome').hidden && $('challenge').hidden
+    ok: () => mode === 'menu' && !coach && !reveal.active && !account.isOpen && $('welcome').hidden && $('challenge').hidden && $('calendar').hidden
       && $('name-ask').hidden && $('streak').hidden && !('waiting' in hud.root.dataset) && !new URLSearchParams(location.search).has('watch'),
   });
-  $('menu-news').addEventListener('click', () => mode === 'menu' && news.openAll());
+  $('menu-news').addEventListener('click', () => mode === 'menu' && news.toggleMenu());
+  // The day changes while the page is open (user, 2026-12-21: you could keep racing yesterday's mountain
+  // forever without knowing). Once, on the menu or finish screen (never mid-run): go to today's, or stay
+  // (it's a past mountain now: runs count on its All time board only, as the server already does).
+  const openedOnToday = track.date === gameDate() && !coach;
+  let toldNewDay = false;
+  const fakeNewDay = import.meta.env.DEV && new URLSearchParams(location.search).has('newday'); // dev: act as if midnight just passed
+  const newDayOk = () => (mode === 'menu' || mode === 'finish') && !reveal.active && !account.isOpen && !news.isOpen && !secretTitle.isOpen
+    && $('welcome').hidden && $('challenge').hidden && $('calendar').hidden && $('name-ask').hidden && $('streak').hidden && !('waiting' in hud.root.dataset);
+  const closeNewDay = (go: boolean): void => {
+    if (go) return goTo('/');
+    leavePopup($('new-day'));
+    refreshMenu();
+  };
+  window.setInterval(() => {
+    if (!openedOnToday || toldNewDay || (gameDate() === track.date && !fakeNewDay) || !newDayOk()) return;
+    toldNewDay = true;
+    $('new-day').hidden = false;
+  }, 5000);
+  $('new-day-go').addEventListener('click', () => closeNewDay(true));
+  $('new-day-stay').addEventListener('click', () => closeNewDay(false));
+  // A secret title someone was given (src/secretTitle.ts): its popup once, on the menu.
+  const secretTitle = setupSecretTitle({
+    stored,
+    store,
+    leave: leavePopup,
+    ok: () => mode === 'menu' && !coach && !reveal.active && !account.isOpen && !news.isOpen && $('welcome').hidden && $('challenge').hidden && $('calendar').hidden
+      && $('name-ask').hidden && $('streak').hidden && !('waiting' in hud.root.dataset) && !document.querySelector('.fly-coin'),
+    wear: async (id) => {
+      const ok = await titles.set(id);
+      if (ok) refreshMenu();
+      return ok;
+    },
+  });
+  // Feedback and bug reports (src/feedback.ts), from Settings.
+  const feedback = setupFeedback({
+    leave: leavePopup,
+    extra: () => ({ version: VERSION, day: track.date, track: `${track.seed}.${track.reroll}.${track.generatorVersion}`, today: gameDate(), graphics: quality.mode, level: quality.level, bunny: !!coach }),
+  });
+  $('settings-feedback').addEventListener('click', () => feedback.open());
+  // About the developer: a small card from Settings.
+  const aboutOpen = () => !$('about').hidden && !$('about').classList.contains('leaving');
+  const closeAbout = () => aboutOpen() && leavePopup($('about'));
+  $('settings-about').addEventListener('click', () => ($('about').hidden = false));
+  $('about-close').addEventListener('click', closeAbout);
+  $('settings-version').textContent = `v${VERSION}`;
+  // The calendar of mountains (src/calendar.ts): past days are other mountains, so picking one loads the page with it.
+  const calendar = setupCalendar({
+    here: track.date,
+    today: gameDate,
+    supporter: () => shop.supporter,
+    ski: (d) => goTo(d === gameDate() ? '/' : `/?date=${d}`),
+    unlock: () => {
+      openCustomize();
+      customizer.showPack();
+    },
+    leave: leavePopup,
+  });
+  // "NEW" on the Past mountains button until the calendar has been opened once on this device.
+  // (Phones use the dock's icon, menu-calendar-dock, instead of the button at the top.)
+  const calNew = () => document.querySelectorAll<HTMLElement>('#menu-calendar .cal-new, #menu-calendar-dock .cal-new');
+  calNew().forEach((el) => (el.hidden = stored('skidle.calendarSeen') === '1'));
+  const openCalendar = calendar.open;
+  calendar.open = (...a) => {
+    store('skidle.calendarSeen', '1');
+    calNew().forEach((el) => (el.hidden = true));
+    openCalendar(...a);
+  };
+  for (const id of ['menu-calendar', 'menu-calendar-dock']) $(id).addEventListener('click', () => mode === 'menu' && calendar.open());
+  $('menu-today').addEventListener('click', () => goTo('/'));
+  $('board-ski').addEventListener('click', () => {
+    const d = leaderboard.shownDay;
+    if (d === gameDate()) return goTo('/');
+    if (dayState(d, gameDate(), shop.supporter) === 'locked') {
+      showMenu();
+      return calendar.open(d);
+    }
+    goTo(`/?date=${d}`);
+  });
 
   // A shared link, /?race=Name: race that skier's ghost on today's mountain. It comes back after
   // the bunny hill, for friends who want to learn first.
@@ -936,7 +1024,7 @@ function start(world: World): void {
   const startAt = adminEnabled() ? Number(new URLSearchParams(location.search).get('at')) || 0 : 0;
   // Titles that unlock mid-run (airtime, speed, shortcuts …): only runs that count.
   const runTitles = setupRunTitles(titles, track.date, `${track.seed}.${track.reroll}.${track.generatorVersion}`, sound, $('title-toast'),
-    () => leaderboard.live() && startAt === 0 && hasName && replay === null, () => claimTitleCoins(), () => quests.refresh());
+    () => leaderboard.ranked() && startAt === 0 && hasName && replay === null, () => claimTitleCoins(), () => quests.refresh()); // past mountains count too (2026-12-21)
   function startState(): SkierState {
     const s = createState(world);
     if (startAt > 0) {
@@ -1189,8 +1277,11 @@ function start(world: World): void {
     if (track.date === gameDate()) {
       const m = Math.max(0, Math.round(msToReset() / 60000));
       facts.push(`new mountain in ${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`);
-    } else facts.push(`a ${track.date < gameDate() ? 'past' : 'future'} day (${track.date})`);
+    } else facts.push(track.date < gameDate() ? (leaderboard.ranked() ? 'past mountain · your runs post after hours' : 'past mountain') : `a future day (${track.date})`);
     hud.menuInfo.textContent = facts.join(' · ');
+    $('menu-today').hidden = track.date === gameDate() || !!coach;
+    $('menu-calendar').hidden = $('menu-calendar-dock').hidden = !!coach;
+    $('menu-rank-stat').querySelector('span')!.textContent = leaderboard.past() ? 'Rank' : 'Today';
     $('menu-bunny').hidden = !newHere();
     quests.render(track.date === gameDate() && !newHere()); // (first-timers get the bunny hill there)
     $('settings-bunny-sub').textContent = titles.earned.has('snow_bunny') ? 'A short run that teaches the controls' : 'Learn the controls, get a title and a free snow globe';
@@ -1235,7 +1326,7 @@ function start(world: World): void {
     stored,
     store,
     clear: () => (mode === 'finish' || mode === 'menu') && !reveal.active && !account.isOpen && hud.nameCard.hidden
-      && $('welcome').hidden && $('challenge').hidden && !news.isOpen && !('waiting' in hud.root.dataset) && !document.querySelector('.fly-coin'),
+      && $('welcome').hidden && $('challenge').hidden && !news.isOpen && !calendar.isOpen && !('waiting' in hud.root.dataset) && !document.querySelector('.fly-coin'),
     changed: () => {
       customizer.sync();
       globeDot();
@@ -1257,7 +1348,7 @@ function start(world: World): void {
   function closeBoard(): void {
     leaderboard.closeRename();
     closeReport();
-    if (visiting) return goTo('/'); // came to watch a past day's run: back to today
+    if (visiting) return goTo(visitFrom ? `/?date=${visitFrom}` : '/'); // came to watch a past day's run: back to the mountain you came from
     setMode(returnTo);
     if (returnTo === 'menu') refreshMenu();
   }
@@ -1503,7 +1594,8 @@ function start(world: World): void {
   let watching = false;
   async function watchFromBoard(name: string | null, btn?: HTMLElement): Promise<void> {
     if (watching) return;
-    if (leaderboard.shownDay !== track.date) return goTo(`/?date=${leaderboard.shownDay}&watch=${encodeURIComponent(name ?? '')}`);
+    // (from: the mountain you were on, to go back to it after; user, 2026-12-22: it went to today's)
+    if (leaderboard.shownDay !== track.date) return goTo(`/?date=${leaderboard.shownDay}&watch=${encodeURIComponent(name ?? '')}&scope=${leaderboard.scope}${track.date !== gameDate() ? `&from=${track.date}` : ''}`);
     watching = true;
     btn?.classList.add('busy');
     const r = await leaderboard.watchRun(name);
@@ -1524,6 +1616,7 @@ function start(world: World): void {
   // Opened to watch a run on this (past) day: ?date=…&watch=name (empty = yours).
   const watchName = coach ? null : new URLSearchParams(location.search).get('watch');
   let visiting = false;
+  const visitFrom = (() => { const f = new URLSearchParams(location.search).get('from'); return f && /^\d{4}-\d{2}-\d{2}$/.test(f) && f < gameDate() ? f : null; })();
   let visit: Promise<void> | null = null; // fetched behind the loading screen
   if (watchName !== null) {
     visiting = track.date !== gameDate();
@@ -1683,6 +1776,7 @@ function start(world: World): void {
         (e.target as HTMLElement).blur();
         if ((mode === 'finish' || mode === 'menu') && !$('name-ask').hidden) $('name-ask-skip').click();
         if (mode === 'board') leaderboard.closeRename();
+        if (feedback.isOpen) feedback.close();
       }
       return;
     }
@@ -1719,7 +1813,22 @@ function start(world: World): void {
         } else if (news.isOpen) {
           if (go || k === 'Escape') news.close();
           else return;
+        } else if (news.menuOpen && k === 'Escape') {
+          news.closeMenu();
+        } else if (!$('new-day').hidden) {
+          if (go) closeNewDay(true);
+          else if (k === 'Escape') closeNewDay(false);
+          else return;
+        } else if (secretTitle.isOpen) {
+          if (go) secretTitle.wear();
+          else if (k === 'Escape') secretTitle.close();
+          else return;
+        } else if (calendar.isOpen) {
+          if (k === 'Escape' || k === 'KeyK') calendar.close();
+          else if (k === 'Enter') calendar.go();
+          else return;
         } else if (go) startRun();
+        else if (k === 'KeyK' && !coach) calendar.open();
         else if (k === 'KeyL') openBoard();
         else if (k === 'KeyC') openCustomize();
         else if (k === 'KeyP') openProfile(null);
@@ -1776,7 +1885,13 @@ function start(world: World): void {
         else return;
         break;
       case 'settings':
-        if (k === 'Escape') closeSettings();
+        if (feedback.isOpen) {
+          if (k === 'Escape') feedback.close();
+          else return;
+        } else if (aboutOpen()) {
+          if (k === 'Escape') closeAbout();
+          else return;
+        } else if (k === 'Escape') closeSettings();
         else return;
         break;
       case 'howto':
@@ -1801,6 +1916,14 @@ function start(world: World): void {
   restart();
   if (!coach) {
     setMode('menu');
+    // A past mountain older than the free days: for supporters. Others go back to today, with the calendar
+    // saying why (?calendar=that day).
+    if (!visiting && dayState(track.date, gameDate(), false) === 'locked') {
+      void shop.load().then(() => {
+        if (!shop.supporter) goTo(`/?calendar=${track.date}`);
+      });
+    }
+    const calendarAsk = new URLSearchParams(location.search).get('calendar');
     // Straight from the bunny hill: into a run.
     try {
       const straightIn = sessionStorage.getItem('skidle.go');
@@ -1809,6 +1932,10 @@ function start(world: World): void {
       if (pack) history.replaceState(null, '', location.pathname); // not again when the page is refreshed
       if (account.resume()) {
         // Back from reading the email with the code: that popup first.
+      } else if (calendarAsk !== null) {
+        history.replaceState(null, '', '/'); // not again when the page is refreshed
+        const d = /^\d{4}-\d{2}-\d{2}$/.test(calendarAsk) ? calendarAsk : track.date;
+        whenShown(() => calendar.open(d, d === track.date ? '' : `That mountain is for supporters. The last ${UI.pastFreeDays} days are free for everyone.`));
       } else if (pack && packShown()) whenShown(() => void packReturned(pack));
       else if (packShown() && sessionStore('skidle.wantPack', null)) whenShown(() => void packReturned('back')); // signed in on the way to buying it
       else if (challengeAsked) whenShown(() => void askChallenge().then((shown) => shown || askWelcome()));
@@ -2033,7 +2160,7 @@ function start(world: World): void {
 
     // HUD: timer, gate dashes, live gap, void, toasts.
     const running = (state.tick + (frozen ? 0 : a)) / SIM.tickRate;
-    setText(hud.timer, fmt(state.finished ? raceTime(state) : state.started ? running : 0));
+    setText(hud.timer, state.finished ? fmt(raceTime(state)) : fmt(state.started ? running : 0));
     if (now >= gapAt && !frozen) {
       gapAt = now + GHOST.gapEvery * 1000;
       const gap = replay ? null : (gapToRival() ? rival : ghost).gap(state, youProgress);
@@ -2148,7 +2275,7 @@ function start(world: World): void {
       const f = Math.min(1, replayIndex / total);
       hud.replayFill.style.width = `${f * 100}%`;
       hud.replayKnob.style.left = `${f * 100}%`;
-      hud.replayTime.innerHTML = `<b>${fmt(state.finished ? raceTime(state) : replayIndex / SIM.tickRate)}</b> / ${fmt(total / SIM.tickRate)}`;
+      hud.replayTime.innerHTML = `<b>${state.finished ? fmt(raceTime(state)) : fmt(replayIndex / SIM.tickRate)}</b> / ${fmt(total / SIM.tickRate)}`;
       if (state.finished || replayIndex >= replay.inputs.length) replayPlaying = false;
       hud.replayPlay.classList.toggle('playing', replayPlaying);
     } else if (state.finished && mode === 'race') showFinish();
@@ -2169,7 +2296,7 @@ function start(world: World): void {
     hud.finishAnon.hidden = hud.finishAnonSep.hidden = !show;
     hud.finishBoard.hidden = hud.finishBoardSep.hidden = show || finishKind === 'void';
     $('finish-share').hidden = show || !!coach || !best || finishKind === 'void' || finishKind === 'practice' || !leaderboard.live();
-    hud.finishCtaLabel.textContent = show ? 'SAVE & SKI AGAIN' : 'SKI AGAIN';
+    hud.finishCtaLabel.textContent = show ? 'SAVE & SCHUSS AGAIN' : 'SCHUSS AGAIN';
     hud.finishCtaKey.textContent = show ? 'Enter' : 'Space';
     hud.nameErr.textContent = '';
   }
@@ -2220,8 +2347,8 @@ function start(world: World): void {
     $('name-ask-text').textContent = bunny ? 'Your new title and free snow globe are kept under it, along with your best times.'
       : removed ? "Other players reported it. Your times, coins and items are safe: pick a new name to get back on the leaderboard."
       : "Without one, your time doesn't show on today's leaderboard.";
-    $('name-ask-go').textContent = bunny ? 'GET MY REWARDS' : why === 'menu' || removed ? 'SAVE' : 'SAVE & SKI AGAIN';
-    $('name-ask-skip-label').textContent = why === 'finish' ? 'Ski without a name' : 'Not now';
+    $('name-ask-go').textContent = bunny ? 'GET MY REWARDS' : why === 'menu' || removed ? 'SAVE' : 'SAVE & SCHUSS AGAIN';
+    $('name-ask-skip-label').textContent = why === 'finish' ? 'Schuss without a name' : 'Not now';
     nameAskInput.value = '';
     nameAskInput.dispatchEvent(new Event('input'));
     $('name-ask-err').textContent = '';
@@ -2274,7 +2401,7 @@ function start(world: World): void {
 
   /** After a counted run: post your best (if it was one) and show where you stand. */
   async function postAndRank(token: number): Promise<void> {
-    if (!leaderboard.live() || finishKind === 'void' || finishKind === 'practice') return;
+    if (!leaderboard.ranked() || finishKind === 'void' || finishKind === 'practice') return;
     const before = leaderboard.lastRank;
     const n = await leaderboard.name();
     if (token !== finishToken || n === null) return;
@@ -2348,7 +2475,7 @@ function start(world: World): void {
       badges = badge('red', `VOID · MISSED GATE ${missedGate}`);
       sound.finish(false);
       compareTo = prevBest;
-      if (leaderboard.live()) {
+      if (leaderboard.ranked()) {
         void wouldBe(time).then((est) => {
           if (token !== finishToken) return;
           const would = est ? `Would have been #${est.rank}.` : 'Every gate counts.';
@@ -2395,12 +2522,14 @@ function start(world: World): void {
     if (newMedal) {
       const k = newMedal;
       const under = medals[k] - time;
-      reveal.play(k, `${MEDAL_NAME[k].toUpperCase()} MEDAL`, `${fmt(time)} · ${under < 0.005 ? 'right on' : `${fmt(under)} s under`} ${MEDAL_NAME[k].toLowerCase()}`,
+      reveal.play(k, `${MEDAL_NAME[k].toUpperCase()} MEDAL`, `${fmt(time)} · ${under < 0.0005 ? 'right on' : `${fmt(under)} s under`} ${MEDAL_NAME[k].toLowerCase()}`,
         () => document.querySelector<HTMLElement>(`#finish-medals .medal.${k} i`));
     }
-    // Another day's mountain (the day picker): nothing is posted, so no coins. Say so.
-    if (counts && !leaderboard.live()) {
-      $('finish-rewards').innerHTML = `<span class="reward off"><i class="coin" aria-hidden="true"></i><span>Practice day: coins only on today's mountain</span></span>`;
+    // A past mountain pays half coins for a first finish and medals (the server sends them as usual).
+    // Practice (a day that isn't ranked) pays nothing: say so.
+    if (counts && !leaderboard.live() && !leaderboard.ranked()) {
+      const text = "Practice: coins only on today's mountain";
+      $('finish-rewards').innerHTML = `<span class="reward off"><i class="coin" aria-hidden="true"></i><span>${text}</span></span>`;
     }
     hud.finishLabel.textContent = `${MOUNTAIN} · ${finishKind === 'first' ? 'FIRST RUN' : 'FINISH'}`;
     hud.finishBadges.innerHTML = badges;
@@ -2440,7 +2569,7 @@ function start(world: World): void {
     if (finishKind === 'first' || finishKind === 'best' || finishKind === 'slower') {
       void leaderboard.name().then((n) => {
         if (token !== finishToken) return;
-        const ask = n === '' && leaderboard.live();
+        const ask = n === '' && leaderboard.ranked();
         if (ask) {
           hud.nameInput.value = '';
           hud.nameInput.dispatchEvent(new Event('input'));

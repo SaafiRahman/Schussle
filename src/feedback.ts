@@ -1,0 +1,108 @@
+// Feedback and bug reports: a popup form (Settings → Send feedback) that sends to send_feedback in
+// supabase/schema.sql. Read what comes in with npm run feedback. Along with the message it sends a
+// few details that help fix bugs (device, browser, screen, day, game version): see info() below,
+// and the privacy page.
+import { sendFeedback } from './net/online.ts';
+import { PATCH_NOTES } from './patchNotes.ts';
+
+type Kind = 'bug' | 'idea' | 'other';
+const PLACEHOLDER: Record<Kind, string> = {
+  bug: 'What happened, and what were you doing when it did?',
+  idea: 'What would make Schussle better?',
+  other: "What's on your mind?",
+};
+const ERRORS: Record<string, string> = {
+  empty: 'Write a few words first.',
+  limit: "That's 10 messages today. Thanks! Send more tomorrow.",
+  name: "Couldn't send right now. Try again in a moment.",
+  offline: "Couldn't send. Check your connection and try again.",
+};
+
+export interface FeedbackUI {
+  open(kind?: Kind): void;
+  close(): void;
+  readonly isOpen: boolean;
+}
+
+export function setupFeedback(opts: {
+  /** Extra details for bug reports (the day, the track, graphics mode…). */
+  extra: () => Record<string, unknown>;
+  /** Hide with the slide-out animation (main.ts leavePopup). */
+  leave: (el: HTMLElement) => void;
+}): FeedbackUI {
+  const root = document.getElementById('feedback')!;
+  const form = root.querySelector('form')!;
+  const text = document.getElementById('feedback-text') as HTMLTextAreaElement;
+  const contact = document.getElementById('feedback-contact') as HTMLInputElement;
+  const err = document.getElementById('feedback-err')!;
+  const send = document.getElementById('feedback-send')!;
+  const kinds = [...root.querySelectorAll<HTMLButtonElement>('.fb-kind button')];
+  let kind: Kind = 'bug';
+  let sending = false;
+
+  const pick = (k: Kind) => {
+    kind = k;
+    kinds.forEach((b) => {
+      b.classList.toggle('on', b.dataset.kind === k);
+      b.setAttribute('aria-checked', String(b.dataset.kind === k));
+    });
+    text.placeholder = PLACEHOLDER[k];
+  };
+  kinds.forEach((b) => b.addEventListener('click', () => pick(b.dataset.kind as Kind)));
+
+  const info = (): Record<string, unknown> => ({
+    version: PATCH_NOTES[0]?.id ?? null,
+    device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse',
+    browser: navigator.userAgent.slice(0, 300),
+    screen: `${innerWidth}x${innerHeight}@${Math.round(devicePixelRatio * 100) / 100}`,
+    ...opts.extra(),
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (sending) return;
+    if (text.value.trim().length < 3) {
+      err.textContent = ERRORS.empty;
+      text.focus();
+      return;
+    }
+    sending = true;
+    err.textContent = '';
+    send.textContent = 'SENDING…';
+    const res = await sendFeedback(kind, text.value, contact.value.trim(), info());
+    sending = false;
+    send.textContent = 'SEND';
+    if (res !== 'ok') {
+      err.textContent = ERRORS[res ?? 'offline'] ?? ERRORS.offline;
+      return;
+    }
+    text.value = '';
+    root.classList.add('sent');
+    setTimeout(() => {
+      close();
+      setTimeout(() => root.classList.remove('sent'), 400);
+    }, 1400);
+  });
+  document.getElementById('feedback-cancel')!.addEventListener('click', () => close());
+  root.addEventListener('click', (e) => e.target === root && close()); // the dimmed area around the card
+
+  function close(): void {
+    if (root.hidden || root.classList.contains('leaving')) return;
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    opts.leave(root);
+  }
+
+  return {
+    open(k = kind) {
+      pick(k);
+      err.textContent = '';
+      root.classList.remove('sent');
+      root.hidden = false;
+      text.focus();
+    },
+    close,
+    get isOpen() {
+      return !root.hidden;
+    },
+  };
+}

@@ -12,9 +12,14 @@ const DAFT = [INPUT.LEFT, INPUT.RIGHT, INPUT.TUCK, 0, INPUT.LEFT | INPUT.CARVE, 
 
 const ALL = new Set(CASE_POOL.map((p) => p.key));
 
-export function crowd(world: World, n: number): RawRun[] {
+/** onProgress: made so far; it waits a moment every few players so the page can show it (750 take a while). */
+export async function crowd(world: World, n: number, onProgress: (made: number) => void = () => {}): Promise<RawRun[]> {
   const out: RawRun[] = [];
   for (let k = 0; out.length < n && k < n * 4; k++) {
+    if (k % 10 === 9) {
+      onProgress(out.length);
+      await new Promise((r) => setTimeout(r));
+    }
     const rnd = mulberry32(1000 + k);
     const clumsy = 0.002 + rnd() * 0.012; // chance per tick of doing something daft
     const bot = new Bot(world.track, -1, 0.68 + rnd() * 0.34);

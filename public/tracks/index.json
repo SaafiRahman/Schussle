@@ -62,337 +62,785 @@
    "difficulty": 0.1,
    "targetSeconds": 24.4,
    "botTime": 22.092,
-   "twist": "none"
+   "twist": "none",
+   "name": "Kronenkogel",
+   "weekday": 1,
+   "theme": null,
+   "medals": {
+    "gold": 22.1,
+    "silver": 24.8,
+    "bronze": 28.8
+   }
   },
   "2026-12-08": {
    "difficulty": 0.25,
    "targetSeconds": 30.8,
    "botTime": 33.825,
-   "twist": "snow"
+   "twist": "snow",
+   "name": "Honigstock",
+   "weekday": 2,
+   "theme": null,
+   "medals": {
+    "gold": 31.7,
+    "silver": 35.5,
+    "bronze": 41.2
+   }
   },
   "2026-12-09": {
    "difficulty": 0.4,
    "targetSeconds": 34.4,
    "botTime": 32.491,
-   "twist": "snow"
+   "twist": "snow",
+   "name": "Edelhorn",
+   "weekday": 3,
+   "theme": null,
+   "medals": {
+    "gold": 32.5,
+    "silver": 36.4,
+    "bronze": 42.3
+   }
   },
   "2026-12-10": {
    "difficulty": 0.55,
    "targetSeconds": 38.5,
    "botTime": 35.227,
-   "twist": "snow + fog"
+   "twist": "snow + fog",
+   "name": "Adlerkopf",
+   "weekday": 4,
+   "theme": null,
+   "medals": {
+    "gold": 31.7,
+    "silver": 35.5,
+    "bronze": 41.1
+   }
   },
   "2026-12-11": {
    "difficulty": 0.7,
    "targetSeconds": 45.3,
    "botTime": 44.316,
-   "twist": "none"
+   "twist": "none",
+   "name": "Windgrat",
+   "weekday": 5,
+   "theme": null,
+   "medals": {
+    "gold": 39.5,
+    "silver": 44.3,
+    "bronze": 51.4
+   }
   },
   "2026-12-12": {
    "difficulty": 0.9,
    "targetSeconds": 56.8,
    "botTime": 56.332,
-   "twist": "none"
+   "twist": "none",
+   "name": "Firnspitze",
+   "weekday": 6,
+   "theme": null,
+   "medals": {
+    "gold": 46.4,
+    "silver": 51.9,
+    "bronze": 60.3
+   }
   },
   "2026-12-13": {
    "difficulty": 0.6,
    "targetSeconds": 45.9,
    "botTime": 41.856,
-   "twist": "snow + night"
+   "twist": "snow + night",
+   "name": "Enzianberg",
+   "weekday": 0,
+   "theme": null,
+   "medals": {
+    "gold": 39.9,
+    "silver": 44.7,
+    "bronze": 51.9
+   }
   },
   "2026-12-14": {
    "difficulty": 0.35,
    "targetSeconds": 42.5,
    "botTime": 41.764,
-   "twist": "snow"
+   "twist": "snow",
+   "name": "Mondwand",
+   "weekday": 1,
+   "theme": null,
+   "medals": {
+    "gold": 33.3,
+    "silver": 41,
+    "bronze": 52
+   }
   },
   "2026-12-15": {
    "difficulty": 0.35,
    "targetSeconds": 41.6,
    "botTime": 42.822,
-   "twist": "snow"
+   "twist": "snow",
+   "name": "Schneejoch",
+   "weekday": 2,
+   "theme": null,
+   "medals": {
+    "gold": 34.8,
+    "silver": 42.6,
+    "bronze": 53.7
+   }
   },
   "2026-12-16": {
    "difficulty": 0.46,
    "targetSeconds": 45.5,
    "botTime": 43.231,
-   "twist": "none"
+   "twist": "none",
+   "name": "Fuchsfluh",
+   "weekday": 3,
+   "theme": null,
+   "medals": {
+    "gold": 35.5,
+    "silver": 43.3,
+    "bronze": 54.5
+   }
   },
   "2026-12-17": {
    "difficulty": 0.68,
    "targetSeconds": 49.1,
    "botTime": 47.634,
-   "twist": "none"
+   "twist": "none",
+   "name": "Sternhorn",
+   "weekday": 4,
+   "theme": "classic",
+   "medals": {
+    "gold": 36.6,
+    "silver": 45.8,
+    "bronze": 58.9
+   }
   },
   "2026-12-18": {
    "difficulty": 0.55,
    "targetSeconds": 45.7,
    "botTime": 48.135,
-   "twist": "none"
+   "twist": "none",
+   "name": "Donnerkopf",
+   "weekday": 5,
+   "theme": "redwood",
+   "medals": {
+    "gold": 37.3,
+    "silver": 46.6,
+    "bronze": 59.7
+   }
   },
   "2026-12-19": {
    "difficulty": 0.9,
    "targetSeconds": 54.6,
    "botTime": 53.412,
-   "twist": "none"
+   "twist": "none",
+   "name": "Dohlengrat",
+   "weekday": 6,
+   "theme": "giantslalom",
+   "medals": {
+    "gold": 41.1,
+    "silver": 51.6,
+    "bronze": 66.3
+   }
   },
   "2026-12-20": {
    "difficulty": 0.65,
    "targetSeconds": 48.5,
    "botTime": 46.452,
-   "twist": "snow + fog"
+   "twist": "snow + fog",
+   "name": "Brezelkogel",
+   "weekday": 0,
+   "theme": "freeride",
+   "medals": {
+    "gold": 34.7,
+    "silver": 43.7,
+    "bronze": 56.3
+   }
   },
   "2026-12-21": {
    "difficulty": 0.18,
    "targetSeconds": 38.5,
    "botTime": 42.053,
-   "twist": "fog"
+   "twist": "fog",
+   "name": "Murmelstock",
+   "weekday": 1,
+   "theme": "bobsled",
+   "medals": {
+    "gold": 31.2,
+    "silver": 39.3,
+    "bronze": 50.7
+   }
   },
   "2026-12-22": {
    "difficulty": 0.35,
    "targetSeconds": 40.7,
    "botTime": 41.563,
-   "twist": "none"
+   "twist": "none",
+   "name": "Zuckereck",
+   "weekday": 2,
+   "theme": "switchbacks",
+   "medals": {
+    "gold": 30.3,
+    "silver": 38.1,
+    "bronze": 49.2
+   }
   },
   "2026-12-23": {
    "difficulty": 0.46,
    "targetSeconds": 42.3,
    "botTime": 41.787,
-   "twist": "none"
+   "twist": "none",
+   "name": "Käsejoch",
+   "weekday": 3,
+   "theme": "forest",
+   "medals": {
+    "gold": 32.6,
+    "silver": 40.5,
+    "bronze": 51.7
+   }
   },
   "2026-12-24": {
    "difficulty": 0.68,
    "targetSeconds": 47.3,
    "botTime": 50.572,
-   "twist": "none"
+   "twist": "none",
+   "name": "Goldfluh",
+   "weekday": 4,
+   "theme": "speed",
+   "medals": {
+    "gold": 40.5,
+    "silver": 50,
+    "bronze": 63.4
+   }
   },
   "2026-12-25": {
    "difficulty": 0.55,
    "targetSeconds": 44.8,
    "botTime": 43.443,
-   "twist": "blizzard"
+   "twist": "blizzard",
+   "name": "Lärchenhorn",
+   "weekday": 5,
+   "theme": "technical",
+   "medals": {
+    "gold": 33.2,
+    "silver": 41.6,
+    "bronze": 53.4
+   }
   },
   "2026-12-26": {
    "difficulty": 0.9,
    "targetSeconds": 54.1,
    "botTime": 49.262,
-   "twist": "snow + night"
+   "twist": "snow + night",
+   "name": "Knödelberg",
+   "weekday": 6,
+   "theme": "redwood",
+   "medals": {
+    "gold": 40.7,
+    "silver": 49.6,
+    "bronze": 62.3
+   }
   },
   "2026-12-27": {
    "difficulty": 0.65,
    "targetSeconds": 44.4,
    "botTime": 47.278,
-   "twist": "snow + night"
+   "twist": "snow + night",
+   "name": "Hasenwand",
+   "weekday": 0,
+   "theme": "giantslalom",
+   "medals": {
+    "gold": 35.3,
+    "silver": 44.5,
+    "bronze": 57.3
+   }
   },
   "2026-12-28": {
    "difficulty": 0.18,
    "targetSeconds": 40.6,
    "botTime": 38.719,
-   "twist": "none"
+   "twist": "none",
+   "name": "Sonnenkogel",
+   "weekday": 1,
+   "theme": "forest",
+   "medals": {
+    "gold": 30.7,
+    "silver": 37.8,
+    "bronze": 47.8
+   }
   },
   "2026-12-29": {
    "difficulty": 0.35,
    "targetSeconds": 40.3,
    "botTime": 43.383,
-   "twist": "none"
+   "twist": "none",
+   "name": "Tannenstock",
+   "weekday": 2,
+   "theme": "classic",
+   "medals": {
+    "gold": 33.1,
+    "silver": 41.5,
+    "bronze": 53.3
+   }
   },
   "2026-12-30": {
    "difficulty": 0.46,
    "targetSeconds": 43.5,
    "botTime": 46.027,
-   "twist": "blizzard + night"
+   "twist": "blizzard + night",
+   "name": "Zirbeleck",
+   "weekday": 3,
+   "theme": "switchbacks",
+   "medals": {
+    "gold": 35.4,
+    "silver": 44.3,
+    "bronze": 56.8
+   }
   },
   "2026-12-31": {
    "difficulty": 0.68,
    "targetSeconds": 45.6,
    "botTime": 42.277,
-   "twist": "snow"
+   "twist": "snow",
+   "name": "Apfeljoch",
+   "weekday": 4,
+   "theme": "technical",
+   "medals": {
+    "gold": 34.4,
+    "silver": 42.1,
+    "bronze": 53.1
+   }
   },
   "2027-01-01": {
    "difficulty": 0.55,
    "targetSeconds": 45.8,
    "botTime": 41.655,
-   "twist": "snow"
+   "twist": "snow",
+   "name": "Wolkengrat",
+   "weekday": 5,
+   "theme": "bobsled",
+   "medals": {
+    "gold": 35.1,
+    "silver": 42.5,
+    "bronze": 52.9
+   }
   },
   "2027-01-02": {
    "difficulty": 0.9,
    "targetSeconds": 54.9,
    "botTime": 53.434,
-   "twist": "none"
+   "twist": "none",
+   "name": "Bärenspitze",
+   "weekday": 6,
+   "theme": "giantslalom",
+   "medals": {
+    "gold": 43.4,
+    "silver": 53.3,
+    "bronze": 67.4
+   }
   },
   "2027-01-03": {
    "difficulty": 0.65,
    "targetSeconds": 45.7,
    "botTime": 44.6,
-   "twist": "snow + fog"
+   "twist": "snow + fog",
+   "name": "Eisberg",
+   "weekday": 0,
+   "theme": "freeride",
+   "medals": {
+    "gold": 35.9,
+    "silver": 44.2,
+    "bronze": 55.8
+   }
   },
   "2027-01-04": {
    "difficulty": 0.18,
    "targetSeconds": 37.2,
    "botTime": 36.31,
-   "twist": "none"
+   "twist": "none",
+   "name": "Nebelwand",
+   "weekday": 1,
+   "theme": "forest",
+   "medals": {
+    "gold": 32.5,
+    "silver": 38.2,
+    "bronze": 46.5
+   }
   },
   "2027-01-05": {
    "difficulty": 0.35,
    "targetSeconds": 42.1,
    "botTime": 42.343,
-   "twist": "none"
+   "twist": "none",
+   "name": "Hirschkogel",
+   "weekday": 2,
+   "theme": "switchbacks",
+   "medals": {
+    "gold": 34.5,
+    "silver": 42.2,
+    "bronze": 53.1
+   }
   },
   "2027-01-06": {
    "difficulty": 0.46,
    "targetSeconds": 45.9,
    "botTime": 43.936,
-   "twist": "none"
+   "twist": "none",
+   "name": "Kristallstock",
+   "weekday": 3,
+   "theme": "redwood",
+   "medals": {
+    "gold": 35.1,
+    "silver": 43.3,
+    "bronze": 54.8
+   }
   },
   "2027-01-07": {
    "difficulty": 0.68,
    "targetSeconds": 47.9,
    "botTime": 47.8,
-   "twist": "snow + night"
+   "twist": "snow + night",
+   "name": "Gamshorn",
+   "weekday": 4,
+   "theme": "freeride",
+   "medals": {
+    "gold": 41.5,
+    "silver": 49.7,
+    "bronze": 61.4
+   }
   },
   "2027-01-08": {
    "difficulty": 0.55,
    "targetSeconds": 46,
    "botTime": 48.083,
-   "twist": "none"
+   "twist": "none",
+   "name": "Glockenkopf",
+   "weekday": 5,
+   "theme": "bobsled",
+   "medals": {
+    "gold": 39.8,
+    "silver": 48.5,
+    "bronze": 60.9
+   }
   },
   "2027-01-09": {
    "difficulty": 0.9,
    "targetSeconds": 58,
    "botTime": 58.142,
-   "twist": "night"
+   "twist": "night",
+   "name": "Buttergrat",
+   "weekday": 6,
+   "theme": "technical",
+   "medals": {
+    "gold": 44.3,
+    "silver": 55.8,
+    "bronze": 71.9
+   }
   },
   "2027-01-10": {
    "difficulty": 0.65,
    "targetSeconds": 44.8,
    "botTime": 48.794,
-   "twist": "fog + night"
+   "twist": "fog + night",
+   "name": "Silberspitze",
+   "weekday": 0,
+   "theme": "redwood",
+   "medals": {
+    "gold": 39.8,
+    "silver": 48.8,
+    "bronze": 61.5
+   }
   },
   "2027-01-11": {
    "difficulty": 0.18,
    "targetSeconds": 39.8,
    "botTime": 41.113,
-   "twist": "none"
+   "twist": "none",
+   "name": "Wurzelberg",
+   "weekday": 1,
+   "theme": "freeride",
+   "medals": {
+    "gold": 35.7,
+    "silver": 42.7,
+    "bronze": 52.8
+   }
   },
   "2027-01-12": {
    "difficulty": 0.35,
    "targetSeconds": 42.5,
    "botTime": 46.606,
-   "twist": "blizzard"
+   "twist": "blizzard",
+   "name": "Strudeleck",
+   "weekday": 2,
+   "theme": "classic",
+   "medals": {
+    "gold": 36.4,
+    "silver": 45.3,
+    "bronze": 57.9
+   }
   },
   "2027-01-13": {
    "difficulty": 0.46,
    "targetSeconds": 45.3,
    "botTime": 41.722,
-   "twist": "none"
+   "twist": "none",
+   "name": "Kaiserjoch",
+   "weekday": 3,
+   "theme": "switchbacks",
+   "medals": {
+    "gold": 32.7,
+    "silver": 40.6,
+    "bronze": 51.7
+   }
   },
   "2027-01-14": {
    "difficulty": 0.68,
    "targetSeconds": 47.9,
    "botTime": 47.221,
-   "twist": "none"
+   "twist": "none",
+   "name": "Rosenfluh",
+   "weekday": 4,
+   "theme": "bobsled",
+   "medals": {
+    "gold": 40.2,
+    "silver": 48.5,
+    "bronze": 60.3
+   }
   },
   "2027-01-15": {
    "difficulty": 0.55,
    "targetSeconds": 43.5,
    "botTime": 46.022,
-   "twist": "none"
+   "twist": "none",
+   "name": "Kuckuckhorn",
+   "weekday": 5,
+   "theme": "forest",
+   "medals": {
+    "gold": 33.1,
+    "silver": 41.7,
+    "bronze": 53.8
+   }
   },
   "2027-01-16": {
    "difficulty": 0.9,
    "targetSeconds": 56.5,
    "botTime": 56.245,
-   "twist": "snow"
+   "twist": "snow",
+   "name": "Kronenkopf",
+   "weekday": 6,
+   "theme": "redwood",
+   "medals": {
+    "gold": 44.9,
+    "silver": 55.6,
+    "bronze": 70.6
+   }
   },
   "2027-01-17": {
    "difficulty": 0.65,
    "targetSeconds": 46.7,
    "botTime": 49.183,
-   "twist": "fog + night"
+   "twist": "fog + night",
+   "name": "Honiggrat",
+   "weekday": 0,
+   "theme": "technical",
+   "medals": {
+    "gold": 40.1,
+    "silver": 49.2,
+    "bronze": 62
+   }
   },
   "2027-01-18": {
    "difficulty": 0.18,
    "targetSeconds": 36.5,
    "botTime": 40.072,
-   "twist": "none"
+   "twist": "none",
+   "name": "Edelkogel",
+   "weekday": 1,
+   "theme": "classic",
+   "medals": {
+    "gold": 30.1,
+    "silver": 37.9,
+    "bronze": 48.8
+   }
   },
   "2027-01-19": {
    "difficulty": 0.35,
    "targetSeconds": 43.2,
    "botTime": 41.351,
-   "twist": "none"
+   "twist": "none",
+   "name": "Adlerstock",
+   "weekday": 2,
+   "theme": "bobsled",
+   "medals": {
+    "gold": 31.5,
+    "silver": 39.5,
+    "bronze": 50.7
+   }
   },
   "2027-01-20": {
    "difficulty": 0.46,
    "targetSeconds": 45.3,
    "botTime": 46.811,
-   "twist": "none"
+   "twist": "none",
+   "name": "Windeck",
+   "weekday": 3,
+   "theme": "forest",
+   "medals": {
+    "gold": 40.4,
+    "silver": 48.5,
+    "bronze": 60
+   }
   },
   "2027-01-21": {
    "difficulty": 0.68,
    "targetSeconds": 48.8,
    "botTime": 50.098,
-   "twist": "none"
+   "twist": "none",
+   "name": "Firnjoch",
+   "weekday": 4,
+   "theme": "speed",
+   "medals": {
+    "gold": 39.5,
+    "silver": 49.1,
+    "bronze": 62.5
+   }
   },
   "2027-01-22": {
    "difficulty": 0.55,
    "targetSeconds": 48.9,
    "botTime": 51.629,
-   "twist": "blizzard"
+   "twist": "blizzard",
+   "name": "Enzianfluh",
+   "weekday": 5,
+   "theme": "classic",
+   "medals": {
+    "gold": 38.6,
+    "silver": 48.6,
+    "bronze": 62.7
+   }
   },
   "2027-01-23": {
    "difficulty": 0.9,
    "targetSeconds": 55.3,
    "botTime": 54.91,
-   "twist": "none"
+   "twist": "none",
+   "name": "Mondhorn",
+   "weekday": 6,
+   "theme": "redwood",
+   "medals": {
+    "gold": 43.4,
+    "silver": 53.9,
+    "bronze": 68.7
+   }
   },
   "2027-01-24": {
    "difficulty": 0.65,
    "targetSeconds": 44.5,
    "botTime": 42.37,
-   "twist": "snow + night"
+   "twist": "snow + night",
+   "name": "Schneeberg",
+   "weekday": 0,
+   "theme": "forest",
+   "medals": {
+    "gold": 35.2,
+    "silver": 42.8,
+    "bronze": 53.6
+   }
   },
   "2027-01-25": {
    "difficulty": 0.18,
    "targetSeconds": 36.8,
    "botTime": 34.735,
-   "twist": "none"
+   "twist": "none",
+   "name": "Fuchswand",
+   "weekday": 1,
+   "theme": "giantslalom",
+   "medals": {
+    "gold": 28.7,
+    "silver": 34.3,
+    "bronze": 42.4
+   }
   },
   "2027-01-26": {
    "difficulty": 0.35,
    "targetSeconds": 43.1,
    "botTime": 41.135,
-   "twist": "none"
+   "twist": "none",
+   "name": "Sternkogel",
+   "weekday": 2,
+   "theme": "freeride",
+   "medals": {
+    "gold": 30.9,
+    "silver": 38.9,
+    "bronze": 50.2
+   }
   },
   "2027-01-27": {
    "difficulty": 0.46,
    "targetSeconds": 43.8,
    "botTime": 43.635,
-   "twist": "none"
+   "twist": "none",
+   "name": "Donnerstock",
+   "weekday": 3,
+   "theme": "bobsled",
+   "medals": {
+    "gold": 32.7,
+    "silver": 41.2,
+    "bronze": 53.2
+   }
   },
   "2027-01-28": {
    "difficulty": 0.68,
    "targetSeconds": 49.8,
    "botTime": 53.623,
-   "twist": "blizzard"
+   "twist": "blizzard",
+   "name": "Dohleneck",
+   "weekday": 4,
+   "theme": "redwood",
+   "medals": {
+    "gold": 40.3,
+    "silver": 50.7,
+    "bronze": 65.4
+   }
   },
   "2027-01-29": {
    "difficulty": 0.55,
    "targetSeconds": 46.1,
    "botTime": 50.095,
-   "twist": "none"
+   "twist": "none",
+   "name": "Brezelkopf",
+   "weekday": 5,
+   "theme": "speed",
+   "medals": {
+    "gold": 41.4,
+    "silver": 50.5,
+    "bronze": 63.4
+   }
   },
   "2027-01-30": {
    "difficulty": 0.9,
    "targetSeconds": 56.2,
    "botTime": 53.944,
-   "twist": "none"
+   "twist": "none",
+   "name": "Murmelgrat",
+   "weekday": 6,
+   "theme": "freeride",
+   "medals": {
+    "gold": 43.7,
+    "silver": 53.8,
+    "bronze": 68
+   }
   },
   "2027-01-31": {
    "difficulty": 0.65,
    "targetSeconds": 43.3,
    "botTime": 44.18,
-   "twist": "fog + night"
+   "twist": "fog + night",
+   "name": "Zuckerspitze",
+   "weekday": 0,
+   "theme": "bobsled",
+   "medals": {
+    "gold": 36.9,
+    "silver": 44.8,
+    "bronze": 56
+   }
   }
  }
 }

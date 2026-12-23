@@ -17,7 +17,7 @@ Cartoony 3D: toon shading, outlines, chunky low-poly shapes, bright colors, whit
 ## Principles
 - Loads fast; playable within seconds of tapping a TikTok link. No download, no account.
 - **Instant restart** (under 0.5 s).
-- Everything earnable or buyable is **cosmetic only**; physics are identical for all. See [[Cosmetics and Economy]].
+- Everything earnable or buyable is **cosmetic only**; physics are identical for all. See [[Cosmetics and Economy]]. One exception since 2026-12-20: supporters can also ski mountains older than 7 days ([[Past Mountains]]); it never makes anyone faster.
 - Simulation is **deterministic** so replays reproduce runs exactly. See [[Determinism]].
 - Feel over features. See [[Skiing Feel]].
 
