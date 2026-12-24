@@ -271,6 +271,25 @@ export function friendsBoard(day: string, track: string, all = false): Promise<B
 export function shareCode(): Promise<string | null> {
   return rpc('share_code');
 }
+/** Post your best run of today to our Discord (supabase/functions/discord): 'ok', or why not: same (posted already), wait
+ * (one a minute), limit (5 a day), none (not on the board yet), name, day, failed. */
+export async function postToDiscord(day: string): Promise<string> {
+  const c = await client();
+  const { data } = (await c?.auth.getSession()) ?? { data: { session: null } };
+  if (!data.session) return 'failed';
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/discord/share`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${data.session.access_token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ day }),
+    });
+    const r = (await res.json()) as { ok?: boolean; error?: string };
+    return r.ok ? 'ok' : (r.error ?? 'failed');
+  } catch (e) {
+    console.warn('Posting to Discord failed:', e);
+    return 'failed';
+  }
+}
 /** The run behind someone's "Race me" link (see watchRun). */
 export function sharedRun(day: string, track: string, name: string, code: string): Promise<Watched | null> {
   return rpc('shared_run', { p_day: day, p_track: track, p_name: name, p_code: code });
