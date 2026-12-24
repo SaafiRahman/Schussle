@@ -1,6 +1,6 @@
 -- The daily analytics email (2026-12-23): daily_report(day) works out one game day's numbers as JSON;
 -- the report Edge Function (supabase/functions/report) turns them into an email and sends it, and
--- pg_cron calls that function every morning (see the bottom of this file and scripts/report-deploy.ts).
+-- pg_cron calls that function every night at 12:30 am US Eastern (see the bottom of this file and scripts/report-deploy.ts).
 -- Read-only. Only the server may call it. Safe to run again. Pushed with npm run db.
 -- Days are game days (midnight US Eastern, like the game). A run on a past mountain counts on the
 -- day it was skied (played_on), not the mountain's day.

@@ -1,9 +1,9 @@
-// Put the daily analytics email online (supabase/functions/report) and schedule it every morning.
+// Put the daily analytics email online (supabase/functions/report) and schedule it for every night, just after the day closes.
 // Needs in .env.local: SUPABASE_ACCESS_TOKEN, RESEND_API_KEY (resend.com → API Keys) and REPORT_TO
 // (where to send it; without your own domain on Resend, it has to be the email you signed up with).
 // Makes REPORT_KEY (the password pg_cron uses to call the function) and saves it to .env.local.
 // Also needs supabase/report.sql pushed (npm run db). Safe to run again.
-// Usage: npm run report:deploy              (REPORT_HOUR_UTC in .env.local changes the time; default 14 = 7 am MST)
+// Usage: npm run report:deploy
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 
@@ -18,7 +18,6 @@ if (!key) {
   appendFileSync('.env.local', `${env.endsWith('\n') || !env ? '' : '\n'}REPORT_KEY=${key}\n`);
   env = readFileSync('.env.local', 'utf8');
 }
-const hour = Number(read('REPORT_HOUR_UTC') || 14);
 const ref = /https:\/\/([a-z0-9]+)\.supabase\.co/.exec(readFileSync('src/net/online.ts', 'utf8'))![1];
 async function api(path: string, init: RequestInit): Promise<string> {
   const res = await fetch(`https://api.supabase.com/v1/projects/${ref}/${path}`, { ...init, headers: { authorization: `Bearer ${token}`, ...(init.headers ?? {}) } });
@@ -41,14 +40,16 @@ for (const f of ['index.ts', 'email.ts'])
 await api('functions/deploy?slug=report', { method: 'POST', body: form });
 console.log('report: function online');
 
-// 3. Every morning: pg_cron calls it through pg_net, with the key kept in the database's vault.
+// 3. Every night at 12:30 am US Eastern, once the day's last runs are in (closed_day, 12:20 am): pg_cron calls it through pg_net, with the key kept in the database's vault.
+// (Its clock is UTC, where that is 04:30 in summer and 05:30 in winter: it tries both, and only the one that is half past midnight sends.)
 await sql(`create extension if not exists pg_cron; create extension if not exists pg_net;
   select vault.update_secret(id, ${lit(key)}) from vault.secrets where name = 'report_key';
   select vault.create_secret(${lit(key)}, 'report_key') where not exists (select 1 from vault.secrets where name = 'report_key');
-  select cron.schedule('daily-report', '0 ${hour} * * *', $job$
+  select cron.schedule('daily-report', '30 4,5 * * *', $job$
     select net.http_post(
       url := 'https://${ref}.supabase.co/functions/v1/report',
       headers := jsonb_build_object('content-type', 'application/json', 'x-report-key', (select decrypted_secret from vault.decrypted_secrets where name = 'report_key')),
-      body := '{}'::jsonb, timeout_milliseconds := 60000);
+      body := '{}'::jsonb, timeout_milliseconds := 60000)
+    where extract(hour from now() at time zone 'America/New_York') = 0;
   $job$);`);
-console.log(`report: scheduled every day at ${hour}:00 UTC. Send one now with npm run report -- --send`);
+console.log(`report: scheduled every night at 12:30 am US Eastern, for the day that just ended. Send one now with npm run report -- --send`);

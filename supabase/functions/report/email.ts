@@ -169,7 +169,7 @@ export function email(r: R): string {
   out.push(p(`Streak rewards given: ${n(r.streaks?.given)}${r.streaks?.longest ? ` · longest streak ${n(r.streaks.longest)} days` : ''}`));
   if ((r.titles ?? []).length) out.push(p(`Titles worn most: ${r.titles.map((t: R) => `${esc(titleName(t.title))} (${n(t.n)})`).join(', ')}`));
 
-  out.push(`<p style="margin:28px 0 0;color:${SUB};font-size:12px">Sent every morning by the report function (supabase/functions/report). Players counts devices and accounts that skied at least one run.</p>`);
+  out.push(`<p style="margin:28px 0 0;color:${SUB};font-size:12px">Sent every night at 12:30 am ET by the report function (supabase/functions/report). Players counts devices and accounts that skied at least one run.</p>`);
 
   return `<!DOCTYPE html><html><body style="margin:0;background:#f4f6fa"><div style="max-width:620px;margin:0 auto;padding:20px 16px;background:#ffffff;font-family:${FONT}">${out.join('\n')}</div></body></html>`;
 }

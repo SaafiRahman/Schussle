@@ -1,4 +1,4 @@
-// The daily analytics email: a Supabase Edge Function. pg_cron calls it every morning (scripts/report-deploy.ts
+// The daily analytics email: a Supabase Edge Function. pg_cron calls it every night at 12:30 am US Eastern (scripts/report-deploy.ts
 // sets that up); it asks the database for yesterday's numbers (daily_report in supabase/report.sql), lays
 // them out (email.ts) and sends them with Resend. Put online with npm run report:deploy.
 //   POST /report  { day?: 'YYYY-MM-DD' }  with header x-report-key: REPORT_KEY. No day = yesterday (US Eastern).

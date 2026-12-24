@@ -18,7 +18,7 @@ Ask the user before adding any dependency not listed here.
 
 Versions in use: Vite 8, TypeScript 7, Three.js 0.187.
 
-- **Daily analytics email** (2026-12-23): `daily_report(day)` in `supabase/report.sql` works out a game day's numbers; the `report` Edge Function (`supabase/functions/report`, layout in `email.ts`) sends them through **Resend** (free tier; `RESEND_API_KEY`, `REPORT_TO` in `.env.local`); pg_cron + pg_net call it every morning at 14:00 UTC (7 am MST). `npm run report` previews any day in the browser, `npm run report -- --send` sends now, `npm run report:deploy` puts it online and schedules it.
+- **Daily analytics email** (2026-12-23): `daily_report(day)` in `supabase/report.sql` works out a game day's numbers; the `report` Edge Function (`supabase/functions/report`, layout in `email.ts`) sends them through **Resend** (free tier; `RESEND_API_KEY`, `REPORT_TO` in `.env.local`); pg_cron + pg_net call it every night at 12:30 am ET (since 2026-12-24). `npm run report` previews any day in the browser, `npm run report -- --send` sends now, `npm run report:deploy` puts it online and schedules it.
 
 ## Code layout
 - `src/config.ts`: every tunable number, one comment each (SIM, TERRAIN, SKI, CAMERA, VISUAL).
