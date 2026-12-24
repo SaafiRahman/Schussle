@@ -143,8 +143,22 @@ export function setupFriends(opts: {
     // Removing a friend: a second click, so it isn't an accident.
     if (b.textContent === 'Remove') return void (b.textContent = 'Sure?');
     b.disabled = true;
-    if (b.dataset.do === 'add') tell((await add(name)).say, true);
-    else {
+    if (b.dataset.do === 'add') {
+      const r = await add(name);
+      tell(r.say, r.state !== null);
+    } else {
+      // Cancel or No on a list that's out of date: they may be your friend by now, and drop_friend would end that.
+      if (b.textContent !== 'Sure?') {
+        const now = await online.myFriends();
+        if (now) data = now;
+        const already = !!now?.friends.some((f) => f.name === name);
+        if (!now || already) {
+          if (already) dirty = true;
+          draw();
+          b.disabled = false;
+          return tell(already ? SAY.friends : SAY.offline, already);
+        }
+      }
       const ok = await online.dropFriend(name);
       if (!ok) tell(SAY.offline);
       dirty = true;
@@ -186,7 +200,10 @@ export function setupFriends(opts: {
     start() {
       void beat();
       setInterval(() => void beat(), FRIENDS.hereEvery * 1000);
-      document.addEventListener('visibilitychange', () => void beat()); // back on this tab
+      document.addEventListener('visibilitychange', () => { // back on this tab: they may have answered
+        void beat();
+        if (!document.hidden && !root.hidden) void refresh();
+      });
     },
     open,
     close,
