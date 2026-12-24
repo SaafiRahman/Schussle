@@ -9,3 +9,10 @@ trail/storm-loop, storm-snap   faxcorp, Electricity Game Sound Pack, opengameart
 trail/crystal-tap-*    Krank game, Atmospheric Interaction Sound Pack, opengameart.org/content/atmospheric-interaction-sound-pack
 trail/crystal-crunch-1 opengameart.org/content/ice-spells (coldsnap)
 trail/crystal-crunch-2, crystal-land-*   opengameart.org/content/ice-breakingshattering
+podium/cheer-third    dr_skitz, freesound.org/s/353923
+podium/cheer-second   qubodup, freesound.org/s/182571
+podium/claps          single claps by Sorinious_Genious, SynthXperiments, Landau00, BraveFrog, xUMR, adammusic18, LordMelchior, Jofae, OwlStorm, florianreichelt (freesound.org/s/ 561089 561119 615974 463688 347231 478657 208875 213919 362954 151219 405624)
+podium/roar           jessepash, freesound.org/s/139973, with AlaskaRobotics, freesound.org/s/221567
+
+Not CC0:
+podium/* (the rest)   made for Schussle with MOSS-SoundEffect v2.0 (OpenMOSS, Apache 2.0)

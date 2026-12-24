@@ -641,6 +641,25 @@ function buildObstacles(world: World, opts: WorldOptions): Props {
   return batch.build();
 }
 
+/** The day's own trees and rocks from beside its start, stood on level snow, for the podium's background
+ * (podium3d.ts). place: where one goes, from metres downhill of the start and to the side (null: leave it out). */
+export function buildStartTrees(world: World, place: (down: number, side: number) => { x: number; z: number } | null): THREE.Object3D {
+  const batch = new PropBatch(), l = world.track.start;
+  for (const o of world.track.obstacles) {
+    if (o.kind === 'pylon') continue;
+    const dx = o.x - l.x, dz = o.z - l.z, at = place(dx * l.dx + dz * l.dz, dx * l.dz - dz * l.dx);
+    if (!at) continue;
+    const rot = hash(o.x, o.z, 3) * Math.PI * 2;
+    if (o.kind === 'tree' && o.h >= 20) {
+      batch.add('tree', 'redwood', 1 + Math.floor(hash(o.x, o.z, 2) * 3), { ...at, y: -0.3, rot, sx: o.r / 2, sy: o.h / 40, sz: o.r / 2 });
+    } else {
+      const d = drawnAs(world, o, batch);
+      batch.add(d.type, d.kind, d.seed, { ...at, y: -d.sink, rot, sx: d.sx, sy: d.sy, sz: d.sx });
+    }
+  }
+  return batch.build().group;
+}
+
 /**
  * Decoration along the piste edges (no collision): saplings, buried pines and scree, so the
  * run edges don't end in bare snow. Kept off shortcuts, jumps, the start and cliff edges.

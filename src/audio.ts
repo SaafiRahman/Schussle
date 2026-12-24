@@ -7,6 +7,10 @@ import { AUDIO, CRASH_LOOK } from './config.ts';
 const FILES = ['boost-thud-slow', 'boost-thud-fast', 'boost-rocket', 'crash-hit', 'crash-flop'] as const;
 type SoundFile = (typeof FILES)[number];
 
+/** Yesterday's podium (public/sounds/podium): fetched only when the ceremony is going to play. */
+const PODIUM_FILES = ['claps', 'cheer-third', 'cheer-second', 'roar', 'drumroll', 'slide', 'slide-gold', 'land', 'land-win', 'fanfare', 'cannons', 'fireworks'] as const;
+export type PodiumSound = (typeof PODIUM_FILES)[number];
+
 export interface SoundState {
   speed: number;
   carve: number; // 0 … 1
@@ -36,6 +40,11 @@ export class Sound {
   private trailNext: number[] = []; // per group of single sounds: how far to the next one (1 = due)
   private trailOff = 0; // seconds since the trail was last on the snow
   private trailTry = 0; // until when (audio clock) it's being tried on
+  private readonly podiumRaw = new Map<PodiumSound, ArrayBuffer>(); // fetched, waiting for the sound to be allowed
+  private readonly podiumFiles = new Map<PodiumSound, AudioBuffer>();
+  private podiumBus: GainNode | null = null; // while the ceremony is on
+  private podiumBed: GainNode | null = null; // the crowd's clapping
+  private podiumCheers: GainNode | null = null; // the cheers for 3rd and 2nd: they hush for the drum roll too
   private flop: AudioBufferSourceNode | null = null; // the second half of a crash, still to come
   muted = false;
   volume: number = AUDIO.defaultVolume; // effects volume setting, 0 … 1 (beeps, gates, crashes)
@@ -441,6 +450,98 @@ export class Sound {
     this.tone(3136, 0.35, AUDIO.beep * 0.25, 'sine');
     const notes = kind === 'gold' ? [784, 988, 1175, 1568, 1976] : kind === 'silver' ? [659, 831, 988, 1318] : [523, 659, 784, 1046];
     notes.forEach((f, i) => this.tone(f, i === notes.length - 1 ? 0.7 : 0.2, AUDIO.beep, 'triangle', undefined, 0.12 + i * 0.09));
+  }
+
+  /** Try to get going without a click (browsers allow it on sites you use a lot). */
+  wake(): void {
+    this.unlock();
+  }
+
+  /** Sounds can really be heard right now. */
+  get awake(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  /** Fetch the ceremony's sounds. */
+  async loadPodium(): Promise<void> {
+    await Promise.all(PODIUM_FILES.map(async (name) => {
+      try {
+        const res = await fetch(`${import.meta.env.BASE_URL}sounds/podium/${name}.mp3`);
+        if (res.ok) this.podiumRaw.set(name, await res.arrayBuffer());
+      } catch {
+        /* offline: without this one */
+      }
+    }));
+    this.decodePodium();
+  }
+  private decodePodium(): void {
+    const ctx = this.ctx;
+    if (!ctx) return; // (once the player has clicked: podiumCrowd)
+    for (const [name, raw] of this.podiumRaw) void ctx.decodeAudioData(raw).then((b) => this.podiumFiles.set(name, b)).catch(() => {});
+    this.podiumRaw.clear();
+  }
+
+  /** One of the ceremony's sounds. from: seconds into it (the player clicked late). pan: −1 left … 1 right, sliding from the first to the second. */
+  podium(name: PodiumSound, { from = 0, delay = 0, pan }: { from?: number; delay?: number; pan?: [number, number] } = {}): void {
+    const ctx = this.ctx, buffer = this.podiumFiles.get(name);
+    if (!ctx || !this.podiumBus || !buffer || from >= buffer.duration) return;
+    const src = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + delay;
+    src.buffer = buffer;
+    g.gain.value = AUDIO.podium[name];
+    let end: AudioNode = src.connect(g);
+    if (pan && ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.setValueAtTime(pan[0], t);
+      p.pan.linearRampToValueAtTime(pan[1], t + buffer.duration * 0.7);
+      end = end.connect(p);
+    }
+    end.connect(name.startsWith('cheer') && this.podiumCheers ? this.podiumCheers : this.podiumBus);
+    src.start(t, from);
+  }
+
+  /** The crowd clapping under the ceremony, at this level (0 … 1). Call every frame; it starts when the sound may. */
+  podiumCrowd(level: number, cheers = level): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.awake) return;
+    if (this.podiumRaw.size) this.decodePodium();
+    if (!this.podiumBus) {
+      this.podiumBus = ctx.createGain();
+      const limit = ctx.createDynamicsCompressor(); // roar, boom, brass and cannons land together: keeps them from clipping
+      limit.threshold.value = -8;
+      limit.ratio.value = 6;
+      limit.attack.value = 0.004;
+      limit.release.value = 0.25;
+      this.podiumBus.connect(limit).connect(this.effectsBus);
+      this.podiumCheers = ctx.createGain();
+      this.podiumCheers.connect(this.podiumBus);
+    }
+    const claps = this.podiumFiles.get('claps');
+    if (!this.podiumBed && claps) {
+      const src = ctx.createBufferSource();
+      src.buffer = claps;
+      src.loop = true;
+      this.podiumBed = ctx.createGain();
+      this.podiumBed.gain.value = 0;
+      src.connect(this.podiumBed).connect(this.podiumBus);
+      src.start();
+    }
+    this.podiumBed?.gain.setTargetAtTime(AUDIO.podium.claps * level, ctx.currentTime, 0.2);
+    this.podiumCheers?.gain.setTargetAtTime(cheers, ctx.currentTime, 0.2);
+  }
+
+  /** One of the five starting lights comes on. */
+  podiumLight(): void {
+    this.tone(294, 0.26, AUDIO.podium.light, 'triangle');
+    this.tone(588, 0.2, AUDIO.podium.light * 0.35, 'sine');
+  }
+
+  /** The ceremony is over: everything fades away. */
+  podiumEnd(): void {
+    const bus = this.podiumBus, ctx = this.ctx;
+    this.podiumBus = this.podiumBed = this.podiumCheers = null;
+    if (!bus || !ctx) return;
+    bus.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+    setTimeout(() => bus.disconnect(), 900);
   }
 
   private tone(freq: number, dur: number, vol: number, type: OscillatorType, slideTo?: number, delay = 0): void {

@@ -33,9 +33,12 @@ export function rewardLabel(r: Reward): string {
 
 export const COIN = '<i class="coin" aria-hidden="true"></i>';
 
+/** Free snow globes on top of a reward's coins (a podium). */
+const globes = (r: Reward) => (r.globes ? `<b>+${r.globes}</b>${document.querySelector('.mini-globe')?.outerHTML ?? ''}` : '');
+
 /** Reward chips: "+50 ● First run today" … */
 export function rewardChips(rewards: Reward[]): string {
-  return rewards.map((r, i) => `<span class="reward" style="animation-delay:${i * 0.12}s"><b>+${r.amount}</b>${COIN}<span>${rewardLabel(r)}</span></span>`).join('');
+  return rewards.map((r, i) => `<span class="reward" style="animation-delay:${i * 0.12}s"><b>+${r.amount}</b>${COIN}${globes(r)}<span>${rewardLabel(r)}</span></span>`).join('');
 }
 
 /** For the menu: rewards for today's runs as they are, closed days' podiums with their day, and

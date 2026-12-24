@@ -107,6 +107,15 @@
       </div>
 
       <!-- Main menu (9a / 11a) -->
+      <div id="pod-cover"></div>
+      <!-- Yesterday's podium (src/podium.ts): plays once when the game is opened on a new day. -->
+      <section id="podium">
+        <div class="pod-flash"></div>
+        <div class="pod-head"><span id="podium-day" class="eyebrow"></span><h1 id="podium-title">Yesterday's podium</h1></div>
+        <div id="podium-tags"></div>
+        <button id="podium-sound" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5v5h3.2l4.3 3.5V4L6.2 7.5z"/><path d="M13.2 7a4.2 4.2 0 0 1 0 6M15.6 4.6a7.6 7.6 0 0 1 0 10.8" fill="none"/></svg>Tap for sound</button>
+        <button id="podium-go" class="cta" type="button"><span>TODAY'S MOUNTAIN</span><kbd class="keys">Space</kbd></button>
+      </section>
       <section id="menu">
         <div id="menu-stage"></div>
         <div class="top-row">

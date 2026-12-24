@@ -4,7 +4,7 @@
 import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
-import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
+import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -56,6 +56,7 @@ import { setupNews } from './news.ts';
 import { setupSecretTitle } from './secretTitle.ts';
 import { setupFeedback, type FeedbackUI } from './feedback.ts';
 import { setupFriends } from './friends.ts';
+import { setupPodium } from './podium.ts';
 import { Crew, plainPaint, type CrewRun } from './replayCrew.ts';
 import { Cinema } from './render/cinema.ts';
 import { setupCalendar } from './calendar.ts';
@@ -211,7 +212,7 @@ function fillMenu(track: Track, mountain: string): void {
   hud.cdName.textContent = mountain;
 }
 
-type Mode = 'menu' | 'race' | 'finish' | 'board' | 'pause' | 'settings' | 'customize' | 'cases' | 'profile' | 'howto';
+type Mode = 'podium' | 'menu' | 'race' | 'finish' | 'board' | 'pause' | 'settings' | 'customize' | 'cases' | 'profile' | 'howto';
 type FinishKind = 'void' | 'practice' | 'first' | 'best' | 'slower';
 
 /** The browser couldn't start WebGL (graphics acceleration off, blocked, or too old). */
@@ -279,6 +280,7 @@ function start(world: World): void {
   const iceTracks = new SkiTracks(scene, world, ICE_TRACKS); // thin scratches on ice instead of grooves
   const trailFx = new TrailFx(scene, world); // sparkles and mist over the trail (Glitter, Frostbreath)
   const sound = new Sound();
+  const podium = setupPodium(renderer, sound, () => quality.level === 0);
   // Cosmetics: the outfit on the skier, and the colour and sound of your trail (no effect on skiing).
   const dressUp = (l: Loadout) => {
     skierView.wear(l);
@@ -317,7 +319,7 @@ function start(world: World): void {
   const MOUNTAIN = mountain.toUpperCase();
   fillMenu(track, mountain);
   hud.root.classList.toggle('night', night);
-  const coins = setupCoins(sound, () => reveal.active, () => globeDot());
+  const coins = setupCoins(sound, () => reveal.active || mode === 'podium', () => globeDot());
   coinsUI = coins;
   /** The little dot on Customize (and Snow globes): you can open a globe. */
   function globeDot(): void {
@@ -345,7 +347,7 @@ function start(world: World): void {
     void titles.claim().then((r) => {
       if (!r) return;
       if (r.rewards.length && mode === 'finish') coins.celebrate(r.rewards, r.coins, $('finish-rewards'));
-      else if (r.rewards.length && mode === 'menu') coins.celebrate(r.rewards, r.coins, $('menu-rewards'));
+      else if (r.rewards.length && (mode === 'menu' || mode === 'podium')) coins.celebrate(r.rewards, r.coins, $('menu-rewards'));
       else coins.setBalance(r.coins);
       if (mode === 'cases') cases.refresh();
     });
@@ -360,9 +362,13 @@ function start(world: World): void {
         if (fresh.length) claimTitleCoins();
       });
     }
-    else if (mode === 'menu') coins.celebrate(summarize(rewards, track.date), balance, $('menu-rewards'));
+    else if (mode === 'menu' || mode === 'podium') coins.celebrate(summarize(rewards, track.date), balance, $('menu-rewards'));
     else coins.setBalance(balance);
     if (mode === 'cases') cases.refresh();
+    if (rewards.some((r) => r.globes)) void shop.load().then(() => { // a podium's snow globes: ready to open
+      globeDot();
+      if (mode === 'cases') cases.refresh();
+    });
     quests.refresh(); // a medal may have finished one
   }, () => shop.supporter);
   let toastTimer = 0;
@@ -587,7 +593,7 @@ function start(world: World): void {
     if (mode === 'profile' && m !== 'profile') dressUp(customizer.loadout()); // someone else's outfit comes off
     // Each screen has a camera shot; a new one is glided to. (Leaderboard, settings and pause keep
     // the shot behind them.)
-    const next: Shot = m === 'menu' ? 'menu' : m === 'customize' || m === 'cases' ? 'custom' : m === 'profile' ? 'profile'
+    const next: Shot = m === 'menu' || m === 'podium' ? 'menu' : m === 'customize' || m === 'cases' ? 'custom' : m === 'profile' ? 'profile'
       : m === 'finish' ? 'finish' : m === 'race' ? raceShot() : shot;
     if (next !== shot) {
       shot = next;
@@ -871,6 +877,26 @@ function start(world: World): void {
       openCases();
     });
   }
+  // Yesterday's podium (src/podium.ts): plays once, when the game is opened on a new day. New players see it the
+  // first time they're back on the menu after a run (they came to ski, and get the bunny hill question first).
+  let justOpened = false; // plainly: not from a link to something else
+  const podiumTry = import.meta.env.DEV && new URLSearchParams(location.search).has('podium'); // dev: on any day, every time
+  const podiumDue = () => !coach && (podiumTry || (track.date === gameDate() && !newHere() && stored('skidle.podium') !== gameDate()));
+  function openPodium(): boolean {
+    if (mode !== 'menu' || !podiumDue() || !podium.ready(podiumTry ? '' : gameDate()) || document.querySelector('#hud [role="dialog"]:not([hidden])')) return false;
+    store('skidle.podium', gameDate());
+    setMode('podium');
+    podium.play();
+    return true;
+  }
+  function closePodium(): void {
+    if (mode !== 'podium') return;
+    podium.stop();
+    setMode('menu');
+    refreshMenu();
+    askWelcome(); // whatever else was waiting: the patch notes
+  }
+  $('podium-go').addEventListener('click', closePodium);
   /** First visit: ask whether they want the tutorial before anything else. */
   function askWelcome(): void {
     if (!newHere() || stored('skidle.welcomed') === '1' || new URLSearchParams(location.search).has('watch')) return news.maybeShow();
@@ -1381,6 +1407,7 @@ function start(world: World): void {
     unnamed.send();
     refreshMenu();
     news.maybeShow();
+    if (podiumDue()) setTimeout(() => void podium.load().then(openPodium), 1200); // not seen yet today: new here, or it came too late
   }
 
   let toldRemoved = false; // the "your name was removed" popup was shown this visit
@@ -2096,6 +2123,10 @@ function start(world: World): void {
     const k = e.code;
     const go = k === 'Space' || k === 'Enter';
     switch (mode) {
+      case 'podium':
+        if (go || k === 'Escape') closePodium();
+        else return;
+        break;
       case 'menu':
         if (!$('name-ask').hidden) {
           if (k === 'Escape') $('name-ask-skip').click();
@@ -2244,7 +2275,10 @@ function start(world: World): void {
       else if (challengeAsked) whenShown(() => void askChallenge().then((shown) => shown || askWelcome()));
       else if (straightIn) {
         whenShown(() => setTimeout(() => mode === 'menu' && startRun(), 900));
-      } else whenShown(askWelcome);
+      } else {
+        justOpened = true;
+        whenShown(() => mode !== 'podium' && askWelcome());
+      }
     } catch {
       whenShown(askWelcome); // storage blocked
     }
@@ -2270,7 +2304,13 @@ function start(world: World): void {
   online.logStep('open');
   // Once the skier is dressed and the fonts are in: everything again, and the game shows.
   loadStep(0.9, 1);
-  void revealGame([skierView.dressed(), fontsReady(), ...(visit ? [visit] : []), ...(challengeAsked ? [challengeAsked] : [])], warmUp);
+  // Opening the game on a new day: yesterday's podium first, if it's ready in time.
+  const podiumIn = podiumDue() ? podium.load() : null;
+  void revealGame([skierView.dressed(), fontsReady(), ...(visit ? [visit] : []), ...(challengeAsked ? [challengeAsked] : []),
+    ...(podiumIn && justOpened ? [Promise.race([podiumIn, new Promise((r) => setTimeout(r, PODIUM.waitFor))])] : [])], () => {
+    warmUp();
+    if (justOpened) openPodium();
+  });
   setTimeout(warmUp, 5000);
 
   let last = performance.now();
@@ -2287,7 +2327,7 @@ function start(world: World): void {
     // Only skiing, replays and camera moves need every frame (dragging the skier round on Customize /
     // Profile too): the menus, the finish and the boards draw at a lower rate, which roughly halves
     // what an idle tab costs (and more on a 120 Hz screen).
-    if (!(mode === 'race' || replay || countdownEnd > 0 || director.gliding(now) || dragX !== null) && now - lastDrawn < 1000 / UI.calmFps - 2) {
+    if (!(mode === 'race' || mode === 'podium' || replay || countdownEnd > 0 || director.gliding(now) || dragX !== null) && now - lastDrawn < 1000 / UI.calmFps - 2) {
       requestAnimationFrame(frame);
       return;
     }
@@ -2599,7 +2639,7 @@ function start(world: World): void {
 
     snowfall?.update(cam.camera, frameDt);
     worldView.cullProps(cam.camera, scene.fog instanceof THREE.Fog ? scene.fog.far : cam.camera.far, sun.shadow.camera);
-    renderer.render(scene, cam.camera);
+    if (!podium.draw(renderer, frameDt)) renderer.render(scene, cam.camera); // (yesterday's podium has a stage of its own)
     requestAnimationFrame(frame);
   }
 

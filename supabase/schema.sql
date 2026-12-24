@@ -447,13 +447,19 @@ language sql immutable as $$
     when 'silver' then 30
     when 'gold' then 50
     when 'streak' then 10    -- per day of your streak (days in a row with a finish), from 2 days
-    when 'podium1' then 200  -- final place on a closed day with at least 5 skiers
-    when 'podium2' then 120
-    when 'podium3' then 80
+    when 'podium1' then 500  -- final place on a closed day with at least 5 skiers
+    when 'podium2' then 300
+    when 'podium3' then 150
     when 'top10' then 30     -- top 10% of a closed day with at least 10 skiers
     else 0
   end
 $$;
+-- Free snow globes on top of a podium's coins, paid with them when the day closes.
+create or replace function public.podium_globes(p_reason text) returns int
+language sql immutable as $$
+  select case p_reason when 'podium1' then 5 when 'podium2' then 3 when 'podium3' then 1 else 0 end
+$$;
+alter table public.coin_log add column if not exists globes int not null default 0; -- free globes paid with this reward
 create or replace function public.streak_cap() returns int language sql immutable as $$ select 7 $$; -- streak bonus stops growing here
 
 -- Pay a reward once: 0 if it was already paid.
@@ -619,7 +625,8 @@ begin
         when r.cnt >= 10 and r.rk <= ceil(r.cnt * 0.1) then 'top10'
       end;
       if why is not null and give_coins(r.user_id, d.day, why, coin_amount(why)) > 0 then
-        update coin_log set seen = false where user_id = r.user_id and day = d.day and coin_log.reason = why;
+        update coin_log set seen = false, globes = podium_globes(why) where user_id = r.user_id and day = d.day and coin_log.reason = why;
+        if podium_globes(why) > 0 then update profiles set free_globes = free_globes + podium_globes(why) where id = r.user_id; end if;
       end if;
     end loop;
     insert into settled_days (day, track) values (d.day, d.track) on conflict do nothing;
@@ -651,7 +658,7 @@ begin
   end loop;
   -- Podium and top 10%, paid when the day closed: news, however long ago.
   for r in
-    select c.day, c.reason, c.amount,
+    select c.day, c.reason, c.amount, c.globes,
       (select count(*) from runs ru where ru.day = c.day and ru.track = me.track and (ru.time, ru.achieved_at) < (me.time, me.achieved_at)) + 1 as rk,
       (select count(*) from runs ru where ru.day = c.day and ru.track = me.track) as cnt
     from coin_log c
@@ -659,7 +666,7 @@ begin
     where c.user_id = uid and not c.seen
     order by c.day
   loop
-    res := res || jsonb_build_object('reason', r.reason, 'amount', r.amount, 'day', r.day, 'rank', r.rk, 'of', r.cnt);
+    res := res || jsonb_build_object('reason', r.reason, 'amount', r.amount, 'globes', r.globes, 'day', r.day, 'rank', r.rk, 'of', r.cnt);
   end loop;
   update coin_log set seen = true where user_id = uid and not seen;
   return json_build_object('rewards', res, 'coins', (select coins from profiles where id = uid));
@@ -1588,6 +1595,36 @@ begin
 end
 $$;
 
+-- The last finished day's podium (src/podium.ts). rows: the top three, what they wore and a few numbers for
+-- the big screen. fans: what other skiers of that day wore, for the crowd: outfits only, no names, the most
+-- dressed-up first (items from snow globes), each look once. Null with fewer than 5 skiers (as for the prizes).
+-- A day whose mountain was swapped: the version most people skied.
+create or replace function public.podium() returns json
+language sql stable security definer set search_path = public as $$
+  with main as (
+    select day, track, count(*) as players from runs where day = closed_day() - 1
+    group by day, track order by count(*) desc, track limit 1
+  ), board as (
+    select ru.user_id, ru.time, ru.loadout, ru.achieved_at, row_number() over (order by ru.time, ru.achieved_at) as rank
+    from runs ru join main m on ru.day = m.day and ru.track = m.track
+  )
+  select json_build_object('day', m.day, 'players', m.players, 'rows', (
+    select json_agg(json_build_object('name', p.name, 'title', p.title, 'time', b.time, 'loadout', b.loadout,
+        'attempts', s.attempts, 'crashes', s.crashes, 'topSpeed', s.top_speed,
+        'wins', (select count(*) from coin_log c where c.user_id = b.user_id and c.reason = 'podium1'),
+        'podiums', (select count(*) from coin_log c where c.user_id = b.user_id and c.reason in ('podium1', 'podium2', 'podium3'))) order by b.rank)
+    from board b join profiles p on p.id = b.user_id
+    cross join lateral (select count(*) as attempts, coalesce(sum(crashes), 0) as crashes, max(top_speed) as top_speed
+      from run_stats r where r.user_id = b.user_id and r.day = m.day and r.track = m.track and not r.past) s
+    where b.rank <= 3),
+  'fans', (
+    select coalesce(json_agg(f.look), '[]'::json) from (
+      select o.look from (select distinct b.loadout - 'trail' as look from board b where b.rank > 3 and jsonb_typeof(b.loadout) = 'object') o
+      cross join lateral (select count(*) as won from jsonb_each(o.look) e join case_items i on i.item = e.key || '.' || (e.value->>'item')) w
+      where w.won > 0 order by w.won desc, md5(o.look::text) limit 24) f))
+  from main m where m.players >= 5
+$$;
+
 -- A day's totals, for the recap video's voiceover (user, 2026-12-19: say how many played, how many
 -- were new): everyone who played (finished or not), who finished, who played for the first time that
 -- day, and all attempts, crashes and finished runs. Counts only, nothing about any one player.
@@ -1609,7 +1646,7 @@ $$;
 -- Who may call what
 -- ---------------------------------------------------------------------------------------------
 revoke execute on function public.today_et(), public.closed_day(), public.fold_name(text), public.is_bad_name(text), public.name_key(text), public.standing(date, text, boolean), public.day_best(date, text, boolean),
-  public.coin_amount(text), public.streak_cap(), public.give_coins(uuid, date, text, int), public.standing_of(uuid, date, text, boolean),
+  public.coin_amount(text), public.podium_globes(text), public.streak_cap(), public.give_coins(uuid, date, text, int), public.standing_of(uuid, date, text, boolean),
   public.past_open(uuid, date), public.post_past_runs(uuid, date, text, jsonb, boolean, jsonb), public.past_rewards(uuid, date, text, double precision),
   public.own_loadout(uuid, jsonb), public.post_runs(uuid, date, text, jsonb, boolean, jsonb),
   public.run_rewards(uuid, date, text, double precision), public.settle_closed_days() from public, anon, authenticated;
@@ -1641,6 +1678,8 @@ revoke execute on function public.profile(text) from public, anon;
 grant execute on function public.profile(text) to authenticated;
 revoke execute on function public.title_shares() from public, anon;
 grant execute on function public.title_shares() to authenticated;
+revoke execute on function public.podium() from public, anon;
+grant execute on function public.podium() to authenticated;
 revoke execute on function public.day_totals(date) from public, anon;
 grant execute on function public.day_totals(date) to authenticated;
 revoke execute on function public.is_supporter(uuid), public.pack_price(), public.pay_start(uuid),

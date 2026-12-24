@@ -1,10 +1,20 @@
 ---
 tags: [log]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 # Decisions
 
 Dated log: decision, options considered, why. Newest first.
+
+## 2026-12-24: Yesterday's podium is a ceremony on its own stage
+- **Decision (user):** it plays once when the game is opened on a new day, can be dismissed, and is set on an F1-style stage away from the mountain, with fans in other players' outfits (not default ones), a broadcast-style big screen with pictures and numbers split by one sliding slanted line (the user's drawing), and yesterday's real peaks behind.
+- **Turned down:** a picture on the menu, a podium beside the start, a podium behind the player (today's sign was in view).
+- **Later:** better animations and victory poses, with the emotes.
+
+## 2026-12-24: Bigger podium prizes, with snow globes
+- **Why:** PistePunk. (feedback #7): 200 coins is little for 6 hours of skiing. A globe costs 150.
+- **Decision (user):** the top 3 of a closed day get **5 / 3 / 1 snow globes**, "and some coin rewards too". Coins 200/120/80 → **500/300/150** (confirmed by the user). Still needs 5+ skiers. Top 10% stays at 30 coins.
+- **Not live yet.** Days already settled aren't paid again.
 
 ## 2026-12-23: The rest of 1.2, and answering feedback
 - **Friends online (user):** friends see whether you have the game open. Friends only, online or not, no "last seen".

@@ -440,6 +440,22 @@ export class SkierView {
     this.armsOut(w.air * (1 - w.tuck) * (1 - w.crash));
   }
 
+  /** A fan in the podium's crowd: no skis or poles, each arm raised so many degrees out from hanging. */
+  stand(left: number, right: number): void {
+    for (const c of ['skis', 'poles']) for (const m of this.parts.get(c) ?? []) m.visible = false;
+    for (const k of Object.keys(this.w) as (keyof typeof this.w)[]) this.w[k] = 0;
+    this.applyPose();
+    this.spin.updateMatrixWorld(true);
+    const bodyQ = this.spin.getWorldQuaternion(new THREE.Quaternion()), bodyInv = bodyQ.clone().invert();
+    for (const [shoulder, side, up] of [[this.shoulderL, 1, left], [this.shoulderR, -1, right]] as const) {
+      if (!shoulder?.parent) continue;
+      const parentQ = shoulder.parent.getWorldQuaternion(new THREE.Quaternion());
+      const turn = new THREE.Quaternion().setFromAxisAngle(FORWARD, side * THREE.MathUtils.degToRad(up));
+      shoulder.quaternion.premultiply(parentQ.clone().invert().multiply(bodyQ).multiply(turn).multiply(bodyInv).multiply(parentQ));
+    }
+    this.root.updateMatrixWorld(true);
+  }
+
   /** Untucked in the air: swing both arms up and out for balance (weight 0 … 1). */
   private armsOut(weight: number): void {
     if (weight < 1e-3) return;

@@ -12,7 +12,7 @@ const SUPABASE_KEY = 'sb_publishable_fO3VYOLwLA7ok7ldZBuhsQ_F3TcB1FN';
 import type { QuestStat } from '../questText.ts';
 export type Standing = { rank: number | null; time: number | null; total: number; rewards?: Reward[]; coins?: number | null };
 /** A coin reward the server paid (see coin_amount in schema.sql). */
-export type Reward = { reason: string; amount: number; days?: number; day?: string; rank?: number; of?: number; title?: string; label?: string; past?: boolean };
+export type Reward = { reason: string; amount: number; days?: number; day?: string; rank?: number; of?: number; title?: string; label?: string; past?: boolean; globes?: number }; // globes: free snow globes on top (a podium)
 export type BoardRow = { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null; late?: boolean;
   /** You may watch and race this run (missing: a database from before friends, so yes). friend: they're your friend. private: only they may watch it until the day is over. */
   watch?: boolean; friend?: boolean; private?: boolean;
@@ -339,6 +339,18 @@ export async function nameRemoved(): Promise<boolean> {
 export interface DayTotals { played: number; finishers: number; fresh: number; freshFinishers?: number; attempts: number; crashes: number; finished: number }
 export function dayTotals(day: string): Promise<DayTotals | null> {
   return rpc<DayTotals>('day_totals', { p_day: day });
+}
+
+export interface PodiumDay {
+  day: string;
+  players: number;
+  fans?: unknown[]; // what other skiers of the day wore (untrusted too), most dressed-up first
+  /** attempts … podiums: numbers for the big screen; topSpeed in m/s, null if not known. */
+  rows: { name: string; title: string | null; time: number; loadout: unknown; attempts?: number; crashes?: number; topSpeed?: number | null; wins?: number; podiums?: number }[]; // 1st, 2nd, 3rd (loadout untrusted: pass through cleanLoadout)
+}
+/** The last finished day's top three (null: too few skiers, or offline). Needs podium in schema.sql. */
+export function podium(): Promise<PodiumDay | null> {
+  return rpc<PodiumDay>('podium');
 }
 
 /** One page of a day's board: `limit` rows (server caps it at 200) from rank offset + 1, plus your standing. */

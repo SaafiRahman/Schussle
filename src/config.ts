@@ -613,6 +613,24 @@ export const AUDIO = {
     fast: 36, // m/s (130 km/h)
     duck: 0.3, // how far wind and ski hiss drop for a moment so the hit stands out (1 = not at all)
   },
+  // Yesterday's podium (files in public/sounds/podium): how loud each one is.
+  podium: {
+    claps: 1.1, // the crowd clapping (no voices in it), all the way through, at full level once the winner is up
+    waiting: 0.4, // share of the clapping before that
+    hush: 0.15, // share of the clapping and cheers left during the drum roll
+    'cheer-third': 1.3,
+    'cheer-second': 1.4,
+    roar: 1.1, // the winner
+    drumroll: 0.8,
+    light: 0.3, // each starting light (made in code)
+    slide: 0.35, // the big screen's line sliding over …
+    'slide-gold': 0.5, // … and shooting across for the winner
+    land: 1.1, // skis on the step
+    'land-win': 0.7,
+    fanfare: 0.45,
+    cannons: 0.4,
+    fireworks: 0.3,
+  },
   // Special trails (files in public/sounds/trail). They follow your speed and stop in the air and on ice.
   trail: {
     level: 0.5, // all trail sounds together
@@ -726,6 +744,78 @@ export const LOADING = {
  * notes bumps the middle number (1.2, 1.3 …); a quiet fix in between the last (1.1.1); 2.0 for something
  * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
 export const VERSION = '1.2.1';
+
+/** The fans at the podium (render/crowd3d.ts). */
+export const CROWD = {
+  hop: 0.32, // metres they jump at their wildest
+  flags: 0.09, // share of them with a flag
+  jackets: [0xe5484d, 0xffc21a, 0x18b25e, 0x1e8fff, 0x7b4fe0, 0xff6fb5, 0xff8a1f, 0x14b8c4, 0xf4f7fb, 0x2b3a67],
+  hats: [0xe5484d, 0xffc21a, 0xf4f7fb, 0x1f5bff, 0x7b4fe0, 0x18b25e, 0xff6fb5],
+  skin: [0xffd9b8, 0xf2be95, 0xd79a6b, 0xa86e45, 0x7a4a2c],
+  flagColours: [0xffc21a, 0xffffff, 0xe5484d, 0x3d8bff],
+};
+
+/** … and the ones in other players' outfits (render/fans3d.ts). */
+export const FANS = {
+  cell: [128, 208] as [number, number], // pixels of each picture of a fan
+  height: 2.7, // metres it covers, up to a raised hand
+  hop: 0.3, // metres they jump at their wildest
+  pause: 110, // ms between one outfit and the next being photographed, so the show stays smooth
+  portrait: [440, 520] as [number, number], // pixels: the top three's pictures on the big screen
+  portraitAt: 1.42, // metres up that they're centred on
+};
+
+/** The big screen behind the podium (render/bigScreen.ts). */
+export const SCREEN = {
+  pixels: 1400, // across
+  lean: 0.95, // how slanted the line across it is: 1 = 45°, 0 = upright
+  line: 0.011, // how thick the line is, as a share of the width
+  slide: [0.95, 0.6] as [number, number], // seconds the line takes to slide over … and to shoot across for the winner
+  settle: 1.9, // seconds until everything on it has stopped moving
+  fps: [60, 30] as [number, number], // how often it's redrawn while something moves: normally, and on lowered graphics
+};
+
+/** The podium ceremony that opens the game once a day (src/podium.ts, render/podium3d.ts). Lists are 1st, 2nd, 3rd. */
+export const PODIUM = {
+  sky: ['#070b30', '#1b2a78', '#4a5cc4'] as [string, string, string], // night, top to bottom
+  light: [1.25, 1.75] as [number, number], // all round, and the stage lights from the front
+  stage: 2.4, // metres the stage stands above the crowd
+  stageWide: 14.5, // metres
+  wall: [11.4, 6] as [number, number], // metres: the big screen behind them, width and height
+  snow: 105, // metres round the stage that are level snow; the mountain's own peaks start past that
+  trees: [6, 95] as [number, number], // its trees behind the stage: from this far back to this far out (metres)
+  pit: [9, 21] as [number, number], // fans in front of the stage: rows, and how many in each
+  pitTall: [14, 11] as [number, number], // … on an upright phone, which sees fewer across and more of them deep
+  bank: [5, 9] as [number, number], // … and on each side
+  bankAt: -1.6, // metres: how far forward the middle of the side banks is
+  ground: 0xc4d2ff, // the snow round the stage, by night
+  fireworks: 7, // bursts, over and over once the winner is out
+  steps: [1.2, 0.82, 0.5], // metres: how tall each step is
+  stepWidth: 1.42, // metres
+  stepDepth: 1.5,
+  colours: [0xffc21a, 0xb9c6d8, 0xd9894f], // gold, silver, bronze
+  dark: [0xe09a00, 0x8d9db5, 0xb0642f], // the band round the bottom of each step
+  base: 0x1f5bff,
+  arrive: [7.2, 3.5, 0.7], // seconds in: 3rd jumps on first, then 2nd, then (after the drum roll) the winner
+  jump: [0.85, 0.55, 0.55], // seconds the jump onto the step takes
+  jumpHeight: [2.1, 0.9, 0.9], // metres above the step at the top of it
+  drum: 5.1, // seconds in: the picture darkens, the spotlights come on and the drum roll starts, until the winner jumps
+  camMove: [1.1, 0.9], // seconds the camera takes to swing to the next step … and to pull out to all three at the end
+  hold: 1.2, // seconds it stays on the winner before pulling out
+  close: [2.9, 4.6], // metres of width and height in the picture in the close-ups
+  closeUp: 1.3, // metres above the step the close-ups look at
+  drumPush: 0.8, // during the drum roll the camera creeps in to this much of the distance
+  shake: 0.16, // metres the camera shakes when the winner lands
+  cheerEvery: 1.5, // seconds between the winner's hops
+  cheerHeight: 0.24, // metres
+  fov: 34, // camera
+  room: 5.6, // metres of width always in the picture
+  tall: 8.6, // … and of height
+  camUp: 2.5, // metres the camera is above the stage
+  lookAt: 2.2, // … and the point it looks at
+  confetti: 320, // pieces
+  waitFor: 4500, // ms the loading screen waits for it at most (too slow: it plays the next time you're back on the menu)
+};
 
 export const UI = {
   calmFps: 30, // frame rate on screens where nothing moves fast (menu, finish, boards); skiing and replays get every frame
