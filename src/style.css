@@ -1740,6 +1740,11 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #hud .fr-who .seg button:hover:not(.on) { color: var(--ink) !important; }
 @media (prefers-reduced-motion: reduce) { .fr-who .seg::before { transition: none; } }
 #reply blockquote { margin: 0; padding: 2px 0 2px 12px; border-left: 3px solid rgba(20, 33, 61, 0.18); font: 600 14px/1.4 var(--body); color: var(--muted); white-space: pre-line; max-height: 22vh; overflow-y: auto; }
+#reply-gift { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 12px 16px; border-radius: 14px; background: #fff4cc; color: var(--ink); font: 800 17px var(--body); }
+#reply-gift[hidden] { display: none; }
+#reply-gift b { width: 100%; font: 800 12px var(--body); letter-spacing: 0.08em; text-transform: uppercase; color: #9a6200; }
+#reply-gift span { display: inline-flex; align-items: center; gap: 7px; }
+#reply-gift .mini-globe { width: 24px; height: 26px; }
 #reply p { white-space: pre-line; color: var(--ink) !important; max-height: 38vh; overflow-y: auto; }
 #profile-friend { white-space: nowrap; }
 #profile-friend[hidden] { display: none !important; }

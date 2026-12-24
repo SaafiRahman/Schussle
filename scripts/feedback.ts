@@ -5,6 +5,7 @@
 //        npm run feedback -- --all           everything from the last 30 days, handled ones too
 //        npm run feedback -- --done 12 13    mark messages handled (they stop showing)
 //        npm run feedback -- --undo 12       show a handled message again
+//        npm run feedback -- --reply 12 "…" --globes 3   …with a thank-you (--coins N too), theirs when they close it
 //        npm run feedback -- --reply 12 "…"  answer it: they see it in the game, once, the next time they
 //                                            open it; also marks it handled. Again = change an answer not seen yet
 import { existsSync, readFileSync } from 'node:fs';
@@ -45,7 +46,19 @@ if (flag === '--done' || flag === '--undo') {
 }
 
 if (flag === '--reply') {
+  /** Take "--name N" out of the arguments. */
+  const amount = (name: string, most: number): number => {
+    const i = rest.indexOf(name);
+    if (i < 0) return 0;
+    const n = Number(rest.splice(i, 2)[1]);
+    return Number.isInteger(n) && n >= 0 && n <= most ? n : NaN;
+  };
+  const coins = amount('--coins', 5000), globes = amount('--globes', 10);
   const id = Number(rest[0]), text = rest.slice(1).join(' ').trim();
+  if (Number.isNaN(coins + globes)) {
+    console.log('Not sent: --coins takes 0 to 5000 and --globes 0 to 10.');
+    process.exit(1);
+  }
   if (!Number.isInteger(id) || id < 1 || !text) {
     console.log('Usage: npm run feedback -- --reply ID "your answer"');
     process.exit(1);
@@ -56,11 +69,11 @@ if (flag === '--reply') {
     process.exit(1);
   }
   const quoted = `'${text.replace(/'/g, "''")}'`;
-  const rows = await sql<{ id: number; name: string | null; reaches: boolean }>(`update feedback f set reply = ${quoted}, replied_at = now(), done_at = coalesce(done_at, now())
+  const rows = await sql<{ id: number; name: string | null; reaches: boolean }>(`update feedback f set reply = ${quoted}, gift_coins = ${coins}, gift_globes = ${globes}, replied_at = now(), done_at = coalesce(done_at, now())
     where id = ${id} and reply_seen_at is null returning id, (select name from profiles where id = f.user_id) as name, user_id is not null as reaches`, false);
   if (!rows.length) console.log(`Nothing sent: there's no #${id}, or they've already read an answer to it.`);
   else if (!rows[0].reaches) console.log(`#${id}: saved, but that player's account is gone, so nobody will see it.`);
-  else console.log(`Answered #${id}. ${rows[0].name ?? 'They'} will see it the next time they open the game.`);
+  else console.log(`Answered #${id}. ${rows[0].name ?? 'They'} will see it the next time they open the game${coins + globes ? `, with ${coins} coins and ${globes} snow globe${globes === 1 ? '' : 's'}` : ''}.`);
   process.exit(0);
 }
 

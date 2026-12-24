@@ -277,12 +277,13 @@ export function sharedRun(day: string, track: string, name: string, code: string
 }
 
 /** Our answers to feedback you sent (the last 20, oldest first). seen: they've had their popup. */
-export interface Reply { id: number; message: string; reply: string; at: string; seen: boolean }
+export interface Reply { id: number; message: string; reply: string; at: string; seen: boolean; coins?: number; globes?: number } // coins, globes: a thank-you, theirs when they close it
 export function myReplies(): Promise<Reply[] | null> {
   return rpc('my_replies');
 }
-export async function seenReply(id: number): Promise<void> {
-  await rpc('seen_reply', { p_id: id });
+/** They closed it. Returns what they have now, any gift included. */
+export function seenReply(id: number): Promise<{ coins: number; free: number } | null> {
+  return rpc('seen_reply', { p_id: id });
 }
 
 /** A skier's profile by name (null = yours): the profile, 'none' (no such skier / you have no

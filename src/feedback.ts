@@ -39,6 +39,9 @@ export function setupFeedback(opts: {
   leave: (el: HTMLElement) => void;
   /** The list of answers, or what they've seen of it, changed. */
   onReplies: () => void;
+  /** A gift came with an answer: what they have now. */
+  onGift: (now: { coins: number; free: number }) => void;
+  globe: string; // the snow globe's picture
 }): FeedbackUI {
   const root = document.getElementById('feedback')!;
   const form = root.querySelector('form')!;
@@ -110,13 +113,19 @@ export function setupFeedback(opts: {
     shown = r;
     document.getElementById('reply-yours')!.textContent = r.message;
     document.getElementById('reply-text')!.textContent = r.reply;
+    const gift = document.getElementById('reply-gift')!, coins = r.coins ?? 0, globes = r.globes ?? 0;
+    gift.hidden = coins + globes === 0;
+    gift.innerHTML = `<b>${r.seen ? 'Your thank-you' : 'A thank-you for you'}</b>` + (coins ? `<span><i class="coin" aria-hidden="true"></i>+${coins.toLocaleString('en-US')}</span>` : '')
+      + (globes ? `<span>${opts.globe}+${globes} snow globe${globes === 1 ? '' : 's'}</span>` : '');
+    document.getElementById('reply-ok')!.firstElementChild!.textContent = !r.seen && coins + globes > 0 ? 'CLAIM' : 'GOT IT';
     reply.hidden = false;
   }
   function closeReply(): boolean {
     if (reply.hidden || reply.classList.contains('leaving')) return false;
     if (shown && !shown.seen) {
       shown.seen = true;
-      void seenReply(shown.id);
+      const gift = (shown.coins ?? 0) + (shown.globes ?? 0) > 0;
+      void seenReply(shown.id).then((now) => now && gift && opts.onGift(now));
       opts.onReplies();
     }
     shown = null;

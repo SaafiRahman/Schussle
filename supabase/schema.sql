@@ -1835,6 +1835,9 @@ create table if not exists public.feedback (
 alter table public.feedback add column if not exists reply text;
 alter table public.feedback add column if not exists replied_at timestamptz;
 alter table public.feedback add column if not exists reply_seen_at timestamptz;
+-- A thank-you with the answer (npm run feedback -- --reply ID "text" --coins N --globes N): theirs once they close it (seen_reply).
+alter table public.feedback add column if not exists gift_coins int not null default 0 check (gift_coins between 0 and 5000);
+alter table public.feedback add column if not exists gift_globes int not null default 0 check (gift_globes between 0 and 10);
 create index if not exists feedback_open on public.feedback (at desc) where done_at is null;
 create index if not exists feedback_user_at on public.feedback (user_id, at);
 alter table public.feedback enable row level security;
@@ -1860,12 +1863,28 @@ grant execute on function public.send_feedback(text, text, text, jsonb) to authe
 -- Answers to your feedback you haven't seen yet, oldest first; and marking one as seen.
 create or replace function public.my_replies() returns json
 language sql stable security definer set search_path = public as $$
-  select coalesce(json_agg(json_build_object('id', id, 'message', message, 'reply', reply, 'at', replied_at, 'seen', reply_seen_at is not null) order by replied_at), '[]'::json)
+  select coalesce(json_agg(json_build_object('id', id, 'message', message, 'reply', reply, 'at', replied_at, 'seen', reply_seen_at is not null, 'coins', gift_coins, 'globes', gift_globes) order by replied_at), '[]'::json)
   from (select * from feedback where user_id = auth.uid() and reply is not null order by replied_at desc limit 20) f
 $$;
-create or replace function public.seen_reply(p_id bigint) returns void
-language sql security definer set search_path = public as $$
-  update feedback set reply_seen_at = now() where id = p_id and user_id = auth.uid() and reply is not null and reply_seen_at is null
+drop function if exists public.seen_reply(bigint); -- (it returned nothing before gifts)
+-- They closed the answer: pays its gift, once. {coins, free}: what they have now (null: no name yet, so nothing
+-- was paid and the answer stays new until they pick one).
+create or replace function public.seen_reply(p_id bigint) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  g record;
+begin
+  update feedback f set reply_seen_at = now()
+    where id = p_id and user_id = uid and reply is not null and reply_seen_at is null
+      and (gift_coins + gift_globes = 0 or exists (select 1 from profiles where id = uid))
+    returning gift_coins, gift_globes into g;
+  if found then
+    perform give_coins(uid, today_et(), 'feedback ' || p_id, g.gift_coins);
+    if g.gift_globes > 0 then update profiles set free_globes = free_globes + g.gift_globes where id = uid; end if;
+  end if;
+  return (select json_build_object('coins', coins, 'free', free_globes) from profiles where id = uid);
+end
 $$;
 revoke execute on function public.is_online(uuid) from public, anon, authenticated;
 revoke execute on function public.here() from public, anon;

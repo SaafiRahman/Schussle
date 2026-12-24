@@ -943,6 +943,13 @@ function start(world: World): void {
   const feedback = replyBox = setupFeedback({
     leave: leavePopup,
     onReplies: () => news.refresh(),
+    globe: GLOBE,
+    onGift(now) {
+      coins.setBalance(now.coins);
+      shop.free = now.free;
+      globeDot();
+      sound.medal('gold');
+    },
     extra: () => ({ version: VERSION, day: track.date, track: `${track.seed}.${track.reroll}.${track.generatorVersion}`, today: gameDate(), graphics: quality.mode, level: quality.level, bunny: !!coach }),
   });
   $('settings-feedback').addEventListener('click', () => feedback.open());
