@@ -4,7 +4,7 @@ updated: 2026-12-23
 ---
 # Friends and Replays
 
-**Status (2026-12-23):** built on `next`, not committed, database not pushed. Decided in [[Decisions]] (2026-12-23).
+**Status (2026-12-23):** **live** in v1.2 (6c573af, ~23:05 ET). Decided in [[Decisions]] (2026-12-23).
 
 ## Who can see what
 Setting "Who can watch my replays" (Friends popup), for today's mountain only:
@@ -24,12 +24,15 @@ Setting "Who can watch my replays" (Friends popup), for today's mountain only:
 ## Friends (`src/friends.ts`)
 - A side panel like the leaderboard (user, 2026-12-23: not a popup in the middle), from the menu (Friends button, top right, or F; on phones under your picture), the leaderboard dock and Settings; Add friend on a profile; red dot for requests. Both sides must agree. A declined request looks like "waiting" to the asker and can't be sent again.
 - Leaderboard tabs Everyone / Friends (`friends_board`), with Compare replays on the Friends tab. A name is needed.
+- **Online** (`here()`, table `presence`): an open game in view checks in once a minute (`FRIENDS.hereEvery`); friends see a green dot in the panel (online first) and a count on the Friends button. Online or not, never "last seen"; not shown to pending requests. Off about 2.5 minutes after leaving. No setting to hide it yet.
 
 ## Comparing (`src/replayCrew.ts`)
-- In any replay: Compare → pick from friends and everyone whose run you may watch. Up to `COMPARE.max` (6). All set off together; list at the left with who leads and gaps (worked out by distance down the course; final times once home). Click a name to watch from them.
+- In any replay: Compare → pick from friends and everyone whose run you may watch. Up to `COMPARE.max` (10), each in their own colour. Phones list 4 and "+6 more" (`COMPARE.phoneRows`), always with the one you watch. All set off together; list at the left with who leads and gaps (worked out by distance down the course; final times once home). Click a name to watch from them.
 
 ## Cinematic view (`src/render/cinema.ts`)
 - V or the Cinematic button. Picks cameras by itself (front, drone, side, low, wide, chase, finish), a jump gets its own shot, never the same camera twice in a row if another works, and only cameras that keep the skier in sight with no gate pole filling the picture. Numbers in `CINEMA`. Separate from the recap video's cameras, which are unchanged.
 
 ## Answers to feedback
-- `npm run feedback -- --reply ID "text"`: the player sees it once, on the menu. Needs no email. The daily email now shows whole messages (it cut them at 600 characters).
+- `npm run feedback -- --reply ID "text"`: the player gets it in a popup once, on the menu (after the patch note, if that is new too); then it stays under the bell, the last 20. Needs no email.
+- Add `--globes N` (or `--coins N`) for a thank-you: they get it when they press CLAIM, once. An idea that gets added: 3 globes.
+- An answer can be changed (text and gift) by sending it again, until they have read it. The daily email now shows whole messages (it cut them at 600 characters).

@@ -6,6 +6,15 @@ updated: 2026-12-23
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-23: The rest of 1.2, and answering feedback
+- **Friends online (user):** friends see whether you have the game open. Friends only, online or not, no "last seen".
+- **Attempts and time on the leaderboard (user):** under each run time as small icons, with an off switch in Settings, not on the board (tried there, "it can just go in the settings").
+- **Up to 10 skiers in a comparison (user)**, was 6.
+- **Patch notes name no players (user)**, and leave out what players needn't know (that we can answer feedback).
+- **Answers stay under the bell (user)** after their popup.
+- **Thank-you for an idea that gets added: 3 snow globes, no coins (user:** "all coins are good for is globes anyways"**).** PistePunk. got 5 for several ideas and a bug.
+- **The daily email comes at 12:30 am ET (user:** right when the day resets**)**, 10 minutes after the day closes, so late runs count.
+
 ## 2026-12-23: Friends, and who can watch your runs
 - **Why:** first feedback after v1.1. Big BERT: compare runs side by side with a mate. PistePunk.: anyone can pick your ghost and follow a line you spent ages finding.
 - **Decision (user):** a friends list; on today's mountain only friends can watch your replay, race your ghost and compare. The next player up is still raced automatically by everyone (their ghost, not their replay). Comparing takes several people, not two. A cinematic camera for replays, like the recap videos.

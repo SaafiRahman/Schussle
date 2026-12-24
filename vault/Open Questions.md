@@ -1,6 +1,6 @@
 ---
 tags: [log]
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 # Open Questions
 
@@ -16,3 +16,4 @@ When answered, move to [[Decisions]].
 - **Recap video v2 (the user's idea, 2026-12-17, later):** cuts between cameras, POV, the day's shortcuts. Ideas and its own open questions in [[Recap Video v2]].
 - **Discord server (user, 2026-12-21):** wanted eventually, not tied to a patch. To decide: channels (announcements/patch notes, daily mountain talk, bugs/feedback, clips), a bot posting the daily winner and video?, a link from the game (menu or patch notes) and the socials. Invite the players who saved an email first: they're the core ([[Accounts]]).
 - **Weekly quests (user, 2026-12-21):** more to work towards than times. To decide: how many (3?), what kind (finish 20 runs, ski 5 different mountains, 3 gold medals, beat a past record), reward (coins + a globe?), reset on Monday ET; past mountains count. See [[Past Mountains]].
+- **Friends and replays (2026-12-23, after 1.2; mentioned to the user, not asked for):** a setting to hide that you're online; a "Race me" link that keeps that ghost for the whole day; name tags overlapping when skiers are close (mostly in the Mountain view); compared skiers don't show the fall animation; the bell and streak slightly cover "Past mountains" on sideways phones with many coins.
