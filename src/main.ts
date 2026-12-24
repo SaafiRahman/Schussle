@@ -4,13 +4,13 @@
 import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
-import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
+import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
 import type { Track, Weather } from './track/types.ts';
 import { PROP_SHADOW_LAYER, buildWorld } from './render/world.ts';
-import { SkierView, crashOf } from './render/skierView.ts';
+import { SkierView, crashFall, crashOf } from './render/skierView.ts';
 import { CAMERA_DEFAULTS, ChaseCamera, cleanCameraPrefs, type CameraPrefs } from './render/chaseCamera.ts';
 import { Input } from './input.ts';
 import { Speedometer, type SpeedoMode } from './speedometer.ts';
@@ -54,7 +54,10 @@ import { shareRun } from './share.ts';
 import { setupStreak, streakNote } from './streak.ts';
 import { setupNews } from './news.ts';
 import { setupSecretTitle } from './secretTitle.ts';
-import { setupFeedback } from './feedback.ts';
+import { setupFeedback, type FeedbackUI } from './feedback.ts';
+import { setupFriends } from './friends.ts';
+import { Crew, plainPaint, type CrewRun } from './replayCrew.ts';
+import { Cinema } from './render/cinema.ts';
 import { setupCalendar } from './calendar.ts';
 import { dayState } from './pastDays.ts';
 
@@ -296,7 +299,7 @@ function start(world: World): void {
   });
   dressUp(customizer.loadout());
   // Profiles: yours, or another skier's (their outfit goes on the preview skier while it's open).
-  const profileUI = setupProfile({ myLoadout: () => customizer.loadout(), wear: (l) => dressUp(l ?? customizer.loadout()) });
+  const profileUI = setupProfile({ addFriend: (n) => friends.add(n), myLoadout: () => customizer.loadout(), wear: (l) => dressUp(l ?? customizer.loadout()) });
   let profileFrom: Mode = 'menu';
   sound.setWeatherWind(weather.snowfall === 'blizzard' ? AUDIO.blizzardWind : weather.snowfall === 'snow' ? AUDIO.snowWind : 0);
   let best: Best | null = loadBest(track);
@@ -402,7 +405,10 @@ function start(world: World): void {
   // while you're not skiing. Or a skier you picked on the leaderboard (Race), until you pick again or reload.
   const rival = new Ghost(scene, world, GHOST.rivalColor);
   let rivalPref = stored('skidle.rival') !== '0';
+  const showAttempts = (on: boolean) => $('board-list').classList.toggle('no-eff', !on); // everyone's attempts and time on the leaderboard
+  showAttempts(stored('skidle.attempts') !== '0');
   let picked: string | null = null; // the skier you chose to race
+  let pickedCode: string | null = null; // … from their "Race me" link, with this code in it
   const showRival = () => (rival.visible = rivalPref || picked !== null);
   showRival();
   let rivalInfo: { rank: number; name: string; title?: string | null; supporter?: boolean; time: number } | null = null; // who is loaded
@@ -416,7 +422,7 @@ function start(world: World): void {
     const token = ++rivalToken;
     rivalAt = performance.now();
     rivalTries = picked === null ? tries : 0;
-    const r = await (picked === null ? leaderboard.nextRun(ahead) : leaderboard.watchRun(picked)); // (they may have a new best)
+    const r = await (picked === null ? leaderboard.nextRun(ahead) : pickedCode ? leaderboard.sharedRun(picked, pickedCode) : leaderboard.watchRun(picked)); // (they may have a new best)
     if (token !== rivalToken || !r) return;
     rivalNext = r.run;
     // Not mid-run: then it waits for the next restart. (On the finish screen it's ready before you restart.)
@@ -502,6 +508,11 @@ function start(world: World): void {
     padSize: Math.min(100, Math.max(0, Number(stored('skidle.pads') ?? 50) || 0)),
     onPadSize: (v) => store('skidle.pads', String(v)),
     rival: rivalPref,
+    attempts: stored('skidle.attempts') !== '0',
+    onAttempts(on) {
+      store('skidle.attempts', on ? '1' : '0');
+      showAttempts(on);
+    },
     onRival: (on) => {
       rivalPref = on;
       if (!on) picked = null;
@@ -527,7 +538,7 @@ function start(world: World): void {
   });
 
   // --- Camera shots (see render/director.ts).
-  type Shot = 'menu' | 'chase' | 'finish' | 'custom' | 'profile' | 'overview';
+  type Shot = 'menu' | 'chase' | 'finish' | 'custom' | 'profile' | 'overview' | 'cine';
   let shot: Shot = 'menu';
   const director = new CameraDirector(cam.camera);
   const shotPose = newPose();
@@ -623,6 +634,7 @@ function start(world: World): void {
   let lastAir = 0; // seconds in the air of the last jump
   let youProgress = 0; // furthest you've got down the course this run (for the gap readout)
   let gapAt = 0;
+  let crewAt = 0; // when the compare list is worked out again
   let lastGap: number | null = null;
   // Countdown: the full 3-2-1 when you start from the menu; restarts flash GO when you set off.
   let countdownEnd = 0; // when the running 3-2-1 reaches GO (0 = none running)
@@ -630,23 +642,33 @@ function start(world: World): void {
   let goUntil = 0;
 
   // Replay: recorded inputs drive the sim instead of the controls (watch a run, scrub, speed).
-  interface Replay { inputs: number[]; who: string; splitTicks: number[] }
+  // length: ticks it plays (a little past the finish, and until everyone's home when comparing).
+  interface Replay { inputs: number[]; who: string; splitTicks: number[]; length: number }
   let replay: Replay | null = null;
   let replayIndex = 0;
   let replayPlaying = false;
   let replaySpeed = 1;
   // Replay camera: behind the skier, or the mountain view (high over the slope, the whole line drawn).
-  let replayView: 'chase' | 'overview' = stored('skidle.replayView') === 'overview' ? 'overview' : 'chase';
+  // … or cinematic: cuts between cameras like the recap video (render/cinema.ts).
+  type ReplayView = 'chase' | 'cine' | 'overview';
+  const VIEWS: ReplayView[] = ['chase', 'cine', 'overview'];
+  let replayView: ReplayView = VIEWS.find((v) => v === stored('skidle.replayView')) ?? 'chase';
+  const cinema = new Cinema(world);
+  let cineShot = -1; // the shot on screen (a new one is a cut)
+  const crew = new Crew(scene, world, $('crew-tags')); // others in the replay (comparing)
+  let watched: CrewRun | null = null; // the run being replayed
+  let others: CrewRun[] = []; // … and who it's compared with
   const overTrail = new OverviewTrail(scene, world);
   const overMarker = new OverviewMarker(scene);
   const overCam = { x: 0, y: 0, z: 0, ok: false }; // the point the mountain view follows (smoothed)
   const baseFog = scene.fog instanceof THREE.Fog ? { near: scene.fog.near, far: scene.fog.far } : null;
   function raceShot(): Shot {
-    return replay && replayView === 'overview' ? 'overview' : 'chase';
+    return replay && replayView !== 'chase' ? replayView : 'chase';
   }
-  /** Switch the replay camera (V, or the Chase / Mountain buttons). */
-  function setReplayView(v: 'chase' | 'overview'): void {
+  /** Switch the replay camera (V, or the buttons). */
+  function setReplayView(v: ReplayView): void {
     replayView = v;
+    fitReplay();
     store('skidle.replayView', v);
     showReplayView();
     if (mode === 'race') refreshShot();
@@ -661,15 +683,18 @@ function start(world: World): void {
     if (next !== shot) {
       if (next === 'chase') cam.snap(state.x, state.y, state.z, state.heading); // its smoothing is stale
       if (next === 'overview') overCam.ok = false;
+      const cut = next === 'cine' || shot === 'cine'; // its cameras can be far away: no gliding there and back
       shot = next;
-      director.glide(CAMERA.glideTime, performance.now());
+      cineShot = -1;
+      if (cut) director.cut();
+      else director.glide(CAMERA.glideTime, performance.now());
     }
     overviewScene(shot === 'overview');
   }
   /** The ribbon, the marker and far fog exist only in the mountain view. */
   function overviewScene(over: boolean): void {
     if (over !== sunWide) sunBox(over);
-    overTrail.visible = over;
+    overTrail.visible = over && !crew.on; // (comparing: src/replayCrew.ts draws everyone's)
     overMarker.visible = over;
     if (scene.fog instanceof THREE.Fog && baseFog) {
       scene.fog.near = over ? Math.max(baseFog.near, OVERVIEW.fogNear) : baseFog.near;
@@ -700,6 +725,15 @@ function start(world: World): void {
     const c = [0, 0, 0];
     paint(0, c);
     overMarker.setColour(c[0], c[1], c[2]);
+  }
+  /** How long the replay plays: to the line, or a little longer to see everyone in. */
+  function fitReplay(): void {
+    if (!replay) return;
+    const after = Math.max(crew.on ? COMPARE.after : 0, replayView === 'cine' ? CINEMA.after : 0);
+    replay.length = Math.max(replay.inputs.length, crew.length) + Math.round(after * SIM.tickRate);
+    const total = Math.max(1, replay.length);
+    hud.replayTicks.innerHTML = replay.splitTicks.map((t) => `<i style="left:${(100 * t) / total}%"></i>`).join('');
+    if (replayView === 'cine') cinema.plan(crew.runs, replay.length);
   }
   // The run that just finished (for Watch replay / See where you missed).
   let lastRun: { inputs: number[]; time: number; tag: string; name: string } | null = null;
@@ -860,7 +894,10 @@ function start(world: World): void {
     }, UI.slideOutTime * 1000);
   }
   // Patch notes: the newest once on the menu for returning players (src/news.ts, src/patchNotes.ts).
+  let replyBox: FeedbackUI | null = null; // (set up further down)
   const news = setupNews({
+    replies: () => replyBox?.replies ?? [],
+    openReply: (id) => replyBox?.openReply(id),
     stored,
     store,
     newHere: () => newHere(),
@@ -903,8 +940,9 @@ function start(world: World): void {
     },
   });
   // Feedback and bug reports (src/feedback.ts), from Settings.
-  const feedback = setupFeedback({
+  const feedback = replyBox = setupFeedback({
     leave: leavePopup,
+    onReplies: () => news.refresh(),
     extra: () => ({ version: VERSION, day: track.date, track: `${track.seed}.${track.reroll}.${track.generatorVersion}`, today: gameDate(), graphics: quality.mode, level: quality.level, bunny: !!coach }),
   });
   $('settings-feedback').addEventListener('click', () => feedback.open());
@@ -955,26 +993,57 @@ function start(world: World): void {
     goTo(`/?date=${d}`);
   });
 
-  // A shared link, /?race=Name: race that skier's ghost on today's mountain. It comes back after
+  // Friends (src/friends.ts): from the menu (top right, F), the leaderboard and Settings.
+  const friends = setupFriends({
+    leave: leavePopup,
+    changed: () => mode === 'board' && void leaderboard.render(true),
+    profile: (n) => {
+      if (mode === 'settings') setMode(returnTo === 'pause' ? 'menu' : returnTo);
+      openProfile(n);
+    },
+    nameless: () => leaderboard.knownName === '',
+    pickName: (then) => {
+      if (mode !== 'menu') showMenu();
+      askName('menu', () => {
+        refreshMenu();
+        then();
+      });
+    },
+  });
+  const openFriends = () => friends.open();
+  $('menu-friends').addEventListener('click', openFriends);
+  $('board-friends').addEventListener('click', openFriends);
+  $('settings-friends').addEventListener('click', openFriends);
+  if (!coach) setTimeout(() => void friends.refresh(), 2500);
+  setTimeout(() => friends.start(), 3000);
+  /** The menu with nothing over it. */
+  const menuFree = () => mode === 'menu' && !document.querySelector('#hud [role="dialog"]:not([hidden])');
+  if (!coach) whenShown(() => setTimeout(() => feedback.showReplies(menuFree), 2500));
+
+  // A shared link, /?race=Name&k=code: race that skier's ghost on today's mountain. It comes back after
   // the bunny hill, for friends who want to learn first.
+  let raceCode: string | null = null; // from the link: lets us race them without being friends
   const raceName = ((): string | null => {
     if (coach) return null;
     const q = new URLSearchParams(location.search).get('race');
+    raceCode = new URLSearchParams(location.search).get('k')?.slice(0, 32) ?? null;
     if (q !== null) history.replaceState(null, '', '/'); // a refresh is a normal visit
     let kept: string | null = null;
     try {
       kept = sessionStorage.getItem('skidle.race');
+      if (q === null) raceCode = sessionStorage.getItem('skidle.raceCode');
       sessionStorage.removeItem('skidle.race');
+      sessionStorage.removeItem('skidle.raceCode');
     } catch {
       /* storage blocked */
     }
     return (q ?? kept)?.slice(0, 32) || null;
   })();
   let challenger: NextRun | null = null; // null with the popup up: they have no run on this mountain
-  let challengeAsked: Promise<{ run: NextRun | null } | null> | null = null;
+  let challengeAsked: Promise<online.Watched | null> | null = null;
   if (raceName && track.date === gameDate()) {
     challengeAsked = Promise.race([
-      Promise.all([leaderboard.watchRun(raceName), leaderboard.name()])
+      Promise.all([leaderboard.sharedRun(raceName, raceCode), leaderboard.name()])
         .then(([r, me]) => (me && me.toLowerCase() === raceName.toLowerCase() ? null : r)) // your own link
         .catch(() => null),
       new Promise<null>((ok) => setTimeout(() => ok(null), LOADING.challengeWait * 1000)),
@@ -986,11 +1055,12 @@ function start(world: World): void {
     if (!r || mode !== 'menu') return false;
     challenger = r.run && checkInputs(r.run.inputs, r.run.time) ? r.run : null;
     const c = challenger;
-    $('challenge-top').textContent = c ? 'You’ve been challenged' : 'New mountain';
-    $('challenge-title').textContent = c ? `Beat ${c.name}` : 'Your friend hasn’t skied today';
-    $('challenge-time').hidden = !c;
-    $('challenge-time').innerHTML = c ? `${fmt(c.time)}<small>#${c.rank} on ${esc(mountain)}</small>` : '';
-    $('challenge-text').textContent = c ? 'Their ghost skis the run with you. Get to the bottom first.' : 'There’s a new mountain every day. Set a time on this one and send it back.';
+    const t = c ?? r.locked ?? null; // locked: a link without their code (an old one): a time to beat, but no ghost
+    $('challenge-top').textContent = t ? 'You’ve been challenged' : 'New mountain';
+    $('challenge-title').textContent = t ? `Beat ${t.name}` : 'Your friend hasn’t skied today';
+    $('challenge-time').hidden = !t;
+    $('challenge-time').innerHTML = t ? `${fmt(t.time)}<small>#${t.rank} on ${esc(mountain)}</small>` : '';
+    $('challenge-text').textContent = t && !c ? `Get to the bottom first.${r.locked?.private ? '' : ' Add them as a friend to race their ghost.'}` : c ? 'Their ghost skis the run with you. Get to the bottom first.' : 'There’s a new mountain every day. Set a time on this one and send it back.';
     $('challenge-go').firstElementChild!.textContent = c ? 'RACE' : 'SCHUSS';
     $('challenge-skip').textContent = newHere() ? 'Learn on the bunny hill first' : 'Not now';
     $('challenge').hidden = false;
@@ -1003,11 +1073,12 @@ function start(world: World): void {
     store('skidle.welcomed', '1');
     leavePopup(el);
     if (go) {
-      if (challenger) race(challenger);
+      if (challenger) race(challenger, raceCode);
       else startRun();
     } else if (learn) {
       try {
         if (raceName) sessionStorage.setItem('skidle.race', raceName);
+        if (raceName && raceCode) sessionStorage.setItem('skidle.raceCode', raceCode);
       } catch {
         /* storage blocked: they come back to the normal menu */
       }
@@ -1442,7 +1513,8 @@ function start(world: World): void {
     overCam.y += (y - overCam.y) * k;
     overCam.z += (z + vz * OVERVIEW.lag - overCam.z) * k;
     // One run alone (a replay) is framed closer than the many-runs view of the overlay video.
-    const pull = (window.innerWidth < window.innerHeight ? OVERVIEW.portraitPull : 1) * OVERVIEW.soloZoom;
+    // (Comparing: farther back the more they've spread out.)
+    const pull = (window.innerWidth < window.innerHeight ? OVERVIEW.portraitPull : 1) * (OVERVIEW.soloZoom + (1 - OVERVIEW.soloZoom) * Math.min(1, crew.spread(replayIndex) / 90));
     const camZ = overCam.z + OVERVIEW.front * pull;
     const camY = Math.max(overCam.y + OVERVIEW.height * pull, world.height(overCam.x, camZ) + OVERVIEW.clearance);
     Object.assign(shotPose, {
@@ -1452,6 +1524,14 @@ function start(world: World): void {
     });
     overTrail.showTo(replayIndex);
     overMarker.place(x, y, z, window.innerHeight);
+  }
+  /** The cinematic view's camera at a tick of the replay. */
+  function cinePose(tick: number, x: number, y: number, z: number): void {
+    const p = cinema.at(tick, window.innerWidth / window.innerHeight);
+    if (!p) return;
+    if (p.shot !== cineShot) director.cut();
+    cineShot = p.shot;
+    Object.assign(shotPose, { px: p.from[0] - x, py: p.from[1] - y, pz: p.from[2] - z, lx: p.look[0] - x, ly: p.look[1] - y, lz: p.look[2] - z, fov: p.fov, ox: 0, oy: 0 });
   }
   /** Is a tree or rock between this camera pose and the skier (or right by the camera)? */
   function blocked(p: Pose, x: number, z: number): boolean {
@@ -1560,14 +1640,15 @@ function start(world: World): void {
     if (mode !== 'board') return; // moved on meanwhile
     const run = r?.run;
     if (!run || !checkInputs(run.inputs, run.time)) {
-      flashMessage(run ? 'That run is from an older version of the game, so it has no ghost.' : r ? 'That run is gone from the board.' : "Couldn't load that run.");
+      flashMessage(run ? 'That run is from an older version of the game, so it has no ghost.' : r?.locked ? lockedNote(name, r.locked.private) : r ? 'That run is gone from the board.' : "Couldn't load that run.");
       return;
     }
     race(run);
   }
-  /** Set off against this run's ghost. (Its inputs have been checked.) */
-  function race(run: NextRun): void {
+  /** Set off against this run's ghost. (Its inputs have been checked.) code: from their "Race me" link. */
+  function race(run: NextRun, code: string | null = null): void {
     picked = run.name;
+    pickedCode = code;
     rivalToken++; // any "who's next" still on its way no longer counts
     rivalNext = run;
     rivalAt = performance.now();
@@ -1577,6 +1658,7 @@ function start(world: World): void {
     startRun();
   }
 
+  const lockedNote = (name: string, secret = false) => (secret ? `${name}'s replays are private. This run opens when the day is over.` : `${name}'s run opens when the day is over. Friends can watch it now: tap their name to add them.`);
   function flashMessage(text: string): void {
     hud.flash.textContent = text;
     hud.flash.hidden = false;
@@ -1597,7 +1679,13 @@ function start(world: World): void {
       replayOutfit = null;
       dressUp(customizer.loadout());
     }
-    if (!r) replayFromBoard = false;
+    if (!r) {
+      replayFromBoard = false;
+      crew.clear();
+      watched = null;
+      others = [];
+      closePick();
+    }
     if (replay) leftReplay = !r;
     replay = r;
     replayIndex = 0;
@@ -1608,31 +1696,167 @@ function start(world: World): void {
       return;
     }
     hud.replayWho.textContent = r.who;
-    const total = Math.max(1, r.inputs.length);
-    hud.replayTicks.innerHTML = r.splitTicks.map((t) => `<i style="left:${(100 * t) / total}%"></i>`).join('');
     showReplaySpeed();
   }
-  function watchRun(inputs: number[], who: string, name: string, title: string | null, outfit: Loadout | null = null, supporter = false): void {
+  function watchRun(inputs: number[], who: string, name: string, title: string | null, outfit: Loadout | null = null, supporter = false, time: number | null = null, rank?: number, along: CrewRun[] = []): void {
     const end = simulate(world, inputs);
     restart();
+    watched = { name, title, supporter, time: time ?? raceTime(end), rank, inputs: encodeRLE(inputs), loadout: outfit ?? customizer.loadout() };
     if (outfit) dressUp((replayOutfit = outfit));
     ghost.hidden = rival.hidden = true;
     hud.hint.hidden = true;
     nametag.set(name, title, supporter);
     buildOverview(inputs);
-    setReplay({ inputs, who, splitTicks: end.splits.map((t) => Math.round(t * SIM.tickRate)) });
-    refreshShot();
+    setReplay({ inputs, who, splitTicks: end.splits.map((t) => Math.round(t * SIM.tickRate)), length: inputs.length });
+    compareWith(along);
   }
+
+  // --- Comparing replays: up to COMPARE.max skiers at once. The one being watched is the game's own skier
+  // (camera, clock, sounds); the others are src/replayCrew.ts. Clicking a name watches that one instead.
+  /** Put these runs next to the watched one. */
+  function compareWith(list: CrewRun[]): void {
+    if (!replay || !watched) return;
+    const lost = crew.set([watched, ...list]);
+    others = list.filter((r) => !lost.includes(r.name));
+    if (lost.length) $('crew-note').textContent = `${lost.join(', ')}: from an older version of the game, so it can't be shown.`;
+    if (crew.on) {
+      const c = crew.colour(0), paint = plainPaint(c), rgb = [0, 0, 0];
+      paint(0, rgb);
+      overMarker.setColour(((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255);
+    }
+    $('crew-add').firstElementChild!.textContent = crew.on ? 'Add or remove' : 'Compare';
+    crewShown = $('crew-list').innerHTML = '';
+    fitReplay();
+    refreshShot();
+    cineShot = -1;
+  }
+  const whoOf = (r: CrewRun) => [r.name, r.rank ? `#${r.rank}` : '', fmt(r.time), track.date === gameDate() ? '' : shortDate(track.date)].filter(Boolean).join(' · ');
+  /** Watch another of the compared skiers, from the same moment. */
+  function watchOther(i: number): void {
+    const next = others[i - 1], was = watched;
+    if (!next || !was || !replay) return;
+    const at = replayIndex, playing = replayPlaying, board = replayFromBoard, rest = [was, ...others.filter((r) => r !== next)];
+    watchRun(decodeRLE(next.inputs), whoOf(next), next.name, next.title, cleanLoadout(next.loadout), next.supporter, next.time, next.rank, rest);
+    replayFromBoard = board;
+    seekReplay(at);
+    replayPlaying = playing;
+  }
+  const phoneScreen = matchMedia('(max-aspect-ratio: 1/1), (max-height: 500px)');
+  let crewAll = false; // on a phone: the whole list, not just the first few
+  let crewShown = ''; // what the list says (redrawn only when it changes)
+  function showCrew(tick: number): void {
+    const list = crew.on ? crew.standings(tick) : [];
+    // Phones: the first few and the one you're watching; the rest behind "+6 more".
+    const most = COMPARE.phoneRows, few = phoneScreen.matches && list.length > most + 1, mine = list.findIndex((p) => p.i === 0);
+    if (!list.length) crewAll = false;
+    const shown = (p: { i: number }, n: number) => !few || crewAll || p.i === 0 || n < (mine < most ? most : most - 1);
+    const html = list.map((p, n) => !shown(p, n) ? '' : `<li data-i="${p.i}"${p.i === 0 ? ' class="on"' : ''}><button type="button" title="${p.i === 0 ? 'Watching' : 'Watch from here'}"><i style="background:${p.colour}"></i><b>${esc(p.name)}</b><em>${n === 0 ? (p.done === null ? 'first' : fmt(p.done)) : `+${p.gap.toFixed(p.done === null ? 2 : UI.timeDecimals)}`}</em></button></li>`).join('')
+      + (few ? `<li class="more" data-more><button type="button">${crewAll ? 'Show less' : `+${list.length - most} more`}</button></li>` : '');
+    if (html === crewShown) return;
+    crewShown = html;
+    $('crew-list').innerHTML = html;
+  }
+  $('crew-list').addEventListener('pointerdown', (e) => { // (not click: the list is redrawn under the finger)
+    const li = (e.target as Element).closest<HTMLElement>('li'), i = Number(li?.dataset.i ?? 0);
+    if (li && 'more' in li.dataset) {
+      crewAll = !crewAll;
+      showCrew(replayIndex);
+    }
+    if (i > 0) watchOther(i);
+  });
+  // The list to pick from: friends first, then everyone whose run you may watch.
+  let pickRows: online.BoardRow[] = [];
+  let pickFriends = false; // the list's Friends side: only you and your friends
+  const pickName = (r: online.BoardRow) => (r.me ? leaderboard.knownName || r.name : r.name);
+  const BEST = 'Your best'; // your own best next to the run you just did
+  const crewName = (r: { name: string; me: boolean }) => (r.me && watched?.name === r.name ? BEST : r.name);
+  function drawPick(): void {
+    const find = $<HTMLInputElement>('crew-find').value.trim().toLowerCase();
+    const inIt = (n: string) => others.some((r) => r.name === n);
+    const rows = pickRows.filter((r) => pickName(r) !== watched?.name || (r.me && Math.abs(r.time - (watched?.time ?? 0)) > 1e-6)).filter((r) => r.name.toLowerCase().includes(find) && (!pickFriends || r.friend || r.me));
+    $('crew-who').querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'friends') === pickFriends));
+    $('crew-find').hidden = pickRows.length < 9;
+    $('crew-names').innerHTML = rows.map((r) => `<li><button type="button" data-name="${esc(r.name)}" class="${inIt(crewName(r)) ? 'on' : ''}"><span>#${r.rank}</span><b>${esc(r.name)}</b>${r.me ? '<small>YOUR BEST</small>' : r.friend ? '<small>FRIEND</small>' : ''}<em>${fmt(r.time)}</em></button></li>`).join('')
+      || `<li class="none">${find ? 'Nobody by that name.' : pickFriends ? 'None of your friends have a run here that you can watch.' : leaderboard.past() ? 'Nobody else has a run here.' : "Nobody to compare with yet. Some players keep today's runs for friends, or private. Every run opens when the day is over."}</li>`;
+  }
+  async function openPick(): Promise<void> {
+    replayPlaying = false;
+    $('crew-note').textContent = '';
+    $('crew-pick').hidden = false;
+    $('crew-names').innerHTML = '<li class="none">Loading…</li>';
+    pickRows = await leaderboard.watchable();
+    if (!$('crew-pick').hidden) drawPick();
+  }
+  function closePick(play = false): void {
+    if ($('crew-pick').hidden) return;
+    $('crew-pick').hidden = true;
+    $<HTMLInputElement>('crew-find').value = '';
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    if (play && replay) {
+      if (replayIndex >= replay.length) seekReplay(0);
+      replayPlaying = true;
+    }
+  }
+  /** The run of someone on the board, ready to compare. Null: not to be had (says why). */
+  async function crewRun(row: { name: string; me: boolean }): Promise<CrewRun | null> {
+    const r = await leaderboard.watchRun(row.me ? null : row.name), run = r?.run;
+    if (!run) $('crew-note').textContent = r?.locked ? lockedNote(row.name, r.locked.private) : "Couldn't load that run.";
+    return run ? { name: crewName({ name: run.name, me: row.me }), title: run.title ?? null, supporter: run.supporter, time: run.time, rank: run.rank, inputs: run.inputs, loadout: run.loadout } : null;
+  }
+  $('crew-names').addEventListener('click', async (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('button[data-name]'), row = pickRows.find((r) => r.name === b?.dataset.name);
+    if (!b || !row || b.classList.contains('busy')) return;
+    $('crew-note').textContent = '';
+    const name = crewName(row);
+    if (others.some((r) => r.name === name)) {
+      compareWith(others.filter((r) => r.name !== name));
+      return drawPick();
+    }
+    if (others.length + 1 >= COMPARE.max) return void ($('crew-note').textContent = `${COMPARE.max} skiers at most.`);
+    b.classList.add('busy');
+    const of = watched, run = await crewRun(row);
+    b.classList.remove('busy');
+    if (!run || watched !== of || !replay || others.length + 1 >= COMPARE.max) return;
+    compareWith([...others, run]);
+    drawPick();
+  });
+  $('crew-find').addEventListener('input', () => drawPick());
+  $('crew-who').addEventListener('click', (e) => {
+    const v = (e.target as Element).closest<HTMLButtonElement>('button')?.dataset.v;
+    if (!v) return;
+    pickFriends = v === 'friends';
+    if (pickRows.length) drawPick(); // (still loading: drawn when it's here)
+    $('crew-names').scrollTop = 0;
+  });
+  $('crew-add').addEventListener('click', () => ($('crew-pick').hidden ? void openPick() : closePick()));
+  $('crew-done').addEventListener('click', () => closePick(true));
+  /** Everyone on the board's Friends tab at once ('' = you): the first is watched, the rest come along. */
+  async function compareFromBoard(names: string[], btn?: HTMLElement): Promise<void> {
+    const pick = (names.includes('') ? ['', ...names.filter((n) => n)] : names).slice(0, COMPARE.max);
+    if (pick.length < 2 || watching) return;
+    if (leaderboard.shownDay !== track.date) return goTo(`${watchUrl(pick[0])}&with=${encodeURIComponent(JSON.stringify(pick.slice(1)))}`);
+    await watchFromBoard(pick[0] || null, btn);
+    const of = watched;
+    if (!replay || !of) return;
+    replayPlaying = false; // until everyone's here
+    const runs = await Promise.all(pick.slice(1).map((n) => crewRun({ name: n, me: false })));
+    if (!replay || watched !== of) return;
+    compareWith(runs.filter((r) => r !== null));
+    seekReplay(0);
+    replayPlaying = true;
+  }
+  $('board-compare').addEventListener('click', () => void compareFromBoard(leaderboard.shownNames(), $('board-compare')));
   function watchLast(): void {
     if (!lastRun) return;
     watchRun(lastRun.inputs, lastRun.tag, lastRun.name, titles.current);
   }
   /** Watch a run on the leaderboard (name null = yours). Past days are other mountains: the page reloads with that one. */
   let watching = false;
+  const watchUrl = (name: string) => `/?date=${leaderboard.shownDay}&watch=${encodeURIComponent(name)}&scope=${leaderboard.scope}${track.date !== gameDate() ? `&from=${track.date}` : ''}`;
   async function watchFromBoard(name: string | null, btn?: HTMLElement): Promise<void> {
     if (watching) return;
     // (from: the mountain you were on, to go back to it after; user, 2026-12-22: it went to today's)
-    if (leaderboard.shownDay !== track.date) return goTo(`/?date=${leaderboard.shownDay}&watch=${encodeURIComponent(name ?? '')}&scope=${leaderboard.scope}${track.date !== gameDate() ? `&from=${track.date}` : ''}`);
+    if (leaderboard.shownDay !== track.date) return goTo(watchUrl(name ?? ''));
     watching = true;
     btn?.classList.add('busy');
     const r = await leaderboard.watchRun(name);
@@ -1642,11 +1866,11 @@ function start(world: World): void {
     const run = r?.run;
     const inputs = run ? checkInputs(run.inputs, run.time) : null;
     if (!run || !inputs) {
-      flashMessage(run ? 'That run is from an older version of the game and no longer plays back.' : r ? 'That run is gone from the board.' : "Couldn't load that run.");
+      flashMessage(run ? 'That run is from an older version of the game and no longer plays back.' : r?.locked ? lockedNote(r.locked.name, r.locked.private) : r ? 'That run is gone from the board.' : "Couldn't load that run.");
       return;
     }
     const day = track.date === gameDate() ? '' : shortDate(track.date);
-    watchRun(inputs, [run.name, `#${run.rank}`, fmt(run.time), day].filter(Boolean).join(' · '), run.name, run.title ?? null, cleanLoadout(run.loadout), run.supporter);
+    watchRun(inputs, [run.name, `#${run.rank}`, fmt(run.time), day].filter(Boolean).join(' · '), run.name, run.title ?? null, cleanLoadout(run.loadout), run.supporter, run.time, run.rank);
     replayFromBoard = true;
   }
   const goTo = (url: string): void => leaveFor(url);
@@ -1657,13 +1881,21 @@ function start(world: World): void {
   let visit: Promise<void> | null = null; // fetched behind the loading screen
   if (watchName !== null) {
     visiting = track.date !== gameDate();
+    let withNames: string[] = []; // … compared with these (&with=[names])
+    try {
+      const w: unknown = JSON.parse(new URLSearchParams(location.search).get('with') ?? '[]');
+      if (Array.isArray(w)) withNames = w.filter((n): n is string => typeof n === 'string');
+    } catch {
+      /* not a list */
+    }
     history.replaceState(null, '', '/'); // a refresh goes back to today
     visit = Promise.resolve().then(() => {
       openBoard();
-      return watchFromBoard(watchName || null);
+      return withNames.length ? compareFromBoard([watchName, ...withNames]) : watchFromBoard(watchName || null);
     });
   }
   function exitReplay(): void {
+    hideControls(false);
     if (replayFromBoard) {
       if (returnTo === 'finish') seekReplay(replay!.inputs.length);
       else restart(); // back at the start, behind the board
@@ -1680,9 +1912,9 @@ function start(world: World): void {
   }
   function seekReplay(tick: number): void {
     if (!replay) return;
-    const t = Math.max(0, Math.min(replay.inputs.length, Math.round(tick)));
+    const t = Math.max(0, Math.min(replay.length, Math.round(tick)));
     copyState(state, startState());
-    for (let i = 0; i < t; i++) step(state, replay.inputs[i], world);
+    for (let i = 0; i < t; i++) step(state, replay.inputs[i] ?? 0, world);
     replayIndex = t;
     copyState(prev, state);
     acc = 0;
@@ -1702,9 +1934,17 @@ function start(world: World): void {
     hud.replaySpeed.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === replaySpeed));
   }
   hud.replayPlay.addEventListener('click', () => toggleReplay());
+  /** Only the run: the replay's controls slide away (the timer, names and gaps stay). B, or the buttons. */
+  function hideControls(on: boolean): void {
+    if (on) closePick();
+    $('hud').classList.toggle('bare', on);
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  }
+  $('replay-hide').addEventListener('click', () => hideControls(true));
+  $('replay-show').addEventListener('click', () => hideControls(false));
   function toggleReplay(): void {
     if (!replay) return;
-    if (!replayPlaying && state.finished) seekReplay(0); // at the end: play again from the top
+    if (!replayPlaying && replayIndex >= replay.length) seekReplay(0); // at the end: play again from the top
     replayPlaying = !replayPlaying;
   }
   hud.replaySpeed.addEventListener('click', (e) => {
@@ -1718,7 +1958,7 @@ function start(world: World): void {
   const scrubTo = (e: PointerEvent) => {
     if (!replay) return;
     const r = hud.replayTrack.getBoundingClientRect();
-    seekReplay(((e.clientX - r.left) / r.width) * replay.inputs.length);
+    seekReplay(((e.clientX - r.left) / r.width) * replay.length);
   };
   hud.replayTrack.addEventListener('pointerdown', (e) => {
     scrubbing = true;
@@ -1730,7 +1970,9 @@ function start(world: World): void {
   $('replay-exit').addEventListener('click', () => exitReplay());
   hud.replayView.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
-    if (b?.dataset.v === 'chase' || b?.dataset.v === 'overview') setReplayView(b.dataset.v);
+    const v = VIEWS.find((x) => x === b?.dataset.v);
+    if (v) setReplayView(v);
+    b?.blur();
   });
   showReplayView();
 
@@ -1755,7 +1997,9 @@ function start(world: World): void {
     const watch = (e.target as Element).closest<HTMLElement>('.watch');
     const race = (e.target as Element).closest<HTMLElement>('.race');
     if ((e.target as Element).closest('.report')) return; // the "!": src/reportName.ts
+    if ((e.target as Element).closest('.add-friends')) return openFriends();
     if (li && race) void (li.dataset.name && raceSkier(li.dataset.name, race));
+    else if (li && watch?.classList.contains('locked')) flashMessage(lockedNote(li.dataset.name!, 'private' in watch.dataset));
     else if (li && watch) void watchFromBoard(li.dataset.name || null, watch);
     else if (li) openProfile(li.dataset.name || null);
   });
@@ -1807,6 +2051,17 @@ function start(world: World): void {
     if (account.isOpen) {
       if (e.code === 'Escape') account.close();
       return; // the popup has the keys
+    }
+    if (friends.isOpen) {
+      if (e.code === 'Escape') friends.close();
+      return;
+    }
+    if (!$('reply').hidden) {
+      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
+        feedback.closeReply();
+        e.preventDefault();
+      }
+      return;
     }
     if (typing(e)) {
       if (e.code === 'Escape') {
@@ -1867,6 +2122,7 @@ function start(world: World): void {
         } else if (go) startRun();
         else if (k === 'KeyK' && !coach) calendar.open();
         else if (k === 'KeyL') openBoard();
+        else if (k === 'KeyF' && !coach) openFriends();
         else if (k === 'KeyC') openCustomize();
         else if (k === 'KeyP') openProfile(null);
         else return;
@@ -1892,10 +2148,12 @@ function start(world: World): void {
       case 'race':
         if (k === 'KeyH') $('hud').classList.toggle('clean'); // clean screen for recording clips: only the timer and the logo
         else if (replay) {
-          if (k === 'Escape') exitReplay();
+          if (k === 'Escape' && !$('crew-pick').hidden) closePick();
+          else if (k === 'Escape') exitReplay();
           else if (k === 'Space' || k === 'KeyK') toggleReplay();
           else if (k === 'ArrowLeft' || k === 'ArrowRight') seekReplay(replayIndex + (k === 'ArrowLeft' ? -2 : 2) * SIM.tickRate);
-          else if (k === 'KeyV') setReplayView(replayView === 'chase' ? 'overview' : 'chase');
+          else if (k === 'KeyB') hideControls(!$('hud').classList.contains('bare'));
+          else if (k === 'KeyV') setReplayView(VIEWS[(VIEWS.indexOf(replayView) + 1) % VIEWS.length]);
           else return;
         } else if (k === 'Escape') pause();
         else return;
@@ -2042,7 +2300,7 @@ function start(world: World): void {
       copyState(prev, state);
       let mask: number;
       const held = input.mask(); // read every tick, so a key pressed on the menu isn't kept for later
-      if (replay) mask = replayIndex < replay.inputs.length ? replay.inputs[replayIndex++] : 0;
+      if (replay) mask = replayIndex < replay.length ? (replay.inputs[replayIndex++] ?? 0) : 0;
       else mask = mode !== 'race' || now < countdownEnd ? 0 : held; // locked off the slope and during the 3-2-1
       const racing = state.started || mask !== 0;
       if (racing && !state.finished && !replay) recorder.push(mask);
@@ -2097,10 +2355,12 @@ function start(world: World): void {
     if (Math.hypot(x - shotX, z - shotZ) > 8) director.cut();
     shotX = x;
     shotZ = z;
+    const replayTick = replay ? Math.max(0, replayIndex - 1 + a) : 0; // where the picture is, between two ticks
+    if (replay) crew.draw(replayTick, shot === 'overview');
     if (shot === 'chase') {
       // Dragging a camera slider: jump straight to where the camera would settle (or let it shake).
       if (camPreview && camPreview !== 'shake') cam.snap(x, y, z, heading, Math.hypot(state.vx, state.vz));
-      else cam.update(frozen && !camPreview ? 0 : frameDt, x, y, z, state.vx, state.vz, heading);
+      else cam.update(frozen && !camPreview ? 0 : frameDt, x, y + crashFall(crash), z, state.vx, state.vz, heading);
       const p = cam.camera.position, l = cam.lookPoint;
       Object.assign(shotPose, { px: p.x - x, py: p.y - y, pz: p.z - z, lx: l.x - x, ly: l.y - y, lz: l.z - z, fov: cam.fov, ox: 0, oy: 0 });
     } else if (shot === 'overview') {
@@ -2112,10 +2372,14 @@ function start(world: World): void {
       if (blocked(pose(finishAngle), x, z)) finishAngle = FINISH_STOP.camAngles.find((a) => !blocked(pose(a), x, z)) ?? finishAngle;
       finishTurn += (finishAngle - finishTurn) * Math.min(1, frameDt * 3);
       pose(finishTurn + sway);
-    } else if (shot === 'menu') closeUp(shotPose, 'menu-stage', CAMERA.menuAngle, CAMERA.menuFill, x, y, z, heading);
+    } else if (shot === 'cine') cinePose(replayTick, x, y, z);
+    else if (shot === 'menu') closeUp(shotPose, 'menu-stage', CAMERA.menuAngle, CAMERA.menuFill, x, y, z, heading);
     else closeUp(shotPose, shot === 'profile' ? 'profile-preview' : 'custom-preview', orbit, COSMETICS.previewFill, x, y, z, heading);
     director.show(shotPose, x, y, z, now, window.innerWidth, window.innerHeight);
-    if (replay) nametag.place(cam.camera, x, y, z, 1, shot === 'overview' ? NAMETAG.overviewLift : 0);
+    if (replay) {
+      nametag.place(cam.camera, x, y, z, 1, shot === 'overview' ? NAMETAG.overviewLift : 0);
+      crew.names(replayTick, cam.camera, shot === 'overview' ? NAMETAG.overviewLift : 0);
+    }
     else if (rivalOn() && mode === 'race') {
       const g = rival.shown;
       nametag.place(cam.camera, g.x, g.y, g.z, g.opacity);
@@ -2198,7 +2462,7 @@ function start(world: World): void {
     sun.target.position.set(x, y, sz);
     lamp.position.set(x, y + 2.2, z);
     lamp.target.position.set(x + Math.sin(heading) * 20, y - 3, z + Math.cos(heading) * 20);
-    worldView.updateGates(state.gateResults, state.nextGate, state.voided, now);
+    worldView.updateGates(state.gateResults, shot === 'cine' ? -1 : state.nextGate, state.voided, now); // (no beam over the next gate in the cinematic view)
 
     // HUD: timer, gate dashes, live gap, void, toasts.
     const running = (state.tick + (frozen ? 0 : a)) / SIM.tickRate;
@@ -2313,12 +2577,16 @@ function start(world: World): void {
 
     // Replay bar.
     if (replay) {
-      const total = Math.max(1, replay.inputs.length);
+      const total = Math.max(1, replay.length);
       const f = Math.min(1, replayIndex / total);
       hud.replayFill.style.width = `${f * 100}%`;
       hud.replayKnob.style.left = `${f * 100}%`;
-      hud.replayTime.innerHTML = `<b>${state.finished ? fmt(raceTime(state)) : fmt(replayIndex / SIM.tickRate)}</b> / ${fmt(total / SIM.tickRate)}`;
-      if (state.finished || replayIndex >= replay.inputs.length) replayPlaying = false;
+      hud.replayTime.innerHTML = `<b>${state.finished ? fmt(raceTime(state)) : fmt(replayIndex / SIM.tickRate)}</b> / ${fmt(replay.inputs.length / SIM.tickRate)}`;
+      if (replayIndex >= replay.length) replayPlaying = false;
+      if (now >= crewAt) {
+        crewAt = now + GHOST.gapEvery * 1000;
+        showCrew(replayTick);
+      }
       hud.replayPlay.classList.toggle('playing', replayPlaying);
     } else if (state.finished && mode === 'race') showFinish();
 
@@ -2337,6 +2605,7 @@ function start(world: World): void {
     hud.finishCard.hidden = show || hud.finishSplits.childElementCount === 0;
     hud.finishAnon.hidden = hud.finishAnonSep.hidden = !show;
     hud.finishBoard.hidden = hud.finishBoardSep.hidden = show || finishKind === 'void';
+    if (!shareCode && !show && leaderboard.live() && leaderboard.knownName) void askShareCode();
     $('finish-share').hidden = show || !!coach || !best || finishKind === 'void' || finishKind === 'practice' || !leaderboard.live();
     hud.finishCtaLabel.textContent = show ? 'SAVE & SCHUSS AGAIN' : 'SCHUSS AGAIN';
     hud.finishCtaKey.textContent = show ? 'Enter' : 'Space';
@@ -2346,10 +2615,20 @@ function start(world: World): void {
   /** Share your best today (that's the ghost they'd race). */
   let shareStanding: { rank: number; total: number } | null = null;
   let shareTimer = 0;
+  // The code for your link, asked for as soon as you could share.
+  let shareCode: Promise<string | null> | null = null;
+  function askShareCode(): Promise<string | null> {
+    shareCode = online.shareCode().then((c) => {
+      if (!c) shareCode = null; // offline, or no name yet: ask again next time
+      return c;
+    });
+    return shareCode;
+  }
   async function share(): Promise<void> {
     if (!best) return;
     const name = (await Promise.race([leaderboard.name(), new Promise<null>((ok) => setTimeout(() => ok(null), 400))])) ?? '';
-    const done = await shareRun({ date: track.date, mountain, time: best.time, medal: medalFor(best.time, medals), standing: name ? shareStanding : null, name });
+    const code = name ? await Promise.race([shareCode ?? askShareCode(), new Promise<null>((ok) => setTimeout(() => ok(null), 700))]) : null; // (a phone only opens its share sheet right after the tap)
+    const done = await shareRun({ code, date: track.date, mountain, time: best.time, medal: medalFor(best.time, medals), standing: name ? shareStanding : null, name });
     if (done === 'shared') return;
     $('finish-share-label').textContent = done === 'copied' ? 'COPIED' : "CAN'T COPY";
     clearTimeout(shareTimer);
@@ -2420,6 +2699,7 @@ function start(world: World): void {
       return;
     }
     void leaderboard.postBest();
+    void titles.load();
     closeNameAsk();
     if (askThen) askThen();
     else if (mode === 'finish') restart();

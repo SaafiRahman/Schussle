@@ -12,6 +12,8 @@ export interface ProfileHooks {
   myLoadout(): Loadout;
   /** Show this outfit on the preview skier (null = back to yours). */
   wear(l: Loadout | null): void;
+  /** Ask to be friends, or accept (src/friends.ts). */
+  addFriend(name: string): Promise<{ state: online.FriendState; say: string }>;
 }
 
 export interface ProfileUI {
@@ -23,6 +25,11 @@ export interface ProfileUI {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const num = (n: number | undefined) => Math.round(n ?? 0).toLocaleString('en-US');
+/** 45s, 12m, 3h 05m */
+export function playTime(sec: number | undefined): string {
+  const s = Math.floor(sec ?? 0), m = Math.floor(s / 60);
+  return s < 60 ? `${s}s` : m < 60 ? `${m}m` : `${Math.floor(m / 60).toLocaleString('en-US')}h ${String(m % 60).padStart(2, '0')}m`;
+}
 function airtime(sec: number | undefined): string {
   const s = Math.floor(sec ?? 0);
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
@@ -64,6 +71,8 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
       : [num(p.earned.length), plural(p.earned.length, 'Title', 'Titles')];
     const big = (v: string, label: string) => `<div class="pf-big"><b>${v}</b><span>${label}</span></div>`;
 
+    const list = (rows: [string, string][]) => `<ul class="pf-records">${rows.map(([l, v]) => `<li><span>${l}</span><b>${v}</b></li>`).join('')}</ul>`;
+
     // Records: only the ones that have been set.
     const recs: [string, string][] = [];
     if (st.speed) recs.push(['Top speed', `${num(st.speed)} <small>km/h</small>`]);
@@ -73,8 +82,12 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
     if (st.clean) recs.push(['Clean runs', num(st.clean)]);
     if (st.runs) recs.push(['Runs finished', num(st.runs)]);
     const records = recs.length
-      ? `<ul class="pf-records">${recs.map(([l, v]) => `<li><span>${l}</span><b>${v}</b></li>`).join('')}</ul>`
+      ? list(recs)
       : `<p class="pf-empty">${mine ? 'Finish a run on today\'s mountain to start setting records.' : 'No records yet.'}</p>`;
+
+    // Attempts (restarts too) and time on the slope: ever, and on today's mountain.
+    const effort: [string, string][] = st.attempts
+      ? [['Attempts', num(st.attempts)], ['Time skiing', playTime(st.playtime)], ['Attempts today', num(st.attemptsToday)], ['Time today', playTime(st.playtimeToday)]] : [];
 
     // Titles: the earned ones, and the closest one still to get.
     const earned = TITLES.filter((t) => p.earned.includes(t.id));
@@ -89,10 +102,29 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
     $('profile-card').innerHTML =
       `<div class="pf-medals">${medal('gold', 'Gold')}${medal('silver', 'Silver')}${medal('bronze', 'Bronze')}</div>` +
       `<div class="pf-bigs">${big(num(days), plural(days, 'Day skied', 'Days skied'))}${big(num(streak), 'Best streak')}${big(third[0], third[1])}</div>` +
+      (effort.length ? `<section><h3>Time on the mountain</h3>${list(effort)}</section>` : '') +
       `<section><h3>Records</h3>${records}</section>` +
       `<section><h3>Titles <span>${earned.length} / ${listedTitles(new Set(p.earned)).length}</span></h3>` +
       `<div class="pf-chips">${chips || '<span class="pf-empty">None yet</span>'}</div>${nextHtml}</section>`;
   }
+
+  // Someone else's: a button to add them as a friend.
+  let shown = '';
+  const friendBtn = $('profile-friend') as HTMLButtonElement;
+  function friend(state: online.FriendState | undefined): void {
+    friendBtn.hidden = mine || state === undefined;
+    friendBtn.disabled = state === 'friends' || state === 'sent';
+    friendBtn.textContent = state === 'friends' ? 'FRIENDS ✓' : state === 'sent' ? 'REQUEST SENT' : state === 'asked' ? 'ACCEPT FRIEND' : 'ADD FRIEND';
+  }
+  friendBtn.addEventListener('click', async () => {
+    const t = token;
+    friendBtn.disabled = true;
+    const r = await hooks.addFriend(shown);
+    if (t !== token) return;
+    if (r.state) return friend(r.state);
+    friendBtn.disabled = false;
+    friendBtn.textContent = r.say;
+  });
 
   function message(text: string): void {
     $('profile-card').innerHTML = `<div class="pf-msg">${esc(text)}</div>`;
@@ -110,6 +142,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
       trail(l);
       head(name ?? 'You', null, null);
       $('profile-cta').hidden = !mine;
+      friend(undefined);
       message('Loading…');
       void online.profile(name).then((p) => {
         if (t !== token) return;
@@ -122,6 +155,8 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
         mine = p.me;
         $('profile-cta').hidden = !mine;
         head(p.name, p.title, p.since, p.supporter);
+        shown = p.name;
+        friend('friend' in p ? p.friend : undefined);
         if (!mine) {
           const theirs = cleanLoadout(p.loadout) ?? defaultLoadout();
           hooks.wear(theirs);

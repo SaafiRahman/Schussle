@@ -160,6 +160,7 @@ create index if not exists run_stats_played_on on public.run_stats (user_id, pla
 alter table public.run_stats add column if not exists early_crash boolean not null default false; -- crashed in the first 3 s
 alter table public.run_stats add column if not exists ice_m real not null default 0;                -- metres on ice
 alter table public.run_stats add column if not exists powder_m real not null default 0;             -- metres in powder
+alter table public.run_stats add column if not exists backwards boolean not null default false;   -- finished, skied backwards from the first gate on
 alter table public.run_stats add column if not exists time double precision;                        -- race time, if finished
 alter table public.run_stats add column if not exists created_at timestamptz;                       -- when first sent (null: before it was kept)
 alter table public.run_stats alter column created_at set default now();
@@ -323,6 +324,50 @@ $$;
 create or replace function public.name_key(p text) returns text
 language sql immutable as $$
   select regexp_replace(translate(fold_name(p), '0134578@$!|', 'oieastbasii'), '[^a-z]', '', 'g')
+$$;
+
+-- Friends (2026-12-23, src/friends.ts): `asker` asked, accepted_at once the other said yes. Declined requests
+-- stay (declined_at) so the asker can't keep asking; the one who declined can still ask them.
+create table if not exists public.friends (
+  asker uuid not null references public.profiles (id) on delete cascade,
+  friend uuid not null references public.profiles (id) on delete cascade,
+  asked_at timestamptz not null default now(),
+  accepted_at timestamptz,
+  declined_at timestamptz,
+  primary key (asker, friend),
+  check (asker <> friend)
+);
+create unique index if not exists friends_pair on public.friends (least(asker, friend), greatest(asker, friend));
+create index if not exists friends_friend on public.friends (friend);
+alter table public.friends enable row level security; -- no policies: only through the functions below
+-- Who may watch your runs on a mountain whose day isn't over: 'private' (only you), 'friends' or 'everyone' (Public, the default).
+alter table public.profiles add column if not exists replays text not null default 'everyone' check (replays in ('private', 'friends', 'everyone'));
+-- The code in a player's own "Race me" link: whoever has the link may race that ghost (that day only).
+create table if not exists public.share_codes (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  day date not null,
+  code text not null,
+  primary key (user_id, day)
+);
+alter table public.share_codes enable row level security;
+
+-- When each player's game last said it was open (once a minute, here()). Only friends ever see it, as online or not.
+create table if not exists public.presence (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  at timestamptz not null default now()
+);
+alter table public.presence enable row level security; -- no policies: only through here() and my_friends()
+
+create or replace function public.are_friends(a uuid, b uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from friends where accepted_at is not null and ((asker = a and friend = b) or (asker = b and friend = a)))
+$$;
+-- May `viewer` watch `owner`'s run on this mountain? Everyone's once its day is over; before that your own,
+-- and whoever their setting lets (profiles.replays; user, 2026-12-23: Public unless they choose Friends or Private).
+create or replace function public.can_watch(viewer uuid, owner uuid, p_day date) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p_day < closed_day() or viewer = owner
+    or exists (select 1 from profiles where id = owner and (replays = 'everyone' or (replays = 'friends' and are_friends(viewer, owner))))
 $$;
 
 -- Each player's best on one mountain: on the day itself (p_all false: the day's final board), or
@@ -701,15 +746,15 @@ begin
       end if;
     else
       insert into run_stats as s (user_id, run_id, day, track, finished, shortcuts, longest_air, total_air, top_speed, crashes, falls, respawns, braked, ticks, hash,
-        early_crash, ice_m, powder_m, time)
+        early_crash, ice_m, powder_m, backwards, time)
       values (p_user, rid, p_day, p_track, t is not null, (st->>'shortcuts')::int, (st->>'longestAir')::real, (st->>'totalAir')::real,
         (st->>'topSpeed')::real, (st->>'crashes')::int, (st->>'falls')::int, (st->>'respawns')::int, (st->>'braked')::boolean, len, r->>'hash',
-        coalesce((st->>'earlyCrash')::boolean, false), coalesce((st->>'iceDist')::real, 0), coalesce((st->>'powderDist')::real, 0), t)
+        coalesce((st->>'earlyCrash')::boolean, false), coalesce((st->>'iceDist')::real, 0), coalesce((st->>'powderDist')::real, 0), coalesce((st->>'backwards')::boolean, false), t)
       on conflict (user_id, run_id) do update set
         finished = excluded.finished, shortcuts = excluded.shortcuts, longest_air = excluded.longest_air, total_air = excluded.total_air,
         top_speed = excluded.top_speed, crashes = excluded.crashes, falls = excluded.falls, respawns = excluded.respawns,
         braked = excluded.braked, ticks = excluded.ticks, hash = excluded.hash, updated_at = now(),
-        early_crash = excluded.early_crash, ice_m = excluded.ice_m, powder_m = excluded.powder_m, time = excluded.time
+        early_crash = excluded.early_crash, ice_m = excluded.ice_m, powder_m = excluded.powder_m, backwards = excluded.backwards, time = excluded.time
         where s.day = excluded.day and s.track = excluded.track and excluded.ticks >= s.ticks; -- the same run, further on
       if found then
         skied := skied - coalesce(had, 0) + len;
@@ -825,15 +870,15 @@ begin
     -- Its stats (as in post_runs; the same run sent again further on replaces itself; a best sent by itself too counts once).
     if st is not null and not exists (select 1 from run_stats where user_id = p_user and day = p_day and hash = r->>'hash' and run_id <> rid) then
       insert into run_stats as s (user_id, run_id, day, track, finished, shortcuts, longest_air, total_air, top_speed, crashes, falls, respawns, braked, ticks, hash,
-        early_crash, ice_m, powder_m, time, past, played_on)
+        early_crash, ice_m, powder_m, backwards, time, past, played_on)
       values (p_user, rid, p_day, p_track, t is not null, (st->>'shortcuts')::int, (st->>'longestAir')::real, (st->>'totalAir')::real,
         (st->>'topSpeed')::real, (st->>'crashes')::int, (st->>'falls')::int, (st->>'respawns')::int, (st->>'braked')::boolean, len, r->>'hash',
-        coalesce((st->>'earlyCrash')::boolean, false), coalesce((st->>'iceDist')::real, 0), coalesce((st->>'powderDist')::real, 0), t, true, today)
+        coalesce((st->>'earlyCrash')::boolean, false), coalesce((st->>'iceDist')::real, 0), coalesce((st->>'powderDist')::real, 0), coalesce((st->>'backwards')::boolean, false), t, true, today)
       on conflict (user_id, run_id) do update set
         finished = excluded.finished, shortcuts = excluded.shortcuts, longest_air = excluded.longest_air, total_air = excluded.total_air,
         top_speed = excluded.top_speed, crashes = excluded.crashes, falls = excluded.falls, respawns = excluded.respawns,
         braked = excluded.braked, ticks = excluded.ticks, hash = excluded.hash, updated_at = now(),
-        early_crash = excluded.early_crash, ice_m = excluded.ice_m, powder_m = excluded.powder_m, time = excluded.time
+        early_crash = excluded.early_crash, ice_m = excluded.ice_m, powder_m = excluded.powder_m, backwards = excluded.backwards, time = excluded.time
         where s.day = excluded.day and s.track = excluded.track and excluded.ticks >= s.ticks;
       if found then n := n + 1; end if;
     end if;
@@ -865,17 +910,32 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 
+-- How much someone has skied one mountain (on its day and after): every attempt, restarts too, and the time on the
+-- slope. Public: on every row of the board.
+create or replace function public.effort_of(uid uuid, p_day date, p_track text) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('attempts', count(*), 'seconds', coalesce(sum(ticks), 0) / 60)
+  from run_stats where user_id = uid and day = p_day and track = p_track
+$$;
+-- Yours.
+create or replace function public.my_effort(p_day date, p_track text) returns json
+language sql stable security definer set search_path = public as $$
+  select effort_of(auth.uid(), p_day, p_track)
+$$;
+
 -- One page of a day's leaderboard (p_limit rows from rank p_offset + 1, at most 200), plus your own standing.
 -- p_all: the day's board plus later runs on a past mountain (see day_best); 'late' marks those.
 drop function if exists public.board(date, text, int); -- before paging (p_offset), only the top 100
 drop function if exists public.board(date, text, int, int); -- before p_all
+-- watch: you may watch and race this run (can_watch). friend: they're your friend. private: nobody may until the day is over.
 create or replace function public.board(p_day date, p_track text, p_limit int default 100, p_offset int default 0, p_all boolean default false) returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object(
     'rows', coalesce((
-      select json_agg(json_build_object('rank', r, 'name', name, 'title', title, 'supporter', is_supporter(user_id), 'time', time, 'me', me, 'device', device, 'late', late) order by r)
+      select json_agg(json_build_object('rank', r, 'name', name, 'title', title, 'supporter', is_supporter(user_id), 'time', time, 'me', me, 'device', device, 'late', late,
+        'watch', can_watch(auth.uid(), user_id, p_day), 'friend', are_friends(auth.uid(), user_id), 'private', replays = 'private', 'effort', effort_of(user_id, p_day, p_track)) order by r)
       from (
-        select row_number() over (order by ru.time, ru.achieved_at) as r, p.name, p.title, ru.time, ru.user_id, ru.user_id = auth.uid() as me, ru.device,
+        select row_number() over (order by ru.time, ru.achieved_at) as r, p.name, p.title, p.replays, ru.time, ru.user_id, ru.user_id = auth.uid() as me, ru.device,
           p_all and exists (select 1 from archive_runs a where a.user_id = ru.user_id and a.day = p_day and a.track = p_track and a.achieved_at = ru.achieved_at) as late
         from day_best(p_day, p_track, p_all) ru join profiles p on p.id = ru.user_id
         order by ru.time, ru.achieved_at
@@ -886,59 +946,111 @@ language sql stable security definer set search_path = public as $$
   )
 $$;
 
+-- The same board with only you and your friends on it (their ranks among everyone).
+create or replace function public.friends_board(p_day date, p_track text, p_all boolean default false) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'rows', coalesce((
+      select json_agg(json_build_object('rank', r, 'name', p.name, 'title', p.title, 'supporter', is_supporter(b.user_id), 'time', b.time, 'me', b.user_id = auth.uid(), 'device', b.device,
+        'late', p_all and exists (select 1 from archive_runs a where a.user_id = b.user_id and a.day = p_day and a.track = p_track and a.achieved_at = b.achieved_at),
+        'watch', can_watch(auth.uid(), b.user_id, p_day), 'friend', b.user_id <> auth.uid(), 'private', p.replays = 'private', 'effort', effort_of(b.user_id, p_day, p_track)) order by r)
+      from (select row_number() over (order by x.time, x.achieved_at) as r, x.* from day_best(p_day, p_track, p_all) x) b
+      join profiles p on p.id = b.user_id
+      where b.user_id = auth.uid() or b.user_id in (
+        select case when asker = auth.uid() then friend else asker end from friends where accepted_at is not null and auth.uid() in (asker, friend))
+    ), '[]'::json),
+    'me', standing(p_day, p_track, p_all)
+  )
+$$;
+
 -- The day's fastest run with its inputs, so players can race its ghost ("Race #1's ghost"). p_all: of all time.
 drop function if exists public.top_run(date, text); -- before p_all
 create or replace function public.top_run(p_day date, p_track text, p_all boolean default false) returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object('name', p.name, 'title', p.title, 'supporter', is_supporter(ru.user_id), 'time', ru.time, 'inputs', ru.inputs, 'loadout', ru.loadout)
-  from day_best(p_day, p_track, p_all) ru join profiles p on p.id = ru.user_id
-  order by ru.time, ru.achieved_at
-  limit 1
+  from (select * from day_best(p_day, p_track, p_all) order by time, achieved_at limit 1) ru join profiles p on p.id = ru.user_id
+  where can_watch(auth.uid(), ru.user_id, p_day)
 $$;
 
 -- The next skier up from a time (default null = no time yet: the last one on the board): the slowest
 -- run that's faster than it, never your own. {run: null} when nobody is ahead. p_all: of all time.
+-- Until the day is over this is the only ghost you get of someone whose runs you may not watch, so it can't be used to
+-- pick any run: never past the one ahead of your own time on the board, and with no time there (no name yet:
+-- the game's word for it) never one of the top 10.
 drop function if exists public.next_run(date, text, double precision); -- before p_all
 create or replace function public.next_run(p_day date, p_track text, p_time double precision default null, p_all boolean default false) returns json
 language sql stable security definer set search_path = public as $$
-  with b as (select * from day_best(p_day, p_track, p_all))
+  with b as (select * from day_best(p_day, p_track, p_all)),
+  -- (greatest() skips nulls: with nothing posted it's p_time)
+  t as (select case when p_day < closed_day() or p_time is null then p_time else greatest(p_time, (select time from b where user_id = auth.uid())) end as ahead,
+    p_day >= closed_day() and p_time is not null and not exists (select 1 from b where user_id = auth.uid()) as unproven)
   select json_build_object('run', (
     select json_build_object('name', p.name, 'title', p.title, 'supporter', is_supporter(ru.user_id), 'time', ru.time, 'inputs', ru.inputs, 'loadout', ru.loadout,
       'rank', (select count(*) + 1 from b f
         where f.user_id is distinct from auth.uid() and (f.time, f.achieved_at) < (ru.time, ru.achieved_at)))
-    from b ru join profiles p on p.id = ru.user_id
+    from b ru join profiles p on p.id = ru.user_id cross join t
     where ru.user_id is distinct from auth.uid()
-      and (p_time is null or ru.time < p_time)
+      and (t.ahead is null or ru.time < t.ahead)
+      and (not t.unproven or (select count(*) from b f where (f.time, f.achieved_at) < (ru.time, ru.achieved_at)) >= 10)
     order by ru.time desc, ru.achieved_at desc
     limit 1
   ))
 $$;
 
 -- One skier's run on a day's leaderboard with its inputs, to watch it (default null = your own).
--- {run: null} when they have none. p_all: their best of all time.
+-- {run: null} when they have none. p_all: their best of all time. Until the day is over only runs you may
+-- watch (can_watch); others come back as {run: null, locked: {name, rank, time, private}}.
 drop function if exists public.watch_run(date, text, text); -- before p_all
 create or replace function public.watch_run(p_day date, p_track text, p_name text default null, p_all boolean default false) returns json
 language sql stable security definer set search_path = public as $$
-  with b as (select * from day_best(p_day, p_track, p_all))
-  select json_build_object('run', (
-    select json_build_object('name', p.name, 'title', p.title, 'supporter', is_supporter(ru.user_id), 'time', ru.time, 'inputs', ru.inputs, 'loadout', ru.loadout,
-      'rank', (select count(*) + 1 from b f where (f.time, f.achieved_at) < (ru.time, ru.achieved_at)))
+  with b as (select * from day_best(p_day, p_track, p_all)),
+  r as (
+    select ru.*, p.name, p.title, p.replays, can_watch(auth.uid(), ru.user_id, p_day) as ok,
+      (select count(*) + 1 from b f where (f.time, f.achieved_at) < (ru.time, ru.achieved_at)) as rank
     from b ru join profiles p on p.id = ru.user_id
     where case when p_name is null then ru.user_id = auth.uid() else lower(p.name) = lower(p_name) end
     limit 1
-  ))
+  )
+  select json_build_object(
+    'run', (select json_build_object('name', name, 'title', title, 'supporter', is_supporter(user_id), 'time', time, 'inputs', inputs, 'loadout', loadout, 'rank', rank) from r where ok),
+    'locked', (select json_build_object('name', name, 'rank', rank, 'time', time, 'private', replays = 'private') from r where not ok))
+$$;
+
+-- The code for your own "Race me" link today (null: no name yet).
+create or replace function public.share_code() returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  c text;
+begin
+  if uid is null or not exists (select 1 from profiles where id = uid) then return null; end if;
+  insert into share_codes (user_id, day, code) values (uid, today_et(), substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)) on conflict do nothing;
+  select code into c from share_codes where user_id = uid and day = today_et();
+  return c;
+end
+$$;
+-- The run behind someone's "Race me" link, if the code is theirs for that day. Same answer as watch_run.
+create or replace function public.shared_run(p_day date, p_track text, p_name text, p_code text) returns json
+language sql stable security definer set search_path = public as $$
+  select case when exists (select 1 from share_codes c join profiles p on p.id = c.user_id where lower(p.name) = lower(p_name) and c.day = p_day and c.code = p_code)
+    then (with b as (select * from day_best(p_day, p_track, false))
+      select json_build_object('run', (
+        select json_build_object('name', p.name, 'title', p.title, 'supporter', is_supporter(ru.user_id), 'time', ru.time, 'inputs', ru.inputs, 'loadout', ru.loadout,
+          'rank', (select count(*) + 1 from b f where (f.time, f.achieved_at) < (ru.time, ru.achieved_at)))
+        from b ru join profiles p on p.id = ru.user_id where lower(p.name) = lower(p_name))))
+    else watch_run(p_day, p_track, p_name, false) end
 $$;
 
 -- A page of a day's runs with their inputs, fastest first (the day's own results), for the overlay video
 -- (src/replay/runs.ts): everyone at once, in pages of up to 250, instead of a watch_run per player
--- (2026-12-21: 750 players). Inputs are public anyway (anyone can watch any run).
+-- (2026-12-21: 750 players). Only days that are over: until then a run may not be for everyone (can_watch).
 create or replace function public.day_runs(p_day date, p_track text, p_offset int default 0, p_limit int default 250) returns json
 language sql stable security definer set search_path = public as $$
   select coalesce(json_agg(json_build_object('name', x.name, 'title', x.title, 'time', x.time, 'inputs', x.inputs, 'loadout', x.loadout) order by x.time, x.achieved_at), '[]'::json)
   from (
     select p.name, p.title, ru.time, ru.inputs, ru.loadout, ru.achieved_at
     from runs ru join profiles p on p.id = ru.user_id
-    where ru.day = p_day and ru.track = p_track
+    where ru.day = p_day and ru.track = p_track and p_day < closed_day()
     order by ru.time, ru.achieved_at
     offset greatest(0, p_offset) limit least(greatest(p_limit, 1), 250)
   ) x
@@ -1160,6 +1272,17 @@ language sql stable security definer set search_path = public as $$
     'powder', coalesce(floor(sum(powder_m)), 0)::int,
     'early', count(distinct day) filter (where coalesce(created_at, updated_at) < (day::timestamp at time zone 'America/New_York') + interval '1 hour'))
     from run_stats where user_id = uid)
+  || (select jsonb_build_object(
+    'backwards', count(*) filter (where f.backwards and f.crashes + f.falls + f.respawns = 0 and f.time <= m.bronze),
+    'backgold', count(*) filter (where f.backwards and f.crashes + f.falls + f.respawns = 0 and f.time <= m.gold),
+    'crashgold', count(*) filter (where f.crashes > 0 and f.time <= m.gold),
+    'soclose', count(*) filter (where f.time > m.gold and f.time < m.gold + 0.1),
+    'mostcrashes', coalesce(max(f.crashes), 0),
+    'tourist', count(distinct f.day) filter (where f.past))
+    from run_stats f join day_medals m on m.day = f.day and m.track = f.track where f.user_id = uid and f.finished)
+  || jsonb_build_object(
+    'hours', (select coalesce(sum(ticks), 0) / 216000 from run_stats where user_id = uid),
+    'dayruns', coalesce((select max(c) from (select count(*) as c from run_stats where user_id = uid and not past group by day) x), 0))
   || jsonb_build_object(
     'firsttry', (select count(*) from (
       select distinct on (f.day, f.track) f.day, f.track, f.time from run_stats f
@@ -1310,6 +1433,92 @@ begin
 end
 $$;
 
+-- How a stands with b: 'friends', 'sent' (a asked, no answer: a declined one looks the same to the asker), 'asked' (b asked a) or null.
+create or replace function public.friend_state(a uuid, b uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select case when accepted_at is not null then 'friends' when asker = a then 'sent' when declined_at is null then 'asked' end
+  from friends where (asker = a and friend = b) or (asker = b and friend = a)
+$$;
+
+-- Your friends, who asked you, who you asked, and who may watch your runs. Null: no name yet.
+create or replace function public.is_online(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from presence where user_id = uid and at > now() - interval '150 seconds')
+$$;
+-- "My game is open" (src/friends.ts, once a minute). Returns how many of your friends are online.
+create or replace function public.here() returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null or not exists (select 1 from profiles where id = uid) then return 0; end if;
+  insert into presence (user_id, at) values (uid, now()) on conflict (user_id) do update set at = now();
+  return (select count(*) from friends where accepted_at is not null and uid in (asker, friend) and is_online(case when asker = uid then friend else asker end));
+end
+$$;
+create or replace function public.my_friends() returns json
+language sql stable security definer set search_path = public as $$
+  with f as (
+    select case when asker = auth.uid() then friend else asker end as other, friend_state(auth.uid(), case when asker = auth.uid() then friend else asker end) as state, asked_at
+    from friends where auth.uid() in (asker, friend)
+  ), n as (select f.state, f.asked_at, f.state = 'friends' and is_online(p.id) as online,
+      json_build_object('name', p.name, 'title', p.title, 'supporter', is_supporter(p.id), 'online', f.state = 'friends' and is_online(p.id)) as row, lower(p.name) as k from f join profiles p on p.id = f.other)
+  select json_build_object(
+    'friends', coalesce((select json_agg(row order by online desc, k) from n where state = 'friends'), '[]'::json),
+    'asked', coalesce((select json_agg(row order by asked_at) from n where state = 'asked'), '[]'::json),
+    'sent', coalesce((select json_agg(row order by asked_at desc) from n where state = 'sent'), '[]'::json),
+    'replays', me.replays)
+  from profiles me where me.id = auth.uid()
+$$;
+-- Ask someone to be friends; if they already asked you, that's a yes. 'sent', 'friends', or 'name' (pick a name
+-- first), 'gone' (no such player), 'self', 'limit' (30 requests a day, or 200 friends and open requests).
+create or replace function public.add_friend(p_name text) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  tid uuid;
+  st text;
+begin
+  if uid is null or not exists (select 1 from profiles where id = uid and name_hidden_at is null) then return 'name'; end if;
+  select id into tid from profiles where lower(name) = lower(left(btrim(p_name), 32));
+  if tid is null then return 'gone'; end if;
+  if tid = uid then return 'self'; end if;
+  st := friend_state(uid, tid);
+  if st in ('friends', 'sent') then return st; end if;
+  -- They asked (also if it was turned down before: now you want to).
+  update friends set accepted_at = now(), declined_at = null where asker = tid and friend = uid;
+  if found then return 'friends'; end if;
+  if (select count(*) from friends where asker = uid and asked_at > now() - interval '1 day') >= 30
+    or (select count(*) from friends where uid in (asker, friend) and declined_at is null) >= 200 then return 'limit'; end if;
+  insert into friends (asker, friend) values (uid, tid) on conflict do nothing;
+  return coalesce(friend_state(uid, tid), 'sent');
+end
+$$;
+-- Say no to a request, take back your own, or stop being friends.
+create or replace function public.drop_friend(p_name text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  tid uuid;
+begin
+  select id into tid from profiles where lower(name) = lower(left(btrim(p_name), 32));
+  if uid is null or tid is null then return false; end if;
+  update friends set declined_at = now() where asker = tid and friend = uid and accepted_at is null;
+  if found then return true; end if;
+  delete from friends where (asker = uid and friend = tid and declined_at is null) or (asker = tid and friend = uid and accepted_at is not null);
+  return true;
+end
+$$;
+-- Who may watch your runs before the day is over: 'private', 'friends' or 'everyone'.
+create or replace function public.set_replays(p_who text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_who is null or p_who not in ('private', 'friends', 'everyone') then return false; end if;
+  update profiles set replays = p_who where id = auth.uid();
+  return found;
+end
+$$;
+
 -- A skier's profile (yours with no name given): title, outfit from their latest run, medal counts,
 -- title stats and the titles they've earned. Names are public (they're on the board).
 create or replace function public.profile(p_name text default null) returns json
@@ -1328,9 +1537,13 @@ begin
     'title', p.title,
     'supporter', is_supporter(uid),
     'me', uid = auth.uid(),
+    'friend', friend_state(auth.uid(), uid),
     'since', (select min(day) from runs where user_id = uid),
     'loadout', (select loadout from runs where user_id = uid and loadout is not null order by achieved_at desc limit 1),
-    'stats', st,
+    -- Attempts (restarts too) and seconds on the slope: ever, and on today's mountain.
+    'stats', st || (select jsonb_build_object('attempts', count(*), 'playtime', coalesce(sum(ticks), 0) / 60,
+        'attemptsToday', count(*) filter (where day = today_et()), 'playtimeToday', coalesce(sum(ticks) filter (where day = today_et()), 0) / 60)
+      from run_stats where user_id = uid),
     'medals', (select json_build_object(
         'gold', count(*) filter (where r.time <= m.gold),
         'silver', count(*) filter (where r.time > m.gold and r.time <= m.silver),
@@ -1405,6 +1618,14 @@ revoke execute on function public.my_name(), public.set_name(text),
   public.board(date, text, int, int, boolean), public.top_run(date, text, boolean), public.next_run(date, text, double precision, boolean), public.watch_run(date, text, text, boolean), public.my_days() from public, anon;
 grant execute on function public.my_name(), public.set_name(text),
   public.board(date, text, int, int, boolean), public.top_run(date, text, boolean), public.next_run(date, text, double precision, boolean), public.watch_run(date, text, text, boolean), public.my_days() to authenticated;
+revoke execute on function public.are_friends(uuid, uuid), public.can_watch(uuid, uuid, date), public.friend_state(uuid, uuid) from public, anon, authenticated;
+revoke execute on function public.effort_of(uuid, date, text) from public, anon, authenticated;
+revoke execute on function public.my_effort(date, text) from public, anon;
+grant execute on function public.my_effort(date, text) to authenticated;
+revoke execute on function public.friends_board(date, text, boolean), public.share_code(), public.shared_run(date, text, text, text),
+  public.my_friends(), public.add_friend(text), public.drop_friend(text), public.set_replays(text) from public, anon;
+grant execute on function public.friends_board(date, text, boolean), public.share_code(), public.shared_run(date, text, text, text),
+  public.my_friends(), public.add_friend(text), public.drop_friend(text), public.set_replays(text) to authenticated;
 revoke execute on function public.streak_globe_every() from public, anon, authenticated;
 revoke execute on function public.my_coins(), public.my_streak(), public.claim_streak(), public.settle_rewards() from public, anon;
 grant execute on function public.my_coins(), public.my_streak(), public.claim_streak(), public.settle_rewards() to authenticated;
@@ -1610,6 +1831,10 @@ create table if not exists public.feedback (
   at timestamptz not null default now(),
   done_at timestamptz               -- marked handled (npm run feedback -- --done ID)
 );
+-- Our answer (npm run feedback -- --reply ID "text"): pops up in the game once, then stays under the bell (src/feedback.ts, src/news.ts).
+alter table public.feedback add column if not exists reply text;
+alter table public.feedback add column if not exists replied_at timestamptz;
+alter table public.feedback add column if not exists reply_seen_at timestamptz;
 create index if not exists feedback_open on public.feedback (at desc) where done_at is null;
 create index if not exists feedback_user_at on public.feedback (user_id, at);
 alter table public.feedback enable row level security;
@@ -1631,3 +1856,19 @@ end
 $$;
 revoke execute on function public.send_feedback(text, text, text, jsonb) from public, anon;
 grant execute on function public.send_feedback(text, text, text, jsonb) to authenticated;
+
+-- Answers to your feedback you haven't seen yet, oldest first; and marking one as seen.
+create or replace function public.my_replies() returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_object('id', id, 'message', message, 'reply', reply, 'at', replied_at, 'seen', reply_seen_at is not null) order by replied_at), '[]'::json)
+  from (select * from feedback where user_id = auth.uid() and reply is not null order by replied_at desc limit 20) f
+$$;
+create or replace function public.seen_reply(p_id bigint) returns void
+language sql security definer set search_path = public as $$
+  update feedback set reply_seen_at = now() where id = p_id and user_id = auth.uid() and reply is not null and reply_seen_at is null
+$$;
+revoke execute on function public.is_online(uuid) from public, anon, authenticated;
+revoke execute on function public.here() from public, anon;
+grant execute on function public.here() to authenticated;
+revoke execute on function public.my_replies(), public.seen_reply(bigint) from public, anon;
+grant execute on function public.my_replies(), public.seen_reply(bigint) to authenticated;

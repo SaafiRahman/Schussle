@@ -46,7 +46,8 @@ function nameColour(name: string): number {
 }
 
 /** Replay a run and keep every tick. Null if it no longer gives the time on the leaderboard. */
-export function replayRun(world: World, raw: RawRun): OverlayRun | null {
+/** any: also a run that didn't count (void, or left before the finish), which then ends where its inputs do. */
+export function replayRun(world: World, raw: RawRun, any = false): OverlayRun | null {
   const inputs = decodeRLE(raw.inputs);
   const past = Math.round((OVERLAY.after + OVERLAY.winnerCard + OVERLAY.endCard + 1) * SIM.tickRate);
   const max = inputs.length + past + 1;
@@ -86,7 +87,8 @@ export function replayRun(world: World, raw: RawRun): OverlayRun | null {
     else if (falling === 0 && s.falling > 0) mishaps.push({ tick: i + 1, x, z, heading: s.heading, dx: 0, dz: 1, fall: true });
   }
   // Not ===: the server rounds the time to 15 digits (see checkInputs in main.ts).
-  if (finishTick < 0 || s.voided || Math.abs(raceTime(s) - raw.time) > 1e-6) return null;
+  if (!any && (finishTick < 0 || s.voided || Math.abs(raceTime(s) - raw.time) > 1e-6)) return null;
+  if (finishTick < 0) finishTick = inputs.length;
   const loadout = cleanLoadout(raw.loadout) ?? defaultLoadout();
   const screen = ghostTrailPaint(loadout.trail) ?? ghostTrailPaint({ item: 'tint', colour: nameColour(raw.name) })!;
   const colour: [number, number, number] = [0, 0, 0];

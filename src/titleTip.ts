@@ -15,11 +15,20 @@ function askShares(): void {
   void titleShares().then((s) => {
     shares = s;
     if (s && shownFor instanceof HTMLElement) show(shownFor); // add the line to a card that's up
+    if (s) for (const f of waiting.splice(0)) f();
   });
 }
 
+const waiting: (() => void)[] = [];
+/** Load how many own each title, then call back (never, if it's here already or can't be had). */
+export function whenShares(done: () => void): void {
+  if (shares) return;
+  waiting.splice(0, waiting.length, done);
+  askShares();
+}
+
 /** "12% of players own it" ('' until it's known); a secret title: "Only 2 players own it". */
-function shareLine(id: string): string {
+export function shareLine(id: string): string {
   if (!shares || shares.players < 1) return '';
   const n = shares.owners[id] ?? 0;
   if (TITLES.find((t) => t.id === id)?.secret) return n < 1 ? '' : n === 1 ? 'Only 1 player owns it' : `Only ${n} players own it`;

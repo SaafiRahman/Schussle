@@ -172,6 +172,50 @@ export const OVERVIEW = {
   classicColour: 0x1e8fff, // ribbon colour for the plain Classic trail (its grey groove would vanish)
 };
 
+/** The cinematic view of a replay (src/render/cinema.ts). */
+export const CINEMA = {
+  open: 3, // seconds of the opening shot (dropping in, from in front)
+  shot: 3.2, // about this many seconds between cuts
+  shortest: 2, // seconds: with less than this left before a jump's shot, go straight to it
+  finish: 3.2, // seconds before the line the finish shot starts
+  after: 2, // seconds the replay goes on after the last skier is home
+  jump: 0.7, // seconds in the air for a jump to get its own shot …
+  jumpLead: 1, // … starting this long before take-off …
+  jumpHold: 0.7, // … and ending this long after the landing
+  seen: 0.75, // a camera is used if the skier is in sight for this share of the shot
+  maxTurn: 150, // degrees a second: a camera that has to turn faster than this isn't used
+  gateRoom: 5, // metres: no standing camera is closer than this to a gate pole (its glow would fill the picture)
+  poleSize: 0.09, // share of the screen's height: a gate pole looking wider than this spoils the picture (not for chase)
+  together: 28, // metres: skiers this close to the watched one are fitted in the picture too
+  fill: 0.16, // share of the screen's height the skier fills (cameras zoom to this) …
+  fovMin: 16, // … within these fields of view (degrees)
+  fovMax: 72,
+  droneUp: 19, // metres above the skier …
+  droneBack: 17, // … and behind them
+  droneSwing: 0.9, // radians it drifts round them during a shot
+  smoothMove: 0.3, // seconds: how much the moving cameras' path is evened out …
+  smoothTurn: 0.22, // … how they turn …
+  smoothZoom: 0.4, // … and how they zoom
+};
+
+/** Comparing replays (src/replayCrew.ts). */
+export const COMPARE = {
+  max: 10, // most skiers in one replay (at least as many colours below)
+  colours: [0x1e8fff, 0xff5a36, 0x18b25e, 0xb04fe0, 0xffb400, 0x00b8c4, 0xff4fa8, 0x8b5a2b, 0x1d2433, 0x9fd01e], // each skier's line and dot, the watched one first
+  phoneRows: 4, // skiers listed on a phone before "+6 more" (the one you watch is always among them)
+  line: 0.11, // width (m) of the lines close up (the mountain view uses OVERVIEW.trailWidth)
+  after: 1.5, // seconds the replay goes on after the last skier is home
+  stackNear: 2.5, // metres: names of skiers this close together are stacked …
+  stackPx: 34, // … this many pixels apart …
+  stackRoom: 160, // one name in a stack per this many pixels of screen height …
+  stackMost: 5, // … and at most this many: the rest show no name until they spread out (the list has them all)
+};
+
+/** Friends (src/friends.ts). */
+export const FRIENDS = {
+  hereEvery: 60, // seconds between "my game is open" messages (the server counts you online for 150 s after one)
+};
+
 /** The daily overlay video (/replay/): everyone's best run of a day at once, 1080 × 1920. */
 export const OVERLAY = {
   brandStyle: 'header' as 'header' | 'card', // schussle.com, always on screen: white lettering above the header, or a white card low down
@@ -623,6 +667,7 @@ export const TOUCH = {
 
 /** The crash, on screen only (how long you're out of control is CRASH.tumbleTime). Seconds from the hit. */
 export const CRASH_LOOK = {
+  dropMax: 0.5, // hit in the air: you fall to the snow in at most this long
   fallTime: 0.34, // tripping forward, until you're flat on the snow
   bellyHeight: 0.16, // m the hips are above the snow while lying on your belly (about half the body's thickness)
   bellyBack: 0.45, // m the hips end up behind where you stood (your legs fly out from under you)
@@ -680,7 +725,7 @@ export const LOADING = {
 /** The game's version, shown in Settings, on the patch notes and sent with feedback. A batch with patch
  * notes bumps the middle number (1.2, 1.3 …); a quiet fix in between the last (1.1.1); 2.0 for something
  * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
-export const VERSION = '1.1.2';
+export const VERSION = '1.2';
 
 export const UI = {
   calmFps: 30, // frame rate on screens where nothing moves fast (menu, finish, boards); skiing and replays get every frame

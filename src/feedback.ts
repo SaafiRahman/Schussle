@@ -2,7 +2,8 @@
 // supabase/schema.sql. Read what comes in with npm run feedback. Along with the message it sends a
 // few details that help fix bugs (device, browser, screen, day, game version): see info() below,
 // and the privacy page.
-import { sendFeedback } from './net/online.ts';
+// Our answers (npm run feedback -- --reply ID "text") show in a popup on the menu once, and stay under the bell (src/news.ts).
+import { myReplies, seenReply, sendFeedback, type Reply } from './net/online.ts';
 import { PATCH_NOTES } from './patchNotes.ts';
 
 type Kind = 'bug' | 'idea' | 'other';
@@ -22,6 +23,13 @@ export interface FeedbackUI {
   open(kind?: Kind): void;
   close(): void;
   readonly isOpen: boolean;
+  /** Show answers to their feedback, one at a time, once `free` says nothing else is up. */
+  showReplies(free: () => boolean): void;
+  /** Close the answer on screen. False: none is. */
+  closeReply(): boolean;
+  /** Every answer they've had. */
+  readonly replies: Reply[];
+  openReply(id: number): void;
 }
 
 export function setupFeedback(opts: {
@@ -29,6 +37,8 @@ export function setupFeedback(opts: {
   extra: () => Record<string, unknown>;
   /** Hide with the slide-out animation (main.ts leavePopup). */
   leave: (el: HTMLElement) => void;
+  /** The list of answers, or what they've seen of it, changed. */
+  onReplies: () => void;
 }): FeedbackUI {
   const root = document.getElementById('feedback')!;
   const form = root.querySelector('form')!;
@@ -92,7 +102,46 @@ export function setupFeedback(opts: {
     opts.leave(root);
   }
 
+  const reply = document.getElementById('reply')!;
+  let replies: Reply[] = [];
+  let shown: Reply | null = null; // on screen
+  function openReply(r: Reply | undefined): void {
+    if (!r) return;
+    shown = r;
+    document.getElementById('reply-yours')!.textContent = r.message;
+    document.getElementById('reply-text')!.textContent = r.reply;
+    reply.hidden = false;
+  }
+  function closeReply(): boolean {
+    if (reply.hidden || reply.classList.contains('leaving')) return false;
+    if (shown && !shown.seen) {
+      shown.seen = true;
+      void seenReply(shown.id);
+      opts.onReplies();
+    }
+    shown = null;
+    opts.leave(reply);
+    return true;
+  }
+  document.getElementById('reply-ok')!.addEventListener('click', () => closeReply());
+
   return {
+    closeReply,
+    showReplies(free) {
+      void myReplies().then((r) => {
+        replies = r ?? [];
+        opts.onReplies();
+        const timer = setInterval(() => {
+          const next = replies.find((x) => !x.seen);
+          if (!next) return clearInterval(timer);
+          if (reply.hidden && free()) openReply(next);
+        }, 1000);
+      });
+    },
+    get replies() {
+      return replies;
+    },
+    openReply: (id) => openReply(replies.find((r) => r.id === id)),
     open(k = kind) {
       pick(k);
       err.textContent = '';

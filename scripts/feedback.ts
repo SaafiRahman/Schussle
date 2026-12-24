@@ -5,6 +5,8 @@
 //        npm run feedback -- --all           everything from the last 30 days, handled ones too
 //        npm run feedback -- --done 12 13    mark messages handled (they stop showing)
 //        npm run feedback -- --undo 12       show a handled message again
+//        npm run feedback -- --reply 12 "…"  answer it: they see it in the game, once, the next time they
+//                                            open it; also marks it handled. Again = change an answer not seen yet
 import { existsSync, readFileSync } from 'node:fs';
 
 function token(): string | undefined {
@@ -42,10 +44,30 @@ if (flag === '--done' || flag === '--undo') {
   process.exit(0);
 }
 
-type Row = { id: number; kind: string; message: string; contact: string | null; info: Record<string, unknown>; at: string; done: boolean; name: string | null; player: string | null };
+if (flag === '--reply') {
+  const id = Number(rest[0]), text = rest.slice(1).join(' ').trim();
+  if (!Number.isInteger(id) || id < 1 || !text) {
+    console.log('Usage: npm run feedback -- --reply ID "your answer"');
+    process.exit(1);
+  }
+  const [ready] = await sql<{ ok: boolean }>("select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'feedback' and column_name = 'reply') as ok", true);
+  if (!ready.ok) {
+    console.log('Not sent: the live database has no replies yet. They work once it is updated (npm run db) and the new game is out.');
+    process.exit(1);
+  }
+  const quoted = `'${text.replace(/'/g, "''")}'`;
+  const rows = await sql<{ id: number; name: string | null; reaches: boolean }>(`update feedback f set reply = ${quoted}, replied_at = now(), done_at = coalesce(done_at, now())
+    where id = ${id} and reply_seen_at is null returning id, (select name from profiles where id = f.user_id) as name, user_id is not null as reaches`, false);
+  if (!rows.length) console.log(`Nothing sent: there's no #${id}, or they've already read an answer to it.`);
+  else if (!rows[0].reaches) console.log(`#${id}: saved, but that player's account is gone, so nobody will see it.`);
+  else console.log(`Answered #${id}. ${rows[0].name ?? 'They'} will see it the next time they open the game.`);
+  process.exit(0);
+}
+
+type Row = { id: number; kind: string; message: string; contact: string | null; info: Record<string, unknown>; at: string; done: boolean; reply: string | null; seen: boolean; name: string | null; player: string | null };
 const all = flag === '--all';
 const rows = await sql<Row>(`
-  select f.id, f.kind, f.message, f.contact, f.info, f.at, f.done_at is not null as done, p.name, left(f.user_id::text, 8) as player
+  select f.id, f.kind, f.message, f.contact, f.info, f.at, f.done_at is not null as done, to_jsonb(f)->>'reply' as reply, to_jsonb(f)->>'reply_seen_at' is not null as seen, p.name, left(f.user_id::text, 8) as player
   from feedback f left join profiles p on p.id = f.user_id
   where ${all ? "f.at > now() - interval '30 days'" : 'f.done_at is null'}
   order by f.at`, true);
@@ -62,6 +84,7 @@ for (const r of rows) {
   console.log(`\n#${r.id}  ${tag[r.kind] ?? r.kind}  ${when(r.at)}  ${r.name ?? `(no name, player ${r.player ?? '?'})`}${r.done ? '  [handled]' : ''}`);
   console.log(`  ${r.message.replace(/\n/g, '\n  ')}`);
   if (r.contact) console.log(`  Reply to: ${r.contact}`);
+  if (r.reply) console.log(`  You answered (${r.seen ? 'read' : 'not read yet'}): ${r.reply}`);
   console.log(`  ${facts}`);
   if (r.kind === 'bug' && typeof i.browser === 'string') console.log(`  ${i.browser}`);
 }

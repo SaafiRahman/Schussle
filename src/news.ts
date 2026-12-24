@@ -1,8 +1,8 @@
 // "What's new": the patch notes (src/patchNotes.ts). Returning players get the newest entry once in a
-// popup on the menu. The bell opens a dropdown listing every note, unread ones marked; clicking one
+// popup on the menu. The bell opens a dropdown listing every note and our answers to their feedback, unread ones marked; clicking one
 // opens it in the full panel (user, 2026-12-22). New players never get the popup (everything counts as
 // read), since nothing has changed for them.
-import { logNote, type NoteView } from './net/online.ts';
+import { logNote, type NoteView, type Reply } from './net/online.ts';
 import { PATCH_NOTES, type PatchNote } from './patchNotes.ts';
 
 const SEEN_KEY = 'skidle.newsSeen'; // id of the newest patch note this player has seen (the popup)
@@ -20,6 +20,8 @@ export interface NewsUI {
   readonly isOpen: boolean;
   /** Count everything as seen (new players). */
   markSeen(): void;
+  /** The answers to their feedback changed: update the bell. */
+  refresh(): void;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -33,6 +35,9 @@ export function setupNews(opts: {
   newHere: () => boolean;
   /** Hide with the slide-out animation (main.ts leavePopup). */
   leave: (el: HTMLElement) => void;
+  /** Our answers to their feedback (src/feedback.ts), and opening one. */
+  replies: () => Reply[];
+  openReply: (id: number) => void;
 }): NewsUI {
   const root = document.getElementById('news')!;
   const card = root.querySelector<HTMLElement>('.card')!;
@@ -53,9 +58,10 @@ export function setupNews(opts: {
     const upTo = opts.stored(SEEN_KEY);
     return readIds().has(n.id) || (!!upTo && n.id <= upTo);
   };
-  const unread = () => PATCH_NOTES.filter((n) => !isRead(n)).length;
+  const newReplies = () => opts.replies().filter((r) => !r.seen).length;
+  const unread = () => PATCH_NOTES.filter((n) => !isRead(n)).length + newReplies();
   const showDot = () => {
-    if (dot) dot.hidden = opts.newHere() || unread() === 0;
+    if (dot) dot.hidden = opts.newHere() ? newReplies() === 0 : unread() === 0;
   };
   const markRead = (n: PatchNote) => {
     const ids = readIds();
@@ -121,11 +127,19 @@ export function setupNews(opts: {
   }
 
   // The dropdown under the bell: every note, newest first; unread ones have a dot and bold titles.
+  const dayOf = (at: string) => new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); // like a note's id
   function openMenu(): void {
+    const row = (attr: string, read: boolean, small: string, title: string) =>
+      `<button type="button" class="nm-item${read ? '' : ' unread'}" ${attr}><i class="nm-dot" aria-hidden="true"></i>` +
+      `<span><small>${esc(small)}</small><b>${esc(title)}</b></span><em>${read ? 'Read' : 'New'}</em></button>`;
+    // Newest first; an answer goes above a note from the same day.
+    const rows = [
+      ...opts.replies().map((r) => ({ key: `${dayOf(r.at)}~${r.at}`, html: row(`data-reply="${r.id}"`, r.seen,
+        `Reply to you · ${new Date(r.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}`, r.message) })),
+      ...PATCH_NOTES.map((n, i) => ({ key: n.id, html: row(`data-i="${i}"`, isRead(n), `${n.version ? `v${n.version} · ` : ''}${n.date}`, n.title) })),
+    ].sort((a, b) => (a.key < b.key ? 1 : -1));
     menu.innerHTML = `<div class="nm-head"><b>Updates</b>${unread() ? `<span>${unread()} new</span>` : ''}</div>` +
-      PATCH_NOTES.map((n, i) => `<button type="button" class="nm-item${isRead(n) ? '' : ' unread'}" data-i="${i}"><i class="nm-dot" aria-hidden="true"></i>` +
-        `<span><small>${n.version ? `v${esc(n.version)} · ` : ''}${esc(n.date)}</small><b>${esc(n.title)}</b></span>` +
-        `<em>${isRead(n) ? 'Read' : 'New'}</em></button>`).join('');
+      rows.map((r) => r.html).join('');
     menu.hidden = false;
     requestAnimationFrame(() => menu.classList.add('in'));
   }
@@ -136,7 +150,10 @@ export function setupNews(opts: {
   }
   menu.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('.nm-item');
-    if (b) open(PATCH_NOTES[Number(b.dataset.i)]);
+    if (b?.dataset.reply) {
+      closeMenu();
+      opts.openReply(Number(b.dataset.reply));
+    } else if (b) open(PATCH_NOTES[Number(b.dataset.i)]);
   });
   // A click anywhere else closes it (the bell itself toggles it in main.ts).
   document.addEventListener('pointerdown', (e) => {
@@ -173,5 +190,6 @@ export function setupNews(opts: {
       return !root.hidden;
     },
     markSeen,
+    refresh: showDot,
   };
 }

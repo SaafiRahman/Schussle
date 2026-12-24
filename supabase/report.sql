@@ -160,7 +160,7 @@ begin
 
   -- Things to read: feedback and name reports that came in that day.
   out := out || jsonb_build_object('feedback', (
-    select coalesce(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'message', left(message, 600), 'contact', contact) order by at), '[]')
+    select coalesce(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'message', left(message, 2000), 'contact', contact) order by at), '[]')
     from feedback where (at at time zone et)::date = p_day));
   out := out || jsonb_build_object('feedback_open', (select count(*) from feedback where done_at is null));
   out := out || jsonb_build_object('reports', (

@@ -12,9 +12,10 @@ export interface ShareRun {
   medal: Medal | null;
   standing: { rank: number; total: number } | null;
   name: string; // '' = not on the board, so there's no ghost to race
+  code: string | null; // goes in the link: lets whoever gets it race this ghost (share_code in schema.sql)
 }
 
-export const raceLink = (name: string) => (name ? `${SITE}?race=${encodeURIComponent(name)}` : `${SITE}?ref=share`);
+export const raceLink = (name: string, code: string | null = null) => (name ? `${SITE}?race=${encodeURIComponent(name)}${code ? `&k=${code}` : ''}` : `${SITE}?ref=share`);
 
 const MEDAL_EMOJI: Record<Medal, string> = { gold: '🥇', silver: '🥈', bronze: '🥉' };
 
@@ -48,7 +49,7 @@ async function copy(text: string): Promise<boolean> {
 
 /** 'shared' also covers closing the share sheet (nothing more to say then). */
 export async function shareRun(r: ShareRun): Promise<'shared' | 'copied' | 'failed'> {
-  const text = shareText(r), url = raceLink(r.name);
+  const text = shareText(r), url = raceLink(r.name, r.code);
   if (typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches) {
     try {
       await navigator.share({ text, url });

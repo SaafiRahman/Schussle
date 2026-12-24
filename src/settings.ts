@@ -11,6 +11,8 @@ export interface SettingsOptions {
   rival: boolean; // the next skier's ghost shown at start
   onRival: (on: boolean) => void;
   onGhost: (on: boolean) => void;
+  attempts: boolean; // everyone's attempts and time on the leaderboard
+  onAttempts: (on: boolean) => void;
   speedo: SpeedoMode;
   onSpeedo: (mode: SpeedoMode) => void;
   graphics: QualityMode;
@@ -24,7 +26,7 @@ export interface SettingsOptions {
 }
 
 export interface SettingsUI {
-  /** Back to the defaults (sound 50%, unmuted, ghosts on, compact speedometer, automatic graphics, camera and touch buttons as tuned). */
+  /** Back to the defaults (sound 50%, unmuted, ghosts and attempts on, compact speedometer, automatic graphics, camera and touch buttons as tuned). */
   reset(): void;
 }
 
@@ -37,6 +39,7 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
   const mute = $<HTMLInputElement>('mute-toggle');
   const ghost = $<HTMLInputElement>('ghost-toggle');
   const rival = $<HTMLInputElement>('rival-toggle');
+  const attempts = $<HTMLInputElement>('attempts-toggle');
   const seg = $('speedo-mode');
 
   const showSlider = (el: HTMLInputElement, v: number) => {
@@ -69,11 +72,13 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
     sound.setBoostVolume(Number(boost.value) / 100);
   });
   boost.addEventListener('change', () => sound.boost(0.5, 25)); // hear it: a mid-size boost at 90 km/h
-  for (const el of [ambience, effects, boost, mute, ghost, rival]) el.addEventListener('change', () => el.blur()); // keep keys for the game
+  for (const el of [ambience, effects, boost, mute, ghost, rival, attempts]) el.addEventListener('change', () => el.blur()); // keep keys for the game
   mute.addEventListener('change', () => sound.setMuted(mute.checked));
 
   ghost.checked = opts.ghost;
   rival.checked = opts.rival;
+  attempts.checked = opts.attempts;
+  attempts.addEventListener('change', () => opts.onAttempts(attempts.checked));
   rival.addEventListener('change', () => opts.onRival(rival.checked));
   ghost.addEventListener('change', () => opts.onGhost(ghost.checked));
 
@@ -162,6 +167,8 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
       opts.onGhost(true);
       rival.checked = true;
       opts.onRival(true);
+      attempts.checked = true;
+      opts.onAttempts(true);
       showSeg('compact');
       opts.onSpeedo('compact');
       showGfx('auto');

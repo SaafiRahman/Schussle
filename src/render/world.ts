@@ -3,7 +3,7 @@
 import { isClear, weatherOf } from '../track/weather.ts';
 import * as THREE from 'three';
 import { SCENERY, VISUAL } from '../config.ts';
-import type { Jump } from '../track/types.ts';
+import type { Jump, Obstacle } from '../track/types.ts';
 import { smoothstep, valueNoise } from '../sim/math.ts';
 import { newHit, polyAt, polyLength, type World } from '../sim/world.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
@@ -573,18 +573,50 @@ interface Props {
   cull(camera: THREE.Camera, far: number, shadowCamera: THREE.Camera | null): void;
 }
 
+type Drawn = { type: 'tree' | 'rock'; kind: TreeKind | RockKind; seed: number; sx: number; sy: number; sink: number };
+/** Which model a tree or rock is drawn as, and its size (redwoods and pylons are their own thing). */
+function drawnAs(world: World, o: Obstacle, batch: PropBatch): Drawn {
+  const t = world.track;
+  const r1 = hash(o.x, o.z, 1);
+  const r2 = hash(o.x, o.z, 2);
+  const near = world.nearRoute(o.x, o.z, newHit());
+  const s = near.s;
+  const zone = world.zones.at(s);
+  const edge = world.beyondEdge(o.x, o.z) > -10;
+  if (o.kind === 'tree') {
+    const wintry = !isClear(weatherOf(t)); // snowy, foggy and night days lean on the snowier trees
+    const ctx = edge ? 'edge' : s < polyLength(t.route) * 0.12 ? 'top' : zone === 'forest' ? 'forest' : 'normal';
+    const kind = pickFrom(TREE_MIX[ctx], r1, (k) => (wintry && (k === 'frosted' || k === 'frostedspruce' || k === 'snowpine') ? 2 : 1));
+    // Sized from the collision radius (0.5–0.75 m) so bigger trunks get bigger trees, ±10%.
+    const k = (o.r / 0.62) * 1.15 * (0.9 + hash(o.x, o.z, 4) * 0.2);
+    return { type: 'tree', kind, seed: 1 + Math.floor(r2 * (SEEDS[kind] ?? 4)), sx: k, sy: k, sink: 0.15 };
+  }
+  const ctx = zone === 'chute' ? 'chute' : edge ? 'edge' : near.d < world.zones.halfWidth(s) ? 'piste' : 'normal';
+  const kind = o.h < 0.85 && r1 < 0.5 ? 'slab' : pickFrom(ROCK_MIX[ctx], r1);
+  const seed = 1 + Math.floor(r2 * (SEEDS[kind] ?? 4));
+  const proto = batch.proto('rock', kind, seed);
+  // Fit the rock to its collision shape: footprint ≈ radius, top ≈ the jump-over height.
+  const sxz = (o.r * 1.05) / proto.radius;
+  return { type: 'rock', kind, seed, sx: sxz, sy: kind === 'crag' ? sxz : Math.max(0.5, o.h / proto.height) * (kind === 'slab' ? 0.8 : 1), sink: 0.08 };
+}
+
+/** How tall each of a mountain's trees and rocks is drawn (m above its base), in order; null: not one of those (scripts/hitboxes.ts). */
+export function drawnTops(world: World): (number | null)[] {
+  const batch = new PropBatch();
+  return world.track.obstacles.map((o) => {
+    if (o.kind === 'pylon' || o.h >= 20) return null;
+    const d = drawnAs(world, o, batch);
+    return batch.proto(d.type, d.kind, d.seed).height * d.sy - d.sink;
+  });
+}
+
 function buildObstacles(world: World, opts: WorldOptions): Props {
   const t = world.track;
   const batch = new PropBatch();
-  const hit = newHit();
-  const len = polyLength(t.route);
-  const wintry = !isClear(weatherOf(t)); // snowy, foggy and night days lean on the snowier trees
   const sc = scenery(world);
 
   for (const o of t.obstacles) {
     if (o.kind === 'pylon') continue; // drawn by their set piece (lift tower, arch leg, signpost)
-    const r1 = hash(o.x, o.z, 1);
-    const r2 = hash(o.x, o.z, 2);
     const rot = hash(o.x, o.z, 3) * Math.PI * 2;
     const ground = sc.height(o.x, o.z); // the drawn ground (same as the sim's where you can reach)
     if (sc.last.wild > 0.5) {
@@ -594,33 +626,15 @@ function buildObstacles(world: World, opts: WorldOptions): Props {
       const gz = (sc.height(o.x, o.z + e) - sc.height(o.x, o.z - e)) / (2 * e);
       if (gx * gx + gz * gz > 0.8) continue;
     }
-    const near = world.nearRoute(o.x, o.z, hit);
-    const s = near.s;
-    const zone = world.zones.at(s);
-    const edge = world.beyondEdge(o.x, o.z) > -10;
-    const onPiste = near.d < world.zones.halfWidth(s);
     if (o.kind === 'tree' && o.h >= 20) {
       // Redwood (generator 17): drawn to its trunk radius and height. Shorter in the overlay video,
       // whose camera hangs far above the course.
       const k = o.r / 2;
       const sy = (o.h / 40) * (0.92 + hash(o.x, o.z, 4) * 0.16) * (opts.overlay ? 0.3 : 1);
-      batch.add('tree', 'redwood', 1 + Math.floor(r2 * 3), { x: o.x, y: ground - 0.3, z: o.z, rot, sx: k, sy, sz: k });
-    } else if (o.kind === 'tree') {
-      const ctx = edge ? 'edge' : s < len * 0.12 ? 'top' : zone === 'forest' ? 'forest' : 'normal';
-      const kind = pickFrom(TREE_MIX[ctx], r1, (k) => (wintry && (k === 'frosted' || k === 'frostedspruce' || k === 'snowpine') ? 2 : 1));
-      const seed = 1 + Math.floor(r2 * (SEEDS[kind] ?? 4));
-      // Sized from the collision radius (0.5–0.75 m) so bigger trunks get bigger trees, ±10%.
-      const k = (o.r / 0.62) * 1.15 * (0.9 + hash(o.x, o.z, 4) * 0.2);
-      batch.add('tree', kind, seed, { x: o.x, y: ground - 0.15, z: o.z, rot, sx: k, sy: k, sz: k });
+      batch.add('tree', 'redwood', 1 + Math.floor(hash(o.x, o.z, 2) * 3), { x: o.x, y: ground - 0.3, z: o.z, rot, sx: k, sy, sz: k });
     } else {
-      const ctx = zone === 'chute' ? 'chute' : edge ? 'edge' : onPiste ? 'piste' : 'normal';
-      const kind = o.h < 0.85 && r1 < 0.5 ? 'slab' : pickFrom(ROCK_MIX[ctx], r1);
-      const seed = 1 + Math.floor(r2 * (SEEDS[kind] ?? 4));
-      const proto = batch.proto('rock', kind, seed);
-      // Fit the rock to its collision shape: footprint ≈ radius, top ≈ the jump-over height.
-      const sxz = (o.r * 1.05) / proto.radius;
-      const sy = kind === 'crag' ? sxz : Math.max(0.5, o.h / proto.height) * (kind === 'slab' ? 0.8 : 1);
-      batch.add('rock', kind, seed, { x: o.x, y: ground - 0.08, z: o.z, rot, sx: sxz, sy, sz: sxz });
+      const d = drawnAs(world, o, batch);
+      batch.add(d.type, d.kind, d.seed, { x: o.x, y: ground - d.sink, z: o.z, rot, sx: d.sx, sy: d.sy, sz: d.sx });
     }
   }
   addEdgeDecor(world, batch);

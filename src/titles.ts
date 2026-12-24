@@ -10,6 +10,7 @@ export type TitleStat = 'bunny' | 'days' | 'streak' | 'golds' | 'top10' | 'podiu
   | 'runs' | 'clean' | 'nobrake' | 'air' | 'airtotal' | 'speed' | 'crashes' | 'falls' | 'shortcuts'
   | 'top50' | 'top25' | 'seconds' | 'photo' | 'runaway' | 'backtoback' | 'phonepodium' | 'buzzer'
   | 'chaosgold' | 'expertgold' | 'goldenweek' | 'early' | 'firsttry' | 'snowangel' | 'restarts' | 'ice' | 'powder'
+  | 'backwards' | 'backgold' | 'crashgold' | 'mostcrashes' | 'soclose' | 'dayruns' | 'hours' | 'tourist'
   | 'pastrecord' // past mountains whose winning time you beat later (within the free days)
   | 'dead_heat'; // given by hand (title_gifts in schema.sql)
 /** A title's tier: the case rarities, and 'secret' above legendary (given by hand for one moment). */
@@ -56,6 +57,14 @@ const STAT_UNIT: Record<TitleStat, [string, string]> = {
   ice: ['m on ice', 'm on ice'],
   powder: ['m in powder', 'm in powder'],
   pastrecord: ['past mountain record', 'past mountain records'],
+  backwards: ['medal skiing backwards', 'medals skiing backwards'],
+  backgold: ['gold skiing backwards', 'golds skiing backwards'],
+  crashgold: ['gold with a crash', 'golds with a crash'],
+  mostcrashes: ['crash in one run', 'crashes in one run'],
+  soclose: ['near miss', 'near misses'],
+  dayruns: ['try in a day', 'tries in a day'],
+  hours: ['hour skied', 'hours skied'],
+  tourist: ['past mountain', 'past mountains'],
   dead_heat: ['shared win', 'shared wins'],
 };
 
@@ -120,6 +129,16 @@ export const TITLES: Title[] = [
   { id: 'ice_skater', name: 'Ice Skater', rarity: 'rare', coins: 50, stat: 'ice', goal: 2000, how: 'Ski 2 km on ice' },
   { id: 'powder_hound', name: 'Powder Hound', rarity: 'rare', coins: 50, stat: 'powder', goal: 1000, how: 'Ski 1 km in powder' },
   { id: 'first_try', name: 'First Try', rarity: 'epic', coins: 100, stat: 'firsttry', goal: 1, how: 'Get gold on your first finished run of a day' },
+  // Skiing backwards (a player's idea, Łettyce, 2026-12-23), and more from the runs (2026-12-23).
+  { id: 'wrong_way', name: 'Wrong Way', rarity: 'epic', coins: 150, stat: 'backwards', goal: 1, how: 'Get bronze or better skiing backwards from the first gate to the finish, without crashing' },
+  { id: 'no_look', name: 'No Look', rarity: 'legendary', coins: 300, stat: 'backgold', goal: 1, how: 'Get gold skiing backwards from the first gate to the finish, without crashing' },
+  { id: 'walk_it_off', name: 'Walk It Off', rarity: 'rare', coins: 50, stat: 'crashgold', goal: 1, how: 'Get gold in a run you crashed in' },
+  { id: 'rag_doll', name: 'Rag Doll', rarity: 'rare', coins: 50, stat: 'mostcrashes', goal: 8, how: 'Crash 8 times in one run and still finish' },
+  { id: 'so_close', name: 'So Close', rarity: 'rare', coins: 50, stat: 'soclose', goal: 1, how: 'Miss gold by less than 0.1 s' },
+  { id: 'one_more_run', name: 'One More Run', rarity: 'rare', coins: 75, stat: 'dayruns', goal: 100, how: "Try a day's mountain 100 times" },
+  { id: 'obsessed', name: 'Obsessed', rarity: 'epic', coins: 150, stat: 'dayruns', goal: 500, how: "Try a day's mountain 500 times" },
+  { id: 'snowed_in', name: 'Snowed In', rarity: 'epic', coins: 150, stat: 'hours', goal: 5, how: 'Spend 5 hours skiing' },
+  { id: 'tourist', name: 'Tourist', rarity: 'rare', coins: 75, stat: 'tourist', goal: 5, how: 'Finish 5 different past mountains' },
   { id: 'ski_bum', name: 'Ski Bum', rarity: 'legendary', coins: 300, stat: 'runs', goal: 500, how: 'Finish 500 runs' },
   { id: 'collector', name: 'Collector', rarity: 'legendary', coins: 300, stat: 'skins', goal: CASE_POOL.length, how: 'Own every skin from the snow globes' },
 ];

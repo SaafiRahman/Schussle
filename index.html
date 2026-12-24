@@ -96,6 +96,7 @@
       <div id="blur"></div>
       <!-- Top right on the menu and finish screens: what's new (menu only, src/news.ts), coins, and your name (menu only) -->
       <div id="corner">
+        <button id="menu-friends" class="news-btn friends-btn" type="button" aria-label="Friends" title="Friends (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 19c0-3.400 2.700-5.600 6.200-5.600s6.200 2.200 6.200 5.600z"/><path d="M15.600 5a3.200 3.200 0 0 1 0 6.200M17.800 13.900c2.100.700 3.500 2.500 3.500 5.100" fill="none"/></svg><span>Friends</span><em class="friends-on" hidden></em><i class="friends-dot" title="Someone wants to be friends" hidden></i></button>
         <button id="menu-news" class="news-btn" type="button" aria-label="What's new" title="What's new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 4.2 1.4 5.8 2.2 6.6.3.3.1.9-.4.9H4.2c-.5 0-.7-.6-.4-.9C4.600 15.800 6 14.200 6 10z"/><path d="M10 20.200a2.200 2.200 0 0 0 4 0" fill="none"/></svg><i id="menu-news-dot" class="news-badge" title="New update" hidden></i></button>
         <!-- The bell's dropdown: every patch note, unread ones marked (src/news.ts). -->
         <div id="news-menu" class="glass" role="menu" aria-label="Updates" hidden></div>
@@ -165,7 +166,8 @@
 
       <!-- Racing HUD (9c, 10a–10c, 10g / 11b–11d) -->
       <section id="race">
-        <div id="nametag" hidden></div>
+        <div id="nametag" class="nametag" hidden></div>
+        <div id="crew-tags"></div>
         <div id="race-left">
           <span id="race-name"></span>
           <div id="gates"></div>
@@ -205,13 +207,28 @@
         <!-- Replay (10g) -->
         <div id="replay-tag"><span class="pill rec"><i></i>REPLAY</span><span id="replay-who"></span></div>
         <button id="replay-exit" class="keypill" type="button"><kbd class="keys">Esc</kbd><span>Exit replay</span></button>
+        <!-- Comparing runs (src/replayCrew.ts): who's ahead, and the list to add skiers from. -->
+        <div id="crew">
+          <ol id="crew-list"></ol>
+          <button id="crew-add" class="keypill" type="button"><span>Compare</span></button>
+          <div id="crew-pick" class="card" hidden>
+            <div class="card-head">COMPARE WITH</div>
+            <div id="crew-who" class="seg"><button type="button" data-v="all" class="on">Everyone</button><button type="button" data-v="friends">Friends</button></div>
+            <input id="crew-find" maxlength="16" placeholder="Find a name" aria-label="Find a name" autocomplete="off" />
+            <ul id="crew-names"></ul>
+            <div id="crew-note"></div>
+            <button id="crew-done" class="cta" type="button"><span>DONE</span></button>
+          </div>
+        </div>
         <div id="replay-bar" class="glass">
           <button id="replay-play" type="button" aria-label="Play or pause"></button>
           <div id="replay-track"><div id="replay-fill"></div><div id="replay-ticks"></div><div id="replay-knob"></div></div>
           <span id="replay-time"></span>
           <div id="replay-speed" class="seg"><button data-v="0.5" type="button">½×</button><button data-v="1" type="button">1×</button><button data-v="2" type="button">2×</button></div>
-          <div id="replay-view" class="seg" title="Camera (V)"><button data-v="chase" type="button">Chase</button><button data-v="overview" type="button">Mountain</button></div>
+          <div id="replay-view" class="seg" title="Camera (V)"><button data-v="chase" type="button">Chase</button><button data-v="cine" type="button">Cinematic</button><button data-v="overview" type="button">Mountain</button></div>
+          <button id="replay-hide" type="button" aria-label="Hide the controls" title="Hide the controls (B)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7.500l5 5 5-5"/></svg></button>
         </div>
+        <button id="replay-show" class="glass" type="button" title="Show the controls (B)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 12.500l5-5 5 5"/></svg>Show controls</button>
       </section>
 
       <!-- First visit: the bunny hill, or straight to the mountain? -->
@@ -294,6 +311,30 @@
       <!-- Your streak and its rewards (src/streak.ts fills it in) -->
       <div id="streak" role="dialog" aria-modal="true" aria-labelledby="streak-title" hidden><div class="card"></div></div>
 
+      <!-- Friends (src/friends.ts): from the menu (top right, F), the leaderboard and Settings. -->
+      <div id="friends" role="dialog" aria-modal="true" aria-labelledby="friends-title" hidden>
+        <div class="card">
+          <h2 id="friends-title">Friends</h2>
+          <p>See how you compare on the Friends leaderboard, and watch, race and compare runs you keep for friends.</p>
+          <form><input id="friends-name" maxlength="16" placeholder="Their name on the leaderboard" aria-label="Their name on the leaderboard" autocomplete="off" enterkeyhint="send" /><button type="submit">Add</button></form>
+          <div id="friends-say" role="status"></div>
+          <div id="friends-list"></div>
+          <div class="fr-who"><span>Who can watch my replays</span><div id="friends-who" class="seg" role="radiogroup" aria-label="Who can watch my replays"><button type="button" role="radio" data-v="private">Private</button><button type="button" role="radio" data-v="friends">Friends</button><button type="button" role="radio" data-v="everyone">Public</button></div><small id="friends-who-say"></small></div>
+          <button id="friends-close" class="popup-skip" type="button">Close <small class="keys">Esc</small></button>
+        </div>
+      </div>
+
+      <!-- Our answer to feedback they sent (src/feedback.ts): once on the menu, then from the bell. -->
+      <div id="reply" role="dialog" aria-modal="true" aria-labelledby="reply-title" hidden>
+        <div class="card">
+          <span class="eyebrow">About your feedback</span>
+          <h2 id="reply-title">You got a reply</h2>
+          <blockquote id="reply-yours"></blockquote>
+          <p id="reply-text"></p>
+          <button id="reply-ok" class="cta" type="button"><span>GOT IT</span><kbd class="keys">Space</kbd></button>
+        </div>
+      </div>
+
       <!-- Opened from a shared link (/?race=Name): race that skier's ghost -->
       <div id="challenge" role="dialog" aria-modal="true" aria-labelledby="challenge-title" hidden>
         <div class="card">
@@ -357,16 +398,19 @@
           <div class="board-stats">
             <div><span id="board-total-label">Schusslers today</span><b id="board-total">–</b></div>
             <div><span id="board-closes-label">Board closes in</span><b id="board-closes">–</b></div>
+            <div class="board-mine" hidden><span>Your attempts</span><b id="board-attempts">–</b></div>
+            <div class="board-mine" hidden><span>Your time skiing</span><b id="board-played">–</b></div>
           </div>
           <div id="board-stats-phone" class="info"></div>
           <button id="board-ski" class="today-btn" type="button" hidden>Ski this mountain</button>
         </div>
         <div id="board-card" class="card">
           <!-- A past mountain's board (src/leaderboard.ts): the day's final standings, and with this on, after-hours runs too (marked). -->
-          <button id="board-scope" class="later-toggle" type="button" aria-pressed="false" data-hint-head="After hours" data-hint="Also show runs skied after this day ended." hidden><i class="later-ico" aria-hidden="true"></i><span>After hours</span><b class="sw" aria-hidden="true"></b></button>
+          <div class="board-bar"><div id="board-tabs" class="seg"><button type="button" data-v="all" class="on">Everyone</button><button type="button" data-v="friends">Friends</button></div>
+            <button id="board-scope" class="later-toggle" type="button" aria-pressed="false" data-hint-head="After hours" data-hint="Also show runs skied after this day ended." hidden><i class="later-ico" aria-hidden="true"></i><span>After hours</span><b class="sw" aria-hidden="true"></b></button></div>
           <div class="board-row board-head"><span class="rank">#</span><span class="name">PLAYER</span><span class="rep"></span><span class="gap">GAP</span><span class="time">TIME</span><span id="board-race-head" class="race"></span><span class="watch"></span></div>
           <ol id="board-list"></ol>
-          <div id="board-foot"><span id="board-count"></span><span class="keys">←→ other days</span></div>
+          <div id="board-foot"><button id="board-compare" type="button" hidden>Compare replays</button><span id="board-count"></span><span class="keys">←→ other days</span></div>
         </div>
         <form id="board-name" class="card" hidden>
           <div class="card-head">YOUR NAME ON THE BOARD</div>
@@ -377,6 +421,8 @@
         </form>
         <div class="dock glass">
           <div class="dock-actions">
+            <button id="board-friends" type="button">Friends<i class="friends-dot" hidden></i></button>
+            <i></i>
             <button id="board-rename" type="button">Change name</button>
             <i class="keys-only"></i>
             <button class="back keys-only" type="button">Back <small>Esc</small></button>
@@ -465,6 +511,7 @@
         </div>
         <div id="profile-card" class="card"></div>
         <div class="dock glass">
+          <button id="profile-friend" class="cta" type="button" hidden>ADD FRIEND</button>
           <button id="profile-cta" class="cta" type="button"><span>CUSTOMIZE</span><kbd class="keys">C</kbd></button>
           <div class="dock-actions"><button class="back" type="button">Back <small class="keys">Esc</small></button></div>
         </div>
@@ -561,6 +608,8 @@
               <div id="graphics-mode" class="seg"><button data-v="auto" type="button">Auto</button><button data-v="high" type="button">High</button><button data-v="low" type="button">Low</button></div>
             </div>
             <label id="pad-size-row" class="set-row touch-only"><span>Button size</span><input id="pad-size" class="slider" type="range" min="0" max="100" step="1" /><b id="pad-size-v"></b></label>
+            <div class="card-head sep">LEADERBOARD</div>
+            <label class="set-row"><span>Attempts and time<small class="sub">Show how often and how long everyone skied</small></span><input id="attempts-toggle" class="switch" type="checkbox" /></label>
             <div id="camera-settings">
               <div class="card-head sep">CAMERA</div>
               <label class="set-row"><span>Distance</span><input id="cam-distance" class="slider" type="range" min="0" max="100" step="1" /><b id="cam-distance-v"></b></label>
@@ -581,6 +630,7 @@
             <div class="set-row"><span>How to play<small class="sub">Controls, snow types and tips</small></span><button id="settings-howto" class="set-go" type="button">Read it</button></div>
             <div class="set-row"><span>Bunny hill<small class="sub"><span id="settings-bunny-sub">A short run that teaches the controls</span></small></span><button id="settings-bunny" class="set-go" type="button">Schuss it</button></div>
             <div class="card-head sep">HELP</div>
+            <div class="set-row"><span>Friends<small class="sub">Add friends, and choose who can watch your replays</small></span><button id="settings-friends" class="set-go" type="button">Open</button></div>
             <div class="set-row"><span>Send feedback<small class="sub">Found a bug or have an idea? Tell me</small></span><button id="settings-feedback" class="set-go" type="button">Write</button></div>
             <div class="set-row"><span>About<small class="sub">Who makes Schussle</small></span><button id="settings-about" class="set-go" type="button">Read</button></div>
             <div class="set-links"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <span id="settings-version"></span></div>

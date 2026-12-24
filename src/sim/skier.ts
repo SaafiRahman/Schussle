@@ -40,6 +40,7 @@ export interface SkierState {
   crashHeading: number; // where you were pointing
   crashX: number; // which way you were thrown (world, unit length)
   crashZ: number;
+  crashDrop: number; // how high above the snow you were (m)
   falling: number; // ticks of falling off a cliff left before the respawn (0 = not falling)
   falls: number;
   pits: number; // hard landings in a gap jump's pit (generator 16 tracks)
@@ -89,6 +90,7 @@ export function createState(world: World): SkierState {
     crashHeading: 0,
     crashX: 0,
     crashZ: -1,
+    crashDrop: 0,
     falling: 0,
     falls: 0,
     pits: 0,
@@ -491,10 +493,17 @@ function checkCollisions(s: SkierState, world: World): void {
     // Height of your skis above the obstacle's own base (not the snow under you, which can be
     // far lower over a drop or higher on a slope).
     const above = s.y - world.height(o.x, o.z);
-    if (above >= o.h) return; // cleared it
+    const tall = o.top ?? o.h;
+    if (above >= tall) return; // cleared it
+    if (o.kind === 'rock' && o.top !== undefined && above > 0) {
+      // Rocks are domes: rounded off towards the top, as they're drawn.
+      const k = above / tall;
+      rr = o.r * Math.sqrt(1 - k * k) + CRASH.skierRadius * (1 - CRASH.treeTipShrink * k);
+      if (d2 >= rr * rr) return;
+    }
     if (o.kind === 'tree' && above > 0) {
       // Trees are cones: the hitbox narrows towards the top, so you can skim past a tree in the air.
-      const top = o.h * CRASH.treeHitHeight;
+      const top = tall * CRASH.treeHitHeight;
       if (above >= top) return;
       rr = o.r * (1 - above / top) + CRASH.skierRadius * (1 - (CRASH.treeTipShrink * above) / top);
       if (d2 >= rr * rr) return;
@@ -542,7 +551,9 @@ function checkCollisions(s: SkierState, world: World): void {
   s.tumble = Math.round(CRASH.tumbleTime * SIM.tickRate);
   s.crashes++;
   s.airborne = false;
-  s.y = world.height(s.x, s.z);
+  const ground = world.height(s.x, s.z);
+  s.crashDrop = Math.max(0, s.y - ground);
+  s.y = ground;
 }
 
 function turnTowards(from: number, to: number, most: number): number {

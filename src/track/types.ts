@@ -134,6 +134,9 @@ export interface Obstacle {
   r: number; // collision radius
   kind: 'tree' | 'rock' | 'pylon'; // pylon: a chairlift tower (generator 16)
   h: number; // height: you can jump over it if you're higher than this above the snow
+  // How tall it's drawn, never more than h (scripts/hitboxes.ts): in the air the hitbox follows the drawing.
+  // Missing on mountains up to the change (Dec 2026): they keep the old hitboxes, so every run on them still replays.
+  top?: number;
 }
 
 export interface Jump {

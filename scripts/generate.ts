@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { generateValidated } from '../src/gen/generate.ts';
 import { GEN } from '../src/gen/genConfig.ts';
 import type { Track } from '../src/track/types.ts';
+import { addTops } from './hitboxes.ts';
 
 const DIR = 'public/tracks';
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -55,6 +56,7 @@ for (let k = 0; k < days; k++) {
     if (existsSync(pf)) previous.push(JSON.parse(readFileSync(pf, 'utf8')) as Track);
   }
   const { track, attempts, log } = generateValidated(date, startReroll, previous);
+  addTops(track);
   writeFileSync(file, JSON.stringify(track));
   const s = track.settings;
   const kinds = track.shortcuts.map((c) => c.kind).join('+') || 'none';

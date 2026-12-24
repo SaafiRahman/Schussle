@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { CRASH, CRASH_LOOK, GHOST, SIM, SKIER_POSE, VISUAL } from '../config.ts';
+import { AIR, CRASH, CRASH_LOOK, GHOST, SIM, SKIER_POSE, VISUAL } from '../config.ts';
 import type { SkierState } from '../sim/skier.ts';
 import { animNow } from './clock.ts';
 import { FlameRigs } from './flameRig.ts';
@@ -94,6 +94,14 @@ export interface Crash {
   heading: number; // where you were pointing
   dx: number; // which way you were thrown (world)
   dz: number;
+  drop?: number; // how high up you were hit (m): you're drawn falling from there
+}
+
+/** Hit in the air: how far above the snow to draw them, falling (the sim has them on it at once). */
+export function crashFall(c: Crash | null): number {
+  if (!c?.drop || c.up) return 0;
+  const k = c.t / Math.min(CRASH_LOOK.dropMax, Math.sqrt((2 * c.drop) / AIR.gravity));
+  return k >= 1 ? 0 : c.drop * (1 - k * k) * Math.min(1, c.t * SIM.tickRate); // (during the tick of the hit they're still being moved down)
 }
 
 /** The crash to draw for a sim state, `a` of the way to the next tick (null = none). */
@@ -102,7 +110,7 @@ export function crashOf(s: SkierState, a: number): Crash | null {
   const t = Math.max(0, (s.tick - s.crashTick - 1 + a) / SIM.tickRate);
   const upT = (t - CRASH.tumbleTime) / CRASH_LOOK.upTime;
   if (upT >= 1) return null;
-  return { t, up: s.tumble === 0, upT: Math.max(0, upT), heading: s.crashHeading, dx: s.crashX, dz: s.crashZ };
+  return { t, up: s.tumble === 0, upT: Math.max(0, upT), heading: s.crashHeading, dx: s.crashX, dz: s.crashZ, drop: s.crashDrop };
 }
 
 export class SkierView {
@@ -487,6 +495,7 @@ export class SkierView {
     const now = animNow();
     const dt = Math.min(Math.max(0, now - this.last) / 1000, 0.1);
     this.last = now;
+    y += crashFall(crash);
     this.root.position.set(x, y, z);
     this.root.rotation.y = heading;
     // Lie along the slope: sample the snow ahead/behind and to each side of the feet. In the air,

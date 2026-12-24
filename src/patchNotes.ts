@@ -14,6 +14,27 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-24', // (the 23rd already had one; this keeps them apart in the daily report too)
+    version: '1.2',
+    date: 'Dec 23 (again)',
+    title: 'Ski with friends',
+    tldr: 'Add friends, watch up to 10 runs side by side, and choose who can watch yours.',
+    message: [
+      "Skiing is more fun with friends, so now you can add yours, watch your runs together and see exactly where you're winning or losing time. And if you'd rather keep your line a secret, you can now make your replays private until the day is over.",
+      'A lot of this update came straight from your feedback: comparing replays with friends, seeing attempts and time played, a title for skiing backwards (and some other titles too), and a tree crashing bug. Thank you all for the feedback! Please keep them coming! (Settings → Send feedback)',
+    ],
+    notes: [
+      'Friends: add players by name from the new Friends button on the menu. A green dot shows who is online, and the leaderboard has a Friends tab too.',
+      'Compare replays: open any replay, press Compare, and watch up to 10 skiers go down together with live gaps.',
+      'Cinematic view: a new replay camera. You can also hide the controls.',
+      "Private replays: choose who can watch your runs on today's mountain, with Public, Friends or Private. Every run opens once the day is over, and the player just behind you still races your ghost.",
+      'Attempts and time skied now show on the leaderboard and on profiles. You can turn them off on the leaderboard in Settings.',
+      '9 new titles, including Wrong Way: get bronze or better skiing backwards. Your past runs already count for seven of them.',
+      'Titles now show their rarity and how many players own them, with yours listed first.',
+      'Fixed: crashing into trees and rocks you had clearly jumped over, from the Dec 25 mountain on.',
+    ],
+  },
+  {
     id: '2026-12-23', // the release date: change it (and date) if it goes out on another day
     version: '1.1',
     date: 'Dec 23',

@@ -63,15 +63,15 @@
 #title-toast:has(.epic, .legendary, .secret) .tt { font-size: 30px; }
 
 /* Name and title floating over a skier (replays, the other skier's ghost). */
-#nametag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; will-change: transform; transform-origin: 50% 100%; }
-#nametag b { font: italic 900 27px/1 var(--display); color: #fff; letter-spacing: 0.01em; white-space: nowrap;
+.nametag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; will-change: transform; transform-origin: 50% 100%; }
+.nametag b { font: italic 900 27px/1 var(--display); color: #fff; letter-spacing: 0.01em; white-space: nowrap;
   text-shadow: 0 0 3px rgba(10, 25, 70, 0.95), 0 1px 2px rgba(10, 25, 70, 0.9), 0 2px 12px rgba(10, 25, 70, 0.6); }
-#nametag .tt { font-size: 17px; }
+.nametag .tt { font-size: 17px; }
 @media (max-width: 600px) {
   /* The title goes under the name: side by side it doesn't fit. */
   .board-row .name .tt { display: flex; width: max-content; max-width: 100%; margin: 2px 0 1px 1px; font-size: 13px; }
   .board-row .name:has(.tt) small { display: none; }
-  #profile-title .tt { font-size: 22px; } #nametag b { font-size: 23px; } #nametag .tt { font-size: 15px; } }
+  #profile-title .tt { font-size: 22px; } .nametag b { font-size: 23px; } .nametag .tt { font-size: 15px; } }
 
 /* The supporter's flame, next to a name. Sized by font-size. */
 .sup { display: inline-block; width: 1.3em; height: 1.3em; margin: 0 0.32em 0 0.28em; vertical-align: -0.24em; transform-origin: 50% 92%; animation: sup-lick 1.1s ease-in-out infinite alternate; }
@@ -96,6 +96,11 @@
 .tt.t-back_to_back { --p: linear-gradient(90deg, #0a2fa8, #ffc21a 50%, #0a2fa8); --i: #fff; --e: #ffdf70; --g: rgba(40, 100, 255, 0.55); }
 .tt.t-golden_week { --p: linear-gradient(90deg, #8f5e00, #ffd34d, #8f5e00, #ffd34d, #8f5e00); --i: #2b1a00; --e: #fff0b8; --g: rgba(255, 200, 40, 0.6); }
 .tt.t-ski_bum { --p: linear-gradient(90deg, #0c3d3a, #1f9a7a, #0c3d3a, #1f9a7a, #0c3d3a); --i: #fff6d6; --e: #9be8cf; --g: rgba(31, 154, 122, 0.55); }
+/* Added 2026-12-23 */
+.tt.t-wrong_way { --p: repeating-linear-gradient(120deg, transparent 0 0.5em, rgba(255, 255, 255, 0.14) 0.5em 1em), linear-gradient(180deg, #ff4d5e, #b3122a); --i: #fff; --e: #ffd0d5; --g: rgba(226, 40, 60, 0.4); }
+.tt.t-obsessed { --p: linear-gradient(100deg, #2b0b3f, #b0186a 60%, #ff5a7a); --i: #fff; --e: rgba(255, 190, 215, 0.6); --g: rgba(176, 24, 106, 0.4); }
+.tt.t-snowed_in { --p: radial-gradient(ellipse at 30% 0, #fff 0 38%, transparent 40%) top / 1.4em 0.34em repeat-x, linear-gradient(180deg, #6fa3d8, #2f5f9e); --i: #fff; --e: #dceeff; --g: rgba(47, 95, 158, 0.4); }
+.tt.t-no_look { --p: linear-gradient(90deg, #0b0d14, #c4122c, #0b0d14, #c4122c, #0b0d14); --i: #fff; --e: #ff9aa6; --g: rgba(196, 18, 44, 0.6); }
 
 /* The card over a badge saying how the title is earned (titleTip.ts). White, like the game's cards. */
 #title-tip { position: fixed; z-index: 70; max-width: 260px; padding: 9px 13px 10px; border-radius: 12px; box-sizing: border-box;

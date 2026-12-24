@@ -6,6 +6,34 @@ updated: 2026-12-23
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-23: Friends, and who can watch your runs
+- **Why:** first feedback after v1.1. Big BERT: compare runs side by side with a mate. PistePunk.: anyone can pick your ghost and follow a line you spent ages finding.
+- **Decision (user):** a friends list; on today's mountain only friends can watch your replay, race your ghost and compare. The next player up is still raced automatically by everyone (their ghost, not their replay). Comparing takes several people, not two. A cinematic camera for replays, like the recap videos.
+- **Agreed with the user:** friendship has to be accepted; a setting "Who can watch my runs" (Friends by default, or Everyone); once a day is over all its runs open to everyone.
+- **Options turned down:** Claude's first idea (all replays open, ghosts of the next player and those you've beaten only): the user didn't want everyone able to watch a run.
+- **Chosen while building:** up to 6 skiers in a comparison (10 since later that day, user); "Race me" links carry a code so only links a player shares themselves open their ghost; the limits are enforced in the database. Design: [[Friends and Replays]].
+
+## 2026-12-23: Skiing backwards earns a title, and eight more titles
+- **Asked by** a player (Łettyce, feedback #6) as a secret title; the user: bronze and up, needn't be secret, and add more titles.
+- **Wrong Way** (epic): bronze or better, backwards from the first gate to the finish, no crash, fall or going back. Turning round before the first gate is free, and a quarter of a second forwards in all is forgiven (`RunStats.backwards`, checked on the server). **No Look** (legendary): the same with gold.
+- Bots get bronze backwards on all 24 mountains tried, about 1 s slower than forwards.
+- Also: Walk It Off, Rag Doll, So Close, One More Run, Obsessed, Snowed In, Tourist. Goals set from live numbers (1,624 players): 8 crashes in one run 188 players, 100 tries in a day 191, 500 tries 28, 5 hours 16, 5 past mountains 15.
+- These count runs from before the update too, except the backwards ones (that wasn't kept).
+
+## 2026-12-23: Replays are Private, Friends or Public (Public by default)
+- **Decision (user, after trying the demo):** each player chooses who can watch their replays: Private, Friends or Public. Public unless they change it. Replaces "friends only by default" in the entry above.
+- **Kept from before:** the setting covers today's mountain; every run opens once the day is over. The next player up is still raced automatically and a player's own "Race me" link still shares their ghost, whatever the setting.
+- **One setting covers watching and racing (user):** no separate rule for racing ghosts. Turned down: Public runs watchable by anyone but raced only by friends and the next player up. Each player choosing for themselves pleases the most people.
+
+## 2026-12-23: In the air, hitboxes follow what's drawn (from Dec 25)
+- **Why:** PistePunk. (feedback #5): you jump over a tree or rock and still crash. True: every tree counted as 6 m tall (many are drawn at 3 to 4 m) and rocks as full blocks.
+- **Decision:** each tree's and rock's drawn height is stored in the track file (`obstacle.top`, `npm run hitboxes -- --from DATE`, and `npm run gen` for new ones); rocks are rounded off. Never bigger than before, unchanged on the snow. Only on mountains that haven't started: older ones have no `top` and keep the old rules, so their runs still replay exactly.
+- **Options:** changing it everywhere (would break runs already on the boards); drawing every tree 6 m tall (all the same height).
+- A crash in the air is now drawn as a fall instead of a jump to the snow (drawing only).
+
+## 2026-12-23: Attempts and time skied are shown
+- **Decision (user, from PistePunk.'s feedback #4):** attempts (restarts too) and time on the slope, ever and today, on every profile (public); and for the mountain shown, on every leaderboard row (under the time: the line under the name is the title's; little signs instead of the word on phones) with yours at the top. Counted from `run_stats`, so play from before counts too.
+
 ## 2026-12-23: Past mountains need a name, and more is counted
 - **Decision (user):** skiing a past mountain needs a leaderboard name ("they should be forced to pick if they try"). Today's mountain can still be skied without one. Offline players aren't blocked.
 - **Decision (user):** count skiing by players without a name, calendar opens and picks of locked mountains. **Chosen:** only totals for unnamed players (runs, time, finishes per mountain and day, `unnamed_play`), counted by the game and used only in reports. Design: [[Past Mountains]].

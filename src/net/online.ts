@@ -4,7 +4,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Public by design: these two ship inside the page. The database rules decide what they allow.
-const SUPABASE_URL = 'https://cfjevgajijccnodwqbqf.supabase.co';
+// (VITE_SUPABASE_URL: npm run dev against a local copy, to try database changes before they're live. Never in the build.)
+const SUPABASE_URL = (import.meta.env?.DEV && (import.meta.env.VITE_SUPABASE_URL as string | undefined)) || 'https://cfjevgajijccnodwqbqf.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_fO3VYOLwLA7ok7ldZBuhsQ_F3TcB1FN';
 
 
@@ -12,7 +13,12 @@ import type { QuestStat } from '../questText.ts';
 export type Standing = { rank: number | null; time: number | null; total: number; rewards?: Reward[]; coins?: number | null };
 /** A coin reward the server paid (see coin_amount in schema.sql). */
 export type Reward = { reason: string; amount: number; days?: number; day?: string; rank?: number; of?: number; title?: string; label?: string; past?: boolean };
-export type BoardRow = { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null; late?: boolean };
+export type BoardRow = { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null; late?: boolean;
+  /** You may watch and race this run (missing: a database from before friends, so yes). friend: they're your friend. private: only they may watch it until the day is over. */
+  watch?: boolean; friend?: boolean; private?: boolean;
+  effort?: Effort }; // on this mountain (missing: an older database)
+/** Attempts on a mountain (restarts too) and seconds on its slope. */
+export type Effort = { attempts: number; seconds: number };
 export type Board = { rows: BoardRow[]; me: Standing };
 
 let clientP: Promise<SupabaseClient | null> | null = null;
@@ -229,6 +235,54 @@ export interface Profile {
   stats: Record<string, number>;
   medals: { gold: number; silver: number; bronze: number } | null;
   earned: string[];
+  friend?: FriendState; // how you stand with them
+}
+
+// --- Friends (src/friends.ts). Until a mountain's day is over, each player chooses who can watch their run on it: nobody, friends or everyone.
+/** sent: you asked them; asked: they asked you. */
+export type FriendState = 'friends' | 'sent' | 'asked' | null;
+export type FriendRow = { name: string; title?: string | null; supporter?: boolean; online?: boolean }; // online: friends only
+export interface Friends { friends: FriendRow[]; asked: FriendRow[]; sent: FriendRow[]; replays: 'private' | 'friends' | 'everyone' }
+/** Tell friends your game is open. Returns how many of them are online. */
+export function here(): Promise<number | null> {
+  return rpc('here');
+}
+/** Your friends and requests. Null: offline, or no name yet. */
+export function myFriends(): Promise<Friends | null> {
+  return rpc('my_friends');
+}
+/** Ask to be friends (or accept, if they asked): 'sent', 'friends', or a problem ('name', 'gone', 'self', 'limit'). Null: offline. */
+export function addFriend(name: string): Promise<string | null> {
+  return rpc('add_friend', { p_name: name });
+}
+/** Turn down a request, take back your own, or stop being friends. */
+export async function dropFriend(name: string): Promise<boolean> {
+  return (await rpc<boolean>('drop_friend', { p_name: name })) ?? false;
+}
+/** Who may watch your runs before the day is over. */
+export async function setReplays(who: Friends['replays']): Promise<boolean> {
+  return (await rpc<boolean>('set_replays', { p_who: who })) ?? false;
+}
+/** The board with only you and your friends, their ranks among everyone. */
+export function friendsBoard(day: string, track: string, all = false): Promise<Board | null> {
+  return rpc('friends_board', { p_day: day, p_track: track, p_all: all });
+}
+/** The code that goes in your own "Race me" link today, so whoever gets it may race your ghost. */
+export function shareCode(): Promise<string | null> {
+  return rpc('share_code');
+}
+/** The run behind someone's "Race me" link (see watchRun). */
+export function sharedRun(day: string, track: string, name: string, code: string): Promise<Watched | null> {
+  return rpc('shared_run', { p_day: day, p_track: track, p_name: name, p_code: code });
+}
+
+/** Our answers to feedback you sent (the last 20, oldest first). seen: they've had their popup. */
+export interface Reply { id: number; message: string; reply: string; at: string; seen: boolean }
+export function myReplies(): Promise<Reply[] | null> {
+  return rpc('my_replies');
+}
+export async function seenReply(id: number): Promise<void> {
+  await rpc('seen_reply', { p_id: id });
 }
 
 /** A skier's profile by name (null = yours): the profile, 'none' (no such skier / you have no
@@ -288,6 +342,10 @@ export function dayTotals(day: string): Promise<DayTotals | null> {
 
 /** One page of a day's board: `limit` rows (server caps it at 200) from rank offset + 1, plus your standing. */
 /** all: a past mountain's All time board (the day's final board plus runs since it closed). */
+/** Yours on a mountain. Needs my_effort in schema.sql. */
+export function myEffort(day: string, track: string): Promise<Effort | null> {
+  return rpc('my_effort', { p_day: day, p_track: track });
+}
 export function fetchBoard(day: string, track: string, offset = 0, limit = 100, all = false): Promise<Board | null> {
   return rpc<Board>('board', { p_day: day, p_track: track, p_limit: limit, p_offset: offset, p_all: all });
 }
@@ -305,8 +363,10 @@ export function nextRun(day: string, track: string, time: number | null, all = f
 }
 
 /** A skier's run on a day's leaderboard, with inputs and outfit (untrusted), to watch it. name null = your own.
- * run is null if they have none; null = couldn't ask. Needs watch_run in schema.sql. */
-export function watchRun(day: string, track: string, name: string | null, all = false): Promise<{ run: NextRun | null } | null> {
+ * run is null if they have none, or if it's private or for their friends until the day is over (then locked says whose);
+ * null = couldn't ask. Needs watch_run in schema.sql. */
+export interface Watched { run: NextRun | null; locked?: { name: string; rank: number; time: number; private?: boolean } | null }
+export function watchRun(day: string, track: string, name: string | null, all = false): Promise<Watched | null> {
   return rpc('watch_run', { p_day: day, p_track: track, p_name: name, p_all: all });
 }
 

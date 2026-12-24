@@ -5,6 +5,7 @@ import { CATEGORIES, FINISHES, PACK_ITEMS, packShown, finishKey, takesFinish, he
 import { partThumb } from './render/thumbs.ts';
 import type { Shop } from './shop.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
+import { shareLine, whenShares } from './titleTip.ts';
 import { trailPic } from './trailShapes.ts';
 import { gameDate } from './net/online.ts';
 
@@ -75,8 +76,10 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
   function renderTitles(): void {
     const T = hooks.titles;
     $('custom-title').textContent = 'Title';
-    const list = listedTitles(T.earned);
+    const all = listedTitles(T.earned), list = [...all.filter((t) => T.earned.has(t.id)), ...all.filter((t) => !T.earned.has(t.id))]; // yours first
     $('custom-count').textContent = `${T.earned.size} of ${list.length} earned`;
+    const share = (id: string) => ((s) => (s ? `<small class="own">${esc(s)}</small>` : ''))(shareLine(id));
+    whenShares(() => titleTab && renderTitles());
     const none = `<button type="button" data-t="" class="title-row ${T.current === null ? 'on' : ''}"><b>No title</b><span>Just your name</span><em>${T.current === null ? 'Shown' : 'Show'}</em></button>`;
     items.innerHTML = none + list.map((tt) => {
       const got = T.earned.has(tt.id);
@@ -84,7 +87,7 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
       const on = T.current === tt.id;
       const progress = got ? '' : `<div class="bar"><i style="width:${(100 * n) / tt.goal}%"></i></div><small>${statValue(tt.stat, n)} / ${statValue(tt.stat, tt.goal)} ${statLabel(tt.stat, tt.goal)}</small>`;
       return `<button type="button" data-t="${tt.id}" class="title-row ${on ? 'on' : ''} ${got ? '' : 'locked'}" ${got ? '' : 'aria-disabled="true"'}>` +
-        `${titleTag(tt, !got)}<span>${esc(tt.how)}</span>${progress}<em>${got ? (on ? 'Shown' : 'Show') : '🔒'}</em></button>`;
+        `<div class="tt-line">${titleTag(tt, !got)}<small class="rarity ${tt.rarity}">${tt.rarity}</small>${share(tt.id)}</div><span>${esc(tt.how)}</span>${progress}<em>${got ? (on ? 'Shown' : 'Show') : '🔒'}</em></button>`;
     }).join('');
     items.classList.add('titles');
     $('custom-colours').hidden = true;
