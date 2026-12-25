@@ -1782,18 +1782,24 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 @media (max-aspect-ratio: 1/1) {
   #hud[data-replay] #crew { top: calc(118px + var(--safe-t)); left: 16px; width: min(210px, 56vw); }
   #crew-pick { width: min(300px, calc(100vw - 32px)); }
+  /* As tall as the names need, up to the screen (not a share of it: DONE ended up under the replay bar, user 2026-12-25). */
+  #crew-pick:not([hidden]) { position: fixed; top: calc(76px + var(--safe-t)); left: 16px; max-height: calc(100% - 86px - var(--safe-t) - var(--safe-b)); margin: 0; z-index: 6; }
+  #crew-names { flex: 0 1 auto; min-height: 0; max-height: none; }
+  #crew-pick > :not(#crew-names) { flex: none; }
   #hud #crew-list button { height: 28px; font-size: 13px; background: rgba(255, 255, 255, 0.95); }
   #replay-view { order: 3; }
 }
 @media (max-height: 500px) {
   #hud[data-replay] #crew { top: 70px; width: 200px; }
-  #crew-pick:not([hidden]) { position: fixed; top: 10px; bottom: 10px; left: var(--pad-x); margin: 0; padding: 10px 12px; gap: 6px; z-index: 6; }
+  #crew-pick:not([hidden]) { position: fixed; top: 10px; bottom: 10px; max-height: none; left: var(--pad-x); margin: 0; padding: 10px 12px; gap: 6px; z-index: 6; }
   #crew-names { flex: 1 1 0; min-height: 0; max-height: none; }
   #crew-pick .card-head { display: none; }
   #hud #crew-pick .cta { flex: none; height: 38px; font-size: 19px; }
   #crew-find { padding: 6px 10px; }
   #hud #crew-list button { height: 26px; font-size: 13px; background: rgba(255, 255, 255, 0.95); }
 }
+/* Phones: the replay bar waits while you pick names, so nothing covers the list. */
+@media (max-aspect-ratio: 1/1), (max-height: 500px) { #hud[data-replay]:has(#crew-pick:not([hidden])) #replay-bar { visibility: hidden; pointer-events: none; } }
 /* Up to ten skiers: the list steps aside while you pick (they're ticked there), and gets smaller on phones. */
 #crew:has(#crew-pick:not([hidden])) #crew-list { display: none; }
 @media (max-aspect-ratio: 1/1) {
