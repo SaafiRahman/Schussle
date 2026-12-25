@@ -743,7 +743,7 @@ export const LOADING = {
 /** The game's version, shown in Settings, on the patch notes and sent with feedback. A batch with patch
  * notes bumps the middle number (1.2, 1.3 …); a quiet fix in between the last (1.1.1); 2.0 for something
  * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
-export const VERSION = '1.2.1';
+export const VERSION = '1.2.2';
 
 /** The fans at the podium (render/crowd3d.ts). */
 export const CROWD = {
