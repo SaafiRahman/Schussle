@@ -1,10 +1,18 @@
 ---
 tags: [log]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 # Decisions
 
 Dated log: decision, options considered, why. Newest first.
+
+## 2026-12-25: Players can show a country flag (next update)
+- **Why:** domm (feedback #9): add countries to the leaderboard.
+- **Decision (user):** part of the next update. Players pick an optional flag that shows by their name; blank by default.
+- **Turned down:** finding the country from the IP address: wrong for VPNs and travellers, and it publishes a location the player never chose to share.
+- **First version:** a country saved with the player, a picker by the name field, a flag on each leaderboard row. Later, maybe: a country filter once there are enough players, flags in the recap video.
+- **When building:** needs `npm run db` before the site. Use flag pictures, not emoji (Windows shows flag emoji as two letters). Check the privacy page. When live: 3 snow globes for domm (the usual thank-you for an added idea), then answer and close #9.
+- **Not built yet.**
 
 ## 2026-12-24: Yesterday's podium is a ceremony on its own stage
 - **Decision (user):** it plays once when the game is opened on a new day, can be dismissed, and is set on an F1-style stage away from the mountain, with fans in other players' outfits (not default ones), a broadcast-style big screen with pictures and numbers split by one sliding slanted line (the user's drawing), and yesterday's real peaks behind.
@@ -15,6 +23,12 @@ Dated log: decision, options considered, why. Newest first.
 - **Why:** PistePunk. (feedback #7): 200 coins is little for 6 hours of skiing. A globe costs 150.
 - **Decision (user):** the top 3 of a closed day get **5 / 3 / 1 snow globes**, "and some coin rewards too". Coins 200/120/80 → **500/300/150** (confirmed by the user). Still needs 5+ skiers. Top 10% stays at 30 coins.
 - **Not live yet.** Days already settled aren't paid again.
+
+## 2026-12-24: Daily videos tell one story, and all open the same way
+- **Decision (user):** the story format ([[Recap Stories]]) replaces the tour of the day ("this is really good"). Every video opens with the title from before (mountain, DAY N, date and players, everyone dropping in) and "Welcome to day N of Schussle.", then goes straight into the hook.
+- **Also (user):** always watch it in `/replay/` before rendering; attempt counts are not a hook.
+- **Options:** opening on the hook with no title (tried first; the big daily recaps do about that). Kept short instead: about 1.6 s, was 9.
+- **Changes from before:** captions are in the video file, so TikTok's stay off.
 
 ## 2026-12-23: The rest of 1.2, and answering feedback
 - **Friends online (user):** friends see whether you have the game open. Friends only, online or not, no "last seen".

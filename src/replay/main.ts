@@ -142,7 +142,7 @@ async function main(): Promise<void> {
   const sig = () => 'v16|' + stage.runs.map((r) => r.name).join('|'); // v2: edits saved before the camera fixes are rebuilt
   // Saved on this device, and in dev also in recaps/DATE.json (see vite.config.ts), so the edit can be
   // read and changed there: the page picks up changes to the file at once. User, 2026-12-19.
-  type Saved = { sig: string; at?: number; shots: Shot[] };
+  type Saved = { sig: string; at?: number; style?: 'story'; shots: Shot[] };
   const fileUrl = `/__recap/${date}`;
   let disk: Saved | null = null, diskTimer = 0;
   async function readDisk(): Promise<Saved | null> {
@@ -157,7 +157,7 @@ async function main(): Promise<void> {
   disk = await readDisk();
   function saveEdit(): void {
     if (!stage.edit) return;
-    const saved: Saved = { sig: sig(), at: Date.now(), shots: stage.edit.shots };
+    const saved: Saved = { sig: sig(), at: Date.now(), style: stage.edit.style, shots: stage.edit.shots };
     disk = saved;
     try {
       localStorage.setItem(EDITS + date, JSON.stringify(saved));
@@ -197,6 +197,11 @@ async function main(): Promise<void> {
       if (s.stat && o.stat && JSON.stringify(o.stat) !== JSON.stringify(was.stat)) s.stat = { ...o.stat };
     }
   }
+  /** A story keeps its shots when the cast changes: only who each is about moves (places shift as people are unticked). */
+  function sameStory(s: Saved): Shot[] {
+    const was = s.sig.split('|').slice(1), now = (k: number) => (k < 0 ? -1 : stage.runs.findIndex((r) => r.name === was[k]));
+    return s.shots.map((x) => ({ ...x, who: now(x.who), also: x.also?.map(now).filter((k) => k >= 0) }));
+  }
   /** Fresh: let the director pick again (keeping your text unless `drop`). */
   function buildEdit(fresh = false, drop = false): void {
     if (!recap || !stage.runs.length) {
@@ -206,7 +211,12 @@ async function main(): Promise<void> {
     }
     let edit: Edit | null = null;
     const saved = drop ? null : lastSave();
-    if (!fresh && saved?.sig === sig()) edit = { shots: saved.shots, length: lengthOf(saved.shots) };
+    if (!fresh && saved?.sig === sig()) edit = { style: saved.style, shots: saved.shots, length: lengthOf(saved.shots) };
+    if (!fresh && !edit && saved?.style === 'story') {
+      edit = { style: 'story', shots: sameStory(saved), length: lengthOf(saved.shots) };
+      stage.setEdit(edit);
+      saveEdit();
+    }
     if (!edit) {
       edit = direct(world, stage.runs, { ...stage.info, totals }, stage.endTick);
       if (saved) keepHand(edit.shots, saved.shots); // the cast or the director changed: keep your text
@@ -239,6 +249,11 @@ async function main(): Promise<void> {
         free = starts[j] - starts[i];
         break;
       }
+      if (e.style === 'story') { // cut to the real voice, so it always fits, unless the words changed since
+        note.textContent = s.words ? '' : 'Changed: press Update voice to hear it';
+        note.classList.toggle('over', !s.words);
+        return;
+      }
       const need = sayTime(s.line);
       note.textContent = `${s.delay ? `Said at ${clockOf(starts[i])}. ` : ''}About ${need.toFixed(1)} s to say, ${free.toFixed(1)} s before the next line`;
       note.classList.toggle('over', need > free);
@@ -250,6 +265,7 @@ async function main(): Promise<void> {
     $('mode-classic').classList.toggle('on', !recap);
     $('mode-recap').classList.toggle('on', recap);
     const list = $('shots'), e = stage.edit;
+    storyRow();
     list.innerHTML = '';
     if (!e) return;
     const starts = startsOf(e);
@@ -307,7 +323,7 @@ async function main(): Promise<void> {
         });
         li.append(el);
       };
-      if (s.kind === 'hook') input('Words on screen', s.caption, (v) => (s.caption = v));
+      if (e.style === 'story' ? s.kind !== 'hook' && !s.end : s.kind === 'hook') input('Words on screen', s.caption, (v) => (s.caption = v));
       if (s.stat) {
         const st = s.stat;
         input('Header label (e.g. Found the ditch)', st.label, (v) => (st.label = v));
@@ -320,14 +336,74 @@ async function main(): Promise<void> {
       line.value = s.line;
       line.addEventListener('input', () => {
         s.line = line.value;
+        if (e.style === 'story') s.words = undefined; // timed to the old words: npm run recap:story makes them again
         saveEdit();
         fits();
+        storyRow();
       });
       li.append(line, document.createElement('small'));
       list.append(li);
     });
     fits();
   }
+  // --- A story's sound (scripts/recap_audio.py, through the dev server): played along with the preview,
+  // so the whole video can be watched before it's made (user, 2026-12-23).
+  const sound = new Audio(), soundOn = $<HTMLInputElement>('story-sound');
+  let working = false, soundUrl = '';
+  const isStory = () => recap && stage.edit?.style === 'story';
+  const stale = () => !!stage.edit?.shots.some((s) => s.line.trim() && !s.words);
+  const hears = () => isStory() && soundOn.checked && !!soundUrl && !stale() && !making;
+  async function loadSound(): Promise<void> {
+    if (!import.meta.env.DEV) return;
+    const r = await fetch(`/__story/${date}/sound`, { cache: 'no-store' }).catch(() => null);
+    if (soundUrl) URL.revokeObjectURL(soundUrl);
+    soundUrl = r?.ok ? URL.createObjectURL(await r.blob()) : '';
+    if (soundUrl) sound.src = soundUrl;
+    storyRow();
+  }
+  function storyRow(): void {
+    $('story').hidden = !isStory();
+    $('recap-tools').hidden = isStory(); // the v2 director's: they would replace the story
+    $('story-note').textContent = working ? 'Making the voice …' : stale() ? 'Words changed: update the voice' : soundUrl ? '' : 'No sound yet: update the voice';
+    $<HTMLButtonElement>('story-make').disabled = working || making;
+  }
+  soundOn.addEventListener('change', () => {
+    if (!soundOn.checked) sound.pause();
+  });
+  $('story-make').addEventListener('click', async () => {
+    if (working || !stage.edit) return;
+    setPlaying(false);
+    working = true;
+    ready = false; // nothing to play or change till the new cut is in
+    storyRow();
+    clearTimeout(diskTimer); // the server writes the file now
+    document.querySelectorAll<HTMLInputElement>('#shots input, #shots textarea, #shots select, #cast input').forEach((x) => (x.disabled = true));
+    say('Making the voice and cutting the shots to it … about a minute');
+    let done = 'The voice could not be made: is this npm run video?';
+    try {
+      const r = await fetch(`/__story/${date}/make`, { method: 'POST', body: JSON.stringify(stage.edit.shots.map((s) => ({ line: s.line.trim(), caption: s.caption, cam: s.cam }))) });
+      done = await r.text();
+      if (r.ok) {
+        const f = await readDisk();
+        if (f) {
+          disk = f;
+          stage.setEdit({ style: f.style, shots: f.shots, length: lengthOf(f.shots) });
+          saveEdit();
+        }
+        await loadSound();
+        seek.max = String(stage.length);
+        time = 0;
+        done = 'New voice ready. Press Play.';
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    working = false;
+    ready = true;
+    document.querySelectorAll<HTMLInputElement>('#cast input').forEach((x) => (x.disabled = false));
+    renderShots();
+    say(done);
+  });
   let shown = -1;
   function markShot(): void {
     const e = stage.edit;
@@ -371,8 +447,9 @@ async function main(): Promise<void> {
     if (d.date !== date || !recap) return;
     const f = await readDisk();
     if (!f || !Array.isArray(f.shots) || !f.shots.length) return;
+    if (working) return; // our own new cut: taken when the sound is ready too
     disk = { ...f, at: Date.now() };
-    stage.setEdit({ shots: f.shots, length: lengthOf(f.shots) });
+    stage.setEdit({ style: f.style, shots: f.shots, length: lengthOf(f.shots) });
     saveEdit();
     renderShots();
     seek.max = String(stage.length);
@@ -424,7 +501,17 @@ async function main(): Promise<void> {
     const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
     last = now;
     if (ready && !making) {
-      if (playing) time += dt;
+      // With sound, the sound is the clock: picture and voice can't drift apart, however slow the drawing.
+      const heard = playing && hears() && time < sound.duration - 0.05;
+      if (heard) {
+        if (sound.paused || Math.abs(sound.currentTime - time) > 0.4) {
+          sound.currentTime = time;
+          void sound.play().catch(() => (soundOn.checked = false));
+        } else time = sound.currentTime;
+      } else {
+        if (!sound.paused) sound.pause();
+        if (playing) time += dt;
+      }
       if (playing && time >= stage.length) {
         time = stage.length;
         setPlaying(false);
@@ -459,6 +546,7 @@ async function main(): Promise<void> {
     if (!ready || !stage.runs.length) return;
     if (!canRender()) return say("This browser can't make video files. Use Chrome.");
     // Videos over 60 s get claimed on YouTube (user, 2026-12-22): never make one.
+    if (isStory() && (stale() || !soundUrl)) return say('Press Update voice first: the words and the sound have to match.');
     if (stage.length > RECAP.hardMax) return say(`This video is ${stage.length.toFixed(1)} s. Cut it to ${RECAP.hardMax} s or less first (YouTube claims anything over 60 s).`);
     const before = controls.map((c) => c.disabled);
     controls.forEach((c) => (c.disabled = true));
@@ -469,7 +557,13 @@ async function main(): Promise<void> {
     say('Making the video …');
     try {
       const blob = await renderVideo(stage.canvas, stage.length, (t, step) => stage.draw(t, step), (k) => say(`Making the video … ${Math.round(k * 100)}%`), () => !making);
-      if (blob) {
+      let kept = '';
+      if (blob && isStory()) { // the sound goes in, and the finished video lands on the Desktop
+        say('Adding the sound …');
+        const r = await fetch(`/__story/${date}/video`, { method: 'POST', body: blob }).catch(() => null);
+        kept = r?.ok ? await r.text() : '';
+      }
+      if (blob && !kept) {
         const a = $<HTMLAnchorElement>('file');
         if (a.href) URL.revokeObjectURL(a.href);
         a.href = URL.createObjectURL(blob);
@@ -478,7 +572,7 @@ async function main(): Promise<void> {
         a.hidden = false;
         a.click();
       }
-      say(blob ? 'Saved to your downloads.' : 'Cancelled.');
+      say(kept ? `Saved with sound: ${kept}` : blob ? (isStory() ? 'Saved to your downloads WITHOUT sound: adding it failed.' : 'Saved to your downloads.') : 'Cancelled.');
     } catch (e) {
       console.error(e);
       say('Making the video failed. Try again.');
@@ -491,6 +585,7 @@ async function main(): Promise<void> {
   rec.addEventListener('click', () => (making ? (making = false) : void makeVideo()));
 
   await recast();
+  await loadSound();
   requestAnimationFrame(frame);
   if (import.meta.env.DEV) {
     (window as unknown as { overlay: unknown }).overlay = {

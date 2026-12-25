@@ -4,6 +4,8 @@ updated: 2026-12-22
 ---
 # Recap Video v2 (approved, first use 2026-12-18)
 
+**A new format is on trial since 2026-12-23: [[Recap Stories]].**
+
 The daily recap video, overhauled (user's idea, 2026-12-17). Before this it was one overhead camera following the pack ([[Milestones|M6]], `npm run video`), and the first two posted videos averaged **1 second watched per viewer**: people swiped away on the still title card. v2 is an *edit*: a cold-open hook, cuts between cameras, slow-motion replays of the day's moments (shortcuts above all), the winner, with a voiceover script written alongside. **Always under 60 s** (user, 2026-12-22: YouTube claimed a 62 s video): `RECAP.hardMax` 59.5 s is enforced by Make video and `voiceover.py`; `RECAP.length` (57 s) is what the director plans for, a ceiling, not a target (user, 2026-12-17): replays fill what the race leaves; on long tracks the tail of the race is cut short and replays are dropped.
 
 ## Status (2026-12-17)

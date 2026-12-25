@@ -57,6 +57,8 @@
       .shot .head span { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .shot select { height: 30px; border: 1.5px solid #c3d2e4; border-radius: 8px; font: inherit; font-size: 13px; }
       .shot input, .shot textarea { width: 100%; border: 1.5px solid #c3d2e4; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 14px; resize: vertical; }
+      #story-make { border-color: #1e8fff; }
+      #story-note { flex: 1; font-size: 13px; color: #b3261e; }
       .shot small { font-size: 12px; color: #55607a; }
       .shot small.over { color: #b3261e; font-weight: 800; }
       [hidden] { display: none !important; }
@@ -85,7 +87,8 @@
       <div id="clock"></div>
       <div class="row seg"><button id="mode-classic" type="button">Classic</button><button id="mode-recap" type="button">Recap v2</button></div>
       <div id="recap" hidden>
-        <div class="row"><button id="recap-rebuild" type="button" title="Let the director pick again, keeping the text and cameras you changed">Rebuild</button><button id="recap-reset" type="button" title="Throw away all your changes and start from the director's edit">Reset</button><button id="recap-script" type="button">Script (.txt)</button><button id="recap-voice" type="button">Voice file (.json)</button></div>
+        <div class="row" id="story" hidden><button id="story-make" type="button" title="Says every line again, cuts the shots to fit and mixes the sound (about a minute)">Update voice</button><label><input id="story-sound" type="checkbox" checked /> Sound</label><span id="story-note"></span></div>
+        <div class="row" id="recap-tools"><button id="recap-rebuild" type="button" title="Let the director pick again, keeping the text and cameras you changed">Rebuild</button><button id="recap-reset" type="button" title="Throw away all your changes and start from the director's edit">Reset</button><button id="recap-script" type="button">Script (.txt)</button><button id="recap-voice" type="button">Voice file (.json)</button></div>
         <ol id="shots"></ol>
       </div>
       <button id="record" type="button" disabled>Make video</button>

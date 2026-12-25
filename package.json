@@ -26,6 +26,7 @@
     "reports": "node --experimental-strip-types --no-warnings scripts/reports.ts",
     "feedback": "node --experimental-strip-types --no-warnings scripts/feedback.ts",
     "steps": "node --experimental-strip-types --no-warnings scripts/steps.ts",
+    "recap:story": "node --experimental-strip-types --no-warnings scripts/recap-story.ts",
     "recap:watch": "node --experimental-strip-types --no-warnings scripts/recap-watch.ts",
     "gift": "node --experimental-strip-types --no-warnings scripts/gift-title.ts",
     "report": "node --experimental-strip-types --no-warnings scripts/report.ts",

@@ -392,6 +392,22 @@ export const RECAP = {
   finishBack: 10, // metres before the line where the finish camera's spot is (it stands frontAhead past that, facing up the course)
   follow: 0.5, // how much fixed cameras turn toward who they're about (0 = hold the middle of the shot, 1 = keep them centred)
   wideScale: 1.5, // skiers drawn this much bigger in wide shots, so they read on a phone
+  // Story recaps (2026-12-24, vault: Recap Stories): one story a video, cut to the voice.
+  storyOpen: 1.3, // race seconds the opening title starts at: everyone already fanning out (at 0 they're one dot)
+  storyGap: 0.12, // seconds between one line and the next (no dead air: the big daily recaps never stop talking)
+  storyEnd: 0.5, // … and after the last line, before it loops
+  storyTrail: 0.22, // how strongly everyone's trails show behind a shot about one skier (× their usual) …
+  storyTrailField: 0.6, // … and behind shots of the whole field
+  storyNear: 0.62, // the chase camera's distance and height (× the game's): closer, so who it's about reads on a phone
+  // In a close shot the skiers around who it's about stay in. Whoever would cover them at some point is
+  // shown only for their clear stretches of the shot, so nobody blinks in and out:
+  storyClear: 0.9, // metres: covering = this near them, or the line from the camera to them …
+  storyFace: 0.35, // … or right in front of the camera (within this much of the way to them)
+  storyStay: 0.45, // seconds: a clear stretch shorter than this isn't worth showing
+  storyPop: 0.2, // seconds a skier takes to shrink away or grow in at the ends of a stretch
+  capWords: 4, // most words in a caption at once …
+  capChars: 20, // … and most letters
+  capY: 1400, // px from the top (of 1920): above TikTok's own caption and buttons
   wordsPerSecond: 2.2, // how fast the voice speaks (numbers count a word per digit: sayTime in director.ts), to warn when a script line won't fit before the next one. Kokoro am_michael at 1.1 measured ~2.4; a little under, to be safe
 };
 

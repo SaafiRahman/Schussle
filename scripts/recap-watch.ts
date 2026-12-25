@@ -155,7 +155,7 @@ edit.shots.forEach((sh: Shot, j) => {
   if (sh.caption) say(`   caption: ${sh.caption}`);
   // The same fit check as the editor in /replay/ (sayTime, time until the next line), so both agree.
   const ls = lineStartsOf(edit), nextLine = edit.shots.findIndex((x, k) => k > j && x.line.trim());
-  const free = (nextLine < 0 ? lengthOf(edit.shots) : ls[nextLine]) - ls[j], need = sayTime(sh.line);
+  const free = (nextLine < 0 ? lengthOf(edit.shots) : ls[nextLine]) - ls[j], need = sh.words ? 0 : sayTime(sh.line); // a story's shots are cut to the real voice already
   say(`   line now: "${sh.line}"${sh.line.trim() ? ` (~${f1(need)} s to say, ${f1(free)} s before the next line${need > free ? ' · OVER' : ''})` : ''}`);
   if (sh.kind === 'ending') return;
   say(`   race clock ${f1(a / RATE)}–${f1(b / RATE)} s${sh.rate !== 1 ? ` (rate ${sh.rate})` : ''}`);

@@ -95,7 +95,7 @@ export class Stage {
   private readonly spare: SkierView[] = []; // skiers from an earlier cast, to dress again
   private readonly spareGhosts: SkierView[] = []; // … and ghost skiers
   private readonly spareLite: SkierView[] = []; // … and the crowd's plain ones (OVERLAY.fullDetail)
-  private trails: { ribbon: OverviewTrail; opacity: number; close: number }[] = []; // close: its opacity in the winner's close-up
+  private trails: { ribbon: OverviewTrail; opacity: number; close: number; who: number }[] = []; // close: its opacity in the winner's close-up
   private skiers: { view: SkierView; run: OverlayRun; ghost: boolean; lite: boolean }[] = [];
   private fx: { fx: TrailFx; run: OverlayRun; last: number }[] = []; // trail effects, as in the game (OVERLAY.trailFx)
   private readonly spareFx: TrailFx[] = [];
@@ -213,7 +213,7 @@ export class Stage {
     const trail = (r: OverlayRun, width: number, opacity: number, order: number, paint = r.paint, close = 0) => {
       const t = new OverviewTrail(this.scene, this.world, { width, opacity, order });
       t.build(r.frames, paint);
-      this.trails.push({ ribbon: t, opacity, close });
+      this.trails.push({ ribbon: t, opacity, close, who: runs.indexOf(r) });
     };
     for (let i = runs.length - 1; i > 0; i--) trail(runs[i], thin, solid, 2 + (runs.length - i) / runs.length);
     OVERLAY.glow.forEach(([w, o], i) => trail(runs[0], bold * w, o, 4 + i, (_d, out) => void gold.toArray(out)));
@@ -493,16 +493,23 @@ export class Stage {
   private film(tick: number, dt: number, size: number): void {
     for (const t of this.trails) {
       t.ribbon.showTo(tick + 1);
-      t.ribbon.fade(t.opacity + (t.close - t.opacity) * this.close);
+      const o = t.opacity + (t.close - t.opacity) * this.close;
+      // A story's shot: the trails behind who it's about stand out, and nobody's glow gives the winner away.
+      const s = this.telling;
+      t.ribbon.fade(!s ? o : (t.who === s.who || s.also?.includes(t.who)) && t.opacity > 0.5 ? 0.95 : t.opacity > 0.5 ? o * (s.who >= 0 ? RECAP.storyTrail : RECAP.storyTrailField) : 0);
     }
     // Close up the winner is life-size, and alone: the others stop in the same spot.
     const alone = this.close > 0.4;
+    // A story's close shot: nobody between the camera and who it's about (everyone skis the same line,
+    // so the camera would be inside the crowd). Everyone else near them stays (see stays).
+    const s = this.telling, stays = s && s.who >= 0 && s.cam === 'chase' ? this.stays(s) : null, local = s ? (tick - s.from) / (s.rate * RATE) : 0;
     for (const { view, run } of this.skiers) {
-      view.root.scale.setScalar(size);
       const p = this.place(run, tick);
       view.update(p.x, p.y, p.z, this.world.height(p.x, p.z), p.heading, p.steer, p.speed,
         !!(p.flags & FLAG.TUCK), !!(p.flags & FLAG.CARVE), !!(p.flags & FLAG.AIR), this.crashAt(run, tick, p.flags), false);
-      if (alone && run !== this.runs[0]) view.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true);
+      const stay = stays?.get(run), room = stay ? Math.min(1, Math.max(0, ...stay.map(([a, b]) => Math.min(local - a, b - local) / RECAP.storyPop))) : 1;
+      view.root.scale.setScalar(size * Math.max(room, 0.01));
+      if ((alone && run !== this.runs[0]) || !room) view.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true);
     }
     for (const f of this.fx) {
       const step = tick - f.last;
@@ -541,14 +548,18 @@ export class Stage {
       this.script(time);
       return;
     }
-    const tick = Math.max(0, s.from + local * s.rate * RATE);
+    const tick = Math.max(0, s.from + local * s.rate * RATE), story = this.edit!.style === 'story';
+    this.telling = story ? s : null;
     this.close = 0;
     const size = this.shoot(s, tick, local);
     this.tagCheck = size !== this.scale;
     this.film(tick, dt, size);
+    this.telling = null;
+    if (story && s.kind !== 'hook') return this.storyWords(s, i, local, tick);
     this.shotWords(s, i, local, tick, dt);
     this.brand(0);
-    this.script(time);
+    if (story) this.saying(s, local);
+    else this.script(time);
   }
 
   /** Where a run is (x, y, z) at a tick, and which way it's moving over the `over` ticks before. */
@@ -601,6 +612,39 @@ export class Stage {
     this.plans.set(s, out);
     return out;
   }
+  private stayed = new WeakMap<Plan, Map<OverlayRun, [number, number][]>>();
+  /** When each skier is in a story's close shot (seconds into it): the stretches they don't cover
+   * who it's about, short ones left out. Those who never cover them aren't listed. */
+  private stays(s: Shot): Map<OverlayRun, [number, number][]> {
+    const plan = this.plan(s), old = this.stayed.get(plan);
+    if (old) return old;
+    const out = new Map<OverlayRun, [number, number][]>(), star = this.runs[s.who], n = plan.fov.length;
+    this.stayed.set(plan, out);
+    if (plan.cam !== 'chase') return out;
+    for (const run of this.runs) {
+      if (run === star || s.also?.some((k) => this.runs[k] === run)) continue;
+      const clears: [number, number][] = [];
+      let from = -1, covered = false;
+      for (let i = 0; i <= n; i++) {
+        let clear = false;
+        if (i < n) {
+          const tick = Math.max(0, s.from + (i / PLAN_HZ) * s.rate * RATE), cx = plan.from[i * 3], cz = plan.from[i * 3 + 2];
+          const p = this.place(star, tick), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz) || 1;
+          const q = this.place(run, tick), ahead = ((q.x - cx) * dx + (q.z - cz) * dz) / d, off = Math.abs((q.x - cx) * dz - (q.z - cz) * dx) / d;
+          clear = ahead > d * RECAP.storyFace && (ahead < d ? off : Math.hypot(ahead - d, off)) > RECAP.storyClear;
+          covered ||= !clear;
+        }
+        if (clear && from < 0) from = i;
+        if (!clear && from >= 0) {
+          // From the first frame or to the last: no growing in or shrinking away there.
+          if ((i - from) / PLAN_HZ >= RECAP.storyStay) clears.push([from ? from / PLAN_HZ : -9, i === n ? 1e9 : i / PLAN_HZ]);
+          from = -1;
+        }
+      }
+      if (covered) out.set(run, clears);
+    }
+    return out;
+  }
   /** Which camera actually films a shot, and why it isn't the one asked for ('' if it is). */
   camFor(s: Shot): { cam: Cam; why: string } {
     if (s.kind === 'ending' || s.cam === 'overview') return { cam: s.cam, why: '' };
@@ -610,18 +654,21 @@ export class Stage {
 
   /** A camera's path through a shot: sampled PLAN_HZ times a second, then smoothed. */
   private path(s: Shot, cam: Cam): Plan {
-    const t: Shot = { ...s, cam }, n = Math.max(2, Math.ceil(s.length * PLAN_HZ) + 1);
+    const t: Shot = { ...s, cam }, m = Math.max(2, Math.ceil(s.length * PLAN_HZ) + 1);
+    const moving = cam === 'chase' || cam === 'drone';
+    // A story's moving camera is worked out from before the shot to after it, so the smoothing has
+    // something to average at both ends (it used to start on top of the skier, on the first frame).
+    const pad = moving && this.edit?.style === 'story' ? Math.ceil(RECAP.smoothZoom * PLAN_HZ * 3) : 0, n = m + 2 * pad;
     const from = new Float64Array(n * 3), dir = new Float64Array(n * 3), fov = new Float64Array(n);
     let size = 1;
     for (let i = 0; i < n; i++) {
-      const local = i / PLAN_HZ;
+      const local = (i - pad) / PLAN_HZ;
       size = this.raw(t, Math.max(0, s.from + local * s.rate * RATE), local);
       const d = this.look.clone().sub(this.from).normalize();
       [from[i * 3], from[i * 3 + 1], from[i * 3 + 2]] = [this.from.x, this.from.y, this.from.z];
       [dir[i * 3], dir[i * 3 + 1], dir[i * 3 + 2]] = [d.x, d.y, d.z];
       fov[i] = this.rawFov;
     }
-    const moving = cam === 'chase' || cam === 'drone';
     smooth(from, 3, (moving ? RECAP.smoothMove : 0) * PLAN_HZ);
     smooth(dir, 3, RECAP.smoothTurn * PLAN_HZ);
     smooth(fov, 1, RECAP.smoothZoom * PLAN_HZ);
@@ -631,7 +678,7 @@ export class Stage {
       const l = Math.hypot(dir[i * 3], dir[i * 3 + 1], dir[i * 3 + 2]) || 1;
       for (let j = 0; j < 3; j++) look[i * 3 + j] = from[i * 3 + j] + (dir[i * 3 + j] / l) * 30;
     }
-    return { key: '', cam, why: '', from, look, fov, size };
+    return { key: '', cam, why: '', from: from.slice(pad * 3, (pad + m) * 3), look: look.slice(pad * 3, (pad + m) * 3), fov: fov.slice(pad, pad + m), size };
   }
 
   /** What's wrong with a planned camera ('' if nothing): turning or zooming too fast, the skiers out
@@ -715,8 +762,8 @@ export class Stage {
     if (s.cam === 'chase') {
       // The game's chase camera: farther back, higher and wider the faster they go.
       const p = this.track(r, tick, RECAP.chaseTurn * RATE), q = this.place(r, Math.max(0, tick - 6));
-      const speed = (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * RATE) / 6, k = Math.min(1, speed / CAMERA.speedForMax);
-      const back = CAMERA.distMin + (CAMERA.distMax - CAMERA.distMin) * k, up = CAMERA.heightMin + (CAMERA.heightMax - CAMERA.heightMin) * k;
+      const speed = (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * RATE) / 6, k = Math.min(1, speed / CAMERA.speedForMax), near = this.edit?.style === 'story' ? RECAP.storyNear : 1;
+      const back = (CAMERA.distMin + (CAMERA.distMax - CAMERA.distMin) * k) * near, up = (CAMERA.heightMin + (CAMERA.heightMax - CAMERA.heightMin) * k) * near;
       from.set(p.x - p.dx * back, 0, p.z - p.dz * back);
       from.y = Math.max(p.y + up, ground(from.x, from.z) + 1.2);
       look.set(p.x + p.dx * CAMERA.lookAhead, p.y + CAMERA.lookHeight, p.z + p.dz * CAMERA.lookAhead);
@@ -959,6 +1006,108 @@ export class Stage {
       if (s.who >= 3 && !s.anon) this.followTag(s.who, tick);
     }
     g.globalAlpha = 1;
+  }
+
+  private telling: Shot | null = null; // the story shot being drawn (null: any other video)
+  /** The words over a story's shot: one headline, the times that were #1 as they fall, who it's
+   * about, and captions as they're said. In the video file too: these are part of the picture. */
+  private storyWords(s: Shot, i: number, local: number, tick: number): void {
+    const g = this.g, before = this.edit!.shots[i - 1];
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    this.fade(560, 0.42);
+    this.eyebrow(`schussle.com · ${this.dayNo}`, W / 2, 190, 34);
+    if (s.end) {
+      const k = pop(local / 0.35);
+      this.title('Race it today', W / 2, 345, this.fit('Race it today', 170, W - 160));
+      g.save();
+      g.translate(W / 2, 460);
+      g.scale(0.85 + 0.15 * k, 0.85 + 0.15 * k);
+      this.card(-300, -72, 600, 144, 44, 30, OVERLAY.medals[0]);
+      g.fillStyle = INK;
+      g.font = `900 italic 92px ${DISPLAY}`;
+      g.fillText('schussle.com', 0, 28);
+      g.restore();
+    } else if (s.board) this.record(s.board.rows, local, before?.board?.rows.length ?? 0);
+    if (!s.end && s.caption && !s.board) this.headline(s.caption, 335, i <= 1 ? 1 : pop(local / 0.3)); // the hook is there the moment the title goes
+    const tags: { x: number; y: number; w: number }[] = [];
+    for (const k of [s.who, ...(s.also ?? [])]) if (k >= 0) this.bigTag(k, tick, tags, k === s.who && local < (s.reveal ?? 0));
+    this.saying(s, local);
+    g.globalAlpha = 1;
+  }
+  /** A story's captions: the few words being said now. */
+  private saying(s: Shot, local: number): void {
+    const g = this.g;
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    let c = -1;
+    (s.words ?? []).forEach((w, k) => { if (w.at <= local + 0.04) c = k; });
+    if (c >= 0) {
+      const w = s.words![c], size = 92, k = pop((local - w.at + 0.04) / 0.14), text = w.text.toUpperCase().replace(/[.,]$/, '');
+      g.save();
+      g.translate(W / 2, RECAP.capY);
+      g.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k);
+      g.font = `900 italic ${this.fit(text, size, W - 220)}px ${DISPLAY}`;
+      g.lineJoin = 'round';
+      g.lineWidth = 20;
+      g.strokeStyle = INK;
+      g.strokeText(text, 0, 0);
+      g.fillStyle = /\d/.test(text) ? OVERLAY.medals[0] : '#fff';
+      g.fillText(text, 0, 0);
+      g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+  /** The times that were #1, the newest at the top in gold, pushing the older ones down. */
+  private record(rows: NonNullable<Shot['board']>['rows'], local: number, had: number): void {
+    const g = this.g, w = 760, x = (W - w) / 2, top = 240, h = 92;
+    const up = rows.filter((r) => local >= r.at), n = up.length;
+    if (!n) return;
+    const push = up[n - 1].at > 0 || !had ? ease((local - up[n - 1].at) / 0.22) : 1;
+    for (let j = Math.max(0, n - 4); j < n; j++) {
+      const r = up[j], deep = n - 1 - j - (1 - push), first = j === n - 1, y = top + Math.max(0, deep) * (h + 10);
+      g.globalAlpha = first ? push : Math.max(0, Math.min(1, 3 - deep)) * 0.92;
+      if (g.globalAlpha <= 0) continue;
+      this.card(x, y, w, h, 26, 16, first ? OVERLAY.medals[0] : undefined);
+      g.fillStyle = INK;
+      g.textAlign = 'right';
+      g.font = `900 italic 70px ${DISPLAY}`;
+      g.fillText(r.time, x + w - 34, y + 68);
+      g.textAlign = 'left';
+      g.font = `800 ${first ? 46 : 40}px ${BODY}`;
+      g.fillText(first ? `#1  ${r.name}` : r.name, x + 34, y + 62);
+      g.textAlign = 'center';
+    }
+    g.globalAlpha = 1;
+  }
+  /** The name of who a story's shot is about, over them (no rank: that would give the end away). */
+  private bigTag(k: number, tick: number, others: { x: number; y: number; w: number }[], secret = false): void {
+    const g = this.g, r = this.runs[k], p = this.place(r, tick), size = 50, h = 84, name = secret ? '?' : r.name;
+    this.v.set(p.x, p.y + 2.3, p.z).project(this.camera);
+    if (this.v.z > 1 || Math.abs(this.v.x) > 1.05 || Math.abs(this.v.y) > 1.05) return;
+    g.font = `800 ${size}px ${BODY}`;
+    const w = g.measureText(name).width + 56, x = ((this.v.x + 1) / 2) * W, y = ((1 - this.v.y) / 2) * H;
+    const cx = Math.min(W - 40 - w / 2, Math.max(40 + w / 2, x)), top = Math.max(660, y - h / 2 - 16);
+    let cy = top;
+    for (const o of [...others].sort((a, b) => b.y - a.y)) if (Math.abs(o.x - cx) < (o.w + w) / 2 + 10 && Math.abs(o.y - cy) < h + 8) cy = o.y - h - 8; // side by side: names stacked
+    others.push({ x: cx, y: cy, w });
+    if (cy < top - 20) { // a stacked name keeps a line down to its skier
+      g.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+      g.lineWidth = 6;
+      g.beginPath();
+      g.moveTo(cx, cy + h / 2);
+      g.lineTo(x, y);
+      g.stroke();
+    }
+    this.card(cx - w / 2, cy - h / 2, w, h, h / 2, 16);
+    g.fillStyle = 'rgba(255, 255, 255, 0.94)'; // pointing at them
+    g.beginPath();
+    g.moveTo(cx - 18, cy + h / 2 - 1);
+    g.lineTo(cx + 18, cy + h / 2 - 1);
+    g.lineTo(cx, cy + h / 2 + 20);
+    g.fill();
+    g.fillStyle = INK;
+    g.fillText(name, cx, cy + size * 0.35);
   }
 
   /** Big words for the hook, on one or two lines. */

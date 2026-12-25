@@ -33,12 +33,19 @@ export interface Shot {
   delay?: number; // seconds into the shot the line is said (set by hand in /replay/; default 0)
   span?: [number, number]; // race ticks the moment itself covers (a jump: take-off to landing), for the side camera
   spot?: [number, number, number, number]; // fixed cameras: the place they film (x, z) and the way skiers come at it (dx, dz)
+  // Story recaps only (scripts/recap-story.ts):
+  words?: { at: number; text: string }[]; // captions, a few words at a time: seconds into the shot
+  board?: { rows: { name: string; time: string; at: number }[] }; // times that were #1, oldest first; at: seconds in when it pops up (0: already there)
+  hits?: number[]; // seconds in when the skier it's about crashes (for the sound)
+  reveal?: number; // the answer: who it's about is tagged "?" until this many seconds in, when the voice names them
+  end?: boolean; // the closing shot: where to play, over the race
   auto?: Hand; // what the director first gave the fields you can change, so a Rebuild keeps only your changes
 }
 /** The parts of a shot you change by hand in /replay/. */
 export interface Hand { line: string; caption: string; cam: Cam; delay?: number; stat?: Stat }
 export const handOf = (s: Shot): Hand => ({ line: s.line, caption: s.caption, cam: s.cam, delay: s.delay, stat: s.stat && { ...s.stat } });
-export interface Edit { shots: Shot[]; length: number }
+/** style 'story': one story told by the voice, made by scripts/recap-story.ts (its own words on screen). */
+export interface Edit { shots: Shot[]; length: number; style?: 'story' }
 
 /** When each shot starts, in video seconds. */
 export function startsOf(e: Edit): number[] {

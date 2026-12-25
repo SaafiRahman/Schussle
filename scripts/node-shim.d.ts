@@ -13,9 +13,11 @@ declare module 'node:child_process' {
   export function execFileSync(file: string, args: string[], opts?: { stdio?: 'inherit' | 'pipe' }): unknown;
   export function spawn(file: string, args: string[]): { kill(): void };
   export function exec(command: string): unknown;
+  export function spawnSync(file: string, args: string[], opts: { encoding: 'utf8' }): { status: number | null; stdout: string; stderr: string };
 }
 declare module 'node:os' {
   export function tmpdir(): string;
+  export function homedir(): string;
 }
 declare module 'node:path' {
   export function join(...parts: string[]): string;
