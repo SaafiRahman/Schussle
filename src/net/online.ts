@@ -13,7 +13,7 @@ import type { QuestStat } from '../questText.ts';
 export type Standing = { rank: number | null; time: number | null; total: number; rewards?: Reward[]; coins?: number | null };
 /** A coin reward the server paid (see coin_amount in schema.sql). */
 export type Reward = { reason: string; amount: number; days?: number; day?: string; rank?: number; of?: number; title?: string; label?: string; past?: boolean; globes?: number }; // globes: free snow globes on top (a podium)
-export type BoardRow = { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null; late?: boolean;
+export type BoardRow = { rank: number; name: string; country?: string | null; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null; late?: boolean;
   /** You may watch and race this run (missing: a database from before friends, so yes). friend: they're your friend. private: only they may watch it until the day is over. */
   watch?: boolean; friend?: boolean; private?: boolean;
   effort?: Effort }; // on this mountain (missing: an older database)
@@ -127,6 +127,11 @@ export async function myName(): Promise<string | null> {
 export async function setName(name: string): Promise<string> {
   return (await rpc<string>('set_name', { p_name: name })) ?? 'offline';
 }
+
+/** The flag you picked to show by your name ('' for none); null if offline or you have no name yet. */
+export const myCountry = (): Promise<string | null> => rpc('my_country');
+/** Pick a flag (src/flags.ts), or '' for none. True if saved. */
+export const setCountry = async (code: string): Promise<boolean> => (await rpc<boolean>('set_country', { p_country: code })) === true;
 
 /** A run for the server: what was pressed, run-length encoded. It skis the run again by itself
  * (supabase/functions/run) and takes the time and the stats from that. */

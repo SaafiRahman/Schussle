@@ -424,17 +424,19 @@
           <div id="board-foot"><button id="board-compare" type="button" hidden>Compare replays</button><span id="board-count"></span><span class="keys">←→ other days</span></div>
         </div>
         <form id="board-name" class="card" hidden>
-          <div class="card-head">YOUR NAME ON THE BOARD</div>
+          <div class="card-head">YOU ON THE BOARD</div>
           <div class="name-box"><input id="board-name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" /><span id="board-name-count">0/16</span></div>
           <div class="name-help"><span>3–16 characters · Enter to save · Esc to cancel</span></div>
+          <label class="flag-pick"><span>Flag</span><span id="board-flag"></span><select id="board-country"></select></label>
           <div id="board-name-err"></div>
-          <div class="name-sub">Everyone can see it, so don't use your real name.</div>
+          <div class="name-sub">Everyone can see both, so don't use your real name. A flag is optional.</div>
+          <button class="cta" type="submit">SAVE</button>
         </form>
         <div class="dock glass">
           <div class="dock-actions">
             <button id="board-friends" type="button">Friends<i class="friends-dot" hidden></i></button>
             <i></i>
-            <button id="board-rename" type="button">Change name</button>
+            <button id="board-rename" type="button">Name &amp; flag</button>
             <i class="keys-only"></i>
             <button class="back keys-only" type="button">Back <small>Esc</small></button>
           </div>

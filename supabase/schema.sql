@@ -342,6 +342,8 @@ create index if not exists friends_friend on public.friends (friend);
 alter table public.friends enable row level security; -- no policies: only through the functions below
 -- Who may watch your runs on a mountain whose day isn't over: 'private' (only you), 'friends' or 'everyone' (Public, the default).
 alter table public.profiles add column if not exists replays text not null default 'everyone' check (replays in ('private', 'friends', 'everyone'));
+-- The flag a player picked to show by their name (src/flags.ts), e.g. 'ca' or 'gb-sct'. Null: none, unless they pick one.
+alter table public.profiles add column if not exists country text check (country ~ '^[a-z]{2}(-[a-z]{3})?$');
 -- The code in a player's own "Race me" link: whoever has the link may race that ghost (that day only).
 create table if not exists public.share_codes (
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -432,6 +434,23 @@ begin
   return 'ok';
 exception when unique_violation then
   return 'taken';
+end
+$$;
+
+-- The flag by your name: '' for none, null if you haven't picked a name yet.
+create or replace function public.my_country() returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce(country, '') from profiles where id = auth.uid()
+$$;
+-- Pick a flag, or none ('' or null). False: no name yet, or not a country code.
+create or replace function public.set_country(p_country text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  c text := nullif(p_country, '');
+begin
+  if c !~ '^[a-z]{2}(-[a-z]{3})?$' then return false; end if;
+  update profiles set country = c, updated_at = now() where id = auth.uid();
+  return found;
 end
 $$;
 
@@ -939,10 +958,10 @@ create or replace function public.board(p_day date, p_track text, p_limit int de
 language sql stable security definer set search_path = public as $$
   select json_build_object(
     'rows', coalesce((
-      select json_agg(json_build_object('rank', r, 'name', name, 'title', title, 'supporter', is_supporter(user_id), 'time', time, 'me', me, 'device', device, 'late', late,
+      select json_agg(json_build_object('rank', r, 'name', name, 'country', country, 'title', title, 'supporter', is_supporter(user_id), 'time', time, 'me', me, 'device', device, 'late', late,
         'watch', can_watch(auth.uid(), user_id, p_day), 'friend', are_friends(auth.uid(), user_id), 'private', replays = 'private', 'effort', effort_of(user_id, p_day, p_track)) order by r)
       from (
-        select row_number() over (order by ru.time, ru.achieved_at) as r, p.name, p.title, p.replays, ru.time, ru.user_id, ru.user_id = auth.uid() as me, ru.device,
+        select row_number() over (order by ru.time, ru.achieved_at) as r, p.name, p.country, p.title, p.replays, ru.time, ru.user_id, ru.user_id = auth.uid() as me, ru.device,
           p_all and exists (select 1 from archive_runs a where a.user_id = ru.user_id and a.day = p_day and a.track = p_track and a.achieved_at = ru.achieved_at) as late
         from day_best(p_day, p_track, p_all) ru join profiles p on p.id = ru.user_id
         order by ru.time, ru.achieved_at
@@ -958,7 +977,7 @@ create or replace function public.friends_board(p_day date, p_track text, p_all 
 language sql stable security definer set search_path = public as $$
   select json_build_object(
     'rows', coalesce((
-      select json_agg(json_build_object('rank', r, 'name', p.name, 'title', p.title, 'supporter', is_supporter(b.user_id), 'time', b.time, 'me', b.user_id = auth.uid(), 'device', b.device,
+      select json_agg(json_build_object('rank', r, 'name', p.name, 'country', p.country, 'title', p.title, 'supporter', is_supporter(b.user_id), 'time', b.time, 'me', b.user_id = auth.uid(), 'device', b.device,
         'late', p_all and exists (select 1 from archive_runs a where a.user_id = b.user_id and a.day = p_day and a.track = p_track and a.achieved_at = b.achieved_at),
         'watch', can_watch(auth.uid(), b.user_id, p_day), 'friend', b.user_id <> auth.uid(), 'private', p.replays = 'private', 'effort', effort_of(b.user_id, p_day, p_track)) order by r)
       from (select row_number() over (order by x.time, x.achieved_at) as r, x.* from day_best(p_day, p_track, p_all) x) b
@@ -1651,9 +1670,9 @@ revoke execute on function public.today_et(), public.closed_day(), public.fold_n
   public.own_loadout(uuid, jsonb), public.post_runs(uuid, date, text, jsonb, boolean, jsonb),
   public.run_rewards(uuid, date, text, double precision), public.settle_closed_days() from public, anon, authenticated;
 grant execute on function public.post_runs(uuid, date, text, jsonb, boolean, jsonb) to service_role;
-revoke execute on function public.my_name(), public.set_name(text),
+revoke execute on function public.my_name(), public.set_name(text), public.my_country(), public.set_country(text),
   public.board(date, text, int, int, boolean), public.top_run(date, text, boolean), public.next_run(date, text, double precision, boolean), public.watch_run(date, text, text, boolean), public.my_days() from public, anon;
-grant execute on function public.my_name(), public.set_name(text),
+grant execute on function public.my_name(), public.set_name(text), public.my_country(), public.set_country(text),
   public.board(date, text, int, int, boolean), public.top_run(date, text, boolean), public.next_run(date, text, double precision, boolean), public.watch_run(date, text, text, boolean), public.my_days() to authenticated;
 revoke execute on function public.are_friends(uuid, uuid), public.can_watch(uuid, uuid, date), public.friend_state(uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.effort_of(uuid, date, text) from public, anon, authenticated;

@@ -10,9 +10,11 @@ Dated log: decision, options considered, why. Newest first.
 - **Why:** domm (feedback #9): add countries to the leaderboard.
 - **Decision (user):** part of the next update. Players pick an optional flag that shows by their name; blank by default.
 - **Turned down:** finding the country from the IP address: wrong for VPNs and travellers, and it publishes a location the player never chose to share.
-- **First version:** a country saved with the player, a picker by the name field, a flag on each leaderboard row. Later, maybe: a country filter once there are enough players, flags in the recap video.
-- **When building:** needs `npm run db` before the site. Use flag pictures, not emoji (Windows shows flag emoji as two letters). Check the privacy page. When live: 3 snow globes for domm (the usual thank-you for an added idea), then answer and close #9.
-- **Not built yet.**
+- **First version:** a country saved with the player (`profiles.country`), a drop-down in the leaderboard's name form (its button is now "Name & flag"), a flag in front of the name on each leaderboard row (user: liked it there; Claude had tried it after the name). Not asked for when picking a first name. Later, maybe: a country filter once there are enough players, flags in the recap video.
+- **Flags:** 247, in one picture (`public/flags.webp`, 82 KB, public domain from flagcdn.com), not emoji (Windows shows those as two letters). List in `src/flags.ts`, picture made by `scripts/flags.py`. England, Scotland, Wales and Northern Ireland have their own.
+- **To release:** `npm run db` before the site; set the date on the privacy page (its text already mentions the flag); a patch note. When live: 3 snow globes for domm (the usual thank-you for an added idea), then answer and close #9.
+- **Leaderboard rows (user: symbols kept dropping to a second line):** the name line never wraps now. PC/phone symbol moved under the time, beside attempts; FRIEND is a small green icon; the panel is wider on PC (48% of the window, 540 to 640 px); less spacing and a smaller Race button on phones; GAP hidden in windows under 1200 px; play time there shows whole hours (hover for minutes).
+- **Built 2026-12-25, approved by the user, committed on `next`, not live.**
 
 ## 2026-12-24: Yesterday's podium is a ceremony on its own stage
 - **Decision (user):** it plays once when the game is opened on a new day, can be dismissed, and is set on an F1-style stage away from the mountain, with fans in other players' outfits (not default ones), a broadcast-style big screen with pictures and numbers split by one sliding slanted line (the user's drawing), and yesterday's real peaks behind.

@@ -382,24 +382,30 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #name-err, #board-name-err, #name-ask-err { font: 700 13px var(--body); color: var(--red); }
 #name-err:empty, #board-name-err:empty, #name-ask-err:empty { display: none; }
 #name-ask .name-box { margin-top: 6px; }
+.flag { display: inline-block; flex: none; width: 24px; height: 18px; background: url(/flags.webp) 0 0 / 1600% auto no-repeat; } /* src/flags.ts */
+.flag-pick { display: flex; align-items: center; gap: 10px; font: 700 14px var(--body); color: var(--muted); }
+.flag-pick select { flex: 1; min-width: 0; height: 44px; padding: 0 10px; border: 2px solid rgba(20, 33, 61, 0.15); border-radius: 12px; background: #fff; color: var(--ink); font: 700 16px var(--body); pointer-events: auto; cursor: pointer; }
+#board-flag:empty { display: none; }
+#board-list .flag { width: 20px; height: 15px; }
+#hud #board-name .cta { width: 100%; height: 54px; flex: none; font-size: 26px !important; }
 .name-sub { font: 600 13px/1.45 var(--body); color: var(--muted); }
 
 /* ---- Leaderboard (10h) ---- */
-#board .title-block { right: 600px; }
+#board { --board-w: clamp(540px, 48vw, 640px); }
+#board .title-block { right: calc(var(--board-w) + 60px); }
+#board .mountain { font-size: min(140px, calc(16.4vw - 76px)); } /* clear of the panel, down to 1000 px windows */
 .board-stats { display: flex; gap: 28px; margin-top: 6px; }
 .board-stats div { display: flex; flex-direction: column; }
 .board-stats span { font: 700 13px var(--body); text-shadow: var(--white-shadow); }
 .board-stats b { font: italic 900 34px/1.05 var(--display); font-variant-numeric: tabular-nums; text-shadow: var(--white-shadow); }
 #board-stats-phone { display: none; }
-#board-card, #board-name { position: absolute; top: 40px; right: 40px; width: 540px; bottom: calc(150px + var(--safe-b)); padding: 14px 16px 12px; display: flex; flex-direction: column; touch-action: auto; }
+#board-card, #board-name { position: absolute; top: 40px; right: 40px; width: var(--board-w); bottom: calc(150px + var(--safe-b)); padding: 14px 16px 12px; display: flex; flex-direction: column; touch-action: auto; }
 #board-name { bottom: auto; gap: 10px; }
-.board-row { display: flex; align-items: center; gap: 14px; padding: 6px 10px; border-radius: 12px; }
+.board-row { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 12px; }
 .board-head { font: 800 11px var(--body); letter-spacing: 0.12em; color: var(--muted); padding-bottom: 8px; }
 .board-row .rank { width: 26px; flex: none; text-align: center; }
 .board-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-row .gap { width: 66px; text-align: right; }
-.board-row .dev { display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--muted); }
-.board-row .dev svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .board-row .time { width: 96px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 #board-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; scrollbar-width: thin; }
 #board-list li .rank { display: grid; place-items: center; height: 26px; border-radius: 50%; background: rgba(20, 33, 61, 0.07); font: 800 12px var(--body); }
@@ -407,12 +413,15 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #board-list li:nth-child(2) .rank { background: #d5dbe6; }
 #board-list li:nth-child(3) .rank { background: #f0b48a; }
 #board-list li .name { font: 700 16px var(--body); }
-/* The title always goes under the name, so every row matches (a full-width break sits before it). */
-#board-list li .name { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
-#board-list li .name:has(.tt)::after { content: ''; order: 1; flex-basis: 100%; height: 0; }
-#board-list li .name .tt { order: 2; }
-#board-list li .name .nm { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-#board-list li .name:has(.sup) .nm { max-width: calc(100% - 28px); } /* room for the flame */
+/* Two lines, always: the name with its signs (.nl never wraps: a name too long for it ends in …), and the title under it. */
+#board-list li .name { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+#board-list li .nl { display: flex; align-items: center; gap: 6px; max-width: 100%; }
+#board-list li .nl > * { flex: none; margin: 0; }
+#board-list li .nl .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#board-list li .nm.longer { font-size: 15px; }
+@media (max-width: 1199px) { .board-row .gap { display: none; } } /* small windows: the names need the room more */
+#board-list li .fr { display: inline-flex; color: #0c7a3d; }
+#board-list li .fr svg { width: 13px; height: 13px; fill: currentColor; }
 #board-list li .name :is(.tt, .sup) { margin: 0; flex: none; }
 /* Report a name (src/reportName.ts): a grey "!" on hover, red under the pointer, deeper red once clicked. */
 /* Its own column just left of the gap, so it's in the same place on every row whatever the name. */
@@ -446,14 +455,27 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #board-list li .name small { font: 800 10px var(--body); letter-spacing: 0.1em; color: var(--muted); }
 #board-list li .gap { font: 700 12px var(--body); color: var(--muted); font-variant-numeric: tabular-nums; }
 #board-list li .time { font: 800 22px var(--display); font-variant-numeric: tabular-nums; }
-/* Attempts and time skied, under the time (the title goes under the name). */
-#board-list:not(.no-eff) li:has(.eff) { min-height: 36px; }
-#board-list:not(.no-eff) li:has(.eff) :is(.time, .gap) { position: relative; top: -7px; }
-#board-list li .eff { position: absolute; top: calc(100% + 1px); right: 0; display: flex; align-items: center; gap: 3px; white-space: nowrap; font: 600 12px/1.2 var(--body); color: var(--muted); }
+/* Under the time: PC or phone, attempts and time skied (the title goes under the name). */
+#board-list li:has(.under) { min-height: 36px; }
+#board-list li:has(.under) :is(.time, .gap) { position: relative; top: -7px; }
+#board-list li .under { position: absolute; top: calc(100% + 1px); right: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; font: 600 12px/1.2 var(--body); color: var(--muted); }
+#board-list li .eff { display: flex; align-items: center; gap: 3px; }
+#board-list li .dev { display: inline-flex; }
+#board-list li .dev svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 #board-list li .eff svg + svg { margin-left: 4px; }
 #board-list li .eff svg { width: 11px; height: 11px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-aspect-ratio: 1/1), (max-height: 500px) {
-  #board-list li .eff { font-size: 11px; }
+  #board-list li .under { font-size: 11px; gap: 4px; }
+  #board-list li .eff { gap: 2px; }
+  #board-list li .nl { gap: 5px; }
+  #board-list li:has(.fr) .rep { display: none; } /* a friend's name isn't one to report: more room for it */
+  #board-list li .nl small { display: none; } /* your row is yellow already */
+  #board-list li .nm { font-size: 15px; }
+  #board-list li .nm.long { font-size: 14px; }
+  #board-list li .nm.longer { font-size: 13px; letter-spacing: -0.02em; }
+  #board-list li .nl :is(.flag, .sup) { width: 18px; }
+  #board-list li .nl .flag { height: 13.5px; }
+  #board-list li .nl .sup { height: 18px; }
 
 
 
@@ -881,9 +903,11 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   .board-head { display: none; }
   .board-days { position: absolute; top: -52px; right: 0; gap: 8px; } /* across from the back button */
   #hud .board-days button { width: 40px; height: 40px; font: 800 24px/34px var(--body); }
-  .board-row { gap: 8px; padding: 5px 8px; }
+  #board-card { left: 6px; right: 6px; padding: 10px 5px; } /* every pixel goes to the names */
+  .board-row { gap: 6px; padding: 5px 7px; }
   .board-row .gap { display: none; } /* room for Race */
-  .board-row .race { width: 56px; }
+  .board-row .race { width: 44px; }
+  #hud #board-list button.race { font-size: 12px; }
   .board-row .time { width: 88px; }
   #board-foot:not(.note) { display: none; }
   #board-foot .keys { display: none; }
@@ -1510,9 +1534,11 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   #board .mountain { font-size: 40px !important; }
   .board-stats { gap: 18px; margin-top: 2px; }
   .board-stats b { font-size: 24px; }
-  #board-card, #board-name { top: 12px; right: var(--pad-r); width: min(470px, 56vw); bottom: 70px; padding: 8px 10px; }
+  #board-card, #board-name { top: 12px; right: var(--pad-r); width: min(470px, 66vw); bottom: 70px; padding: 8px 10px; }
   #board-name { bottom: auto; }
-  .board-row { padding: 3px 8px; gap: 10px; }
+  .board-row { padding: 3px 8px; gap: 8px; }
+  .board-row .race { width: 48px; }
+  #hud #board-list button.race { font-size: 12px; }
   .board-row .gap { display: none; }
   .settings-cards { top: 12px; right: var(--pad-r); bottom: 70px; }
   #settings .mountain, #howto .mountain { font-size: 48px !important; }
@@ -1607,11 +1633,12 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 /* Narrow phones (360 px): the name column was 70 px and title badges were cut off (user, 2026-12-19).
    Tighter time, Race and spacing give it about 100 px. */
 @media (max-aspect-ratio: 1/1) and (max-width: 380px) {
-  .board-row { gap: 6px; padding: 5px 6px; }
+  .board-row { gap: 5px; padding: 5px 5px; }
   .board-row .time { width: 76px; gap: 5px; }
   #board-list li .time { font-size: 20px; }
-  .board-row .race { width: 48px; }
-  #hud #board-list button.race { font-size: 12px; }
+  .board-row .race { width: 42px; }
+  #board-list li .under { font-size: 10.5px; gap: 2px; }
+  #board-list li .eff svg + svg { margin-left: 2px; }
 }
 
 /* The secret title popup (secretTitle.ts): dark, with the rainbow sheen of the secret tier. */
@@ -1675,7 +1702,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #hud #crew-names button.busy { opacity: 0.45; }
 #crew-names span { width: 30px; flex: none; font-size: 12px; color: var(--muted); }
 #crew-names b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#crew-names small, #board-list li .name small.fr { font: 800 10px var(--body); letter-spacing: 0.08em; color: #0c7a3d; }
+#crew-names small { font: 800 10px var(--body); letter-spacing: 0.08em; color: #0c7a3d; }
 #crew-names em { font: 800 17px var(--display); font-variant-numeric: tabular-nums; }
 #crew-names .none { padding: 8px 10px; font: 600 14px/1.4 var(--body); color: var(--muted); }
 #crew-note { font: 700 13px/1.35 var(--body); color: #b3261e; }

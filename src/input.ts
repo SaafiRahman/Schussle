@@ -16,7 +16,7 @@ export class Input {
 
   constructor(onRestart: () => void) {
     window.addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, #account')) return; // typing a name, or signing in
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, #account')) return; // typing a name, or signing in
       if (document.body.classList.contains('binding')) return; // Settings is waiting for a key to bind
       const action = actionOf(e.code);
       if (action === 'restart') {

@@ -6,6 +6,7 @@ import { saveBest, type Best } from './best.ts';
 import { NAME_ERRORS, nameProblem, tidyName } from './net/names.ts';
 import { playTime } from './profile.ts';
 import * as online from './net/online.ts';
+import { flagTag, setupFlagPick } from './flags.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
 import { closeReport, reportButton, watchReports } from './reportName.ts';
 import type { Track } from './track/types.ts';
@@ -68,6 +69,7 @@ const DEVICE = {
   mobile: '<span class="dev" title="Played on a phone"><svg viewBox="0 0 16 16" aria-label="phone"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"/><path d="M7 12.2h2"/></svg></span>',
 };
 const PLAY = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6v8.8a.6.6 0 0 0 .9.5l7-4.4a.6.6 0 0 0 0-1l-7-4.4a.6.6 0 0 0-.9.5z"/></svg>';
+const FRIEND = '<i class="fr" role="img" aria-label="Friend" title="Your friend"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="4.6" r="3.4"/><path d="M1.6 14.6a6.4 6.4 0 0 1 12.8 0z"/></svg></i>';
 const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 7V5.2a3.8 3.8 0 0 1 7.6 0V7h.4c.7 0 1.3.6 1.3 1.3v4.9c0 .7-.6 1.3-1.3 1.3H3.8c-.7 0-1.3-.6-1.3-1.3V8.3c0-.7.6-1.3 1.3-1.3zm1.8 0h4V5.2a2 2 0 0 0-4 0z"/></svg>';
 const fmt = (t: number) => t.toFixed(UI.timeDecimals);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -77,8 +79,8 @@ const hms = (ms: number) => {
   return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
 };
 
-/** True while typing in a text field (game keys must not fire then). */
-export const typing = (e: Event): boolean => !!(e.target as HTMLElement | null)?.closest?.('input, textarea');
+/** True while typing in a text field or using a drop-down (game keys must not fire then). */
+export const typing = (e: Event): boolean => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select');
 
 /** Live character counter for a name box. */
 export function nameCounter(input: HTMLInputElement, count: HTMLElement): void {
@@ -122,6 +124,8 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     rename: $<HTMLFormElement>('board-name'),
     renameInput: $<HTMLInputElement>('board-name-input'),
     renameErr: $('board-name-err'),
+    country: $<HTMLSelectElement>('board-country'),
+    flag: $('board-flag'),
     renameButton: $('board-rename'),
     prev: $<HTMLButtonElement>('board-prev'),
     scope: $('board-scope'),
@@ -134,6 +138,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     boardEl.style.setProperty('--board-top', `${titleBlock.offsetTop + titleBlock.offsetHeight + 10}px`);
   }).observe(titleBlock);
   let name: string | null | undefined; // undefined = not asked yet, null = offline, '' = none picked
+  let country: string | null = null; // the flag by your name: '' = none, null = not known (offline, or no name yet)
   let lastRank: number | null = null;
   let total: number | null = null;
 
@@ -154,6 +159,10 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   async function getName(): Promise<string | null> {
     if (name === undefined || name === null) name = await online.myName();
     return name;
+  }
+
+  async function loadCountry(): Promise<void> {
+    country ??= await online.myCountry();
   }
 
   async function saveName(raw: string): Promise<string | null> {
@@ -185,10 +194,12 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   // pinned row with few players.
   const devPage = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('page')) : 0;
   const pageSize = devPage >= 1 ? Math.floor(devPage) : UI.boardPage;
-  // Under the time (the title has the line under the name). Little signs; hover for the words.
+  // Under the time (the title has the line under the name): what it was skied on, attempts and time
+  // skied. Little signs; hover for the words. The device is always there, the rest can be switched off.
+  const underTime = (device?: 'pc' | 'mobile' | null, e?: online.Effort) => (device || e?.attempts ? `<span class="under">${device ? DEVICE[device] : ''}${e?.attempts ? effortLine(e) : ''}</span>` : '');
   const effortLine = (e: online.Effort) => {
     const n = e.attempts.toLocaleString('en-US'), t = playTime(e.seconds), word = `attempt${e.attempts === 1 ? '' : 's'}`;
-    return `<span class="eff" data-hint-head="${n} ${word}" data-hint="${t} skiing on this mountain" aria-label="${n} ${word}, ${t} skiing"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 1.8v3.4H9.6"/></svg>${n}<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.2 1.4"/></svg>${t}</span>`;
+    return `<span class="eff" data-hint-head="${n} ${word}" data-hint="${t} skiing on this mountain" aria-label="${n} ${word}, ${t} skiing"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 1.8v3.4H9.6"/></svg>${n}<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.2 1.4"/></svg>${t.replace(/h .*/, 'h')}</span>`;
   };
   let effort: online.Effort | null = null; // yours on the mountain shown
   function effortText(): void {
@@ -254,9 +265,9 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     rowsShown = [];
     mark();
     document.querySelectorAll('#board-tabs button').forEach((b) => b.classList.toggle('on', ((b as HTMLElement).dataset.v === 'friends') === friendsOnly));
-    const [board, n] = await Promise.all([friendsOnly ? online.friendsBoard(here.date, keyOf(here), all) : online.fetchBoard(here.date, keyOf(here), 0, pageSize, all), getName()]);
+    const [board, n] = await Promise.all([friendsOnly ? online.friendsBoard(here.date, keyOf(here), all) : online.fetchBoard(here.date, keyOf(here), 0, pageSize, all), getName(), loadCountry()]);
     if (mine !== token) return; // flipped on meanwhile
-    el.renameButton.textContent = n ? 'Change name' : 'Pick a name';
+    el.renameButton.textContent = n ? 'Name & flag' : 'Pick a name';
     el.renameButton.hidden = n === null;
     if (!board) {
       el.list.innerHTML = `<li class="msg">Couldn't reach the leaderboard. Your best is posted when it's back.</li>`;
@@ -278,10 +289,10 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     el.total.textContent = String(total);
     closesText();
     const first = board.rows[0]?.time;
-    const row = (r: { rank: number; name: string; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null; late?: boolean; watch?: boolean; friend?: boolean; private?: boolean; effort?: online.Effort }) =>
-      `<li class="board-row${r.me ? ' me' : ''}${r.late ? ' late' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nm">${esc(r.name)}</span>${r.late ? `<i class="later-ico" data-hint-head="After hours" data-hint="Skied after ${shortDate(here.date)} ended, so it's not in that day's results." aria-label="After hours"></i>` : ''}${r.device ? DEVICE[r.device] : ''}${supporterMark(r.supporter)}${r.me ? '<small>YOU</small>' : r.friend && !friendsOnly ? '<small class="fr">FRIEND</small>' : ''}${titleTag(r.title, false, true)}</span>` +
+    const row = (r: { rank: number; name: string; country?: string | null; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null; late?: boolean; watch?: boolean; friend?: boolean; private?: boolean; effort?: online.Effort }) =>
+      `<li class="board-row${r.me ? ' me' : ''}${r.late ? ' late' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nl">${flagTag(r.country)}<span class="nm${r.name.length > 13 ? ' longer' : r.name.length > 10 ? ' long' : ''}" title="${esc(r.name)}">${esc(r.name)}</span>${supporterMark(r.supporter)}${r.late ? `<i class="later-ico" data-hint-head="After hours" data-hint="Skied after ${shortDate(here.date)} ended, so it's not in that day's results." aria-label="After hours"></i>` : ''}${r.me ? '<small>YOU</small>' : r.friend && !friendsOnly ? FRIEND : ''}</span>${titleTag(r.title, false, true)}</span>` +
       `<span class="rep">${r.me ? '' : reportButton(r.name)}</span>` + // its own column: the same place on every row
-      `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}${r.effort?.attempts ? effortLine(r.effort) : ''}</span>${here !== track ? '' : r.me || r.watch === false ? '<span class="race"></span>' : '<button type="button" class="race"></button>'}${r.watch === false
+      `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}${underTime(r.device, r.effort)}</span>${here !== track ? '' : r.me || r.watch === false ? '<span class="race"></span>' : '<button type="button" class="race"></button>'}${r.watch === false
         ? `<button type="button" class="watch locked"${r.private ? ' data-private' : ''} title="${r.private ? 'Private' : `For ${esc(r.name)}'s friends`} until the day is over" aria-label="${esc(r.name)}'s run is ${r.private ? 'private' : 'for friends'} until the day is over">${LOCK}</button>`
         : `<button type="button" class="watch" title="Watch this run" aria-label="Watch ${r.me ? 'your' : `${esc(r.name)}'s`} run">${PLAY}</button>`}</li>`;
     const me = board.me;
@@ -296,7 +307,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     }
     let loaded = board.rows.length, meShown = board.rows.some((r) => r.me), loading = false;
     // Your row pinned under the list while your rank isn't loaded yet.
-    const pinMe = () => (me.rank !== null && me.time !== null && !meShown ? row({ rank: me.rank, name: myName || 'You', time: me.time, me: true, effort: effort ?? undefined }).replace('board-row', 'board-row pinned') : '');
+    const pinMe = () => (me.rank !== null && me.time !== null && !meShown ? row({ rank: me.rank, name: myName || 'You', country, time: me.time, me: true, effort: effort ?? undefined }).replace('board-row', 'board-row pinned') : '');
     const more = () => (loaded < (total ?? 0) ? '<li class="msg more"><button type="button">Show more</button></li>' : '');
     const counted = () => (el.count.textContent = loaded ? `Showing 1–${loaded} of ${total}` : '');
     el.list.innerHTML = board.rows.map(row).join('') + more() + pinMe() || `<li class="msg">${open(here.date) ? 'No runs yet today. Be the first!' : all ? 'No runs on this mountain yet. Be the first!' : 'Nobody posted a run that day.'}</li>`;
@@ -386,6 +397,8 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     el.renameErr.textContent = '';
     el.renameInput.value = name || '';
     el.renameInput.dispatchEvent(new Event('input'));
+    el.country.value = country ?? '';
+    el.country.dispatchEvent(new Event('change'));
     el.renameInput.focus();
   }
   function closeRename(): boolean {
@@ -396,6 +409,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     return true;
   }
   nameCounter(el.renameInput, $('board-name-count'));
+  setupFlagPick(el.country, el.flag);
   el.rename.addEventListener('submit', async (e) => {
     e.preventDefault();
     el.renameErr.textContent = 'Saving…';
@@ -403,6 +417,14 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     if (err) {
       el.renameErr.textContent = err;
       return;
+    }
+    const picked = el.country.value;
+    if (picked !== (country ?? '')) { // (after the name: a new player has no profile to put it on before)
+      if (!(await online.setCountry(picked))) {
+        el.renameErr.textContent = "Your name is saved, but the flag isn't. Try again in a moment.";
+        return;
+      }
+      country = picked;
     }
     void postBest(); // a best saved before you had a name
     void render();
