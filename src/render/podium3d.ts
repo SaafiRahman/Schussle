@@ -3,7 +3,7 @@
 // onto the steps in the outfits they raced in. Behind it: the peaks and trees of the mountain they raced on. Its own little scene, drawn instead of the mountain. Render-only.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { PODIUM, SCREEN } from '../config.ts';
+import { EMOTE, PODIUM, SCREEN } from '../config.ts';
 import type { Loadout } from '../cosmetics.ts';
 import { CONFETTI } from '../trailShapes.ts';
 import { createWorld } from '../sim/world.ts';
@@ -16,6 +16,7 @@ import { buildMountains } from './mountains.ts';
 import { weatherLook } from './weather.ts';
 import { buildStartTrees } from './world.ts';
 import { outlined, skyTexture, toon } from './look.ts';
+import { FREE_EMOTE, emoteOf, emoteTry, type EmoteState } from './emotes.ts';
 import { SkierView } from './skierView.ts';
 
 const INK = '#14213d';
@@ -71,18 +72,21 @@ export class PodiumView {
   private readonly yaw = 0; // facing +z, towards the crowd and the camera
   private readonly foot = { x: 0, y: 0, z: 0 }; // the stage floor under the podium
   private readonly landed = [false, false, false];
+  private readonly emotes: (string | null)[]; // 1st, 2nd, 3rd (null: none)
   private readonly still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Resolves when all three are dressed. */
   readonly ready: Promise<unknown>;
   t = 0; // seconds since the ceremony began
 
   /** fans: other players' outfits for the crowd. track: the mountain they raced on (null: just the night sky). */
-  constructor(outfits: Loadout[], line: string, fans: Loadout[], track: Track | null) {
+  /** emotes: the one each picked (null: never picked, so the free one). */
+  constructor(outfits: Loadout[], emotes: (string | null)[], line: string, fans: Loadout[], track: Track | null) {
     const P = PODIUM, cx = 0, cz = 0, y0 = 0;
     const wide = P.stepWidth * 3 + 0.7, deep = P.stepDepth + 0.7;
     const stand = this.scene; // everything is built round the podium's foot, facing +z
     this.fans = fans;
     this.outfits = outfits;
+    this.emotes = [0, 1, 2].map((i) => emoteOf(emoteTry(i) ?? emotes[i] ?? FREE_EMOTE)?.id ?? null);
     this.track = track;
     this.surroundings();
     if (track) this.valley(track);
@@ -472,6 +476,7 @@ export class PodiumView {
       const p = this.steps[i], since = this.t - (this.still ? 0 : P.arrive[i]), k = since / P.jump[i];
       if (k < 0) return v.update(p.x, -9999, p.z, -9999, this.yaw, 0, 0, false, false, true, null, true); // not here yet
       let up = 0, back = 0, air = false;
+      v.emote = null;
       if (k < 1 && !this.still) { // up from behind the podium, over and onto the step
         back = (1 - k) * 1.5;
         up = -(1 - k) * 1.2 + Math.sin(Math.PI * k) * P.jumpHeight[i];
@@ -485,7 +490,8 @@ export class PodiumView {
           on(i);
         }
         const c = (since - P.jump[i] - 0.5) % P.cheerEvery;
-        if (i === 0 && !this.still && since > P.jump[i] + 0.5 && c < 0.5) { // the winner can't stand still
+        if (this.emotes[i]) v.emote = this.emoteAt(i, since - P.jump[i] - EMOTE.podiumWait);
+        else if (i === 0 && !this.still && since > P.jump[i] + 0.5 && c < 0.5) { // the winner can't stand still
           up = Math.sin((Math.PI * c) / 0.5) * P.cheerHeight;
           air = true;
         }
@@ -515,6 +521,16 @@ export class PodiumView {
     });
     this.paper.instanceMatrix.needsUpdate = true;
     this.aim(this.camera, this.t, aspect);
+  }
+
+  /** Each does their emote as they land; then the other two wait for the winner, and they take turns. */
+  private emoteAt(i: number, t: number): EmoteState | null {
+    const id = this.emotes[i]!, once = EMOTE.turn + (emoteOf(id)?.length ?? 0);
+    if (this.still) return { id, t: 9, turn: 0, still: true };
+    if (t < 0) return null;
+    const again = this.t - PodiumView.reveal - PODIUM.hold - PODIUM.camMove[1] - 0.6 * i; // (since the camera has pulled out)
+    if (i === 0 || t < once) return { id, t, turn: 0 };
+    return again < 0 ? { id, t, turn: 0, still: true } : { id, t: EMOTE.turn + again, turn: 0 };
   }
 
   /** Paper shot up and in from beside the podium (side: -1 or 1). */

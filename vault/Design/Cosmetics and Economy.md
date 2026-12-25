@@ -16,6 +16,9 @@ updated: 2026-12-12
   - Server: `owned_finishes`, `finishes`, `finish_chance()`, the roll in `open_case`; `submit_run` strips finishes you don't own.
   - Customize: a Finish row under Colour; locked ones are only shown (no trying on, 2026-12-12). Globe screen: odds row, dots on tiles you have finishes for, cracks and rays in the finish's colour.
 
+## Emotes (built 2026-12-25, not live)
+Bought directly with coins, 300 to 1,500; the Little Hop is free. Prices and rules in [[Decisions]].
+
 ## Coins and cases
 - **Shown to players as Snow Globes** (2026-12-11; code and DB still say case).
 - **Cases built 2026-12-11:** the shop = cases only (no direct buying yet). Pool = every item except the starter outfit; 150 coins; odds 60/30/9/1 (common/rare/epic/legendary), refunds 30/60/120/300, pity 10. Tune `CASES` in config.ts, then `npm run shop:sql` and paste `supabase/shop.sql`. Needs many more skins.

@@ -342,6 +342,20 @@ create index if not exists friends_friend on public.friends (friend);
 alter table public.friends enable row level security; -- no policies: only through the functions below
 -- Who may watch your runs on a mountain whose day isn't over: 'private' (only you), 'friends' or 'everyone' (Public, the default).
 alter table public.profiles add column if not exists replays text not null default 'everyone' check (replays in ('private', 'friends', 'everyone'));
+-- Emotes: what your skier does after your run and on the podium. Bought once with coins, never in globes (user,
+-- 2026-12-24). The list and prices are filled by supabase/shop.sql from src/config.ts.
+create table if not exists public.emotes (id text primary key, price int not null check (price >= 0));
+create table if not exists public.owned_emotes (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  emote text not null,
+  paid int not null,
+  bought_at timestamptz not null default now(),
+  primary key (user_id, emote)
+);
+alter table public.emotes enable row level security; -- no policies on either: only through the functions below
+alter table public.owned_emotes enable row level security;
+revoke all on public.emotes, public.owned_emotes from anon, authenticated;
+alter table public.profiles add column if not exists emote text; -- the one they do. Null: never picked (the free one); 'none': just stand
 -- The flag a player picked to show by their name (src/flags.ts), e.g. 'ca' or 'gb-sct'. Null: none, unless they pick one.
 alter table public.profiles add column if not exists country text check (country ~ '^[a-z]{2}(-[a-z]{3})?$');
 -- The code in a player's own "Race me" link: whoever has the link may race that ghost (that day only).
@@ -1237,7 +1251,40 @@ language sql stable security definer set search_path = public as $$
     'finishes', coalesce((select json_agg(item || ':' || finish order by item, finish) from owned_finishes where user_id = auth.uid()), '[]'::json),
     'pity', (select pity from profiles where id = auth.uid()),
     'free', (select free_globes from profiles where id = auth.uid()),
+    'emotes', coalesce((select json_agg(emote order by emote) from owned_emotes where user_id = auth.uid()), '[]'::json),
+    'emote', (select emote from profiles where id = auth.uid()),
     'supporter', is_supporter(auth.uid()))
+$$;
+
+-- Buy an emote with coins, and do it from now on. {ok, coins} or {ok: false, error: 'name' | 'gone' | 'owned' | 'coins', coins}.
+create or replace function public.buy_emote(p_id text) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  bal int;
+  cost int;
+begin
+  select coins into bal from profiles where id = uid for update; -- one purchase at a time per player
+  if not found then return json_build_object('ok', false, 'error', 'name', 'coins', null); end if;
+  select price into cost from emotes where id = p_id;
+  if not found then return json_build_object('ok', false, 'error', 'gone', 'coins', bal); end if;
+  if cost = 0 or exists (select 1 from owned_emotes where user_id = uid and emote = p_id) then return json_build_object('ok', false, 'error', 'owned', 'coins', bal); end if;
+  if bal < cost then return json_build_object('ok', false, 'error', 'coins', 'coins', bal); end if;
+  insert into owned_emotes (user_id, emote, paid) values (uid, p_id, cost);
+  update profiles set coins = coins - cost, emote = p_id where id = uid returning coins into bal;
+  insert into coin_log (user_id, day, reason, amount) values (uid, today_et(), 'emote ' || p_id, -cost);
+  return json_build_object('ok', true, 'coins', bal);
+end
+$$;
+-- Pick the emote you do: one you own, a free one, or 'none'. False: not yours, or no name yet.
+create or replace function public.set_emote(p_id text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_id is null or (p_id <> 'none' and not exists (select 1 from emotes where id = p_id and price = 0)
+    and not exists (select 1 from owned_emotes where user_id = auth.uid() and emote = p_id)) then return false; end if;
+  update profiles set emote = p_id where id = auth.uid();
+  return found;
+end
 $$;
 
 -- What a player has done, for titles: days skied, longest daily streak, gold medals (days where the
@@ -1628,7 +1675,7 @@ language sql stable security definer set search_path = public as $$
     from runs ru join main m on ru.day = m.day and ru.track = m.track
   )
   select json_build_object('day', m.day, 'players', m.players, 'rows', (
-    select json_agg(json_build_object('name', p.name, 'title', p.title, 'time', b.time, 'loadout', b.loadout,
+    select json_agg(json_build_object('name', p.name, 'title', p.title, 'emote', p.emote, 'time', b.time, 'loadout', b.loadout,
         'attempts', s.attempts, 'crashes', s.crashes, 'topSpeed', s.top_speed,
         'wins', (select count(*) from coin_log c where c.user_id = b.user_id and c.reason = 'podium1'),
         'podiums', (select count(*) from coin_log c where c.user_id = b.user_id and c.reason in ('podium1', 'podium2', 'podium3'))) order by b.rank)
@@ -1686,8 +1733,8 @@ revoke execute on function public.streak_globe_every() from public, anon, authen
 revoke execute on function public.my_coins(), public.my_streak(), public.claim_streak(), public.settle_rewards() from public, anon;
 grant execute on function public.my_coins(), public.my_streak(), public.claim_streak(), public.settle_rewards() to authenticated;
 revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;
-revoke execute on function public.open_case(), public.my_shop(), public.claim_bunny() from public, anon;
-grant execute on function public.open_case(), public.my_shop(), public.claim_bunny() to authenticated;
+revoke execute on function public.open_case(), public.my_shop(), public.claim_bunny(), public.buy_emote(text), public.set_emote(text) from public, anon;
+grant execute on function public.open_case(), public.my_shop(), public.claim_bunny(), public.buy_emote(text), public.set_emote(text) to authenticated;
 revoke execute on function public.title_stats(uuid), public.found_shortcuts(uuid), public.day_stats(uuid, date) from public, anon, authenticated;
 revoke execute on function public.daily_quests() from public, anon;
 grant execute on function public.daily_quests() to authenticated;

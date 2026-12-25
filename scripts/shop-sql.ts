@@ -2,10 +2,11 @@
 // odds, refunds, price and pity (CASES in config.ts), so the server rolls what the game shows. Run
 // after adding items or changing CASES (npm run shop:sql), then paste the file into Supabase.
 import { writeFileSync } from 'node:fs';
-import { CASES, STREAK, SUPPORTER } from '../src/config.ts';
+import { CASES, EMOTE, STREAK, SUPPORTER } from '../src/config.ts';
 import { CASE_POOL, FINISHES, STREAK_ITEMS, takesFinish } from '../src/cosmetics.ts';
 import { TITLES } from '../src/titles.ts';
 
+const emotes = Object.entries(EMOTE.prices);
 for (const g of STREAK.gifts) if (g.item && !STREAK_ITEMS.some((i) => i.key === g.item)) throw new Error(`STREAK: no item ${g.item}`);
 const items = CASE_POOL.map((p) => `  ('${p.key}', '${p.item.rarity}', ${takesFinish(p.cat.id, p.item.id)})`);
 const odds = Object.entries(CASES.odds).map(([r, w]) => `  ('${r}', ${w}, ${CASES.refund[r as keyof typeof CASES.refund]})`);
@@ -37,6 +38,10 @@ delete from public.pack_items where item not in (${SUPPORTER.items.map((i) => `'
 insert into public.pack_items (item) values ${SUPPORTER.items.map((i) => `('${i}')`).join(', ')} on conflict do nothing;
 create or replace function public.pack_price() returns json language sql immutable as $$ select '{"price": ${SUPPORTER.price}, "currency": "${SUPPORTER.currency}"}'::json $$;
 revoke execute on function public.pack_price() from public, anon, authenticated;
+-- Emotes (EMOTE.prices in src/config.ts). One that's taken out can't be bought; who has it keeps it.
+delete from public.emotes where id not in (${emotes.map(([id]) => `'${id}'`).join(', ')});
+insert into public.emotes (id, price) values ${emotes.map(([id, p]) => `('${id}', ${p})`).join(', ')}
+on conflict (id) do update set price = excluded.price;
 -- Titles (src/titles.ts). A removed title disappears from anyone showing it.
 delete from public.titles where id not in (${TITLES.map((t) => `'${t.id}'`).join(', ')});
 update public.profiles set title = null where title is not null and title not in (${TITLES.map((t) => `'${t.id}'`).join(', ')});

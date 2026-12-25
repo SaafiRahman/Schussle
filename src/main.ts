@@ -4,7 +4,7 @@
 import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
-import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
+import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, EMOTE, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -57,6 +57,7 @@ import { setupSecretTitle } from './secretTitle.ts';
 import { setupFeedback, type FeedbackUI } from './feedback.ts';
 import { setupFriends } from './friends.ts';
 import { setupPodium } from './podium.ts';
+import { FREE_EMOTE, emoteOf, emoteTry } from './render/emotes.ts';
 import { Crew, plainPaint, type CrewRun } from './replayCrew.ts';
 import { Cinema } from './render/cinema.ts';
 import { setupCalendar } from './calendar.ts';
@@ -291,7 +292,7 @@ function start(world: World): void {
   const shop = setupShop();
   let coinsUI: { balance: number | null; setBalance(c: number | null | undefined): void } | null = null;
   const titles = setupTitles();
-  const customizer = setupCustomize(dressUp, { shop, titles, tryTrail: () => sound.tryTrail(), titleChanged: () => refreshMenu(), buyPack: () => void buyPack() });
+  const customizer = setupCustomize(dressUp, { shop, titles, tryTrail: () => sound.tryTrail(), titleChanged: () => refreshMenu(), coins: () => coinsUI?.balance ?? null, paid: (c) => coinsUI?.setBalance(c), bought: () => sound.purchase(), buyPack: () => void buyPack() });
   const cases = setupCases({
     shop,
     sound,
@@ -555,6 +556,9 @@ function start(world: World): void {
   let returnTo: Mode = 'menu'; // where Back goes from the leaderboard / settings
   let finishShownAt = 0;
   let finishShotAt = 0;
+  let emoteFrom = 0; // when your emote starts (0: not doing one)
+  let emoteTurn = 0; // how far you hop round for it, to face the camera
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let finishAngle: number = FINISH_STOP.camAngles[0]; // the one of camAngles it's using
   let finishTurn = finishAngle; // … eased
   let finishSide = 0; // which side of the skier that camera is on (eases to the side they stopped facing)
@@ -2327,7 +2331,7 @@ function start(world: World): void {
     // Only skiing, replays and camera moves need every frame (dragging the skier round on Customize /
     // Profile too): the menus, the finish and the boards draw at a lower rate, which roughly halves
     // what an idle tab costs (and more on a 120 Hz screen).
-    if (!(mode === 'race' || mode === 'podium' || replay || countdownEnd > 0 || director.gliding(now) || dragX !== null) && now - lastDrawn < 1000 / UI.calmFps - 2) {
+    if (!(mode === 'race' || mode === 'podium' || replay || countdownEnd > 0 || director.gliding(now) || dragX !== null || (skierView.emote !== null && (mode === 'customize' || skierView.emote.t < EMOTE.smooth))) && now - lastDrawn < 1000 / UI.calmFps - 2) {
       requestAnimationFrame(frame);
       return;
     }
@@ -2393,6 +2397,17 @@ function start(world: World): void {
     const crash = crashOf(state, a);
     const blink = state.immune > 0 && !crash && Math.floor(now / 80) % 2 === 0;
 
+    // Your emote, once you've come to a stop after a run of your own that counts (never in replays).
+    const mine = emoteTry() ?? shop.emote ?? FREE_EMOTE;
+    const celebrating = emoteOf(mine) !== null && mode === 'finish' && !replay && !coach && state.finished && !state.voided && !crash && !calm.matches && speed < 0.3 && !reveal.active;
+    if (!celebrating) emoteFrom = 0;
+    else if (!emoteFrom) {
+      emoteFrom = now + EMOTE.finishWait * 1000;
+      const cam = finishHeading + finishAngle * finishSide - heading;
+      emoteTurn = Math.atan2(Math.sin(cam), Math.cos(cam));
+    }
+    skierView.emote = celebrating && now >= emoteFrom ? { id: mine, t: (now - emoteFrom) / 1000, turn: emoteTurn } : null;
+    if (mode === 'customize' && customizer.emote) skierView.emote = { id: customizer.emote.id, t: EMOTE.turn - 0.15 + Math.max(0, now - customizer.emote.since) / 1000, turn: 0 }; // trying one on
     skierView.update(x, y, z, world.height(x, z), heading, steer, speed, state.tuck, state.carve, state.airborne, crash, blink);
     const ghostsShown = shot !== 'menu' && shot !== 'custom' && shot !== 'profile';
     rival.render(a, now, x, z, ghostsShown);

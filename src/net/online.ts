@@ -170,9 +170,14 @@ export function myCoins(): Promise<number | null> {
 }
 
 /** The case items you own (item keys, e.g. helmet.viking) and your pity count. Null if offline. */
-export function myShop(): Promise<{ items: string[]; finishes?: string[]; pity: number | null; free?: number | null; supporter?: boolean } | null> {
+export function myShop(): Promise<{ items: string[]; finishes?: string[]; pity: number | null; free?: number | null; supporter?: boolean; emotes?: string[]; emote?: string | null } | null> {
   return rpc('my_shop');
 }
+
+/** Buy an emote with coins. Null if offline. */
+export const buyEmote = (id: string): Promise<{ ok: boolean; error?: string; coins: number | null } | null> => rpc('buy_emote', { p_id: id });
+/** Do this emote from now on. True if saved. */
+export const setEmote = async (id: string): Promise<boolean> => (await rpc<boolean>('set_emote', { p_id: id })) === true;
 
 /** The address of Stripe's payment page for the supporter pack, or why not: 'email' (no email saved yet),
  * 'name' (pick a name first), 'owned', 'closed' (not for sale yet), 'offline'. See supabase/functions/pay. */
@@ -351,7 +356,7 @@ export interface PodiumDay {
   players: number;
   fans?: unknown[]; // what other skiers of the day wore (untrusted too), most dressed-up first
   /** attempts … podiums: numbers for the big screen; topSpeed in m/s, null if not known. */
-  rows: { name: string; title: string | null; time: number; loadout: unknown; attempts?: number; crashes?: number; topSpeed?: number | null; wins?: number; podiums?: number }[]; // 1st, 2nd, 3rd (loadout untrusted: pass through cleanLoadout)
+  rows: { name: string; title: string | null; emote?: string | null; time: number; loadout: unknown; attempts?: number; crashes?: number; topSpeed?: number | null; wins?: number; podiums?: number }[]; // 1st, 2nd, 3rd (loadout untrusted: pass through cleanLoadout)
 }
 /** The last finished day's top three (null: too few skiers, or offline). Needs podium in schema.sql. */
 export function podium(): Promise<PodiumDay | null> {

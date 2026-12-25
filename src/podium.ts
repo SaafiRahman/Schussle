@@ -48,7 +48,7 @@ export function setupPodium(renderer: WebGLRenderer, sound: Sound, smooth: () =>
     const track = await fetch(`/tracks/${d.day}.json`).then((r) => (r.ok ? (r.json() as Promise<Track>) : null)).catch(() => null);
     boards = write(d, track);
     const fans = (d.fans ?? []).map(cleanLoadout).filter((l) => l !== null);
-    view = new PodiumView(d.rows.map((r) => cleanLoadout(r.loadout) ?? defaultLoadout()), `${date.split(', ')[1]} · ${d.players.toLocaleString('en-US')} Schusslers`, fans, track);
+    view = new PodiumView(d.rows.map((r) => cleanLoadout(r.loadout) ?? defaultLoadout()), d.rows.map((r) => r.emote ?? null), `${date.split(', ')[1]} · ${d.players.toLocaleString('en-US')} Schusslers`, fans, track);
     $('podium-day').textContent = date;
     void sound.loadPodium();
     await view.ready;

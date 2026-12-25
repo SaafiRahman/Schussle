@@ -761,6 +761,24 @@ export const LOADING = {
  * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
 export const VERSION = '1.2.2';
 
+/** Emotes: what your skier does after your run and on the podium (render/emotes.ts). */
+export const EMOTE = {
+  // Coins to buy each one, once (0: everyone has it). After changing: npm run shop:sql, then npm run db.
+  prices: { hop: 0, wave: 300, 'fist-pump': 300, bow: 600, hype: 600, flex: 1000, 'air-guitar': 1000, dance: 1500, backflip: 1500,
+    'six-seven': 1000, robot: 1000, 'giddy-up': 1000 } as Record<string, number>,
+  smooth: 30, // seconds an emote on the finish screen is drawn at the full frame rate (then calmFps, to save batteries)
+  stand: 0.825, // metres: how high the hips are, standing tall (skiing: 0.79)
+  turn: 0.55, // seconds the skier takes to hop round to the camera first …
+  turnHop: 0.16, // … this high (metres)
+  rest: 2.4, // seconds of standing before it starts over
+  finishWait: 0.25, // seconds you've stood still after the finish before it starts
+  podiumWait: 0.25, // … and after landing on the podium
+  blend: 9, // how fast the skier goes from skiing into it (per second)
+  plant: 0.45, // seconds to stick the poles in the snow
+  poles: [0.56, 0.92, 0.02] as [number, number, number], // where the hands leave them: to the side, up, ahead (metres)
+  poleLean: 0.1, // radians they lean outwards
+};
+
 /** The fans at the podium (render/crowd3d.ts). */
 export const CROWD = {
   hop: 0.32, // metres they jump at their wildest

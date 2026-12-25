@@ -6,9 +6,10 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { AIR, CRASH, CRASH_LOOK, GHOST, SIM, SKIER_POSE, VISUAL } from '../config.ts';
+import { AIR, CRASH, CRASH_LOOK, EMOTE, GHOST, SIM, SKIER_POSE, VISUAL } from '../config.ts';
 import type { SkierState } from '../sim/skier.ts';
 import { animNow } from './clock.ts';
+import { EmoteRig, type EmoteState } from './emotes.ts';
 import { FlameRigs } from './flameRig.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
 import { burning, burningColours, isTrim, markBand, plainColour, setFinish, type FinishTint, type LookId } from './finishes.ts';
@@ -114,6 +115,10 @@ export function crashOf(s: SkierState, a: number): Crash | null {
 }
 
 export class SkierView {
+  emote: EmoteState | null = null; // what they're doing instead of skiing (set before each update)
+  private emoteWeight = 0;
+  private lastEmote: EmoteState | null = null; // … still easing out of
+  private emoteRig: EmoteRig | null = null;
   readonly root = new THREE.Group(); // on the snow, yawed to the heading
   private readonly spin = new THREE.Group(); // leaning into turns, and thrown over in a crash
   private stars: THREE.Group | null = null; // dizzy stars, made at the first crash
@@ -557,6 +562,7 @@ export class SkierView {
       this.spin.position.y = 0;
     }
     this.applyPose();
+    this.playEmote(dt);
     const turned = Math.atan2(Math.sin(heading - this.lastHeading), Math.cos(heading - this.lastHeading));
     const step = Math.max(dt, 1 / 240);
     const at = this.root.position;
@@ -583,6 +589,23 @@ export class SkierView {
     this.shadow.position.set(x, groundY + 0.03, z);
     this.shadow.rotation.set(this.pitch, heading, this.roll, 'YXZ');
     this.shadow.scale.setScalar(1 / (1 + h * 0.3));
+  }
+
+  /** The emote over the skiing pose, eased in and out. */
+  private playEmote(dt: number): void {
+    if (this.emote && this.ready) this.lastEmote = this.emote;
+    const want = this.emote ? 1 : 0;
+    this.emoteWeight += (want - this.emoteWeight) * (1 - Math.exp(-dt * EMOTE.blend));
+    if (!this.lastEmote || (this.emoteWeight < 0.004 && !want)) return void ((this.emoteWeight = 0), (this.lastEmote = null));
+    if (!this.emoteRig) {
+      const w = { ...this.w };
+      for (const k of Object.keys(this.w) as (keyof typeof w)[]) this.w[k] = 0;
+      this.applyPose();
+      this.emoteRig = new EmoteRig(this.bones, this.spin);
+      Object.assign(this.w, w);
+      this.applyPose();
+    }
+    this.emoteRig.apply(this.lastEmote, this.emoteWeight);
   }
 
   /** The crash: squash against the obstacle, flat on your belly, a bounce on the snow, dizzy

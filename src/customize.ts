@@ -1,6 +1,8 @@
 // The Customize screen (10k / 11l): pick a category, wear an item, choose its colour. Items you own
 // are worn and saved at once. Locked ones (they come from snow globes) are only shown, greyed out.
-import { SUPPORTER, UI } from './config.ts';
+import { EMOTE, SUPPORTER, UI } from './config.ts';
+import { COIN } from './coins.ts';
+import { EMOTES, FREE_EMOTE, NO_EMOTE, emoteOf } from './render/emotes.ts';
 import { CATEGORIES, FINISHES, PACK_ITEMS, packShown, finishKey, takesFinish, hexCss, isOwned, loadLoadout, ownedOnly, randomLoadout, saveLoadout, trailCss, type Category, type CategoryId, type FinishId, type Loadout } from './cosmetics.ts';
 import { partThumb } from './render/thumbs.ts';
 import type { Shop } from './shop.ts';
@@ -28,6 +30,8 @@ export interface Customizer {
   /** The supporter pack's tab. note: something to say there (its button comes back to life). */
   showPack(note?: string): void;
   readonly packOpen: boolean;
+  /** The emote to show on the preview skier, and since when (performance.now()). Null: none. */
+  readonly emote: { id: string; since: number } | null;
   /** The screen is closing: the pack comes off again. */
   leave(): void;
 }
@@ -38,6 +42,11 @@ export interface ShopHooks {
   /** The shown title changed (update the name pill etc.). */
   tryTrail(): void; // hear a trail you just picked
   titleChanged(): void;
+  /** Your coins (null: not known), and the new balance after buying an emote. */
+  coins(): number | null;
+  paid(coins: number): void;
+  /** An emote was just bought (the sound). */
+  bought(): void;
   /** The pack's button: go and pay. */
   buyPack(): void;
 }
@@ -49,6 +58,10 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
   let cat: Category = CATEGORIES[0];
   let titleTab = false; // the Title tab instead of a gear category
   let titleNote = '';
+  let emoteTab = false; // the Emote tab
+  let emoteShown: { id: string; since: number } | null = null; // the one being looked at
+  let emoteNote = '';
+  let emoteBusy: string | null = null; // the one being bought
   let packTab = false; // the supporter pack's tab: the skier tries it on
   let packNote = '';
   let token = 0;
@@ -94,6 +107,49 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     $('custom-finishes').hidden = true;
     noteBar.hidden = !titleNote;
     if (titleNote) noteBar.innerHTML = `<div><b>Title</b><span>${esc(titleNote)}</span></div>`;
+  }
+
+  /** The Emote tab: tap one to see it (and do it, if it's yours); the ones that aren't get a Buy button below. */
+  const doing = () => shop.emote ?? FREE_EMOTE;
+  const priceOf = (id: string) => EMOTE.prices[id] ?? 0;
+  function showEmote(id: string): void {
+    emoteShown = id === NO_EMOTE ? null : { id, since: performance.now() };
+  }
+  function renderEmotes(): void {
+    const list = EMOTES.filter((e) => e.id in EMOTE.prices).sort((a, b) => priceOf(a.id) - priceOf(b.id)), mine = doing(), looking = emoteShown?.id;
+    $('custom-title').textContent = 'Emote';
+    $('custom-count').textContent = `${list.filter((e) => shop.ownsEmote(e.id)).length} of ${list.length} owned`;
+    const row = (id: string, name: string, what: string) => {
+      const own = shop.ownsEmote(id), on = id === mine;
+      return `<button type="button" data-e="${id}" class="title-row ${on ? 'on' : ''} ${id === looking && !own ? 'looking' : ''}"><b>${esc(name)}</b><span>${what}</span><em>${own ? (on ? 'Equipped' : 'Use') : `${priceOf(id).toLocaleString('en-US')} ${COIN}`}</em></button>`;
+    };
+    items.innerHTML = list.map((e) => row(e.id, e.name, shop.ownsEmote(e.id) ? (priceOf(e.id) ? 'Yours' : 'Free for everyone') : 'Tap to see it')).join('') + row(NO_EMOTE, 'No emote', 'Just stand there');
+    items.classList.add('titles');
+    $('custom-colours').hidden = true;
+    $('custom-finishes').hidden = true;
+    const wanted = looking && !shop.ownsEmote(looking) ? emoteOf(looking) : null, have = hooks.coins(), short = wanted && have !== null ? priceOf(wanted.id) - have : 0;
+    noteBar.hidden = !wanted && !emoteNote;
+    noteBar.innerHTML = wanted ? `<div><b>${esc(wanted.name)}</b><span>${esc(emoteNote) || (short > 0 ? `${short.toLocaleString('en-US')} more coins to go` : 'Plays after your runs')}</span></div>` +
+      `<button type="button" class="emote-buy" ${short > 0 || emoteBusy ? 'disabled' : ''}>${emoteBusy === wanted.id ? 'Buying…' : `Buy · ${priceOf(wanted.id).toLocaleString('en-US')} ${COIN}`}</button>`
+      : `<div><b>Emote</b><span>${esc(emoteNote)}</span></div>`;
+    items.querySelector<HTMLElement>(looking ? `[data-e="${looking}"]` : '.on')?.scrollIntoView({ block: 'nearest' }); // the bar can cover it on a phone
+  }
+  async function buyEmote(id: string): Promise<void> {
+    if (emoteBusy) return;
+    emoteBusy = id;
+    emoteNote = '';
+    render();
+    const r = await shop.buyEmote(id);
+    emoteBusy = null;
+    if (r?.coins != null) hooks.paid(r.coins);
+    if (r?.ok) {
+      emoteNote = `${emoteOf(id)?.name} is yours.`;
+      hooks.bought();
+      if (emoteShown?.id === id) showEmote(id); // from the start, to celebrate
+    } else {
+      emoteNote = r?.error === 'name' ? 'Pick a name on the leaderboard first: your coins and emotes are kept under it.' : r?.error === 'coins' ? 'Not enough coins yet.' : r?.error === 'owned' ? "It's yours already." : "Couldn't buy it. Nothing was paid. Check your connection and try again.";
+    }
+    if (emoteTab) render();
   }
 
   /** What you wear with the whole pack on. */
@@ -144,11 +200,13 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     const t = ++token;
     cats.innerHTML = CATEGORIES.map((c) => {
       const worn = c.items.find((i) => i.id === loadout[c.id].item)?.name ?? '';
-      return `<button type="button" data-c="${c.id}" class="${c === cat && !titleTab && !packTab ? 'on' : ''}">${c.name}<small>${esc(worn)}</small></button>`;
+      return `<button type="button" data-c="${c.id}" class="${c === cat && !titleTab && !emoteTab && !packTab ? 'on' : ''}">${c.name}<small>${esc(worn)}</small></button>`;
     }).join('') + `<button type="button" data-c="title" class="${titleTab ? 'on' : ''}">Title<small>${esc(titleName(hooks.titles.current) ?? 'None')}</small></button>` +
+      `<button type="button" data-c="emote" class="${emoteTab ? 'on' : ''}">Emote<small>${esc(doing() === NO_EMOTE ? 'None' : emoteOf(doing())?.name ?? '')}</small></button>` +
       (packShown() ? `<button type="button" data-c="pack" class="pack-tab ${packTab ? 'on' : ''}">Supporter${supporterMark(true)}</button>` : '');
     items.classList.remove('pack');
     if (titleTab) return renderTitles();
+    if (emoteTab) return renderEmotes();
     items.classList.remove('titles');
     const shown = packTab ? inPack() : loadout;
     // Trail strip under the preview: the trail you're wearing.
@@ -199,6 +257,9 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     const b = (e.target as Element).closest('button');
     if (!b) return;
     titleTab = b.dataset.c === 'title';
+    emoteTab = b.dataset.c === 'emote';
+    emoteNote = '';
+    if (emoteTab) showEmote(doing());
     openTab(b.dataset.c === 'pack');
     titleNote = '';
     if (titleTab) {
@@ -235,6 +296,19 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
       });
       return;
     }
+    if (emoteTab) {
+      const id = b.dataset.e!;
+      emoteNote = '';
+      showEmote(id);
+      if (shop.ownsEmote(id) && id !== doing()) {
+        void shop.setEmote(id).then((ok) => {
+          emoteNote = ok ? '' : "Couldn't change your emote (pick a name on the leaderboard first, or check your connection).";
+          if (emoteTab) render();
+        });
+      }
+      render();
+      return;
+    }
     const item = b.dataset.i!;
     if (cat.items.find((i) => i.id === item)?.supporter && !owns(cat.id, item)) { // locked: show where it comes from
       openTab(true);
@@ -244,6 +318,9 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     // Keep the finish only if the new item has it too.
     pick(cat.id, item, colour, finish && takesFinish(cat.id, item) && ownsFinish(cat.id, item, finish) ? finish : null);
     if (cat.id === 'trail' && owns('trail', item)) hooks.tryTrail();
+  });
+  noteBar.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('.emote-buy') && emoteShown) void buyEmote(emoteShown.id);
   });
   swatches.addEventListener('click', (e) => {
     const b = (e.target as Element).closest('button');
@@ -262,16 +339,21 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     loadout: () => loadout,
     open() {
       openTab(false);
+      emoteNote = '';
+      if (emoteTab) showEmote(doing());
       render();
     },
     showPack(note = '') {
-      titleTab = false;
+      titleTab = emoteTab = false;
       openTab(true);
       packNote = note;
       render();
     },
     get packOpen() {
       return packTab;
+    },
+    get emote() {
+      return emoteTab ? emoteShown : null;
     },
     leave: () => openTab(false),
     wear(id, item, finish) {
