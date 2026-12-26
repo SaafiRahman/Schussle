@@ -220,7 +220,10 @@
         <!-- Comparing runs (src/replayCrew.ts): who's ahead, and the list to add skiers from. -->
         <div id="crew">
           <ol id="crew-list"></ol>
-          <button id="crew-add" class="keypill" type="button"><span>Compare</span></button>
+          <div id="crew-buttons">
+            <button id="crew-add" class="keypill" type="button"><span>Compare</span></button>
+            <button id="replay-discord" class="keypill" type="button" title="Post this run to the Schussle Discord" hidden><span>Post to Discord</span></button>
+          </div>
           <div id="crew-pick" class="card" hidden>
             <div class="card-head">COMPARE WITH</div>
             <div id="crew-who" class="seg"><button type="button" data-v="all" class="on">Everyone</button><button type="button" data-v="friends">Friends</button></div>
@@ -392,6 +395,8 @@
             <i id="finish-anon-sep" hidden></i>
             <button id="finish-watch" type="button">▶ <span id="finish-watch-label">Watch replay</span> <small class="keys">W</small></button>
             <i id="finish-watch-sep"></i>
+            <button id="finish-discord" type="button" title="Post your best run today to the Schussle Discord" hidden><span><span class="long">Post to </span>Discord</span></button>
+            <i id="finish-discord-sep" hidden></i>
             <button id="finish-board" type="button">Leaderboard <small class="keys">L</small></button>
             <i id="finish-board-sep"></i>
             <button id="finish-menu" type="button">Menu</button>

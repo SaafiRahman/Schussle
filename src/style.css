@@ -349,7 +349,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #hud[data-replay].bare:not(.clean) #replay-show { display: flex; }
 #hud[data-replay] :is(#replay-bar, #replay-tag, #replay-exit) { transition: translate 0.4s var(--glide), visibility 0s; }
 #hud[data-replay].bare :is(#replay-bar, #replay-tag, #replay-exit) { translate: var(--off); visibility: hidden; pointer-events: none; transition: translate 0.32s cubic-bezier(0.55, 0, 0.9, 0.4), visibility 0s 0.32s; }
-#hud[data-replay].bare #crew-add { display: none; }
+#hud[data-replay].bare #crew-buttons { display: none; }
 @media (prefers-reduced-motion: reduce) { #hud[data-replay] :is(#replay-bar, #replay-tag, #replay-exit) { transition: none !important; } }
 #replay-play { flex: none; width: 54px; height: 54px; border-radius: 16px; background: var(--yellow) !important; display: grid; place-items: center; }
 #replay-play::before { content: ''; width: 0; height: 0; border-left: 16px solid var(--ink); border-top: 10px solid transparent; border-bottom: 10px solid transparent; margin-left: 4px; }
@@ -900,6 +900,8 @@ a.set-go { text-decoration: none; }
   #name-card { bottom: calc(172px + var(--safe-b)); padding: 12px 14px; gap: 6px; }
   #name-card .name-help { display: none; }
   #finish .dock-actions > i:not([hidden]) { display: none; }
+  #finish .dock-actions button { padding: 0 5px !important; }
+  #finish-discord .long { display: none; }
 
   /* Leaderboard */
   #board .top-row, .board-stats { display: none; }
@@ -1699,7 +1701,9 @@ a.set-go { text-decoration: none; }
 #crew-list i { flex: none; width: 11px; height: 11px; border-radius: 50%; }
 #crew-list b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #crew-list em { font: 800 17px var(--display); font-variant-numeric: tabular-nums; color: var(--muted); }
-#hud #crew-add { pointer-events: auto; background: #fff; padding: 0 16px !important; }
+#crew-buttons { display: flex; gap: 8px; }
+#hud :is(#crew-add, #replay-discord) { pointer-events: auto; background: #fff; padding: 0 16px !important; white-space: nowrap; }
+#hud #replay-discord:disabled { opacity: 0.75; }
 #crew-pick { margin-top: 10px; width: 290px; padding: 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; touch-action: auto; }
 #crew-pick[hidden], #crew-find[hidden] { display: none; }
 #crew-who button { flex: 1; }

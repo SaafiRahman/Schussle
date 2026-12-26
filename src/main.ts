@@ -1747,6 +1747,7 @@ function start(world: World): void {
     buildOverview(inputs);
     setReplay({ inputs, who, splitTicks: end.splits.map((t) => Math.round(t * SIM.tickRate)), length: inputs.length });
     compareWith(along);
+    showDiscord();
   }
 
   // --- Comparing replays: up to COMPARE.max skiers at once. The one being watched is the game's own skier
@@ -1776,6 +1777,7 @@ function start(world: World): void {
     const at = replayIndex, playing = replayPlaying, board = replayFromBoard, rest = [was, ...others.filter((r) => r !== next)];
     watchRun(decodeRLE(next.inputs), whoOf(next), next.name, next.title, cleanLoadout(next.loadout), next.supporter, next.time, next.rank, rest);
     replayFromBoard = board;
+    showDiscord();
     seekReplay(at);
     replayPlaying = playing;
   }
@@ -1891,13 +1893,13 @@ function start(world: World): void {
   /** Watch a run on the leaderboard (name null = yours). Past days are other mountains: the page reloads with that one. */
   let watching = false;
   const watchUrl = (name: string) => `/?date=${leaderboard.shownDay}&watch=${encodeURIComponent(name)}&scope=${leaderboard.scope}${track.date !== gameDate() ? `&from=${track.date}` : ''}`;
-  async function watchFromBoard(name: string | null, btn?: HTMLElement): Promise<void> {
+  async function watchFromBoard(name: string | null, btn?: HTMLElement, code: string | null = null): Promise<void> {
     if (watching) return;
     // (from: the mountain you were on, to go back to it after; user, 2026-12-22: it went to today's)
     if (leaderboard.shownDay !== track.date) return goTo(watchUrl(name ?? ''));
     watching = true;
     btn?.classList.add('busy');
-    const r = await leaderboard.watchRun(name);
+    const r = await (name && code ? leaderboard.sharedRun(name, code) : leaderboard.watchRun(name));
     btn?.classList.remove('busy');
     watching = false;
     if (mode !== 'board' || leaderboard.shownDay !== track.date) return; // moved on meanwhile
@@ -1910,10 +1912,12 @@ function start(world: World): void {
     const day = track.date === gameDate() ? '' : shortDate(track.date);
     watchRun(inputs, [run.name, `#${run.rank}`, fmt(run.time), day].filter(Boolean).join(' · '), run.name, run.title ?? null, cleanLoadout(run.loadout), run.supporter, run.time, run.rank);
     replayFromBoard = true;
+    showDiscord();
   }
   const goTo = (url: string): void => leaveFor(url);
   // Opened to watch a run on this (past) day: ?date=…&watch=name (empty = yours).
   const watchName = coach ? null : new URLSearchParams(location.search).get('watch');
+  const watchCode = new URLSearchParams(location.search).get('k')?.slice(0, 32) ?? null; // posted by the player (Discord): lets us watch a run that's for friends only
   let visiting = false;
   const visitFrom = (() => { const f = new URLSearchParams(location.search).get('from'); return f && /^\d{4}-\d{2}-\d{2}$/.test(f) && f < gameDate() ? f : null; })();
   let visit: Promise<void> | null = null; // fetched behind the loading screen
@@ -1929,7 +1933,7 @@ function start(world: World): void {
     history.replaceState(null, '', '/'); // a refresh goes back to today
     visit = Promise.resolve().then(() => {
       openBoard();
-      return withNames.length ? compareFromBoard([watchName, ...withNames]) : watchFromBoard(watchName || null);
+      return withNames.length ? compareFromBoard([watchName, ...withNames]) : watchFromBoard(watchName || null, undefined, watchCode);
     });
   }
   function exitReplay(): void {
@@ -2667,6 +2671,7 @@ function start(world: World): void {
     hud.finishBoard.hidden = hud.finishBoardSep.hidden = show || finishKind === 'void';
     if (!shareCode && !show && leaderboard.live() && leaderboard.knownName) void askShareCode();
     $('finish-share').hidden = show || !!coach || !best || finishKind === 'void' || finishKind === 'practice' || !leaderboard.live();
+    showDiscord();
     hud.finishCtaLabel.textContent = show ? 'SAVE & SCHUSS AGAIN' : 'SCHUSS AGAIN';
     hud.finishCtaKey.textContent = show ? 'Enter' : 'Space';
     hud.nameErr.textContent = '';
@@ -2695,6 +2700,47 @@ function start(world: World): void {
     shareTimer = window.setTimeout(() => ($('finish-share-label').textContent = 'SHARE'), 1800);
   }
   $('finish-share').addEventListener('click', () => void share());
+
+  // Post your best today to our Discord, from the finish or while watching it. The server looks the run up itself,
+  // and takes each time once.
+  let discordPosted: number | null = null; // the time that's up there already
+  let discordNote: string | null = null; // while posting, or why it didn't work
+  const discordButtons = [$('finish-discord'), $('replay-discord')] as HTMLButtonElement[];
+  /** The replay on screen is your own best on today's mountain (the run the server would post): its time. */
+  function ownReplay(): number | null {
+    const me = leaderboard.knownName;
+    if (!replay || !watched || !me || coach || !leaderboard.live() || watched.name.toLowerCase() !== me.toLowerCase()) return null;
+    return replayFromBoard || (best && Math.abs(best.time - watched.time) < 1e-6) ? watched.time : null;
+  }
+  function showDiscord(): void {
+    const [finish, watching] = discordButtons;
+    const own = ownReplay();
+    finish.hidden = $('finish-discord-sep').hidden = $('finish-share').hidden || !leaderboard.knownName;
+    watching.hidden = own === null;
+    for (const [b, time] of [[finish, best?.time ?? null], [watching, own]] as const) {
+      const posted = time !== null && discordPosted !== null && Math.abs(time - discordPosted) < 1e-6;
+      b.disabled = posted || discordNote !== null;
+      const label = b.firstElementChild!;
+      if (discordNote !== null || posted) label.textContent = discordNote ?? 'Posted ✓';
+      else label.innerHTML = '<span class="long">Post to </span>Discord'; // (phones have no room for "Post to" on the finish)
+    }
+  }
+  async function postDiscord(time: number | null): Promise<void> {
+    if (time === null || discordNote !== null) return;
+    discordNote = 'Posting…';
+    showDiscord();
+    const r = await online.postToDiscord(track.date);
+    if (r === 'ok' || r === 'same') discordPosted = time;
+    else {
+      discordNote = { wait: 'Wait a minute', limit: '5 a day is the most', none: 'Not on the board yet', day: 'That day is over' }[r] ?? "Couldn't post";
+      showDiscord();
+      await new Promise((ok) => setTimeout(ok, 2200));
+    }
+    discordNote = null;
+    showDiscord();
+  }
+  $('finish-discord').addEventListener('click', () => void postDiscord(best?.time ?? null));
+  $('replay-discord').addEventListener('click', () => void postDiscord(ownReplay()));
 
   /** Ski again; with the name card up and a name typed, save it (and post your best) first. */
   async function finishCta(): Promise<void> {
