@@ -7,7 +7,7 @@
 //        node --experimental-strip-types --no-warnings scripts/discord-setup.ts --plan   the layout, without a token
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 
-interface Room { name: string; topic: string; readOnly?: boolean; hook?: string; hello?: string }
+interface Room { name: string; topic: string; readOnly?: boolean; secret?: boolean; hook?: string; hello?: string }
 const LAYOUT: { category: string; rooms: Room[] }[] = [
   { category: 'Information', rooms: [
     { name: 'welcome-and-rules', topic: 'What Schussle is and where things go', readOnly: true, hello: [
@@ -35,10 +35,19 @@ const LAYOUT: { category: string; rooms: Room[] }[] = [
     { name: 'ideas', topic: 'What should Schussle have next?' },
     { name: 'bugs', topic: 'Something broken? Say what happened, and your device and browser' },
   ] },
+  { category: 'Developer', rooms: [
+    { name: 'dev-feeds', topic: 'Straight from the game: feedback as it comes in', secret: true, hook: 'DEV' }, // only the server's owner (and admins) and the bot see it
+  ] },
+];
+
+// Highest first (the name's colour comes from someone's highest role, and of two new roles the older one is higher). How people look, never what they may do (no permissions): `apart` lists them on their own in the member list.
+const ROLES: { name: string; colour: number; apart: boolean }[] = [
+  { name: 'Supporter', colour: 0xff7a1a, apart: true }, // bought the supporter pack: flame orange, as by their name in the game
+  { name: 'Schussler', colour: 0x4fc0ea, apart: true }, // plays the game
 ];
 
 const TEXT = 0, CATEGORY = 4;
-const SEND = 1n << 11n, THREADS = (1n << 35n) | (1n << 36n);
+const VIEW = 1n << 10n, SEND = 1n << 11n, THREADS = (1n << 35n) | (1n << 36n);
 const go = process.argv.includes('--go');
 const stop = (why: string): never => { console.error(`discord: ${why}`); process.exit(1); };
 
@@ -47,6 +56,7 @@ if (process.argv.includes('--plan')) {
     console.log(c.category);
     for (const r of c.rooms) console.log(`  #${r.name}${r.readOnly ? ' (read-only)' : ''}${r.hook ? ' [webhook]' : ''}: ${r.topic}`);
   }
+  for (const r of ROLES) console.log(`@${r.name}`);
   process.exit(0);
 }
 
@@ -86,6 +96,13 @@ const channels = await api<Channel[]>('GET', `guilds/${server.id}/channels`);
 console.log(`  there now: ${channels.map((c) => c.name).join(', ') || 'nothing'}`);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+const roles = await api<{ id: string; name: string; position: number }[]>('GET', `guilds/${server.id}/roles`);
+for (const r of ROLES) {
+  if (roles.some((x) => same(x.name, r.name))) { console.log(`  = @${r.name} is there already, left as it is`); continue; }
+  console.log(`  + @${r.name}`);
+  if (go) await api('POST', `guilds/${server.id}/roles`, { name: r.name, color: r.colour, hoist: r.apart, mentionable: false, permissions: '0' });
+}
+
 for (const c of LAYOUT) {
   let parent = channels.find((x) => x.type === CATEGORY && same(x.name, c.category));
   if (!parent) {
@@ -103,7 +120,7 @@ for (const c of LAYOUT) {
       }
     }
     else {
-      console.log(`  + #${r.name}${r.readOnly ? ' (read-only)' : ''}`);
+      console.log(`  + #${r.name}${r.readOnly ? ' (read-only)' : r.secret ? ' (private)' : ''}`);
       if (go) {
         room = await api<Channel>('POST', `guilds/${server.id}/channels`, {
           name: r.name, type: TEXT, topic: r.topic, parent_id: parent!.id,
@@ -111,6 +128,9 @@ for (const c of LAYOUT) {
           permission_overwrites: r.readOnly ? [
             { id: me.id, type: 1, allow: String(SEND), deny: '0' },
             { id: server.id, type: 0, allow: '0', deny: String(SEND | THREADS) },
+          ] : r.secret ? [
+            { id: me.id, type: 1, allow: String(VIEW | SEND), deny: '0' },
+            { id: server.id, type: 0, allow: '0', deny: String(VIEW) },
           ] : [],
         });
         if (r.hello) await api('POST', `channels/${room.id}/messages`, { content: r.hello, allowed_mentions: { parse: [] } });

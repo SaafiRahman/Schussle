@@ -89,3 +89,84 @@ grant execute on function public.discord_share(uuid, date), public.discord_unsha
 
 revoke execute on function public.discord_daily(date), public.discord_claim(text, date), public.discord_unclaim(text, date) from public, anon, authenticated;
 grant execute on function public.discord_daily(date), public.discord_claim(text, date), public.discord_unclaim(text, date) to service_role;
+
+-- --- While the day is on (2026-12-25): a new #1 in #records, one hour left in #daily-results, and feedback from the
+-- game in the private #dev-feeds. pg_cron asks discord_due() every minute and only calls the function when it says yes.
+create table if not exists public.discord_leads (
+  day date not null,
+  time double precision not null,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  at timestamptz not null default now(),
+  primary key (day, time)
+);
+create table if not exists public.discord_marks (
+  kind text primary key,            -- 'feedback'
+  upto bigint not null              -- the newest one posted
+);
+alter table public.discord_leads enable row level security; -- no policies: the functions below only
+alter table public.discord_marks enable row level security;
+revoke all on public.discord_leads, public.discord_marks from public, anon, authenticated;
+-- Feedback from before this was switched on isn't posted.
+insert into public.discord_marks (kind, upto) select 'feedback', coalesce(max(id), 0) from public.feedback on conflict do nothing;
+
+-- A new #1 worth a post, or null. Not before 20 people have finished (first place changes hands constantly early on),
+-- and at most one post every 15 minutes: whoever leads by then.
+create or replace function public.discord_lead(p_day date) returns json
+language plpgsql stable security definer set search_path = public as $$
+declare
+  t text;
+  n int;
+  first record;
+  second record;
+  was record;
+begin
+  select track, count(*) into t, n from runs where day = p_day group by track order by count(*) desc, track limit 1;
+  if n is null or n < 20 then return null; end if;
+  select ru.user_id, ru.time, p.name, p.replays into first from runs ru join profiles p on p.id = ru.user_id
+    where ru.day = p_day and ru.track = t order by ru.time, ru.achieved_at limit 1;
+  select ru.time, p.name into second from runs ru join profiles p on p.id = ru.user_id
+    where ru.day = p_day and ru.track = t order by ru.time, ru.achieved_at offset 1 limit 1;
+  select user_id, time, at into was from discord_leads where day = p_day order by at desc limit 1;
+  if was.at is not null and (was.at > now() - interval '15 minutes' or first.time >= was.time) then return null; end if;
+  return json_build_object('user', first.user_id, 'name', first.name, 'time', first.time, 'finishers', n,
+    'second', second.name, 'gap', second.time - first.time,
+    'before', was.time, 'own', coalesce(was.user_id = first.user_id, false), -- they led already and got faster
+    'open', first.replays = 'everyone'); -- a link to the run only if they let everyone watch
+end $$;
+create or replace function public.discord_lead_claim(p_day date, p_user uuid, p_time double precision) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into discord_leads (day, time, user_id) values (p_day, p_time, p_user) on conflict do nothing;
+  return found;
+end $$;
+create or replace function public.discord_lead_unclaim(p_day date, p_time double precision) returns void
+language sql security definer set search_path = public as $$
+  delete from discord_leads where day = p_day and time = p_time
+$$;
+
+-- Feedback not posted yet, oldest first. Not what they left to be reached at: only that they did.
+create or replace function public.discord_feedback() returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_object('id', f.id, 'kind', f.kind, 'message', f.message, 'name', f.name, 'contact', f.contact) order by f.id), '[]'::json)
+  from (select fb.id, fb.kind, fb.message, p.name, coalesce(fb.contact, '') <> '' as contact
+    from feedback fb left join profiles p on p.id = fb.user_id
+    where fb.id > (select upto from discord_marks where kind = 'feedback') order by fb.id limit 5) f
+$$;
+create or replace function public.discord_feedback_done(p_id bigint) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  update discord_marks set upto = p_id where kind = 'feedback' and upto < p_id;
+  return found;
+end $$;
+
+create or replace function public.discord_due() returns boolean
+language sql stable security definer set search_path = public as $$
+  select discord_lead(today_et()) is not null
+    or exists (select 1 from feedback where id > (select upto from discord_marks where kind = 'feedback'))
+    or (now() at time zone 'America/New_York')::time between '23:00' and '23:20' and not exists (select 1 from discord_posts where kind = 'hour' and day = today_et())
+$$;
+
+revoke execute on function public.discord_lead(date), public.discord_lead_claim(date, uuid, double precision), public.discord_lead_unclaim(date, double precision),
+  public.discord_feedback(), public.discord_feedback_done(bigint), public.discord_due() from public, anon, authenticated;
+grant execute on function public.discord_lead(date), public.discord_lead_claim(date, uuid, double precision), public.discord_lead_unclaim(date, double precision),
+  public.discord_feedback(), public.discord_feedback_done(bigint) to service_role;

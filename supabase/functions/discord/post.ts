@@ -72,3 +72,36 @@ export function sharePost(r: Shared, day: string, mountain: string) {
     }],
   };
 }
+
+const message = (embed: { title: string; description: string; color: number; url?: string }) =>
+  ({ username: 'Schussle', avatar_url: 'https://schussle.com/icon-192.png', embeds: [embed], allowed_mentions: { parse: [] as string[] } });
+
+export interface Lead { user: string; name: string; time: number; finishers: number; second: string | null; gap: number | null; before: number | null; own: boolean; open: boolean }
+/** Someone took #1 (or got faster while holding it). */
+export function leadPost(r: Lead, day: string, mountain: string) {
+  const ahead = r.second && r.gap !== null ? `${clock(r.gap)} ahead of ${plain(r.second)}` : '';
+  const watch = `https://schussle.com/?date=${day}&watch=${encodeURIComponent(r.name).replace(/[()'!*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}&ref=discord`;
+  return message({
+    title: r.own ? `${plain(r.name)} beat their own #1 time` : `${plain(r.name)} ${r.before === null ? 'leads' : 'just took #1'} on ${mountain}`,
+    description: [`🥇 **${clock(r.time)}**${ahead ? ` · ${ahead}` : ''}`, `${r.open ? `[Watch the run](${watch}) · ` : ''}[Try to beat it](${PLAY})`].join('\n'),
+    color: 0xffc83d,
+  });
+}
+
+/** 11 pm Eastern: the top three as they stand. */
+export function hourPost(r: Daily, mountain: string) {
+  const rows = r.top.map((p, i) => `${['🥇', '🥈', '🥉'][i]} **${plain(p.name)}** ${clock(p.time)}${i ? ` (+${clock(p.time - r.top[0].time)})` : ''}`);
+  return message({
+    title: `One hour left on ${mountain}`,
+    description: [...rows, '', `**[Take one more run](${PLAY})** before midnight US Eastern.`].join('\n'),
+    color: 0xff7a1a,
+  });
+}
+
+export interface Feedback { id: number; kind: string; message: string; name: string | null; contact: boolean }
+/** Feedback from the game, for the private channel. */
+export const feedbackPost = (f: Feedback) => message({
+  title: `#${f.id} ${f.kind} from ${plain(f.name ?? 'someone without a name')}`,
+  description: [plain(f.message).slice(0, 3500), '', f.contact ? 'They left a way to reach them: `npm run feedback`' : 'Answer it with `npm run feedback`'].join('\n'),
+  color: 0x9b8cff,
+});
