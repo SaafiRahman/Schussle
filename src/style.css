@@ -552,8 +552,11 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .social-links a { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: var(--ink); transition: background-color 0.15s, transform 0.15s; }
 .social-links a:hover { background: rgba(20, 33, 61, 0.07); transform: translateY(-1px); }
 .social-links svg { width: 22px; height: 22px; }
-.social-soon { margin: 0; padding-top: 9px; border-top: 1px solid rgba(20, 33, 61, 0.1); display: flex; align-items: center; gap: 7px; font: 700 12px/1 var(--body); color: var(--muted); }
-.social-soon svg { width: 16px; height: 16px; flex: none; }
+.social-discord { display: flex; align-items: center; justify-content: center; gap: 8px; height: 38px; border-radius: 12px; background: #5865f2; color: #fff; font: 800 14px/1 var(--body); text-decoration: none; transition: background-color 0.15s, transform 0.15s; }
+.social-discord:hover { background: #4752c4; transform: translateY(-1px); }
+#news .social-discord { flex: none; height: 46px; border-radius: 14px; font-size: 16px; margin-top: 4px; }
+a.set-go { text-decoration: none; }
+.social-discord svg { width: 16px; height: 16px; flex: none; }
 @media (max-aspect-ratio: 1/1), (max-width: 1239px), (max-height: 500px) { #menu-socials { display: none !important; } }
 .framed .listdle-badge { display: none !important; }
 #hud .ask { width: 44px; padding: 0 !important; justify-content: center; font: italic 900 27px var(--display) !important; }

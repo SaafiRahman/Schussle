@@ -2,6 +2,7 @@
 // popup on the menu. The bell opens a dropdown listing every note and our answers to their feedback, unread ones marked; clicking one
 // opens it in the full panel (user, 2026-12-22). New players never get the popup (everything counts as
 // read), since nothing has changed for them.
+import { SOCIALS } from './config.ts';
 import { logNote, type NoteView, type Reply } from './net/online.ts';
 import { PATCH_NOTES, type PatchNote } from './patchNotes.ts';
 
@@ -111,6 +112,7 @@ export function setupNews(opts: {
     if (!n) return;
     closeMenu();
     card.innerHTML = entry(n, true) +
+      (n.discord ? `<a class="social-discord" href="${SOCIALS.discord}" target="_blank" rel="noopener">Join the Discord</a>` : '') +
       '<button id="news-ok" class="cta" type="button"><span>GOT IT</span><kbd class="keys">Space</kbd></button>' +
       (PATCH_NOTES.length > 1 ? '<button id="news-all" class="popup-skip" type="button">All updates</button>' : '');
     card.querySelector('#news-ok')!.addEventListener('click', () => close(true));

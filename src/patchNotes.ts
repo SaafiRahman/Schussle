@@ -9,10 +9,32 @@ export interface PatchNote {
   tldr?: string; // one line at the top for people who won't read the rest (user, 2026-12-22)
   message?: string[]; // paragraphs, a word from the developer (optional)
   notes: string[]; // what changed, one line each
+  discord?: boolean; // a Join the Discord button under it
   quiet?: boolean; // true: no popup when the game opens, only the red dot on the bell (an old note, or one not worth interrupting for)
 }
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    id: '2026-12-25', // the release date: change it (and date) if it goes out on another day
+    version: '1.3',
+    date: 'Dec 25',
+    title: 'Take a bow',
+    tldr: "Yesterday's top three get a podium ceremony and bigger prizes, your skier can celebrate with emotes, and you can put your country's flag by your name.",
+    message: [
+      "Winning a day used to get you a line on a leaderboard. Now it gets you a stage. The first time you open the game each day, yesterday's top three jump onto the podium in the outfits they raced in, in front of a crowd dressed like the rest of you.",
+      'The podium, the bigger prizes, the flags and the Discord all started as your feedback. Keep it coming! (Settings → Send feedback)',
+    ],
+    notes: [
+      "Yesterday's podium: a short ceremony when you open the game on a new day. You can skip it at any time.",
+      'Bigger podium prizes: 500, 300 and 150 coins for 1st, 2nd and 3rd, plus 5, 3 and 1 snow globes.',
+      'Emotes: your skier now celebrates after your runs, and on the podium if you make it. Everyone starts with the Little Hop, and there are 11 more to buy with coins, from the Big Wave to the Backflip. Tap one in Customize → Emote to see it first.',
+      "Flags: show your country by your name on the leaderboard. Pick one with the Name & flag button there. It's optional.",
+      'Schussle has a Discord! Talk lines with other Schusslers, share your runs and see the results every night. The link is in Settings too.',
+      'The leaderboard is tidier: icons no longer drop onto a second line.',
+      'Fixed: on phones, the replay bar covered the Done button when picking skiers to compare.',
+    ],
+    discord: true,
+  },
   {
     id: '2026-12-24', // (the 23rd already had one; this keeps them apart in the daily report too)
     version: '1.2',

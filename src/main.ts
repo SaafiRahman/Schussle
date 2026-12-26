@@ -2048,10 +2048,8 @@ function start(world: World): void {
   $('menu-bunny').addEventListener('click', () => goBunny());
   $('menu-pickname').addEventListener('click', () => askName(stored('skidle.bunnyOwed') === '1' ? 'bunny' : 'menu'));
   // Follow us for the daily recap (SOCIALS in config.ts).
-  if (SOCIALS.live || import.meta.env.DEV) {
-    document.querySelectorAll<HTMLAnchorElement>('#menu-socials a').forEach((l) => (l.href = SOCIALS[l.dataset.social as 'tiktok' | 'instagram' | 'youtube']));
-    $('menu-socials').hidden = false;
-  }
+  document.querySelectorAll<HTMLAnchorElement>('a[data-social]').forEach((l) => (l.href = SOCIALS[l.dataset.social as 'tiktok' | 'instagram' | 'youtube' | 'discord']));
+  if (SOCIALS.live || import.meta.env.DEV) $('menu-socials').hidden = false;
   $('settings-bunny').addEventListener('click', () => goBunny());
   hud.finishBoard.addEventListener('click', () => openBoard());
   $('finish-menu').addEventListener('click', () => showMenu());
