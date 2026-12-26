@@ -4,7 +4,7 @@
 // Usage: node --experimental-strip-types --no-warnings scripts/discord-deploy.ts
 import { readFileSync } from 'node:fs';
 
-const here = (f: string) => new URL(`../${f}`, import.meta.url); // this copy's files, wherever .env.local is
+const here = (f: string) => decodeURI(new URL(`../${f}`, import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, ''); // this copy's files, wherever .env.local is
 const env = readFileSync('.env.local', 'utf8');
 const read = (k: string) => new RegExp(`^\\s*${k}\\s*=\\s*"?([^"\\r\\n]*?)"?\\s*$`, 'm').exec(env)?.[1] ?? '';
 const stop = (why: string): never => { console.error(`discord: ${why}`); process.exit(1); };
