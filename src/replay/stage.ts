@@ -2,7 +2,7 @@
 // marks (Three.js), then the words on top (a 2D canvas, which is also what gets recorded).
 // Render-only: any Math is fine here.
 import * as THREE from 'three';
-import { CAMERA, COSMETICS, CRASH, CRASH_LOOK, FINISH_STOP, OVERLAY, OVERVIEW, RECAP, SIM, UI } from '../config.ts';
+import { CAMERA, CLIP, COSMETICS, CRASH, CRASH_LOOK, FINISH_STOP, OVERLAY, OVERVIEW, RECAP, SIM, UI } from '../config.ts';
 import type { Profile } from '../net/online.ts';
 import { LOOK, outlineGeometry, outlineMaterial, skyTexture } from '../render/look.ts';
 import { scenery } from '../render/mountains.ts';
@@ -18,7 +18,7 @@ import { TITLES } from '../titles.ts';
 import { videoStep } from '../render/clock.ts';
 import { mountainName, shortDate } from '../track/names.ts';
 import { weatherOf } from '../track/weather.ts';
-import { lineStartsOf, startsOf, type Cam, type Edit, type Shot } from './director.ts';
+import { lineStartsOf, startsOf, type Cam, type Edit, type Line, type Shot } from './director.ts';
 import { FLAG, PROGRESS_EVERY, forCrowd, type Mishap, type OverlayRun } from './runs.ts';
 
 /** A shot's planned camera: per sample, where it stands, what it looks at, and its field of view. */
@@ -146,10 +146,73 @@ export class Stage {
     this.worldView = buildWorld(this.scene, world, { overlay: true });
   }
 
+  // --- The elimination race: its lines across the snow, and the puffs of whoever is out.
+  private gone = new Map<OverlayRun, number>(); // when each is knocked out (race tick)
+  private lines: { group: THREE.Group; tape: THREE.MeshBasicMaterial; wall: THREE.MeshBasicMaterial; tick: number }[] = [];
+  private puffs: THREE.InstancedMesh | null = null;
+  private setLines(lines: Line[]): void {
+    for (const l of this.lines) {
+      this.scene.remove(l.group);
+      l.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+    }
+    this.gone.clear();
+    for (const l of lines) for (const who of l.out) this.gone.set(this.runs[who], l.tick);
+    this.lines = lines.map((l) => {
+      const strip = (across: [number, number], up: [number, number]) => {
+        const n = 40, v: number[] = [], index: number[] = [];
+        for (let i = 0; i <= n; i++) for (const k of [0, 1]) {
+          const e = (i / n) * 2 * l.half - l.half, x = l.x + l.dz * e + l.dx * across[k], z = l.z - l.dx * e + l.dz * across[k];
+          v.push(x, this.world.height(x, z) + up[k], z);
+        }
+        for (let i = 0; i < n; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+        g.setIndex(index);
+        return g;
+      };
+      const tape = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), wall = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, color: '#ff2f3d', transparent: true, depthWrite: false });
+      const group = new THREE.Group();
+      group.add(new THREE.Mesh(strip([-0.7, 0.7], [0.14, 0.14]), tape), new THREE.Mesh(strip([0, 0], [0.1, 3.4]), wall));
+      this.scene.add(group);
+      return { group, tape, wall, tick: l.tick };
+    });
+    if (lines.length && !this.puffs) {
+      this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#e6eeff', emissiveIntensity: 0.6 }), 120 * 8);
+      this.puffs.frustumCulled = false;
+      this.scene.add(this.puffs);
+    }
+    if (this.puffs) this.puffs.visible = lines.length > 0;
+  }
+  private drawLines(tick: number): void {
+    for (const l of this.lines) {
+      const t = (tick - l.tick) / RATE;
+      l.group.visible = Math.abs(t) < 4;
+      l.tape.color.set(t < 0 ? '#ffc21a' : '#ff2f3d');
+      l.wall.opacity = t < 0 ? 0 : 0.5 * Math.min(1, t / 0.06) * Math.max(0.35, 1 - t);
+    }
+    if (!this.puffs?.visible) return;
+    const m = new THREE.Matrix4();
+    let n = 0, k = 0;
+    for (const [run, at] of this.gone) {
+      k++;
+      const t = (tick - at) / RATE / CLIP.racePuff;
+      if (t <= 0 || t >= 1) continue;
+      const p = this.place(run, at), grow = 1 - (1 - t) ** 3, size = Math.min(1, t / 0.15) * (1 - t) ** 0.7;
+      for (let j = 0; j < 8 && n < 960; j++) {
+        const a = j * 2.4 + k, out = (0.35 + (j % 3) * 0.35) * grow * 1.5, r = (0.32 + ((j * 7 + k) % 5) * 0.07) * size;
+        m.makeScale(r, r, r).setPosition(p.x + Math.cos(a) * out, p.y + 0.5 + (j % 4) * 0.4 * (0.6 + grow), p.z + Math.sin(a) * out);
+        this.puffs.setMatrixAt(n++, m);
+      }
+    }
+    this.puffs.count = n;
+    this.puffs.instanceMatrix.needsUpdate = true;
+  }
+
   /** Use an edit (Recap v2), or null for the classic video. Call again after changing its shots. */
   setEdit(e: Edit | null): void {
     this.edit = e;
     this.editStarts = e ? startsOf(e) : [];
+    this.setLines(e?.lines ?? []);
   }
   /** The video's length in seconds. */
   get length(): number {
@@ -492,7 +555,7 @@ export class Stage {
   /** The mountain and everyone on it at a tick, through the camera as it's set; `size`: the skiers' scale. */
   private film(tick: number, dt: number, size: number): void {
     for (const t of this.trails) {
-      t.ribbon.showTo(tick + 1);
+      t.ribbon.showTo(Math.min(tick, this.gone.get(this.runs[t.who]) ?? Infinity) + 1);
       const o = t.opacity + (t.close - t.opacity) * this.close;
       // A story's shot: the trails behind who it's about stand out, and nobody's glow gives the winner away.
       const s = this.telling;
@@ -509,12 +572,13 @@ export class Stage {
         !!(p.flags & FLAG.TUCK), !!(p.flags & FLAG.CARVE), !!(p.flags & FLAG.AIR), this.crashAt(run, tick, p.flags), false);
       const stay = stays?.get(run), room = stay ? Math.min(1, Math.max(0, ...stay.map(([a, b]) => Math.min(local - a, b - local) / RECAP.storyPop))) : 1;
       view.root.scale.setScalar(size * Math.max(room, 0.01));
-      if ((alone && run !== this.runs[0]) || !room) view.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true);
+      if ((alone && run !== this.runs[0]) || !room || tick >= (this.gone.get(run) ?? Infinity)) view.update(0, -9999, 0, -9999, 0, 0, 0, false, false, true, null, true);
     }
     for (const f of this.fx) {
       const step = tick - f.last;
-      if (step < 0 || step > 12 || (alone && f.run !== this.runs[0])) f.fx.clear(); // a cut back in time (a replay) or ahead: start the effect afresh
-      if (!(alone && f.run !== this.runs[0])) {
+      const out = tick >= (this.gone.get(f.run) ?? Infinity);
+      if (out || step < 0 || step > 12 || (alone && f.run !== this.runs[0])) f.fx.clear(); // a cut back in time (a replay) or ahead: start the effect afresh
+      if (!out && !(alone && f.run !== this.runs[0])) {
         const p = this.place(f.run, tick);
         const laying = !(p.flags & (FLAG.AIR | FLAG.FALLING)) && !this.crashAt(f.run, tick, p.flags) && p.speed > 1;
         f.fx.update(step > 0 && step <= 12 ? step / RATE : 0, { x: p.x, z: p.z, heading: p.heading, laying }, this.camera);
@@ -527,6 +591,7 @@ export class Stage {
       m.group.scale.setScalar(Math.max(0.01, pop((t - 0.3) / 0.35)) * (size / (this.scale + (1 - this.scale) * this.close))); // close up: life-size
     }
     this.worldView.updateGates(this.noGates, -1, false, (tick / RATE) * 1000);
+    if (this.lines.length || this.puffs) this.drawLines(tick);
     this.snowfall?.update(this.camera, dt);
     this.renderer.render(this.scene, this.camera);
     this.g.drawImage(this.renderer.domElement, 0, 0);
@@ -548,13 +613,14 @@ export class Stage {
       this.script(time);
       return;
     }
-    const tick = Math.max(0, s.from + local * s.rate * RATE), story = this.edit!.style === 'story';
+    const tick = Math.max(0, s.from + local * s.rate * RATE), clip = this.edit!.style === 'clip', story = clip || this.edit!.style === 'story';
     this.telling = story ? s : null;
     this.close = 0;
     const size = this.shoot(s, tick, local);
     this.tagCheck = size !== this.scale;
     this.film(tick, dt, size);
     this.telling = null;
+    if (clip) return this.clipWords(s, local, tick);
     if (story && s.kind !== 'hook') return this.storyWords(s, i, local, tick);
     this.shotWords(s, i, local, tick, dt);
     this.brand(0);
@@ -575,6 +641,14 @@ export class Stage {
 
   /** Point the camera for a shot, from its planned (smoothed) path; returns the skiers' scale. */
   private shoot(s: Shot, tick: number, local: number): number {
+    if (s.rig) {
+      const [fx, fy, fz] = s.rig.from, [lx, ly, lz] = s.rig.look, k = s.rig.push * Math.min(1, local / s.length);
+      this.look.set(lx, ly, lz);
+      this.from.set(fx, fy, fz).lerp(this.look, k);
+      this.from.y = Math.max(this.from.y, this.world.height(this.from.x, this.from.z) + 1.2);
+      this.put(s.rig.fov);
+      return 1;
+    }
     const p = s.cam === 'overview' ? null : this.plan(s);
     if (!p || p.cam === 'overview') {
       this.aim(OVERLAY.intro + tick / RATE);
@@ -647,7 +721,7 @@ export class Stage {
   }
   /** Which camera actually films a shot, and why it isn't the one asked for ('' if it is). */
   camFor(s: Shot): { cam: Cam; why: string } {
-    if (s.kind === 'ending' || s.cam === 'overview') return { cam: s.cam, why: '' };
+    if (s.kind === 'ending' || s.cam === 'overview' || s.rig) return { cam: s.cam, why: '' };
     const p = this.plan(s);
     return { cam: p.cam, why: p.why };
   }
@@ -658,7 +732,7 @@ export class Stage {
     const moving = cam === 'chase' || cam === 'drone';
     // A story's moving camera is worked out from before the shot to after it, so the smoothing has
     // something to average at both ends (it used to start on top of the skier, on the first frame).
-    const pad = moving && this.edit?.style === 'story' ? Math.ceil(RECAP.smoothZoom * PLAN_HZ * 3) : 0, n = m + 2 * pad;
+    const pad = moving && this.edit?.style ? Math.ceil(RECAP.smoothZoom * PLAN_HZ * 3) : 0, n = m + 2 * pad;
     const from = new Float64Array(n * 3), dir = new Float64Array(n * 3), fov = new Float64Array(n);
     let size = 1;
     for (let i = 0; i < n; i++) {
@@ -762,7 +836,7 @@ export class Stage {
     if (s.cam === 'chase') {
       // The game's chase camera: farther back, higher and wider the faster they go.
       const p = this.track(r, tick, RECAP.chaseTurn * RATE), q = this.place(r, Math.max(0, tick - 6));
-      const speed = (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * RATE) / 6, k = Math.min(1, speed / CAMERA.speedForMax), near = this.edit?.style === 'story' ? RECAP.storyNear : 1;
+      const speed = (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * RATE) / 6, k = Math.min(1, speed / CAMERA.speedForMax), near = this.edit?.style ? RECAP.storyNear : 1;
       const back = (CAMERA.distMin + (CAMERA.distMax - CAMERA.distMin) * k) * near, up = (CAMERA.heightMin + (CAMERA.heightMax - CAMERA.heightMin) * k) * near;
       from.set(p.x - p.dx * back, 0, p.z - p.dz * back);
       from.y = Math.max(p.y + up, ground(from.x, from.z) + 1.2);
@@ -1033,6 +1107,75 @@ export class Stage {
     const tags: { x: number; y: number; w: number }[] = [];
     for (const k of [s.who, ...(s.also ?? [])]) if (k >= 0) this.bigTag(k, tick, tags, k === s.who && local < (s.reveal ?? 0));
     this.saying(s, local);
+    g.globalAlpha = 1;
+  }
+  /** The words over a short clip: one headline and one number that moves. */
+  private clipWords(s: Shot, local: number, tick: number): void {
+    const g = this.g, y = 335;
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    this.fade(620, 0.42);
+    this.eyebrow(`schussle.com · ${this.dayNo}`, W / 2, 190, 34);
+    if (this.edit?.lines) return this.raceWords(s, local, tick);
+    this.headline(s.caption, y, 1);
+    g.font = `900 italic 130px ${DISPLAY}`;
+    const under = y + (g.measureText(s.caption).width > W - 140 ? 300 : 180);
+    if (s.count) {
+      let n = 0, last = -9;
+      for (const h of s.hits ?? []) if (h <= local) [n, last] = [n + 1, h];
+      const size = 210 * (1 + 0.16 * (1 - ease((local - last) / 0.18)));
+      g.font = `900 italic ${size}px ${DISPLAY}`;
+      if (n) this.soft(String(n), W / 2, under + 10, size, OVERLAY.medals[0]);
+    } else if (s.timer) {
+      const [a, b] = s.timer, t = (Math.min(b, tick) - a) / RATE;
+      if (t > 0) this.clock(t, W / 2, under, 170, tick >= b ? OVERLAY.medals[0] : '#fff');
+    }
+    if (s.who >= 0 && !s.anon) this.bigTag(s.who, tick, []);
+    g.globalAlpha = 1;
+  }
+  /** The elimination race: the rule first, then how many are left, and who's the last one. */
+  private raceWords(s: Shot, local: number, tick: number): void {
+    const g = this.g, big = (text: string, colour: string, since: number) => {
+      const size = 230 * (1 + 0.3 * (1 - ease(since / 0.22)));
+      g.font = `900 italic ${size}px ${DISPLAY}`;
+      this.soft(text, W / 2, 420, size, colour);
+    }, small = (text: string) => this.eyebrow(text, W / 2, 510, 62);
+    if (s.last) {
+      const t = local - s.last.at, tags: { x: number; y: number; w: number }[] = [];
+      this.bigTag(s.last.who, tick, tags);
+      this.bigTag(s.last.other, tick, tags);
+      if (t >= 0.35) { // a beat to look for yourself first
+        const name = this.runs[s.last.who].name, k = pop((t - 0.35) / 0.2);
+        g.save();
+        g.translate(W / 2, 380);
+        g.scale(0.85 + 0.15 * k, 0.85 + 0.15 * k);
+        this.card(-430, -140, 860, 280, 50, 24);
+        g.fillStyle = INK;
+        g.font = `900 italic ${this.fit(name, 130, 760)}px ${DISPLAY}`;
+        g.fillText(name, 0, 10);
+        g.font = `800 50px ${BODY}`;
+        g.fillText(`wins by ${s.last.gap.toFixed(3)} seconds`, 0, 90);
+        g.restore();
+      }
+    } else if (s.race && s.race.had === this.runs.length && local < s.race.shut) this.headline(s.caption, 335, 1);
+    else if (s.race) {
+      const t = local - s.race.shut, last = Math.max(-9, ...s.race.past.filter((p) => p <= local));
+      if (t >= 0) {
+        big(String(s.race.keep), OVERLAY.medals[0], t);
+        small('left');
+      } else {
+        big(String(s.race.keep - s.race.past.filter((p) => p <= local).length), '#fff', local - last);
+        small('spots');
+      }
+    } else if (s.also) {
+      const tags: { x: number; y: number; w: number }[] = [];
+      big(String(s.left), OVERLAY.medals[0], 9);
+      small('left');
+      for (const k of [s.who, ...s.also]) this.bigTag(k, tick, tags);
+    } else {
+      big(String(s.left), OVERLAY.medals[0], 9);
+      small('left');
+    }
     g.globalAlpha = 1;
   }
   /** A story's captions: the few words being said now. */

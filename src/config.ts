@@ -394,6 +394,8 @@ export const RECAP = {
   wideScale: 1.5, // skiers drawn this much bigger in wide shots, so they read on a phone
   // Story recaps (2026-12-24, vault: Recap Stories): one story a video, cut to the voice.
   storyOpen: 1.3, // race seconds the opening title starts at: everyone already fanning out (at 0 they're one dot)
+  storyClose: { away: 17, up: 1.4, fov: 62, push: 0.12, lookUp: 4.5, angles: [28, -28, 42, -42, 60, -60] }, // a shot marked "close" in the story file: a low camera right by its spot, as in CLIP.crashCam
+  storyCloseIn: 0.6, // … and seconds after the first skier comes past that it starts, so the first frame is already busy
   storyGap: 0.12, // seconds between one line and the next (no dead air: the big daily recaps never stop talking)
   storyEnd: 0.5, // … and after the last line, before it loops
   storyTrail: 0.22, // how strongly everyone's trails show behind a shot about one skier (× their usual) …
@@ -409,6 +411,46 @@ export const RECAP = {
   capChars: 20, // … and most letters
   capY: 1400, // px from the top (of 1920): above TikTok's own caption and buttons
   wordsPerSecond: 2.2, // how fast the voice speaks (numbers count a word per digit: sayTime in director.ts), to warn when a script line won't fit before the next one. Kokoro am_michael at 1.1 measured ~2.4; a little under, to be safe
+};
+
+/** The short daily clip (/replay/, "Short clip"): one moment, no voice (src/replay/clip.ts). */
+export const CLIP = {
+  // Everyone who hit the same tree or rock, one after another, with a count:
+  crashLeast: 8, // people who must have hit it to be offered
+  crashList: 3, // most of these offered a day …
+  crashApart: 20, // … at least this many metres from each other
+  crashMost: 200, // most people shown
+  crashFirst: 0.5, // seconds in when the first one hits (they are already in the picture on the first frame) …
+  crashSpan: 10, // … the rest arrive over this many seconds at most …
+  crashGap: 0.35, // … or this many each, if there are few
+  crashRamp: 0.75, // how they speed up (1 = evenly, lower = slowly first and a flood at the end)
+  crashAfter: 1.8, // seconds after the last one
+  crashCam: { away: 15, up: 4.5, fov: 52, push: 0.22, lookUp: 2.2, angles: [0, 20, -20, 40, -40, 60, -60, 85, -85] }, // metres from it and above it; push: how much closer it glides over the clip (share of the distance); angles: degrees round from straight down the course it may stand
+  // The day's longest jumps, the longest one last and in slow motion:
+  jumpShow: 3, // how many (one a person)
+  jumpMin: 0.9, // seconds of air to count
+  jumpBefore: 0.5, // race seconds shown before the take-off …
+  jumpAfter: 0.6, // … and after the landing
+  jumpRate: 0.55, // speed of the slow motion (1 = normal)
+  // The elimination race: 100 people from the middle of the board start together (nobody a recap has shown
+  // winning), and at each line only the first so many go on:
+  raceCast: 100, // people
+  raceSkip: 25, // the top of the board left out
+  raceKeep: [50, 20, 5], // how many get past each line …
+  raceLines: [0.27, 0.52, 0.77], // … about how far down the course they are …
+  raceShift: 0.08, // … give or take this much: where everyone comes through closest together
+  raceRate: 0.6, // speed at a line and at the finish (1 = normal)
+  raceBefore: 1.1, // race seconds shown before a line closes …
+  raceAfter: 0.65, // … and after
+  raceOpen: { before: 0.6, rate: 0.4 }, // the first line opens the video: straight into the crowd reaching it, slower
+  raceWinner: 2.2, // seconds the picture stands still on the finish line, with who won
+  raceBetween: 2.2, // seconds with the pack between two lines
+  raceLast: 4, // seconds of the last few before the finish shot
+  raceCam: { away: 21, up: 5.5, fov: 58, push: 0.1, lookUp: 2, angles: [18, -18, 32, -32, 48, -48, 0] },
+  racePuff: 0.75, // seconds a knocked-out skier's snow puff lasts
+  // The winner's run, from right behind them:
+  winnerTime: 13, // seconds before the finish it starts
+  winnerAfter: 1, // … and goes on after it
 };
 
 export const VISUAL = {
@@ -759,7 +801,7 @@ export const LOADING = {
 /** The game's version, shown in Settings, on the patch notes and sent with feedback. A batch with patch
  * notes bumps the middle number (1.2, 1.3 …); a quiet fix in between the last (1.1.1); 2.0 for something
  * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
-export const VERSION = '1.2.2';
+export const VERSION = '1.3';
 
 /** Emotes: what your skier does after your run and on the podium (render/emotes.ts). */
 export const EMOTE = {
@@ -947,6 +989,7 @@ export const SOCIALS = {
   tiktok: 'https://www.tiktok.com/@schussle',
   instagram: 'https://www.instagram.com/PlaySchussle/',
   youtube: 'https://www.youtube.com/@PlaySchussle/shorts',
+  discord: 'https://discord.gg/vbRJMWN5aD', // never expires (made 2026-12-26); also in Settings and the 1.3 patch notes
 };
 
 /** The supporter pack (looks only, never coins, globes or speed). live: show it in the game.

@@ -55,7 +55,7 @@ function recapFiles(): Plugin {
 function storySound(): Plugin {
   const kokoro = process.env.KOKORO_PYTHON ?? join(homedir(), 'kokoro/Scripts/python.exe');
   const run = (file: string, args: string[]) => new Promise<string>((ok, no) => {
-    execFile(file, args, { cwd: process.cwd(), maxBuffer: 1e7 }, (e, out, err) => (e ? no(new Error((err || String(e)).trim().split('\n').slice(-3).join('\n'))) : ok(out)));
+    execFile(file, args, { cwd: process.cwd(), maxBuffer: 1e7 }, (e, out, err) => (e ? no(new Error((err || `${String(e)} (exit ${e.code})`).trim().split('\n').slice(-3).join('\n'))) : ok(out)));
   });
   let busy = false;
   return {
@@ -63,10 +63,10 @@ function storySound(): Plugin {
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use('/__story/', async (req, res) => {
-        const m = /^\/?(\d{4}-\d{2}-\d{2})\/(sound|make|video)$/.exec((req.url ?? '').split('?')[0]);
+        const m = /^\/?(\d{4}-\d{2}-\d{2})\/(sound|make|video|clip-sound|clip-make|clip-video)$/.exec((req.url ?? '').split('?')[0]);
         const end = (code: number, text: string) => ((res.statusCode = code), res.end(text));
         if (!m) return void end(404, '');
-        const [, day, what] = m, folder = join(process.cwd(), 'recaps/audio', day), story = join(process.cwd(), `recaps/${day}.story.json`);
+        const [, day, asked] = m, clip = asked.startsWith('clip-'), what = asked.replace('clip-', ''), folder = join(process.cwd(), 'recaps/audio', clip ? `${day}-clip` : day), story = join(process.cwd(), `recaps/${day}.story.json`);
         if (what === 'sound') {
           const file = join(folder, 'mix.wav');
           if (!existsSync(file)) return void end(404, '');
@@ -81,7 +81,12 @@ function storySound(): Plugin {
           const parts: Buffer[] = [];
           for await (const c of req) parts.push(c as Buffer);
           const body = Buffer.concat(parts);
-          if (what === 'make') {
+          if (clip && what === 'make') { // a short clip's sound: no voice, just its crashes and the beat
+            const made = JSON.parse(body.toString('utf8')) as { shots: unknown[] };
+            writeFileSync(join(process.cwd(), `recaps/${day}.clip.json`), JSON.stringify(made, null, 2));
+            await run(kokoro, ['-W', 'ignore', 'scripts/recap_audio.py', 'clip', day, 'none']);
+            end(200, 'ok');
+          } else if (what === 'make') {
             const now = JSON.parse(readFileSync(story, 'utf8')) as { shots: { line: string; caption?: string; cam: string }[] };
             const mine = JSON.parse(body.toString('utf8')) as { line: string; caption: string; cam: string }[];
             if (mine.length !== now.shots.length) throw new Error('The story file has a different number of shots than the page. Reload.');
@@ -92,9 +97,9 @@ function storySound(): Plugin {
             end(200, 'ok');
           } else {
             mkdirSync(folder, { recursive: true });
-            const raw = join(folder, 'picture.mp4'), out = join(homedir(), `Desktop/schussle-${day}-final.mp4`);
+            const raw = join(folder, 'picture.mp4'), out = join(homedir(), `Desktop/schussle-${day}-${clip ? 'clip' : 'final'}.mp4`);
             writeFileSync(raw, body);
-            await run(kokoro, ['-W', 'ignore', 'scripts/recap_audio.py', 'mix', day, raw, out]);
+            await run(kokoro, ['-W', 'ignore', 'scripts/recap_audio.py', clip ? 'clip' : 'mix', day, raw, out]);
             end(200, out);
           }
         } catch (e) {

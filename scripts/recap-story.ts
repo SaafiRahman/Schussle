@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { OVERLAY, RECAP, SIM } from '../src/config.ts';
+import { stand } from '../src/replay/clip.ts';
 import { lengthOf, type Cam, type Edit, type Shot } from '../src/replay/director.ts';
 import { PROGRESS_EVERY, replayRun, type OverlayRun } from '../src/replay/runs.ts';
 import { createWorld, newHit } from '../src/sim/world.ts';
@@ -17,6 +18,7 @@ interface StoryShot {
   open?: boolean; // the opening title: the mountain, DAY N, everyone dropping in
   also?: string[]; // others to name and keep in the picture
   at?: number; // how far down the course the shot is (0 start … 1 finish)
+  close?: boolean; // the field from a low camera right by the spot (RECAP.storyClose), in place of `cam`
   finish?: boolean; // the skier crossing the line
   secret?: boolean; // the answer to the hook: tagged "?" (and no new #1) until the voice says their name
   end?: boolean; // the closing shot: where to play, over the race
@@ -25,10 +27,11 @@ interface StoryShot {
 const day = process.argv[2];
 if (!/^\d{4}-\d{2}-\d{2}$/.test(day ?? '')) throw new Error('Usage: npm run recap:story -- YYYY-MM-DD');
 const story = JSON.parse(readFileSync(`recaps/${day}.story.json`, 'utf8')) as { shots: StoryShot[] };
-// Every video opens the same way (user, 2026-12-24): the title over everyone dropping in, "Welcome to day N of Schussle."
-if (!story.shots[0]?.open) {
+// Every video has the title over everyone dropping in, "Welcome to day N of Schussle." (user, 2026-12-24). It comes second, after the hook
+// (tried from Dec 24's video on: strangers decide in the first second). Put the open shot first in the story file to have it first.
+if (!story.shots.some((s) => s.open)) {
   const n = Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${OVERLAY.dayOne}T12:00:00Z`)) / 86_400_000) + 1;
-  story.shots.unshift({ open: true, line: `Welcome to day ${n} of Schussle.`, who: '', cam: 'overview' });
+  story.shots.splice(1, 0, { open: true, line: `Welcome to day ${n} of Schussle.`, who: '', cam: 'overview' });
   writeFileSync(`recaps/${day}.story.json`, JSON.stringify(story, null, 2));
 }
 const kokoro = process.env.KOKORO_PYTHON ?? `${homedir()}/kokoro/Scripts/python.exe`;
@@ -74,7 +77,7 @@ const shots: Shot[] = story.shots.map((o, i) => {
     from = 0;
     for (let a = 0, b = 0; b < ts.length; b++) {
       while (ts[b] - ts[a] > span) a++;
-      if (b - a > best) [best, from] = [b - a, ts[a] - RECAP.lead * RATE * 0.5];
+      if (b - a > best) [best, from] = [b - a, ts[a] - (o.close ? -RECAP.storyCloseIn : RECAP.lead * 0.5) * RATE];
     }
   }
   from = Math.max(0, Math.round(from));
@@ -93,6 +96,11 @@ const shots: Shot[] = story.shots.map((o, i) => {
     words.push({ at: Math.round(at * 100) / 100, text: text.slice(a, b).join(' ') });
     a = b;
   }
+  let rig: Shot['rig'];
+  if (o.close) {
+    const [x, z, dx, dz] = spotAt(s)!;
+    rig = stand(world, x, z, dx, dz, [-14, -7, 0].map((b) => ({ x: x + dx * b, y: world.height(x + dx * b, z + dz * b) + 4, z: z + dz * b })), RECAP.storyClose);
+  }
   const first = strip(o.who.split(/\s+/)[0]), named = o.secret ? text.findIndex((t) => strip(t) === first) : -1;
   if (o.secret && named < 0) throw new Error(`Shot ${i + 1} is secret, but its line never says "${o.who}".`);
   const reveal = o.secret ? (Number.isNaN(startOf[named]) ? (named / text.length) * v.seconds : startOf[named]) : undefined;
@@ -100,7 +108,7 @@ const shots: Shot[] = story.shots.map((o, i) => {
   let k = 0;
   return {
     kind: o.open ? 'hook' : 'live', cam: o.cam, from, rate: 1, length, who, also: also.length ? also : undefined, what: o.open ? 'Opening: everyone drops in' : `${o.finish ? 'Finish: ' : o.end ? 'Closing: ' : ''}${o.who || 'Everyone'}`, caption: o.caption ?? '', line: o.line, words,
-    spot: o.open ? spotAt(track.startS) : o.finish ? spotAt(track.finishS - RECAP.finishBack) : spotAt(s), end: o.end || undefined, reveal,
+    spot: o.open ? spotAt(track.startS) : o.finish ? spotAt(track.finishS - RECAP.finishBack) : spotAt(s), end: o.end || undefined, reveal, rig,
     board: o.board && { rows: o.board.map((b) => {
       const m = /^(\+?)(.+) (\d+\.\d+)$/.exec(b);
       if (!m) throw new Error(`Shot ${i + 1}: "${b}" should look like "name 24.06".`);

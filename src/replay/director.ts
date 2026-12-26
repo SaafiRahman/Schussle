@@ -39,13 +39,24 @@ export interface Shot {
   hits?: number[]; // seconds in when the skier it's about crashes (for the sound)
   reveal?: number; // the answer: who it's about is tagged "?" until this many seconds in, when the voice names them
   end?: boolean; // the closing shot: where to play, over the race
+  // Short clips only (clip.ts):
+  rig?: Rig; // a camera standing exactly here, in place of `cam`
+  count?: boolean; // count the hits, big
+  timer?: [number, number]; // … or the seconds between these race ticks
+  race?: { keep: number; had: number; shut: number; past: number[] }; // the elimination race: how many get through, out of how many, when the line shuts and when each gets past it (seconds in)
+  left?: number; // … or just how many are left
+  last?: { at: number; gap: number; who: number; other: number }; // … and its finish: when, by how much, who won, who was 2nd
   auto?: Hand; // what the director first gave the fields you can change, so a Rebuild keeps only your changes
 }
+/** A camera that stands still, gliding `push` (share of the way) closer over its shot. */
+export interface Rig { from: [number, number, number]; look: [number, number, number]; fov: number; push: number }
 /** The parts of a shot you change by hand in /replay/. */
 export interface Hand { line: string; caption: string; cam: Cam; delay?: number; stat?: Stat }
 export const handOf = (s: Shot): Hand => ({ line: s.line, caption: s.caption, cam: s.cam, delay: s.delay, stat: s.stat && { ...s.stat } });
-/** style 'story': one story told by the voice, made by scripts/recap-story.ts (its own words on screen). */
-export interface Edit { shots: Shot[]; length: number; style?: 'story' }
+/** style 'story': one story told by the voice, made by scripts/recap-story.ts (its own words on screen); 'clip': the short daily clip (clip.ts). */
+export interface Edit { shots: Shot[]; length: number; style?: 'story' | 'clip'; lines?: Line[] }
+/** A line of the elimination race: it shuts at a race tick, and who isn't past it is out. */
+export interface Line { tick: number; x: number; z: number; dx: number; dz: number; half: number; out: number[] }
 
 /** When each shot starts, in video seconds. */
 export function startsOf(e: Edit): number[] {

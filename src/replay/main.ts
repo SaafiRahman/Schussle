@@ -5,6 +5,7 @@ import { RECAP } from '../config.ts';
 import { createWorld } from '../sim/world.ts';
 import type { Track } from '../track/types.ts';
 import { analyse } from './analysis.ts';
+import { findClips, type Clip } from './clip.ts';
 import { CAMS, direct, handOf, lengthOf, lineStartsOf, sayTime, startsOf, type Cam, type Edit, type Hand, type Shot } from './director.ts';
 import { fetchRuns, replayRun, type OverlayRun, type RawRun } from './runs.ts';
 import { Stage } from './stage.ts';
@@ -12,7 +13,7 @@ import { canRender, renderVideo } from './video.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const HIDDEN = 'skidle.overlayHide'; // names left out of the video, kept on this device
-const MODE = 'skidle.overlayMode'; // 'classic' or 'recap'
+const MODE = 'skidle.overlayMode'; // 'classic', 'recap' or 'clip'
 const EDITS = 'skidle.recap.'; // + date: your changes to that day's Recap v2 edit
 const query = new URLSearchParams(location.search);
 const say = (text: string): void => {
@@ -138,11 +139,12 @@ async function main(): Promise<void> {
   };
 
   // --- Recap v2: the director's edit, which you can change shot by shot (kept on this device per day).
-  let recap = localStorage.getItem(MODE) === 'recap';
+  let recap = localStorage.getItem(MODE) === 'recap', clipping = query.has('clip') || localStorage.getItem(MODE) === 'clip';
+  if (clipping) recap = false;
   const sig = () => 'v16|' + stage.runs.map((r) => r.name).join('|'); // v2: edits saved before the camera fixes are rebuilt
   // Saved on this device, and in dev also in recaps/DATE.json (see vite.config.ts), so the edit can be
   // read and changed there: the page picks up changes to the file at once. User, 2026-12-19.
-  type Saved = { sig: string; at?: number; style?: 'story'; shots: Shot[] };
+  type Saved = { sig: string; at?: number; style?: Edit['style']; shots: Shot[] };
   const fileUrl = `/__recap/${date}`;
   let disk: Saved | null = null, diskTimer = 0;
   async function readDisk(): Promise<Saved | null> {
@@ -156,7 +158,7 @@ async function main(): Promise<void> {
   }
   disk = await readDisk();
   function saveEdit(): void {
-    if (!stage.edit) return;
+    if (!stage.edit || clipping) return;
     const saved: Saved = { sig: sig(), at: Date.now(), style: stage.edit.style, shots: stage.edit.shots };
     disk = saved;
     try {
@@ -262,7 +264,10 @@ async function main(): Promise<void> {
   function renderShots(): void {
     $('recap').hidden = !recap;
     document.body.classList.toggle('recap', recap);
-    $('mode-classic').classList.toggle('on', !recap);
+    $('mode-classic').classList.toggle('on', !recap && !clipping);
+    $('mode-clip').classList.toggle('on', clipping);
+    $('clip').hidden = !clipping;
+    $('cast').hidden = clipping;
     $('mode-recap').classList.toggle('on', recap);
     const list = $('shots'), e = stage.edit;
     storyRow();
@@ -348,14 +353,15 @@ async function main(): Promise<void> {
   }
   // --- A story's sound (scripts/recap_audio.py, through the dev server): played along with the preview,
   // so the whole video can be watched before it's made (user, 2026-12-23).
+  const clipSoundOn = $<HTMLInputElement>('clip-sound');
   const sound = new Audio(), soundOn = $<HTMLInputElement>('story-sound');
   let working = false, soundUrl = '';
   const isStory = () => recap && stage.edit?.style === 'story';
   const stale = () => !!stage.edit?.shots.some((s) => s.line.trim() && !s.words);
-  const hears = () => isStory() && soundOn.checked && !!soundUrl && !stale() && !making;
+  const hears = () => (clipping ? clipSoundOn.checked : isStory() && soundOn.checked && !stale()) && !!soundUrl && !making;
   async function loadSound(): Promise<void> {
     if (!import.meta.env.DEV) return;
-    const r = await fetch(`/__story/${date}/sound`, { cache: 'no-store' }).catch(() => null);
+    const r = await fetch(`/__story/${date}/${clipping ? 'clip-sound' : 'sound'}`, { cache: 'no-store' }).catch(() => null);
     if (soundUrl) URL.revokeObjectURL(soundUrl);
     soundUrl = r?.ok ? URL.createObjectURL(await r.blob()) : '';
     if (soundUrl) sound.src = soundUrl;
@@ -416,7 +422,68 @@ async function main(): Promise<void> {
     document.querySelectorAll('#shots .shot').forEach((li, k) => li.classList.toggle('now', k === i));
     if (playing) document.querySelectorAll('#shots .shot')[i]?.scrollIntoView({ block: 'nearest' });
   }
-  const setMode = (on: boolean) => {
+  // --- The short daily clip: one moment, picked from the list (clip.ts).
+  let clips: Clip[] = [], clip: Clip | null = null;
+  async function pickClip(c: Clip): Promise<void> {
+    const token = ++casting;
+    clip = c;
+    ready = false;
+    setPlaying(false);
+    time = 0;
+    $<HTMLInputElement>('clip-words').value = c.headline;
+    $('clips').querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', clips[i] === c));
+    say('Building the clip …');
+    await breathe();
+    const { cast, edit } = c.build();
+    stage.setEdit(null);
+    await stage.setRuns(cast);
+    if (token !== casting) return;
+    stage.setEdit(edit);
+    seek.max = String(stage.length);
+    let note = '';
+    if (import.meta.env.DEV) {
+      const r = await fetch(`/__story/${date}/clip-make`, { method: 'POST', body: JSON.stringify({ kind: c.kind, shots: edit.shots }) }).catch(() => null);
+      if (token !== casting) return;
+      if (r?.ok) await loadSound();
+      else [soundUrl, note] = ['', ' No sound: making it failed.'];
+      if (token !== casting) return;
+    }
+    ready = true;
+    for (const b of [play, rec, seek]) b.disabled = false;
+    say(`${c.what}, ${stage.length.toFixed(1)} seconds.${note}`);
+  }
+  function showClips(all: OverlayRun[]): void {
+    clips = findClips(world, all);
+    renderShots();
+    $('clips').replaceChildren(...clips.map((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = c.what;
+      b.addEventListener('click', () => void pickClip(c));
+      return b;
+    }));
+  }
+  $('clip-words').addEventListener('input', () => {
+    if (!clip) return;
+    clip.headline = $<HTMLInputElement>('clip-words').value;
+    for (const s of stage.edit?.shots ?? []) s.caption = clip.headline;
+  });
+  clipSoundOn.addEventListener('change', () => {
+    if (!clipSoundOn.checked) sound.pause();
+  });
+  $('mode-clip').addEventListener('click', () => {
+    if (making || clipping) return;
+    clipping = true;
+    recap = false;
+    try {
+      localStorage.setItem(MODE, 'clip');
+    } catch {
+      /* this visit only */
+    }
+    time = 0;
+    void recast();
+  });
+  const setMode = async (on: boolean) => {
     recap = on;
     try {
       localStorage.setItem(MODE, on ? 'recap' : 'classic');
@@ -425,12 +492,17 @@ async function main(): Promise<void> {
     }
     setPlaying(false);
     time = 0;
+    if (clipping) { // back to the whole cast
+      clipping = false;
+      await recast();
+      return void loadSound();
+    }
     buildEdit();
     seek.max = String(stage.length);
     sayLength();
   };
-  $('mode-classic').addEventListener('click', () => setMode(false));
-  $('mode-recap').addEventListener('click', () => setMode(true));
+  $('mode-classic').addEventListener('click', () => void setMode(false));
+  $('mode-recap').addEventListener('click', () => void setMode(true));
   $('recap-rebuild').addEventListener('click', () => {
     buildEdit(true);
     seek.max = String(stage.length);
@@ -482,6 +554,11 @@ async function main(): Promise<void> {
     ready = false;
     setPlaying(false);
     const runs = all.filter((r) => !hidden.has(r.name));
+    if (clipping) {
+      showClips(runs);
+      if (clips.length) await pickClip(clips[0]);
+      return;
+    }
     await stage.setRuns(runs);
     const first = runs[0]?.name;
     if (first !== undefined && !crowd && !profiles.has(first)) {
@@ -506,7 +583,7 @@ async function main(): Promise<void> {
       if (heard) {
         if (sound.paused || Math.abs(sound.currentTime - time) > 0.4) {
           sound.currentTime = time;
-          void sound.play().catch(() => (soundOn.checked = false));
+          void sound.play().catch(() => ((clipping ? clipSoundOn : soundOn).checked = false));
         } else time = sound.currentTime;
       } else {
         if (!sound.paused) sound.pause();
@@ -558,21 +635,21 @@ async function main(): Promise<void> {
     try {
       const blob = await renderVideo(stage.canvas, stage.length, (t, step) => stage.draw(t, step), (k) => say(`Making the video … ${Math.round(k * 100)}%`), () => !making);
       let kept = '';
-      if (blob && isStory()) { // the sound goes in, and the finished video lands on the Desktop
+      if (blob && (isStory() || (clipping && soundUrl))) { // the sound goes in, and the finished video lands on the Desktop
         say('Adding the sound …');
-        const r = await fetch(`/__story/${date}/video`, { method: 'POST', body: blob }).catch(() => null);
+        const r = await fetch(`/__story/${date}/${clipping ? 'clip-video' : 'video'}`, { method: 'POST', body: blob }).catch(() => null);
         kept = r?.ok ? await r.text() : '';
       }
       if (blob && !kept) {
         const a = $<HTMLAnchorElement>('file');
         if (a.href) URL.revokeObjectURL(a.href);
         a.href = URL.createObjectURL(blob);
-        a.download = `schussle-${date}${stage.edit ? '-recap' : ''}.mp4`;
+        a.download = `schussle-${date}${clipping ? '-clip' : stage.edit ? '-recap' : ''}.mp4`;
         a.textContent = `${a.download} (${(blob.size / 1e6).toFixed(0)} MB)`;
         a.hidden = false;
         a.click();
       }
-      say(kept ? `Saved with sound: ${kept}` : blob ? (isStory() ? 'Saved to your downloads WITHOUT sound: adding it failed.' : 'Saved to your downloads.') : 'Cancelled.');
+      say(kept ? `Saved with sound: ${kept}` : blob ? (isStory() || clipping ? 'Saved to your downloads WITHOUT sound: adding it failed.' : 'Saved to your downloads.') : 'Cancelled.');
     } catch (e) {
       console.error(e);
       say('Making the video failed. Try again.');
@@ -585,7 +662,7 @@ async function main(): Promise<void> {
   rec.addEventListener('click', () => (making ? (making = false) : void makeVideo()));
 
   await recast();
-  await loadSound();
+  if (!clipping) await loadSound();
   requestAnimationFrame(frame);
   if (import.meta.env.DEV) {
     (window as unknown as { overlay: unknown }).overlay = {
