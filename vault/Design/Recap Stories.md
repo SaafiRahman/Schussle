@@ -42,6 +42,11 @@ Public numbers of 60 Swervle TikToks (Nov 25 to Dec 23), ten downloaded and meas
 - Music, whooshes on cuts, a chime when a record falls, crash sounds; levelled to -14 LUFS.
 - The runs shown are each player's **best** run (all we keep), also while an earlier record is on the board.
 
+## Changed from Dec 24's video on (approved in [[Viral Strategy]], on trial)
+- **Opens on what happened on the mountain**, not a name or a time: Dec 24 is "240 out of 281 people crossed this finish line in mid-air".
+- **"Welcome to day N" comes second**, after the hook (`recap:story` puts it there). To go back: put the `open` shot first in the story file.
+- `"close": true` on a shot of the field: a low camera right by the spot (`RECAP.storyClose`), so you can see what people do there.
+
 ## Making one
 1. Find the story (`recap:watch`, plus queries on `run_stats`: attempts, finishes, records in order). Look for a number that sounds wrong ("1,210 tries, 10 finishes").
 2. Write `recaps/DATE.story.json` (one line per shot; `who`, `cam`, `at` 0 to 1 down the course, `board`, `caption`).

@@ -6,6 +6,9 @@ updated: 2026-12-25
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-25: What goes in 1.3
+- **Decision (user):** the Discord button joins 1.3 ("Yea it will go into 1.3"), and nothing else is added ("I think thats enough for this patch"). Needs a never-expiring invite link and a patch-note line. Next focus is marketing: [[Viral Strategy]].
+
 ## 2026-12-25: Emotes, bought with coins (next update)
 - **Decision (user):** make all of them ("just make all of them"): the eight, plus a free one for everyone. Bought directly with coins, never in globes; play after your own run, not in replays (2026-12-24), and on yesterday's podium.
 - **Prices (Claude's proposal, went in with that answer):** Little Hop free; Big Wave, Fist Pump 300; Take a Bow, Louder! 600; Flex, Air Guitar 1,000; Slope Shuffle, Backflip 1,500. `EMOTE.prices` in `src/config.ts`, then `npm run shop:sql` and `npm run db`.
