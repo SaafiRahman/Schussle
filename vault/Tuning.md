@@ -1,10 +1,15 @@
 ---
 tags: [log, feel]
-updated: 2026-12-16
+updated: 2026-12-26
 ---
 # Tuning
 
 Config values tried (`src/config.ts`) and how they felt, from the user's feedback. Newest first. Targets are in [[Skiing Feel]].
+
+## 2026-12-26: 1.4 look and sound (untested by feel yet)
+- **Feedback:** new animations hard to notice. `SKIER_LIFE` raised a lot (land 9 → 24, look 24 → 40°, air arms 13 → 34°, push 38/52 → 62/78°).
+- **Feedback:** too flaily after that. Now: air arms 4°, turn arms 8°, one push of 34/40°, look 26°, land 17, springs barely bounce (0.75 to 0.8). Lesson: show movement with the knees and body, keep the arms quiet. User: "a bit better" (from a video, not played yet).
+- Starting guesses, no physics: `CAMERA.roll` 0.24 (max 3.5°), `CAMERA.landDip` 0.42 m, `CAMERA.airBack` 1.6 m, `SKIER_LIFE`, `MUSIC.layers` and `mix`, `CASES.crackWait` and `hush`.
 
 ## 2026-12-16: new feature physics (untested by feel yet)
 - `SKI.bermGripMul` 1.6, `SKI.bermTurnMul` 1.3 (banked corners), `AIR.rollerHop` 3 m/s (no boost off rollers), `AIR.pitLandMul` 0.6 (landing in a gap jump's pit). Starting guesses; waiting on the user's feel feedback.

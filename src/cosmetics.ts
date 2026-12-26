@@ -6,7 +6,8 @@ import { COSMETICS, STREAK, SUPPORTER, TRACKS } from './config.ts';
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 export type CategoryId = 'trail' | 'helmet' | 'goggles' | 'jacket' | 'pants' | 'skis' | 'poles' | 'mittens' | 'boots' | 'head';
 /** supporter: only in the supporter pack; streak: only from a streak of this many days. Neither is in snow globes. */
-export interface Item { id: string; name: string; rarity: Rarity; colours?: boolean; supporter?: boolean; streak?: number }
+/** covers (helmets): closed all round, so goggles and hair don't show while you wear it. */
+export interface Item { id: string; name: string; rarity: Rarity; colours?: boolean; supporter?: boolean; streak?: number; covers?: boolean }
 /** Special looks that only come from snow globes, for the trim of one item (render/finishes.ts); the
  * main colour stays yours. `trail`: the colours of the glints on a trail, in turn; `css`: its swatch; `glow`: the globe's light. */
 export type FinishId = 'gold' | 'chrome' | 'midnight' | 'frost' | 'neon';
@@ -61,6 +62,8 @@ export const CATEGORIES: Category[] = [
       { id: 'bubbles', name: 'Bubbles', rarity: 'epic', colours: true },
       { id: 'confetti', name: 'Confetti', rarity: 'epic' },
       { id: 'bloom', name: 'Bloom', rarity: 'epic', colours: true },
+      { id: 'starry', name: 'Starry', rarity: 'epic', colours: true },
+      { id: 'ink', name: 'Ink brush', rarity: 'epic', colours: true },
       { id: 'frostbreath', name: 'Frostbreath', rarity: 'legendary', colours: true },
       { id: 'crystal', name: 'Crystal', rarity: 'legendary', colours: true },
       { id: 'storm', name: 'Storm', rarity: 'legendary', colours: true },
@@ -79,9 +82,13 @@ export const CATEGORIES: Category[] = [
       { id: 'tricorn', name: 'Tricorn', rarity: 'rare' },
       { id: 'chef', name: 'Chef', rarity: 'rare' },
       { id: 'unicorn', name: 'Unicorn', rarity: 'rare' },
+      { id: 'hockey', name: 'Hockey', rarity: 'rare' },
       { id: 'viking', name: 'Viking', rarity: 'epic' },
       { id: 'teapot', name: 'Teapot', rarity: 'epic' },
+      { id: 'astro', name: 'Astronaut', rarity: 'epic', covers: true },
+      { id: 'dragon', name: 'Dragon', rarity: 'epic' },
       { id: 'archmage', name: 'Archmage', rarity: 'legendary' },
+      { id: 'dynamo', name: 'Dynamo', rarity: 'legendary', covers: true },
       streakItem('helmet', { id: 'yeti', name: 'Yeti', rarity: 'epic' }),
       ...pack({ id: 'phoenix', name: 'Phoenix', rarity: 'legendary' }),
     ],
@@ -109,8 +116,12 @@ export const CATEGORIES: Category[] = [
       { id: 'bell', name: 'Bell', rarity: 'rare' },
       { id: 'tuxedo', name: 'Tuxedo', rarity: 'rare' },
       { id: 'hero', name: 'Hero', rarity: 'rare' },
+      { id: 'hockey', name: 'Hockey', rarity: 'rare' },
       { id: 'captain', name: 'Captain', rarity: 'epic' },
+      { id: 'astro', name: 'Astronaut', rarity: 'epic' },
+      { id: 'dragon', name: 'Dragon', rarity: 'epic' },
       { id: 'archmage', name: 'Archmage', rarity: 'legendary' },
+      { id: 'dynamo', name: 'Dynamo', rarity: 'legendary' },
       streakItem('jacket', { id: 'yeti', name: 'Yeti', rarity: 'legendary' }),
       ...pack({ id: 'phoenix', name: 'Phoenix', rarity: 'legendary' }),
     ],
@@ -123,7 +134,9 @@ export const CATEGORIES: Category[] = [
       { id: 'bells', name: 'Bell-bottoms', rarity: 'common' },
       { id: 'knickers', name: 'Knickers', rarity: 'rare' },
       { id: 'genie', name: 'Genie', rarity: 'rare' },
+      { id: 'astro', name: 'Astronaut', rarity: 'rare' },
       { id: 'greaves', name: 'Greaves', rarity: 'epic' },
+      { id: 'dynamo', name: 'Dynamo', rarity: 'legendary' },
     ],
   },
   {
@@ -138,6 +151,7 @@ export const CATEGORIES: Category[] = [
       { id: 'sword', name: 'Sword', rarity: 'rare' },
       { id: 'galleon', name: 'Galleon', rarity: 'epic' },
       { id: 'starglide', name: 'Starglide', rarity: 'legendary' },
+      { id: 'dynamo', name: 'Dynamo', rarity: 'legendary' },
       ...pack({ id: 'phoenix', name: 'Phoenix', rarity: 'legendary' }),
     ],
   },
@@ -147,7 +161,9 @@ export const CATEGORIES: Category[] = [
       { id: 'classic', name: 'Classic', rarity: 'common' },
       { id: 'bauble', name: 'Bauble', rarity: 'common' },
       { id: 'trident', name: 'Trident', rarity: 'rare' },
+      { id: 'hockey', name: 'Hockey sticks', rarity: 'rare' },
       { id: 'broom', name: 'Broom', rarity: 'epic' },
+      { id: 'katana', name: 'Katana', rarity: 'epic' },
     ],
   },
   {
@@ -155,7 +171,9 @@ export const CATEGORIES: Category[] = [
     items: [
       { id: 'mitts', name: 'Mitts', rarity: 'common' },
       { id: 'boxing', name: 'Boxing', rarity: 'rare' },
+      { id: 'dragon', name: 'Dragon claws', rarity: 'rare' },
       { id: 'lobster', name: 'Lobster', rarity: 'epic' },
+      { id: 'dynamo', name: 'Dynamo', rarity: 'legendary' },
     ],
   },
   {
@@ -167,6 +185,7 @@ export const CATEGORIES: Category[] = [
       { id: 'sneaker', name: 'Sneakers', rarity: 'common' },
       { id: 'pixie', name: 'Pixie', rarity: 'rare' },
       { id: 'clown', name: 'Clown', rarity: 'epic' },
+      { id: 'dynamo', name: 'Dynamo', rarity: 'legendary' },
     ],
   },
   {
@@ -299,16 +318,18 @@ export function phoenixColours(colour: number): { cloth: number; plume: number; 
   };
 }
 const lighter = (c: number[], by: number) => c.map((v) => v + (1 - v) * by);
+/** Ink of this colour: nearly black, with a hint of it. */
+export const inkOf = (colour: number): number => rgb(colour).reduce((n, v) => (n << 8) | Math.round((0.05 + v * 0.22) * 255), 0);
 /** Metres before a trail's pattern repeats. */
 const TRAIL_SPAN: Record<string, number> = {
   candy: COSMETICS.stripeLength * 2, pulse: COSMETICS.fadeLength, rainbow: COSMETICS.rainbowLength,
   duotone: COSMETICS.duotoneLength * 2, morse: COSMETICS.morse.reduce((a, b) => a + b, 0), wake: COSMETICS.wakeLength,
-  toonstep: COSMETICS.toonLength * 3, ombre: COSMETICS.ombreLength, sunset: COSMETICS.sunsetLength, frostbreath: COSMETICS.frostLength, blaze: COSMETICS.blazeLength, bubbles: 3, confetti: 4.8, bloom: 4, crystal: 3.2, storm: 4.4, aurora: 7,
+  toonstep: COSMETICS.toonLength * 3, ombre: COSMETICS.ombreLength, sunset: COSMETICS.sunsetLength, frostbreath: COSMETICS.frostLength, blaze: COSMETICS.blazeLength, bubbles: 3, confetti: 4.8, starry: 7, ink: 6.5, bloom: 4, crystal: 3.2, storm: 4.4, aurora: 7,
 };
 /** The floating effect a trail has, if any (src/render/trailFx.ts). */
 export const trailEffect = (slot: Slot): TrailEffect | null => EFFECTS[slot.item] ?? null;
-export type TrailEffect = 'glitter' | 'mist' | 'flame' | 'crystal' | 'storm' | 'bloom' | 'bubble' | 'confetti' | 'aurora';
-const EFFECTS: Record<string, TrailEffect> = { glitter: 'glitter', frostbreath: 'mist', blaze: 'flame', crystal: 'crystal', storm: 'storm', bloom: 'bloom', bubbles: 'bubble', confetti: 'confetti', aurora: 'aurora' };
+export type TrailEffect = 'glitter' | 'mist' | 'flame' | 'crystal' | 'storm' | 'bloom' | 'bubble' | 'confetti' | 'aurora' | 'star' | 'ink';
+const EFFECTS: Record<string, TrailEffect> = { glitter: 'glitter', frostbreath: 'mist', blaze: 'flame', crystal: 'crystal', storm: 'storm', bloom: 'bloom', bubbles: 'bubble', confetti: 'confetti', aurora: 'aurora', starry: 'star', ink: 'ink' };
 
 export function trailPaint(slot: Slot): Paint {
   const fin = finishOf(slot.finish);
@@ -410,6 +431,24 @@ export function trailPaint(slot: Slot): Paint {
       return (d, out) => {
         const w = 0.5 + 0.3 * Math.sin(at(d) * Math.PI * 2) + 0.2 * Math.sin(at(d) * Math.PI * 10);
         flat(w > 0.72 ? hot : w > 0.34 ? tinted : deep, out);
+      };
+    }
+    case 'starry': { // a strip of night sky with your stars in it
+      const low = ink(rgb(0x1b1a66)), high = ink(rgb(0x5a35c8)), star = ink(lighter(full, 0.25));
+      const stars = [0.07, 0.19, 0.24, 0.41, 0.55, 0.68, 0.73, 0.9];
+      return (d, out) => {
+        const t = at(d);
+        if (stars.some((s, i) => Math.abs(t - s) < (i % 3 ? 0.009 : 0.017))) flat(star, out);
+        else mix(low, high, 0.5 - 0.5 * Math.cos(t * Math.PI * 2), out);
+      };
+    }
+    case 'ink': { // one long brush stroke that runs dry, then the next
+      const wet = ink(rgb(inkOf(slot.colour ?? TRAIL[0]))), thin = wet.map((v) => v + (1 - v) * 0.45);
+      return (d, out) => {
+        const t = at(d), dry = Math.max(0, (t - 0.58) / 0.34); // 0 … 1: how dry the brush is
+        if (t > 0.92) flat(plain, out);
+        else if (dry > 0 && (t * 34) % 1 < dry * 0.75) flat(plain, out);
+        else flat(dry > 0.35 ? thin : wet, out);
       };
     }
     case 'pulse':

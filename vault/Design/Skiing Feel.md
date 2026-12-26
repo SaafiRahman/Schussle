@@ -42,6 +42,8 @@ Built 2026-12-10 (awaiting playtest): snow spray from the ski tails to the outsi
 
 HUD speedometer (speed, acceleration, normal/tuck top-speed marks, peak). Camera pulls back and widens FOV with speed, follows with slight lag; snow spray on carve/skid; small shake on hard landings; wind and carving sounds scale with speed; 3-2-1 countdown; live timer; split checkpoints (1 on short days, 2–3 on long), green if ahead of PB, red if behind.
 
+1.4 (2026-12-26): the skier squats on landings, crouches for the 3-2-1, pushes off with the poles, looks into turns; the camera rolls and dips with them; music builds with speed. Looks and sound only.
+
 ## Falling off (2026-12-08)
 More than 2.5 m past a cliff edge = you fall: about 1 s, then respawn just past the last gate you reached, pointing along the line at 6 m/s. The timer keeps running. Numbers: `CRASH.fallMargin`, `fallTime`, `respawnSpeed`. Missed gate: +1.5 s (`RACE.missedGatePenalty`).
 

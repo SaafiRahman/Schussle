@@ -44,7 +44,7 @@ export async function buildPart(cat: string, item: string, materials: string[], 
     if (single && m.name.endsWith('_R')) return;
     const src = m.material as THREE.MeshStandardMaterial;
     const mat = toon((colour !== null ? plainColour(src.name, item, colour, materials.includes(src.name)) : null) ?? modelled(src));
-    const fire = burning(src.name);
+    const fire = finish && isTrim(src.name, materials) ? null : burning(src.name);
     if (fire) {
       mat.color.setHex(0xffffff);
       setFinish(mat, fire, false, undefined, burningColours(fire, item === 'phoenix' ? colour : null));

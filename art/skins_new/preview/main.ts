@@ -18,6 +18,7 @@ const VIEWS: V[] = [
   { n: 'tuckB', a: Math.PI - 0.3, d: 4.0, h: 2.2, l: 0.75, f: 32, tuck: true },
   { n: 'carveL', a: Math.PI, d: 4.0, h: 2.0, l: 0.8, f: 32, carve: true, steer: -1 },
   { n: 'carveF', a: 0.3, d: 4.0, h: 1.3, l: 0.8, f: 32, carve: true, steer: 1 },
+  { n: 'air', a: 2.2, d: 4.4, h: 1.5, l: 0.9, f: 34, air: true },
   { n: 'game', a: Math.PI, d: 8, h: 3.4, l: 0.8, f: 14 },
 ];
 const views = q.get('views') ? VIEWS.filter((v) => q.get('views')!.split(',').includes(v.n)) : VIEWS;
@@ -45,7 +46,8 @@ const wait = (ms: number) => new Promise((f) => setTimeout(f, ms));
     for (let k = 0; k < 200; k++) { const ws = (sk as any).wearing as Map<string, string>; const ok = Object.keys(l).every((c) => c === 'trail' || (((sk as any).parts.get(c) ?? []).some((m: any) => m.name.startsWith(c + l[c].item)))); if (ok) break; await wait(30); }
     views.forEach((v, vi) => {
       (sk as any).w = { tuck: 0, brake: 0, left: 0, right: 0, air: 0, crash: 0, bank: 0 };
-      (sk as any).last = performance.now() - 1000; for (let n = 0; n < 30; n++) { (sk as any).last = performance.now() - 100; sk.update(0, 0, 0, 0, 0, v.steer ?? 0, 25, !!v.tuck, !!v.carve, !!v.air, 0, false); }
+      // Really skiing (still on the menu), so everything loose hangs and streams as it does in the game.
+      const go = v.n === 'menu' ? 0 : 25, STEPS = 110; for (let n = 0; n < STEPS; n++) { (sk as any).last = performance.now() - 1000 / 60; sk.update(0, 0, (n + 1 - STEPS) * go / 60, 0, 0, v.steer ?? 0, go, !!v.tuck, !!v.carve, !!v.air, null, false); }
       const cam = new THREE.PerspectiveCamera(v.f, 1, 0.05, 300);
       cam.position.set(Math.sin(v.a) * v.d, v.h, Math.cos(v.a) * v.d); cam.lookAt(0, v.l, 0);
       if (q.get('focus') && v.n !== 'game') { const o = (sk as any).bones.find((b: any) => b.name === q.get('focus')); const c = o.getWorldPosition(new THREE.Vector3()); c.y += Number(q.get('dy') ?? 0.12); const z = Number(q.get('zoom') ?? 0.42); cam.position.set(c.x + Math.sin(v.a) * v.d * z, c.y + (v.h - v.l) * z, c.z + Math.cos(v.a) * v.d * z); cam.lookAt(c); }

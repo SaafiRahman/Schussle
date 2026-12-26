@@ -32,6 +32,14 @@ export class ChaseCamera {
   private trauma = 0; // 0 … 1, decays; shake offset grows with trauma²
   private shakeTime = 0;
   private fovNow = CAMERA.fovMin;
+  /** In the air (main.ts sets it every frame): the camera drops back to show the jump. */
+  airborne = false;
+  private air = 0; // how far back it has dropped, 0 … 1
+  private airFor = 0;
+  private lean = 0; // roll into the turn (radians, + = the picture tips left)
+  private dip = 0; // a landing pushes the camera down (m); a spring
+  private dipV = 0;
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private kick = 0; // extra field of view from a jump boost (degrees), fading
 
   private readonly world: World;
@@ -56,7 +64,7 @@ export class ChaseCamera {
     this.lookY = this.look.y;
     this.base.copy(this.target);
     this.camera.position.copy(this.target);
-    this.trauma = this.kick = 0;
+    this.trauma = this.kick = this.lean = this.dip = this.dipV = this.air = this.airFor = 0;
     this.fovNow = this.fovAt(speed);
     this.camera.fov = this.fovNow;
     this.camera.updateProjectionMatrix();
@@ -74,6 +82,16 @@ export class ChaseCamera {
   /** Add camera shake (landings, crashes). amount 0 … 1, adds up to a max of 1. */
   shake(amount: number): void {
     this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  /** How far the picture is rolled (radians). */
+  get roll(): number {
+    return this.lean;
+  }
+
+  /** A landing: the camera sinks with the skier's knees and comes back up. amount 0 … 1. */
+  land(amount: number): void {
+    if (!this.calm.matches) this.dipV -= CAMERA.landDip * amount * this.mul.shake * 14;
   }
 
   /** A jump boost: the view snaps wider and eases back. amount 0 … 1. */
@@ -103,6 +121,17 @@ export class ChaseCamera {
     const len = Math.hypot(tx, tz) || 1;
     tx /= len;
     tz /= len;
+    // How sharply you're turning is how far the view lags behind: roll into it like a motorbike.
+    const across = this.dirZ * tx - this.dirX * tz; // + = turning left
+    const max = THREE.MathUtils.degToRad(CAMERA.rollMax);
+    const roll = this.calm.matches ? 0 : THREE.MathUtils.clamp(across * CAMERA.roll, -max, max) * this.mul.shake * Math.min(1, speed / 12);
+    this.lean += (roll - this.lean) * (1 - Math.exp(-dt / CAMERA.rollLag));
+    this.airFor = this.airborne ? this.airFor + dt : 0;
+    this.air += ((this.airFor > 0.25 ? 1 : 0) - this.air) * (1 - Math.exp(-dt / CAMERA.airLag));
+    for (let i = 0, n = Math.max(1, Math.ceil(dt / 0.01)); i < n; i++) {
+      this.dipV += (-this.dip * 196 - 2 * 0.55 * 14 * this.dipV) * (dt / n);
+      this.dip += this.dipV * (dt / n);
+    }
     const kd = 1 - Math.exp(-dt / CAMERA.dirLag);
     this.dirX += (tx - this.dirX) * kd;
     this.dirZ += (tz - this.dirZ) * kd;
@@ -128,19 +157,20 @@ export class ChaseCamera {
     const ox = amp * (Math.sin(st * 1.0) + 0.5 * Math.sin(st * 2.3 + 1.7));
     const oy = amp * (Math.sin(st * 1.3 + 0.4) + 0.5 * Math.sin(st * 2.9 + 2.2));
     const oz = amp * (Math.sin(st * 0.9 + 2.5) + 0.5 * Math.sin(st * 2.1 + 0.3));
-    this.camera.position.set(this.base.x + ox, this.base.y + oy, this.base.z + oz);
+    this.camera.position.set(this.base.x + ox, this.base.y + oy + this.dip, this.base.z + oz);
 
     this.fovNow += (this.fovAt(speed) - this.fovNow) * (1 - Math.exp(-dt / CAMERA.fovLag));
     this.kick *= Math.exp(-dt / BOOST_FX.fovKickFade);
     this.camera.fov = this.fovNow + this.kick;
     this.camera.updateProjectionMatrix();
-    this.look.y += oy * 0.5; // tilt with the shake too, so it reads as a jolt not a slide
+    this.look.y += oy * 0.5 + this.dip * 0.55; // tilt with the shake too, so it reads as a jolt not a slide
     this.camera.lookAt(this.look);
+    this.camera.rotateZ(this.lean);
   }
 
   private computeTarget(x: number, y: number, z: number, speed: number): void {
     const t = Math.min(speed / CAMERA.speedForMax, 1);
-    const dist = (CAMERA.distMin + (CAMERA.distMax - CAMERA.distMin) * t) * this.mul.distance;
+    const dist = (CAMERA.distMin + (CAMERA.distMax - CAMERA.distMin) * t + CAMERA.airBack * this.air) * this.mul.distance;
     const h = (CAMERA.heightMin + (CAMERA.heightMax - CAMERA.heightMin) * t) * this.mul.height;
     this.target.set(x - this.dirX * dist, y + h, z - this.dirZ * dist);
     const ax = x + this.dirX * CAMERA.lookAhead;

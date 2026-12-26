@@ -46,7 +46,9 @@ export const LOOK = {
     // Not finishes: the burning parts of the supporter pack's Phoenix set (outer flame, its hot core).
     fire: [0xffb01f, 0xff6a14, 0xe8320c, 0xb5160a], // streak, body, licks, edge
     core: [0xfffbe0, 0xffe04a, 0xffb31f, 0xff8a14],
-  } as Record<'gold' | 'chrome' | 'midnight' | 'frost' | 'neon' | 'fire' | 'core', number[]>,
+    glow: [0xffffff, 0x9df4ff, 0x35c4f2, 0x1a8fd0], // the Dynamo set's and the Astronaut's lights: heart, light, edge
+    jet: [0xf4feff, 0x5fdcff, 0x1f9df0, 0x1573d8], // … and their thrusters: streak, body, licks, edge
+  } as Record<'gold' | 'chrome' | 'midnight' | 'frost' | 'neon' | 'fire' | 'core' | 'glow' | 'jet', number[]>,
   // Twist days.
   night: { sky: ['#050a2a', '#14205a', '#2c3c86'] as [string, string, string], fogRange: [60, 260] as [number, number], sun: 0xbcd0ff, sunIntensity: 0.8, hemiIntensity: 0.75 },
   fog: { sky: ['#b9c6d8', '#cfd8e4', '#dfe6ee'] as [string, string, string], fogRange: [20, 140] as [number, number] },

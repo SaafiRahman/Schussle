@@ -5,10 +5,10 @@
 import * as THREE from 'three';
 
 /** A camera pose relative to the skier: position and look-at point (metres from the skier),
- * field of view, and view offset (shifts the picture: fraction of the screen width/height). */
-export interface Pose { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number; ox: number; oy: number }
+ * field of view, view offset (shifts the picture: fraction of the screen width/height) and roll (radians). */
+export interface Pose { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number; ox: number; oy: number; roll: number }
 
-export const newPose = (): Pose => ({ px: 0, py: 0, pz: 0, lx: 0, ly: 0, lz: 0, fov: 50, ox: 0, oy: 0 });
+export const newPose = (): Pose => ({ px: 0, py: 0, pz: 0, lx: 0, ly: 0, lz: 0, fov: 50, ox: 0, oy: 0, roll: 0 });
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2); // ease in-out cubic
 
@@ -58,6 +58,7 @@ export class CameraDirector {
     else c.clearViewOffset();
     c.updateProjectionMatrix();
     c.lookAt(x + p.lx, y + p.ly, z + p.lz);
+    if (p.roll) c.rotateZ(p.roll);
     Object.assign(this.last, p);
     this.hasLast = true;
   }
@@ -82,6 +83,7 @@ export class CameraDirector {
     m.fov = a.fov + (b.fov - a.fov) * t;
     m.ox = a.ox + (b.ox - a.ox) * t;
     m.oy = a.oy + (b.oy - a.oy) * t;
+    m.roll = a.roll + (b.roll - a.roll) * t;
     return m;
   }
 }

@@ -2,7 +2,7 @@
 // prize (render/prize3d.ts) and the pictures on the cards (trailPic). Upright things stand on y 0
 // and are about 3 tall, the rest are centred with radius 1.
 import { TRAIL_FX } from './config.ts';
-import { flameHeart, hexCss, trailCss, trailEffect, TRAIL, type Slot, type TrailEffect } from './cosmetics.ts';
+import { flameHeart, hexCss, inkOf, trailCss, trailEffect, TRAIL, type Slot, type TrailEffect } from './cosmetics.ts';
 
 export type Pt = [number, number];
 /** outer: the shape in the trail's colour, inner: the lighter part on top; hole: cut out of the outer. */
@@ -35,6 +35,8 @@ export const TRAIL_SHAPES: Record<TrailEffect, TrailShape> = {
   bubble: { outer: round(28, () => 1), hole: round(28, () => 0.8).reverse(), inner: moved(round(12, (i) => (i % 6 < 3 ? 0.2 : 0.26)), -0.36, 0.38) },
   confetti: { outer: [[-0.9, -0.5], [0.9, -0.5], [0.9, 0.5], [-0.9, 0.5]], inner: [[-0.9, 0.05], [0.9, 0.05], [0.9, 0.5], [-0.9, 0.5]] },
   aurora: { outer: star(4, 0.3), inner: scaled(star(4, 0.3), 0.55) },
+  star: { outer: star(5, 0.46), inner: scaled(star(5, 0.46), 0.5) },
+  ink: { outer: round(36, (i) => 0.72 + 0.28 * Math.max(0, Math.sin((i / 36) * Math.PI * 10)) ** 2 + 0.12 * Math.sin(i * 1.7)), inner: moved(round(10, () => 0.16), -0.28, 0.3) },
 };
 
 /** Colours of the two parts of an effect's shapes, on a trail of this colour. */
@@ -44,6 +46,8 @@ export function effectColours(fx: TrailEffect, colour: number): [outer: number, 
   if (fx === 'crystal') return [colour, pale(colour, 0.68)];
   if (fx === 'storm') return [colour, pale(colour, 0.78)];
   if (fx === 'aurora') return [0x5ff0c0, 0xffffff];
+  if (fx === 'star') return [colour, pale(colour, 0.7)];
+  if (fx === 'ink') return [inkOf(colour), pale(inkOf(colour), 0.55)];
   if (fx === 'bubble') return [colour, pale(colour, 0.45)];
   return [colour, 0xffffff];
 }

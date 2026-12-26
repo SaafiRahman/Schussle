@@ -15,6 +15,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-27', // (set to the day it goes live)
+    version: '1.4',
+    date: 'Dec 27',
+    title: 'Turn it up',
+    tldr: 'The game has music now, opening a snow globe is a lot more exciting, your skier moves better, and there are new skins to find.',
+    notes: [
+      'Music: every mountain has its own tune, and it builds up the faster you go. It has its own slider in Settings.',
+      'Snow globes: every crack can light the globe up a rarity. Watch the colour.',
+      'New legendary set: Dynamo, power armour with jet boots.',
+      'More new skins: Astronaut, Dragon and Hockey, katana poles, and two new trails, Starry and Ink brush.',
+      'Your skier lands with their knees, looks into turns, pushes off at the start and balances in the air.',
+      'New sounds all round: gates ring higher the more you hit in a row, and trees whoosh by when you only just miss them.',
+      'Skiing itself is the same as before, so your times and replays still count.',
+    ],
+  },
+  {
     id: '2026-12-26',
     version: '1.3',
     date: 'Dec 26',

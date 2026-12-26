@@ -6,6 +6,16 @@ updated: 2026-12-25
 
 Dated log: decision, options considered, why. Newest first.
 
+
+## 2026-12-26: 1.4 is a look, sound and feel overhaul; live racing comes after
+- **User:** "I want a small overhaul … Better Animations, music, sounds, other gameplay tweaks. The core game should stay pretty much the same", plus new skins. Built on the new branch `revamp` (from `next`). The live racing mode moves to the update after it.
+- **Music:** builds with speed. Calm in the menu; in a race an upbeat electronic track that adds layers as you go faster and drops out in big jumps. Its own volume slider. Turned down: lo-fi throughout, chiptune, menu only.
+- **Physics stay as they are.** Landing boosts multiply speed with no ceiling (about 500 km/h on Dec 25). Turned down: softer boosts at high speed, a hard cap. **Why:** the best players chase it, it makes good videos, and every replay keeps working. So gameplay tweaks here are camera, animation, feedback and sound only.
+- **Armour suit** (a TikTok request from gibson: "iron man would be sick"): our own design and name, legendary, in the snow globes; gibson gets the full set as a gift. Turned down: buying it with coins, supporters only.
+- **Four more sets:** astronaut, ninja, dragon, hockey player. (The ninja was dropped later the same day, see below.)
+- **Skins are our own designs, never a known character.** The armour set was first red and gold, then a ninja and a straw hat sailor leaned on famous anime characters. All were rebuilt as originals; the user then said to remove the ninja and the sailor. **Dynamo** stays: midnight blue and copper, one V of light, an ice crystal core, a turbine on the back. Katana poles and the ink brush trail stay too (Claude's choice: they work alone).
+- **Globe opening (user: "more exciting with the buildup and suspense and payoff"):** each crack can light the globe up a rarity (white, blue, purple, gold), a legendary gets a fourth crack just when it seemed done, then silence and a heartbeat, then the burst. **It never teases a rarity you didn't get**: no fake near misses.
+
 ## 2026-12-26: Podium switch and a secret title (1.3)
 - **Decision (user):** an option to turn off the podium (Settings → Podium ceremony, on by default), and Łettuce's idea, a title for finishing last, as a **secret tier** reward.
 - **Claude's choices:** named Scenic Route, 150 coins (as Dead Heat), last on a closed day with 10+ players, past days count. The patch notes only say there's a new secret title.

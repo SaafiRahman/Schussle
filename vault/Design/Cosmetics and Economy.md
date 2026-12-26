@@ -16,6 +16,8 @@ updated: 2026-12-12
   - Server: `owned_finishes`, `finishes`, `finish_chance()`, the roll in `open_case`; `submit_run` strips finishes you don't own.
   - Customize: a Finish row under Colour; locked ones are only shown (no trying on, 2026-12-12). Globe screen: odds row, dots on tiles you have finishes for, cracks and rays in the finish's colour.
 
+1.4 (built 2026-12-26, not live): Dynamo (legendary), Astronaut, Dragon, Hockey, katana poles, Starry and Ink brush trails. Skins are our own designs, never a known character ([[Decisions]]).
+
 ## Emotes (built 2026-12-25, not live)
 Bought directly with coins, 300 to 1,500; the Little Hop is free. Prices and rules in [[Decisions]].
 

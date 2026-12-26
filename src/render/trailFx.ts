@@ -186,6 +186,13 @@ export class TrailFx {
       b.y += b.size;
       b.vy = TRAIL_FX.bubbleRise * (0.5 + R());
       b.life *= 0.6 + R() * 0.6;
+    } else if (kind === 'star') { // hangs over the trail, drifting up
+      b.y += 0.12 + R() * 0.55;
+      b.vy = 0.35 * R();
+      b.life *= 0.6 + R() * 0.6;
+    } else if (kind === 'ink') { // a drop flicked off the brush
+      b.y += 0.05;
+      fly(1.7, 2.4);
     } else if (kind === 'confetti') {
       b.y += 0.05;
       fly(1.5, TRAIL_FX.confettiUp);
@@ -267,6 +274,22 @@ export class TrailFx {
           sy = 2 - sx;
           inner = burst > 0 ? 0 : 1;
           turn = 0;
+          break;
+        }
+        case 'star': // pops in, turns slowly, twinkles out
+          turn += b.age * 1.1 * b.side;
+          size *= pop(b.age / 0.2) * (1 - t ** 3) * (0.82 + 0.18 * Math.sin(b.age * 15 + b.turn * 6));
+          break;
+        case 'ink': { // falls back and splats on the snow
+          const ground = this.world.height(b.x, b.z) + 0.03;
+          b.vy -= 9 * dt;
+          if (b.y <= ground) {
+            b.y = ground;
+            b.vx = b.vy = b.vz = 0;
+            sx = 1.5;
+            sy = 0.5;
+          }
+          size *= 1 - t ** 5;
           break;
         }
         case 'confetti': { // thrown up, tumbling down, flat on the snow at the end

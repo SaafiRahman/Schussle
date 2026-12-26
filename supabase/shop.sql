@@ -1,6 +1,6 @@
 -- Cases: pool, odds, price. Made by npm run shop:sql; pushed by npm run db (or paste into Supabase → SQL Editor).
 -- Items taken out of the pool are removed from it (players who have them keep them).
-delete from public.case_items where item not in ('trail.tint', 'trail.duotone', 'trail.morse', 'trail.ombre', 'trail.candy', 'trail.pulse', 'trail.wake', 'trail.toonstep', 'trail.rainbow', 'trail.sunset', 'trail.glitter', 'trail.bubbles', 'trail.confetti', 'trail.bloom', 'trail.frostbreath', 'trail.crystal', 'trail.storm', 'helmet.beanie', 'helmet.bandana', 'helmet.bucket', 'helmet.mohawk', 'helmet.tricorn', 'helmet.chef', 'helmet.unicorn', 'helmet.viking', 'helmet.teapot', 'helmet.archmage', 'goggles.round', 'goggles.cateye', 'goggles.bugeye', 'goggles.visor', 'goggles.wrap', 'goggles.hearts', 'goggles.snorkel', 'jacket.quilt', 'jacket.hoodie', 'jacket.arrow', 'jacket.bell', 'jacket.tuxedo', 'jacket.hero', 'jacket.captain', 'jacket.archmage', 'pants.baggy', 'pants.bells', 'pants.knickers', 'pants.genie', 'pants.greaves', 'skis.twin', 'skis.stubby', 'skis.swallow', 'skis.powder', 'skis.banana', 'skis.sword', 'skis.galleon', 'skis.starglide', 'poles.bauble', 'poles.trident', 'poles.broom', 'mittens.boxing', 'mittens.lobster', 'boots.moonboot', 'boots.sneaker', 'boots.pixie', 'boots.clown');
+delete from public.case_items where item not in ('trail.tint', 'trail.duotone', 'trail.morse', 'trail.ombre', 'trail.candy', 'trail.pulse', 'trail.wake', 'trail.toonstep', 'trail.rainbow', 'trail.sunset', 'trail.glitter', 'trail.bubbles', 'trail.confetti', 'trail.bloom', 'trail.starry', 'trail.ink', 'trail.frostbreath', 'trail.crystal', 'trail.storm', 'helmet.beanie', 'helmet.bandana', 'helmet.bucket', 'helmet.mohawk', 'helmet.tricorn', 'helmet.chef', 'helmet.unicorn', 'helmet.hockey', 'helmet.viking', 'helmet.teapot', 'helmet.astro', 'helmet.dragon', 'helmet.archmage', 'helmet.dynamo', 'goggles.round', 'goggles.cateye', 'goggles.bugeye', 'goggles.visor', 'goggles.wrap', 'goggles.hearts', 'goggles.snorkel', 'jacket.quilt', 'jacket.hoodie', 'jacket.arrow', 'jacket.bell', 'jacket.tuxedo', 'jacket.hero', 'jacket.hockey', 'jacket.captain', 'jacket.astro', 'jacket.dragon', 'jacket.archmage', 'jacket.dynamo', 'pants.baggy', 'pants.bells', 'pants.knickers', 'pants.genie', 'pants.astro', 'pants.greaves', 'pants.dynamo', 'skis.twin', 'skis.stubby', 'skis.swallow', 'skis.powder', 'skis.banana', 'skis.sword', 'skis.galleon', 'skis.starglide', 'skis.dynamo', 'poles.bauble', 'poles.trident', 'poles.hockey', 'poles.broom', 'poles.katana', 'mittens.boxing', 'mittens.dragon', 'mittens.lobster', 'mittens.dynamo', 'boots.moonboot', 'boots.sneaker', 'boots.pixie', 'boots.clown', 'boots.dynamo');
 insert into public.case_items (item, rarity, takes_finish) values
   ('trail.tint', 'common', true),
   ('trail.duotone', 'common', true),
@@ -16,6 +16,8 @@ insert into public.case_items (item, rarity, takes_finish) values
   ('trail.bubbles', 'epic', true),
   ('trail.confetti', 'epic', false),
   ('trail.bloom', 'epic', true),
+  ('trail.starry', 'epic', true),
+  ('trail.ink', 'epic', true),
   ('trail.frostbreath', 'legendary', true),
   ('trail.crystal', 'legendary', true),
   ('trail.storm', 'legendary', true),
@@ -26,9 +28,13 @@ insert into public.case_items (item, rarity, takes_finish) values
   ('helmet.tricorn', 'rare', true),
   ('helmet.chef', 'rare', true),
   ('helmet.unicorn', 'rare', true),
+  ('helmet.hockey', 'rare', true),
   ('helmet.viking', 'epic', true),
   ('helmet.teapot', 'epic', true),
+  ('helmet.astro', 'epic', true),
+  ('helmet.dragon', 'epic', true),
   ('helmet.archmage', 'legendary', true),
+  ('helmet.dynamo', 'legendary', true),
   ('goggles.round', 'common', true),
   ('goggles.cateye', 'common', true),
   ('goggles.bugeye', 'common', true),
@@ -42,13 +48,19 @@ insert into public.case_items (item, rarity, takes_finish) values
   ('jacket.bell', 'rare', true),
   ('jacket.tuxedo', 'rare', true),
   ('jacket.hero', 'rare', true),
+  ('jacket.hockey', 'rare', true),
   ('jacket.captain', 'epic', true),
+  ('jacket.astro', 'epic', true),
+  ('jacket.dragon', 'epic', true),
   ('jacket.archmage', 'legendary', true),
+  ('jacket.dynamo', 'legendary', true),
   ('pants.baggy', 'common', true),
   ('pants.bells', 'common', true),
   ('pants.knickers', 'rare', true),
   ('pants.genie', 'rare', true),
+  ('pants.astro', 'rare', true),
   ('pants.greaves', 'epic', true),
+  ('pants.dynamo', 'legendary', true),
   ('skis.twin', 'common', true),
   ('skis.stubby', 'common', true),
   ('skis.swallow', 'common', true),
@@ -57,15 +69,21 @@ insert into public.case_items (item, rarity, takes_finish) values
   ('skis.sword', 'rare', true),
   ('skis.galleon', 'epic', true),
   ('skis.starglide', 'legendary', true),
+  ('skis.dynamo', 'legendary', true),
   ('poles.bauble', 'common', true),
   ('poles.trident', 'rare', true),
+  ('poles.hockey', 'rare', true),
   ('poles.broom', 'epic', true),
+  ('poles.katana', 'epic', true),
   ('mittens.boxing', 'rare', true),
+  ('mittens.dragon', 'rare', true),
   ('mittens.lobster', 'epic', true),
+  ('mittens.dynamo', 'legendary', true),
   ('boots.moonboot', 'common', true),
   ('boots.sneaker', 'common', true),
   ('boots.pixie', 'rare', true),
-  ('boots.clown', 'epic', true)
+  ('boots.clown', 'epic', true),
+  ('boots.dynamo', 'legendary', true)
 on conflict (item) do update set rarity = excluded.rarity, takes_finish = excluded.takes_finish;
 insert into public.case_odds (rarity, weight, refund) values
   ('common', 60, 30),
@@ -164,5 +182,5 @@ insert into public.titles (id, stat, goal, coins, ord) values
   ('snowed_in', 'hours', 5, 150, 58),
   ('tourist', 'tourist', 5, 75, 59),
   ('ski_bum', 'runs', 500, 300, 60),
-  ('collector', 'skins', 64, 300, 61)
+  ('collector', 'skins', 82, 300, 61)
 on conflict (id) do update set stat = excluded.stat, goal = excluded.goal, coins = excluded.coins, ord = excluded.ord;

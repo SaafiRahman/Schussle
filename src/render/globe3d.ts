@@ -1,12 +1,15 @@
 // The 3D snow globe on the Snow Globes screen: toon base, glass sphere (rim light + shine), a little
 // snowy scene inside built from the game's own trees, and snowflakes. Opening one plays a sequence:
 // shake harder and harder, crack (glowing in the prize's colour for epics and up), crack, crack,
-// then the glass bursts into shards. Its own canvas/renderer; only draws while visible. Render-only.
+// then everything holds its breath and the glass bursts into shards.
+// Each crack can light the globe up a rarity (white, blue, purple, gold): it only ever shows what you've already got.
+// Its own canvas/renderer; only draws while visible. Render-only.
 import * as THREE from 'three';
 import { LOOK, outlined, toon } from './look.ts';
 import { buildTree } from './props.ts';
 
 const FLAKES = 220;
+const BITS = 170; // most bits of paper in a burst
 const R = 1; // glass radius
 const CY = 1.25; // glass centre height (base top at ~0.3)
 const FLOOR = 0.55; // snow floor inside the glass
@@ -15,16 +18,23 @@ const SETTLE = 0.45; // s the globe takes to glide to the centre before it start
 const CAM_DIR = new THREE.Vector3(0, 0.5, 6.2).normalize(); // camera direction from its target
 const TARGET = new THREE.Vector3(0, 1.05, 0);
 
-/** What an opening needs: timings (ms), the prize colour, whether the cracks glow, and callbacks. */
+/** One crack: how long after the one before (ms; the first: after the shaking), and the light that comes out
+ * (level 0 = plain … 3 = legendary; `up`: brighter than the last one). */
+export interface GlobeCrack { wait: number; colour: number; level: number; up: boolean }
+/** What an opening needs: timings (ms) and callbacks. */
 export interface GlobeOpening {
   shake: number; // ms of shaking before the first crack
-  gap: number; // ms between cracks (and from the last crack to the burst)
-  cracks: number;
-  colour: number;
-  glow: boolean;
+  cracks: GlobeCrack[];
+  settle: number; // ms from the last crack to the silence …
+  hush: number; // … and how long that lasts before the burst
   onCrack(i: number): void;
+  /** What a skip leaves of the build-up (ms): between cracks, before the silence, the silence. null: nothing, it bursts. */
+  quick: { crack: number; settle: number; hush: number } | null;
+  onHush(ms: number): void;
   onBurst(): void;
 }
+/** Seconds from play() to the burst. */
+export const openingTime = (o: GlobeOpening): number => SETTLE + (o.shake + o.cracks.reduce((n, c) => n + c.wait, 0) + o.settle + o.hush) / 1000;
 
 interface Shard { c: THREE.Vector3; v: THREE.Vector3; axis: THREE.Vector3; spin: number; local: THREE.Vector3[] }
 
@@ -34,6 +44,7 @@ export class Globe3D {
   private readonly camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
   private readonly root = new THREE.Group(); // wobbles when shaken
   private readonly inside = new THREE.Group(); // turns slowly
+  private readonly base = new THREE.Group(); // the foot and the scene on it: drops away after the burst
   private readonly flakes: THREE.Points;
   private readonly pos: Float32Array;
   private readonly vel: Float32Array;
@@ -51,10 +62,20 @@ export class Globe3D {
   private readonly light = new THREE.PointLight(0xffffff, 0, 4, 1.5);
   private readonly shardMesh: THREE.Mesh;
   private shards: Shard[] = [];
-  private seq: (GlobeOpening & { start: number; shown: number; burst: boolean; silent: boolean }) | null = null;
+  private seq: (GlobeOpening & { start: number; shown: number; hushed: boolean; burst: boolean; silent: boolean; hurried: boolean }) | null = null;
   private burstAt = 0;
   private free = false; // snow escaped the broken glass
   private appearAt = 0;
+  private readonly tint = new THREE.Color(0xffffff); // the light inside right now …
+  private readonly tintTo = new THREE.Color(0xffffff); // … and where it's heading
+  private level = 0;
+  private jolt = 0; // 1 at a crack, fading: the camera jumps closer
+  private hush = 0; // 0 … 1: the silence before the burst
+  private push = 0; // how far the camera has crept in
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly rings: THREE.Mesh[] = []; // the shock wave
+  private readonly bits: THREE.InstancedMesh; // paper and stars out of the better ones
+  private bitAt: { p: THREE.Vector3; v: THREE.Vector3; axis: THREE.Vector3; spin: number; size: number }[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -77,7 +98,8 @@ export class Globe3D {
     band.position.y = 0.3;
     const collar = outlined(new THREE.CylinderGeometry(0.86, 0.95, 0.14, 32), toon(0x7d1d16), 0.02);
     collar.position.y = 0.6;
-    this.root.add(plinth, band, collar);
+    this.base.add(plinth, band, collar);
+    this.root.add(this.base);
 
     // Inside: a snowy mound, three of the game's pines, a rock and a tiny skier.
     this.inside.position.y = 0;
@@ -96,7 +118,7 @@ export class Globe3D {
     tree('snowpine', 7, 0.38, -0.2, 0.7);
     tree('pine', 11, 0.05, -0.55, 0.55);
     this.inside.add(this.skier(0.05, 0.25));
-    this.root.add(this.inside);
+    this.base.add(this.inside);
 
     // Snowflakes: points inside the glass.
     this.pos = new Float32Array(FLAKES * 3);
@@ -180,6 +202,20 @@ export class Globe3D {
     this.shardMesh.visible = false;
     this.shardMesh.frustumCulled = false;
     this.root.add(this.shardMesh);
+    // The burst: two rings that race outwards, and a shower of bits (epic and up, a few for a rare).
+    for (const [w, order] of [[0.09, 6], [0.035, 7]] as const) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1 - w, 1, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthTest: false, depthWrite: false }));
+      ring.position.y = CY;
+      ring.renderOrder = order;
+      ring.visible = false;
+      this.rings.push(ring);
+      this.scene.add(ring);
+    }
+    this.bits = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.11, 0.065), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, depthTest: false, transparent: true }), BITS);
+    this.bits.count = 0;
+    this.bits.renderOrder = 8;
+    this.bits.frustumCulled = false;
+    this.scene.add(this.bits);
     this.buildCracks(3);
   }
 
@@ -289,30 +325,58 @@ export class Globe3D {
     this.crackGlow.geometry.setDrawRange(0, n);
   }
 
-  /** Open: shake, crack `cracks` times, burst. Callbacks fire at each crack and at the burst. */
-  play(o: GlobeOpening): void {
-    this.reset(false);
-    this.buildCracks(o.cracks);
-    const c = new THREE.Color(o.colour);
-    (this.crackCore.material as THREE.MeshBasicMaterial).color.copy(o.glow ? c.clone().lerp(new THREE.Color(0xffffff), 0.45) : new THREE.Color(0xffffff));
-    this.glowMat.uniforms.color.value.copy(o.glow ? c : new THREE.Color(0xcfe6ff));
-    this.light.color.copy(c);
-    (this.shardMesh.material as THREE.MeshBasicMaterial).color.copy(o.glow ? c.clone().lerp(new THREE.Color(0xffffff), 0.65) : new THREE.Color(0xe6f4ff));
-    this.seq = { ...o, start: performance.now(), shown: 0, burst: false, silent: false };
+  /** Seconds of opening before crack i (i = how many there are: before the burst). */
+  private crackTime(q: GlobeOpening, i: number): number {
+    let t = SETTLE + q.shake / 1000;
+    for (let k = 0; k < Math.min(i + 1, q.cracks.length); k++) t += q.cracks[k].wait / 1000;
+    return i < q.cracks.length ? t : t + (q.settle + q.hush) / 1000;
   }
 
-  /** Jump straight to the burst (all cracks shown, their sounds skipped). */
+  /** Open: shake, crack, hold still, burst. Callbacks fire at each crack, at the silence and at the burst. */
+  play(o: GlobeOpening): void {
+    this.reset(false);
+    this.buildCracks(o.cracks.length);
+    this.light0(o.cracks[0].colour);
+    this.seq = { ...o, start: performance.now(), shown: 0, hushed: false, burst: false, silent: false, hurried: false };
+  }
+
+  /** Back to a plain light. */
+  private light0(colour: number): void {
+    this.tint.set(colour);
+    this.tintTo.set(colour);
+    this.level = 0;
+    this.jolt = this.hush = this.push = 0;
+  }
+
+  /** Skip: a common bursts at once. Anything better only hurries: the cracks still to come go off quickly,
+   * each lighting it up, then a short silence and the burst. Skipping again changes nothing. */
   skip(): void {
     const q = this.seq;
-    if (!q || q.burst) return;
-    q.silent = true;
-    q.start = performance.now() - (SETTLE * 1000 + q.shake + q.gap * q.cracks);
+    if (!q || q.burst || q.hurried) return;
+    q.hurried = true;
+    const now = performance.now(), n = q.cracks.length, t = (now - q.start) / 1000;
+    if (q.quick === null) {
+      q.silent = true;
+      q.start = now - this.crackTime(q, n) * 1000;
+      return;
+    }
+    const before = this.crackTime(q, n) - t; // never slower than waiting
+    const { crack, settle, hush } = q.quick;
+    if (q.hushed || before <= (settle + hush + crack * (n - q.shown)) / 1000) return;
+    q.cracks = q.cracks.map((c, i) => (i < q.shown ? c : { ...c, wait: crack }));
+    q.settle = settle;
+    q.hush = hush;
+    // Move the clock so what comes next is just about to happen.
+    q.start = now - (q.shown < n ? this.crackTime(q, q.shown) * 1000 - 60 : this.crackTime(q, n) * 1000 - settle - hush);
   }
 
   /** A whole globe again (after a prize); `pop` makes it bounce in. */
   reset(pop = true): void {
     this.seq = null;
     this.free = false;
+    this.light0(0xffffff);
+    this.bits.count = 0;
+    for (const r of this.rings) r.visible = false;
     this.glass.visible = true;
     this.shardMesh.visible = false;
     this.showCracks(0);
@@ -324,7 +388,24 @@ export class Globe3D {
 
   private burst(now: number): void {
     this.burstAt = now;
+    this.hush = 0;
+    this.jolt = 1;
     this.glass.visible = false;
+    this.tint.copy(this.tintTo);
+    for (const r of this.rings) (r.material as THREE.MeshBasicMaterial).color.copy(this.tint).lerp(new THREE.Color(0xffffff), 0.35);
+    (this.shardMesh.material as THREE.MeshBasicMaterial).color.copy(this.level ? this.tint.clone().lerp(new THREE.Color(0xffffff), 0.6) : new THREE.Color(0xe6f4ff));
+    // Bits: in the prize's colour, paler ones, white; more of them the rarer it is.
+    const n = this.calm.matches ? 0 : [0, 36, 90, BITS][this.level], c = new THREE.Color(), white = new THREE.Color(0xffffff);
+    this.bitAt = Array.from({ length: n }, (_, i) => {
+      const a = Math.random() * Math.PI * 2, out = 1.2 + Math.random() * 3.6;
+      this.bits.setColorAt(i, c.copy(this.tint).lerp(white, [0, 0.35, 0.65, 0.95][i % 4]));
+      return {
+        p: new THREE.Vector3(Math.cos(a) * 0.4, CY + Math.random() * 0.5, Math.sin(a) * 0.4), v: new THREE.Vector3(Math.cos(a) * out, 2.6 + Math.random() * 4.2, Math.sin(a) * out * 0.6 + 0.6),
+        axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), spin: 4 + Math.random() * 12, size: 0.7 + Math.random() * 0.8,
+      };
+    });
+    this.bits.count = n;
+    if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
     this.shardMesh.visible = true;
     this.free = true;
     (this.shardMesh.material as THREE.MeshBasicMaterial).opacity = 0.85;
@@ -340,20 +421,27 @@ export class Globe3D {
     }
   }
 
-  /** Where the opening is at `now`: rocking amount, crack reveal, glow, burst. */
-  private runSequence(now: number): number {
+  /** Where the opening is at `now`: rocking amount, crack reveal, light, silence, burst. */
+  private runSequence(now: number, dt: number): number {
     const q = this.seq;
     if (!q) return 0;
     const t = (now - q.start) / 1000;
-    const shakeEnd = SETTLE + q.shake / 1000;
-    const gap = q.gap / 1000;
-    const crackAt = (i: number) => shakeEnd + i * gap;
-    while (q.shown < q.cracks && t >= crackAt(q.shown)) {
-      if (!q.silent || q.shown === q.cracks - 1) q.onCrack(q.shown);
+    const shakeEnd = SETTLE + q.shake / 1000, last = q.cracks.length - 1;
+    const burstAt = this.crackTime(q, q.cracks.length), hushAt = burstAt - q.hush / 1000;
+    while (q.shown <= last && t >= this.crackTime(q, q.shown)) {
+      const c = q.cracks[q.shown];
+      this.tintTo.set(c.colour);
+      this.level = c.level;
+      this.jolt = c.up ? 1 : 0.55;
+      if (!q.silent || q.shown === last) q.onCrack(q.shown);
       q.shown++;
-      this.kick(1);
+      this.kick(c.up ? 1.5 : 1);
     }
-    if (!q.burst && t >= crackAt(q.cracks)) {
+    if (!q.hushed && t >= hushAt) {
+      q.hushed = true;
+      if (!q.silent) q.onHush(q.hush);
+    }
+    if (!q.burst && t >= burstAt) {
       q.burst = true;
       this.burst(now);
       q.onBurst();
@@ -361,23 +449,59 @@ export class Globe3D {
     if (q.burst) return 0;
     // Cracks grow over 0.18 s each.
     let v = 0;
-    for (let i = 0; i < q.cracks; i++) {
-      const k = Math.min(1, Math.max(0, (t - crackAt(i)) / 0.18));
+    for (let i = 0; i <= last; i++) {
+      const k = Math.min(1, Math.max(0, (t - this.crackTime(q, i)) / 0.18));
       const from = i ? this.crackEnds[i - 1] : 0;
       if (k > 0) v = from + (this.crackEnds[i] - from) * k;
     }
     this.showCracks(v);
-    // Glow builds with each crack (and pulses) on rare prizes; the glass tints toward it.
-    const lvl = q.shown / q.cracks;
-    const pulse = 0.75 + 0.25 * Math.sin(t * 16);
-    this.glowMat.uniforms.opacity.value = q.glow ? (0.8 + 0.8 * lvl) * pulse : 0.35;
-    this.light.intensity = q.glow ? lvl * 7 * pulse : 0;
-    if (q.glow) this.rimTint.set(0xbfe0ff).lerp(this.light.color, lvl * 0.55);
-    // Rocking: none while gliding, builds through the shake, then harder with each crack plus a jolt.
+    // The light inside: grows with each crack and turns to that crack's colour; in the silence it draws in, then swells.
+    this.tint.lerp(this.tintTo, 1 - Math.exp(-dt * 14));
+    this.hush = q.hushed ? Math.min(1, (t - hushAt) / (q.hush / 1000)) : 0;
+    this.push = Math.min(1, t / burstAt);
+    const lvl = (q.shown / q.cracks.length) * (0.35 + 0.22 * this.level), pulse = 0.78 + 0.22 * Math.sin(t * (10 + 5 * this.level));
+    const swell = 1 + 1.6 * this.hush ** 3 + this.jolt * 0.8;
+    const white = this.white;
+    this.glowMat.uniforms.color.value.copy(this.tint);
+    this.glowMat.uniforms.opacity.value = (0.35 + 1.2 * lvl) * pulse * swell;
+    (this.crackCore.material as THREE.MeshBasicMaterial).color.copy(this.tint).lerp(white, 0.5);
+    this.light.color.copy(this.tint);
+    this.light.intensity = lvl * 8 * pulse * swell;
+    this.rimTint.set(0xbfe0ff).lerp(this.tint, Math.min(0.85, lvl * 0.7 + this.hush * 0.3));
+    // Rocking: none while gliding, builds through the shake, then harder with each crack plus a jolt; dead still at the end.
     if (t < SETTLE) return 0;
-    if (t < shakeEnd) return 0.04 + 0.14 * ((t - SETTLE) / (shakeEnd - SETTLE));
-    const since = t - crackAt(q.shown - 1);
-    return 0.18 + 0.05 * q.shown + 0.3 * Math.exp(-since * 9);
+    if (t < shakeEnd) return 0.04 + 0.15 * ((t - SETTLE) / (shakeEnd - SETTLE)) ** 1.5;
+    if (q.hushed) return 0.012 * this.hush;
+    if (q.shown === 0) return 0.19;
+    const since = t - this.crackTime(q, q.shown - 1);
+    return (0.1 + 0.04 * q.shown) * Math.max(0.25, 1 - since * 0.8) + 0.32 * Math.exp(-since * 9);
+  }
+  private readonly white = new THREE.Color(0xffffff);
+
+  private readonly bm = new THREE.Matrix4();
+  private readonly bq = new THREE.Quaternion();
+  private readonly bs = new THREE.Vector3();
+  /** The shock wave and the bits, t seconds after the burst. */
+  private drawBurst(t: number, dt: number): void {
+    this.rings.forEach((r, i) => {
+      const k = (t - i * 0.07) / (0.55 + i * 0.15);
+      r.visible = this.free && k > 0 && k < 1 && !this.calm.matches;
+      if (!r.visible) return;
+      r.quaternion.copy(this.camera.quaternion);
+      r.scale.setScalar(0.9 + (3.2 + this.level * 1.1) * (1 - (1 - k) ** 3));
+      (r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.9;
+    });
+    if (!this.bits.count) return;
+    this.bitAt.forEach((b, i) => {
+      b.v.y -= 5.5 * dt;
+      b.v.multiplyScalar(Math.exp(-dt * 1.3));
+      b.p.addScaledVector(b.v, dt);
+      this.bq.setFromAxisAngle(b.axis, b.spin * t);
+      this.bits.setMatrixAt(i, this.bm.compose(b.p, this.bq, this.bs.setScalar(b.size)));
+    });
+    this.bits.instanceMatrix.needsUpdate = true;
+    (this.bits.material as THREE.MeshBasicMaterial).opacity = Math.max(0, Math.min(1, (2.6 - t) / 0.7));
+    if (t > 2.6) this.bits.count = 0;
   }
 
   start(): void {
@@ -402,15 +526,20 @@ export class Globe3D {
     if (w && h && (this.canvas.width !== Math.round(w * this.renderer.getPixelRatio()) || this.canvas.height !== Math.round(h * this.renderer.getPixelRatio()))) {
       this.renderer.setSize(w, h, false);
       this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+    }
+    const amp = this.runSequence(now, dt) * (this.calm.matches ? 0.35 : 1);
+    this.jolt *= Math.exp(-dt * 5);
+    if (h) {
       // Back off on narrow canvases so the whole globe (and some room round it) fits the width, and on
       // tall ones (the centred opening) so the glass is never more than GLASS_PX across.
       const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       const d = Math.max(6.2, 3.1 / (2 * tan * this.camera.aspect), (R * h) / (tan * GLASS_PX));
-      this.camera.position.copy(TARGET).addScaledVector(CAM_DIR, d);
+      // It creeps closer all through an opening, jumps in at every crack and leans right in for the silence.
+      const near = this.calm.matches ? 0 : 0.14 * this.push + 0.06 * this.jolt + 0.12 * this.hush * this.hush * (3 - 2 * this.hush);
+      this.camera.position.copy(TARGET).addScaledVector(CAM_DIR, d * (1 - near));
       this.camera.lookAt(TARGET);
-      this.camera.updateProjectionMatrix();
     }
-    const amp = this.runSequence(now);
     const shaking = amp > 0;
     const t = now / 1000;
     if (shaking) {
@@ -421,12 +550,20 @@ export class Globe3D {
     } else {
       this.root.rotation.z *= 0.85;
       this.root.position.x *= 0.85;
-      this.root.position.y = Math.sin(now / 1100) * 0.04;
+      this.root.position.y = Math.sin(now / 1100) * 0.04 * (1 - this.hush) + 0.16 * this.hush * (2 - this.hush); // it floats up in the silence
     }
+    // Burst: the blow knocks the base down and out of the picture, so the prize has the stage.
+    const gone = this.free ? (now - this.burstAt) / 1000 : 0;
+    this.base.position.y = -1.2 * gone - 16 * gone * gone;
+    this.base.rotation.z = 0.5 * gone;
+    this.base.visible = gone < 1.2;
     // Bounce in after a reset.
     const ka = (now - this.appearAt) / 450;
     const back = (k: number) => 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
-    this.root.scale.setScalar(ka < 1 ? 0.5 + 0.5 * back(Math.max(0, ka)) : 1);
+    // In the silence it draws itself in, trembling, and swells just before it goes.
+    const breath = this.hush > 0 ? 1 - 0.09 * Math.sin(Math.min(1, this.hush * 1.25) * Math.PI) + 0.1 * Math.max(0, this.hush - 0.8) * 5 : 1;
+    this.root.scale.setScalar((ka < 1 ? 0.5 + 0.5 * back(Math.max(0, ka)) : 1) * breath);
+    this.drawBurst((now - this.burstAt) / 1000, dt);
     // Shards fly out, spin and fade.
     if (this.shardMesh.visible) {
       const st = (now - this.burstAt) / 1000;
@@ -460,7 +597,16 @@ export class Globe3D {
         this.vel[k + 1] = vy;
         continue;
       }
-      if (shaking) {
+      if (this.hush > 0) { // every flake is pulled to the heart of it, spinning
+        const pull = 26 * this.hush;
+        vx += (-x * pull - z * 9) * dt;
+        vy += (CY - y) * pull * dt;
+        vz += (-z * pull + x * 9) * dt;
+        const slow = Math.exp(-dt * 3);
+        vx *= slow;
+        vy *= slow;
+        vz *= slow;
+      } else if (shaking) {
         vx += -z * 6 * dt + (Math.random() - 0.5) * 8 * dt;
         vz += x * 6 * dt + (Math.random() - 0.5) * 8 * dt;
         vy += (Math.random() - 0.35) * 8 * dt;
@@ -487,7 +633,7 @@ export class Globe3D {
         }
       }
       if (y < FLOOR + 0.05 + 0.25 * (1 - Math.min(1, Math.hypot(x, z) / R))) {
-        if (shaking) vy = Math.abs(vy) * 0.6 + 0.5;
+        if (shaking || this.hush > 0) vy = Math.abs(vy) * 0.6 + 0.5;
         else {
           this.respawn(i, false);
           continue;

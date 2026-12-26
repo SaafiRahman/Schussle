@@ -1,7 +1,7 @@
-// Settings screen controls (10j / 11k): ambience and effects volume, mute, ghost on/off,
+// Settings screen controls (10j / 11k): music, ambience and effects volume, mute, ghost on/off,
 // speedometer style. Opening and closing the screen is main.ts's job.
 import type { Sound } from './audio.ts';
-import { AUDIO, TOUCH } from './config.ts';
+import { AUDIO, MUSIC, TOUCH } from './config.ts';
 import { CAMERA_DEFAULTS, type CameraPrefs } from './render/chaseCamera.ts';
 import type { QualityMode } from './render/quality.ts';
 import type { SpeedoMode } from './speedometer.ts';
@@ -37,6 +37,7 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
   const section = $('settings');
   const ambience = $<HTMLInputElement>('vol-ambience');
   const effects = $<HTMLInputElement>('vol-effects');
+  const music = $<HTMLInputElement>('vol-music');
   const boost = $<HTMLInputElement>('vol-boost');
   const mute = $<HTMLInputElement>('mute-toggle');
   const ghost = $<HTMLInputElement>('ghost-toggle');
@@ -54,6 +55,7 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
   const refresh = () => {
     showSlider(ambience, sound.ambience);
     showSlider(effects, sound.volume);
+    showSlider(music, sound.music.volume);
     showSlider(boost, sound.boostVolume);
     mute.checked = sound.muted;
     section.classList.toggle('muted', sound.muted);
@@ -70,12 +72,16 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
     sound.setVolume(Number(effects.value) / 100);
   });
   effects.addEventListener('change', () => sound.preview());
+  music.addEventListener('input', () => {
+    if (sound.muted) sound.setMuted(false);
+    sound.setMusic(Number(music.value) / 100);
+  });
   boost.addEventListener('input', () => {
     if (sound.muted) sound.setMuted(false);
     sound.setBoostVolume(Number(boost.value) / 100);
   });
   boost.addEventListener('change', () => sound.boost(0.5, 25)); // hear it: a mid-size boost at 90 km/h
-  for (const el of [ambience, effects, boost, mute, ghost, rival, attempts, podium]) el.addEventListener('change', () => el.blur()); // keep keys for the game
+  for (const el of [music, ambience, effects, boost, mute, ghost, rival, attempts, podium]) el.addEventListener('change', () => el.blur()); // keep keys for the game
   mute.addEventListener('change', () => sound.setMuted(mute.checked));
 
   ghost.checked = opts.ghost;
@@ -168,6 +174,7 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
       sound.setAmbience(AUDIO.defaultVolume);
       sound.setVolume(AUDIO.defaultVolume);
       sound.setBoostVolume(1);
+      sound.setMusic(MUSIC.defaultVolume);
       ghost.checked = true;
       opts.onGhost(true);
       rival.checked = true;

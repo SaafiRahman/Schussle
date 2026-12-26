@@ -140,6 +140,13 @@ export const CAMERA = {
   landShakeMin: 5, // landing impact (m/s, downward into the slope) below which there's no shake (big jumps land at ~9–10)
   landShakeFull: 14, // impact that gives a full-strength shake
   crashShake: 0.75, // shake when you hit a tree or rock
+  // The camera moving with you (all of it scales with the player's shake slider, and is off for reduced motion).
+  roll: 0.24, // how far the picture rolls into a turn (0 = never)
+  rollMax: 3.5, // degrees, at most
+  rollLag: 0.16, // seconds
+  landDip: 0.42, // metres the camera sinks on a full-strength landing
+  airBack: 1.6, // metres farther back in a jump …
+  airLag: 0.35, // … and how slowly it gets there (seconds)
   // Players' own camera settings: how far the sliders reach, as multiples of the numbers above
   // (the middle of a slider is 1 = as tuned here). Farther than 1.3 and the start arch gets in the way.
   adjust: { distance: [0.7, 1.3], height: [0.6, 1.7], fov: [0.85, 1.15] } as Record<'distance' | 'height' | 'fov', [number, number]>,
@@ -453,6 +460,13 @@ export const CLIP = {
   winnerAfter: 1, // … and goes on after it
 };
 
+/** Skiing just past a tree at speed: a whoosh on that side (looks and sound only, it's worth nothing). */
+export const CLOSE_CALL = {
+  gap: 0.9, // metres of air between you and the trunk, at most
+  speed: 16, // m/s, at least (58 km/h)
+  again: 0.35, // seconds before the next one
+};
+
 export const VISUAL = {
   leanFullSpeed: 26, // speed (m/s) at which steering leans the skier fully into the carve pose
   decorSpacing: 7, // metres between chances of edge decoration (saplings, buried pines, scree)
@@ -657,6 +671,14 @@ export const AUDIO = {
   blizzardWind: 0.2, // and in a blizzard
   hiss: 0.22, // ski hiss volume when carving at speed
   land: 0.9, // landing thump volume at landFull
+  landSnow: 0.32, // … and the snow crunching under it
+  edge: 0.3, // the growl of the edges in a hard carve
+  iceScrape: 0.085, // skis scraping over ice
+  carveIn: 0.22, // the swish as you dig in a carve
+  closeCall: 0.5, // whoosh of a tree you just missed
+  tap: 0.09, // buttons
+  // Opening a snow globe: the rush that builds up, a crack that lights a rarity, the heartbeat, the prize, the blow as it bursts.
+  globe: { rise: 0.32, step: 0.24, heart: 0.42, win: 0.36, boom: 0.8 },
   landFull: 12, // landing impact (m/s) for a full thump
   crash: 1.1, // crash volume (the hit, then the flop into the snow)
   // Landing a jump boost. The user picked these sounds and their balance by ear (thud "quiet").
@@ -783,6 +805,35 @@ export const SKIER_POSE = {
   bankCarve: 4, // degrees of extra tilt in a carve (the carve pose already leans a lot)
 };
 
+/** Small movements over the poses, so the skier is never a statue (render/skierView.ts; looks only). */
+export const SKIER_LIFE = {
+  land: 17, // how hard a long jump presses the knees down on landing
+  landFrom: 0.22, // seconds in the air before a landing shows (mogul hops: a little)
+  landFull: 1.3, // seconds in the air for the full squat
+  landTucked: 0.42, // … and how much of it shows when landing in a tuck (already low)
+  takeoff: 4.5, // the stretch as you leave the ground
+  stretchMax: 0.2, // never stretches further than this
+  spring: 10, // how fast the knees come back (higher = snappier)
+  bounce: 0.75, // … and how little they bounce (1 = not at all)
+  bankSpring: 12, // tilting into a turn: how fast …
+  bankBounce: 0.8, // … and how little it swings past (1 = not at all)
+  look: 26, // degrees the head turns into a turn
+  glance: 28, // degrees it looks about, standing still
+  breath: 0.28, // breaths per second, standing still
+  breathArms: 2.5, // degrees the arms move with it
+  push: 0.62, // seconds per push with the poles when you set off (one, smooth)
+  pushReach: 34, // degrees the arms reach forward …
+  pushBack: 40, // … and push through behind
+  readyCrouch: 0.72, // the 3-2-1: how far down (1 = a full tuck)
+  breathBob: 0.06, // how much the knees give with every breath (1 = a full tuck)
+  pushHold: 0.6, // seconds before you fold into the tuck when you push off holding it
+  turnArms: 8, // degrees the outside arm lifts and the inside one drops in a turn
+  readyArms: 20, // degrees the arms come forward, poles ready to plant
+  airCircle: 0.45, // slow sways per second of the arms in a jump
+  airArms: 4, // degrees they go up and down
+  airSteer: 9, // degrees they tip when you steer in the air
+};
+
 export const HUD = {
   speedBarMax: 180, // km/h at the right end of the speedometer bar
   accelSmoothing: 0.25, // seconds of smoothing on the acceleration readout (lower = twitchier)
@@ -801,7 +852,7 @@ export const LOADING = {
 /** The game's version, shown in Settings, on the patch notes and sent with feedback. A batch with patch
  * notes bumps the middle number (1.2, 1.3 …); a quiet fix in between the last (1.1.1); 2.0 for something
  * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
-export const VERSION = '1.3';
+export const VERSION = '1.4';
 
 /** Emotes: what your skier does after your run and on the podium (render/emotes.ts). */
 export const EMOTE = {
@@ -918,9 +969,17 @@ export const CASES = {
   refund: { common: 30, rare: 60, epic: 120, legendary: 300 }, // coins back for a duplicate
   finishChance: 0.1, // chance that a globe's item comes in a special finish (Gold, Chrome, Midnight, Frost, Neon; equally likely)
   pity: 10, // epic or better guaranteed at least once every this many cases
-  shakeTime: 1500, // ms the snow globe shakes before it first cracks
-  crackGap: 600, // ms between cracks, and from the last crack to the burst
-  cracks: 3, // cracks before the globe bursts
+  // Opening one: it shakes, cracks three times or more, goes dead still, bursts. Every crack can light it up a rarity
+  // (white, blue, purple, gold), and the light only ever shows what you really got.
+  shakeTime: 1050, // ms it shakes before it first cracks
+  crackWait: [0, 620, 700, 1150], // ms before the 1st … 4th crack (the 4th is only there for a legendary: just when it seemed done)
+  finishWait: 800, // ms before the extra crack that lights up a special finish
+  settle: 380, // ms from the last crack to the silence
+  hush: [320, 480, 760, 1150], // ms of silence before it bursts: common, rare, epic, legendary
+  // Skipping: a common bursts at once, anything better keeps a short build-up (a special finish counts as epic).
+  skipCrack: 230, // ms between the cracks still to come
+  skipSettle: 160, // ms from the last one to the silence
+  skipHush: [0, 380, 600, 900], // ms of silence: common, rare, epic, legendary
 };
 
 /** The 3D prize out of a snow globe (src/render/prize3d.ts). */
@@ -1056,6 +1115,8 @@ export const TRAIL_FX = {
     bubble: { perMetre: 4.5, life: 1.1, size: 0.13, length: 14 },
     confetti: { perMetre: 8, life: 1.1, size: 0.075, length: 14 },
     aurora: { perMetre: 1.6, life: 1.1, size: 0.06, length: 20 }, // the stars in it
+    star: { perMetre: 3.4, life: 1.2, size: 0.11, length: 15 },
+    ink: { perMetre: 5, life: 1.0, size: 0.075, length: 14 },
   },
   spread: 0.32, // metres each side of the trail's centre that loose things appear in
   mistColour: 0xcff6ff,
@@ -1076,4 +1137,27 @@ export const TRAIL_FX = {
   bubbleRise: 0.75, // m/s
   confettiUp: 3.4, // m/s the paper is thrown up
   confettiFall: 6.5, // m/s² it falls back with
+};
+
+/** The music (src/music.ts writes a new tune for every mountain; this is how it's played). */
+export const MUSIC = {
+  defaultVolume: 0.5, // starting position of the Music slider (0 … 1)
+  level: 0.62, // all of it at 100%, next to the other sounds
+  bpm: [122, 132] as [number, number], // speed of the race music: slowest and fastest day (beats per minute)
+  menuBpm: 78, // … and of the menu's
+  swing: 0.06, // how late every second 16th comes (0 = straight)
+  rate: 32000, // samples per second it's made in (lower = quicker to make, duller)
+  fullSpeed: 36, // m/s (130 km/h) at which everything plays
+  // When each part joins in: [starts at, fully in] as a share of fullSpeed.
+  layers: { pad: [0, 0], bass: [0.06, 0.2], arp: [0.12, 0.38], kick: [0.24, 0.36], drums: [0.44, 0.6], lead: [0.68, 0.84] } as Record<'pad' | 'bass' | 'arp' | 'kick' | 'drums' | 'lead', [number, number]>,
+  // How loud each part is.
+  mix: { pad: 0.5, bass: 0.62, arp: 0.6, kick: 0.72, drums: 0.62, lead: 0.62, 'm-pad': 1.15, 'm-keys': 1.4 } as Record<string, number>,
+  rise: 0.7, // seconds to build up when you get faster …
+  fall: 3.5, // … and to calm down when you slow: a turn must not lose the drums
+  rest: 1.0, // … and after a restart
+  airAfter: 0.4, // seconds in the air before the drums and bass drop out (mogul hops don't)
+  open: 16000, // Hz: the filter over it all when nothing's up …
+  airFilter: 1500, // … in a big jump …
+  shut: 420, // … and lying in the snow
+  sceneFade: 0.5, // seconds to fade from the menu's music to the race's
 };

@@ -588,7 +588,7 @@ a.set-go { text-decoration: none; }
 .slider::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--ink); }
 .slider::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: #fff; border: 3px solid var(--ink); box-sizing: border-box; }
 .slider::-moz-range-thumb { width: 18px; height: 18px; border: 3px solid var(--ink); border-radius: 50%; background: #fff; }
-#settings.muted :is(#vol-ambience, #vol-effects) { opacity: 0.4; }
+#settings.muted :is(#vol-music, #vol-ambience, #vol-effects) { opacity: 0.4; }
 .settings-cards .controls-card { order: -1; } /* the sliders stay clear of the skier in the middle */
 #settings[data-preview] .settings-card { scrollbar-color: transparent transparent; }
 #settings[data-preview] .settings-card::-webkit-scrollbar { visibility: hidden; }
@@ -1002,8 +1002,20 @@ a.set-go { text-decoration: none; }
 #cases::before { content: ''; position: absolute; inset: 0; z-index: 18; pointer-events: none; opacity: 0; transition: opacity 0.6s ease;
   background: radial-gradient(ellipse at 50% 45%, rgba(8, 18, 45, 0.15) 0, rgba(8, 18, 45, 0.45) 55%, rgba(8, 18, 45, 0.7) 100%); }
 #cases[data-opening]::before { opacity: 1; }
+/* The light the globe throws on the whole screen: --glow turns white, blue, purple, gold as the cracks light it up. */
+@property --glow { syntax: '<color>'; inherits: true; initial-value: #8f9bb3; }
+#cases { transition: --glow 0.35s ease-out; }
+#cases::after { content: ''; position: absolute; inset: 0; z-index: 18; pointer-events: none; opacity: 0; transition: opacity 0.45s ease-out;
+  background: radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--glow) 75%, transparent) 0, color-mix(in srgb, var(--glow) 28%, transparent) 34%, transparent 68%); }
+#cases[data-opening][data-level='1']::after { opacity: 0.45; }
+#cases[data-opening][data-level='2']::after { opacity: 0.7; }
+#cases[data-opening][data-level='3']::after { opacity: 1; }
+.globe[data-jolt='step'] { animation: jolt 0.32s ease-out; --j: 5px; }
+.globe[data-jolt='small'] { animation: jolt 0.35s ease-out; --j: 7px; }
+.globe[data-jolt='big'] { animation: jolt 0.6s ease-out; --j: 16px; }
+@keyframes jolt { 0% { transform: translate(var(--j), calc(var(--j) * -0.6)); } 18% { transform: translate(calc(var(--j) * -0.9), calc(var(--j) * 0.5)); } 36% { transform: translate(calc(var(--j) * 0.6), calc(var(--j) * 0.4)); } 56% { transform: translate(calc(var(--j) * -0.35), calc(var(--j) * -0.25)); } 78% { transform: translate(calc(var(--j) * 0.15), 0); } 100% { transform: none; } }
 .globe canvas { position: relative; width: 100%; height: 100%; display: block; transition: opacity 0.3s; }
-#cases[data-revealed] .globe canvas { opacity: 0; transition: opacity 0.45s ease 0.3s; }
+#cases[data-revealed] .globe canvas { opacity: 0; transition: opacity 0.7s ease 1.9s; } /* (the last bits of paper come down first) */
 /* Opening: the globe takes the whole screen (centred, bigger), everything else steps aside. */
 #cases[data-opening] .globe { left: 0; right: 0; bottom: 0; z-index: 19; pointer-events: auto; cursor: pointer; }
 .globe-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, #fff 0, color-mix(in srgb, var(--rc, #fff) 70%, transparent) 22%, transparent 60%); }
@@ -1057,6 +1069,9 @@ a.set-go { text-decoration: none; }
 .case-prize[hidden] { display: none; }
 @keyframes prize-in { from { transform: translate(-50%, -50%) scale(0.6); opacity: 0; } }
 .case-prize .burst { position: absolute; left: 50%; top: calc(var(--pic) / 2); width: 760px; height: 760px; margin: -380px 0 0 -380px; z-index: -1; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--rc) 55%, transparent) 0, transparent 45%), repeating-conic-gradient(color-mix(in srgb, var(--rc) 40%, transparent) 0 10deg, transparent 10deg 20deg); animation: spin-rays 12s linear infinite; -webkit-mask-image: radial-gradient(circle, #000 30%, transparent 70%); mask-image: radial-gradient(circle, #000 30%, transparent 70%); }
+/* Epic and up: long beams behind it, turning the other way. */
+.case-prize .rays { position: absolute; left: 50%; top: calc(var(--pic) / 2); width: 1700px; height: 1700px; margin: -850px 0 0 -850px; z-index: -2; border-radius: 50%; pointer-events: none; background: repeating-conic-gradient(from 4deg, color-mix(in srgb, var(--rc) 42%, transparent) 0 6deg, transparent 6deg 18deg, color-mix(in srgb, var(--rc) 24%, transparent) 18deg 21deg, transparent 21deg 36deg); -webkit-mask-image: radial-gradient(circle, #000 12%, transparent 66%); mask-image: radial-gradient(circle, #000 12%, transparent 66%); animation: spin-rays 40s linear infinite reverse, rays-in 0.9s cubic-bezier(0.2, 0.9, 0.25, 1); }
+@keyframes rays-in { from { scale: 0.15; opacity: 0; } }
 @keyframes spin-rays { to { transform: rotate(360deg); } }
 .case-tile.big { width: 220px; }
 .case-tile.big .pic { height: 140px; }
@@ -1089,7 +1104,7 @@ a.set-go { text-decoration: none; }
   .case-prize { width: calc(100% - 40px); --pic: min(300px, calc(100dvh - 230px)); }
   .prize-name { font-size: 38px; }
 }
-@media (prefers-reduced-motion: reduce) { .globe, .case-prize .burst, .prize-pic { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .globe, .case-prize .burst, .case-prize .rays, .prize-pic { animation: none !important; } }
 
 /* ---- Bunny hill (tutorial) ---- */
 #hud #menu-bunny { align-self: flex-start; display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 12px 16px !important; border-radius: 16px; color: var(--ink); font: 700 16px var(--body); box-shadow: 0 8px 22px rgba(15, 45, 110, 0.2); transition: transform 0.15s; }

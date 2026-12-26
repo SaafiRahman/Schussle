@@ -1,8 +1,10 @@
 // Sound with Web Audio, made in code except the jump boost and the crash (sound files, see public/sounds/CREDITS.txt): wind and ski hiss that follow speed and
 // carving, plus one-shots for landings, crashes, gates, countdown and finish. Starts on the
 // first key press or touch (browsers block audio before that). M toggles mute; the volume
-// slider lives in the settings panel (src/settings.ts).
+// sliders live in the settings panel (src/settings.ts). The music is written in src/music.ts; the
+// chimes (gates, splits, finish …) take their notes from the chord it's playing.
 import { AUDIO, CRASH_LOOK } from './config.ts';
+import { Music } from './music.ts';
 
 const FILES = ['boost-thud-slow', 'boost-thud-fast', 'boost-rocket', 'crash-hit', 'crash-flop'] as const;
 type SoundFile = (typeof FILES)[number];
@@ -18,6 +20,7 @@ export interface SoundState {
   skidding: boolean;
   grounded: boolean;
   tuck: boolean;
+  ice: boolean;
   running: boolean; // false at the start line / after a restart
 }
 
@@ -32,6 +35,10 @@ export class Sound {
   private windFilter!: BiquadFilterNode;
   private hissGain!: GainNode;
   private hissFilter!: BiquadFilterNode;
+  private edgeGain!: GainNode; // the bite of the edges: hard carving, and scraping over ice
+  private edgeFilter!: BiquadFilterNode;
+  private wasEdge = 0;
+  readonly music: Music;
   private readonly samples = new Map<SoundFile, AudioBuffer>();
   private trail: string | null = null; // the special trail being worn, if it has sounds (AUDIO.trail.kinds)
   private trailBus!: GainNode;
@@ -52,7 +59,9 @@ export class Sound {
   boostVolume = 1; // jump boost sound setting, 0 … 1, on top of the effects volume (1 = as tuned)
   onChange: (() => void) | null = null; // called when mute or volume changes (settings panel refresh)
 
-  constructor() {
+  /** day: the mountain's date (it has its own tune). */
+  constructor(day: string) {
+    this.music = new Music(day);
     try {
       this.muted = localStorage.getItem('skidle.muted') === '1';
       const v = parseFloat(localStorage.getItem('skidle.volume') ?? '');
@@ -61,6 +70,9 @@ export class Sound {
       if (a >= 0 && a <= 1) this.ambience = a;
       const b = parseFloat(localStorage.getItem('skidle.boostVolume') ?? '');
       if (b >= 0 && b <= 1) this.boostVolume = b;
+      const m = parseFloat(localStorage.getItem('skidle.music') ?? '');
+      if (m >= 0 && m <= 1) this.music.volume = m;
+      else if (this.volume === 0 && this.ambience === 0) this.music.volume = 0; // they'd turned everything down before there was music
     } catch {
       /* storage blocked: default to sound on */
     }
@@ -104,9 +116,16 @@ export class Sound {
     this.onChange?.();
   }
 
+  /** Music volume 0 … 1. */
+  setMusic(v: number): void {
+    this.music.setVolume(v);
+    this.save('skidle.music', String(this.music.volume));
+    this.onChange?.();
+  }
+
   /** A short blip so the player hears the new level while dragging the slider. */
   preview(): void {
-    this.gate();
+    this.gate(3);
   }
 
   private gain(): number {
@@ -152,6 +171,9 @@ export class Sound {
     this.trailBus = ctx.createGain();
     this.trailBus.gain.value = AUDIO.trail.level;
     this.trailBus.connect(this.effectsBus);
+    this.music.begin(ctx, this.master);
+    // Another tab or app in front: everything waits (the music too).
+    document.addEventListener('visibilitychange', () => void (document.hidden ? ctx.suspend() : ctx.resume()));
     void this.loadSamples(ctx);
     this.loadTrail();
 
@@ -179,6 +201,12 @@ export class Sound {
     this.hissGain = ctx.createGain();
     this.hissGain.gain.value = 0;
     loop(this.hissFilter, this.hissGain);
+    this.edgeFilter = ctx.createBiquadFilter();
+    this.edgeFilter.type = 'bandpass';
+    this.edgeFilter.Q.value = 2.2;
+    this.edgeGain = ctx.createGain();
+    this.edgeGain.gain.value = 0;
+    loop(this.edgeFilter, this.edgeGain);
   }
 
   /** Weather wind level (0 = calm), heard even standing still. */
@@ -202,6 +230,14 @@ export class Sound {
     const hiss = s.grounded && s.running ? AUDIO.hiss * Math.min(1, v * 1.6) * (0.18 + 0.82 * edge) : 0;
     this.hissGain.gain.setTargetAtTime(hiss, t, 0.06);
     this.hissFilter.frequency.setTargetAtTime(s.skidding ? 900 + 700 * v : 1500 + 1500 * v, t, 0.1);
+    // The edges biting: a low growl in snow that flutters like chatter, a thin high scrape on ice.
+    const on = s.grounded && s.running && v > 0.12;
+    const bite = on ? Math.max(s.carve, s.skidding ? 0.8 : 0, s.ice ? 0.35 : 0) * Math.min(1, v * 1.8) : 0;
+    const chatter = 0.75 + 0.25 * Math.sin(t * (s.ice ? 71 : 43)) * Math.sin(t * 17);
+    this.edgeGain.gain.setTargetAtTime((s.ice ? AUDIO.iceScrape : AUDIO.edge) * bite * chatter, t, 0.03);
+    this.edgeFilter.frequency.setTargetAtTime(s.ice ? 4200 + 1600 * v + 500 * s.steer : 420 + 380 * v, t, 0.05);
+    if (on && s.carve > 0.5 && this.wasEdge <= 0.5) this.swish(AUDIO.carveIn * Math.min(1, v * 1.6), 2600, 700, 0.22, -s.steer * 0.5); // digging in
+    this.wasEdge = s.carve;
   }
 
   /** The trail you wear: the special ones (fire, lightning, crystal …) have their own sounds. */
@@ -306,6 +342,8 @@ export class Sound {
     const k = Math.min(1, impact / AUDIO.landFull);
     if (k < 0.08) return;
     this.thump(AUDIO.land * k, 160 + 120 * k, 0.18);
+    this.swish(AUDIO.landSnow * k, 3400, 500, 0.16 + 0.2 * k); // the snow giving way
+    if (k > 0.45) this.tone(70, 0.22, AUDIO.land * 0.55 * k, 'sine', 38);
   }
 
   /** Landing a jump boost: a thud (a bigger one at speed) with a rocket roaring off behind it. It
@@ -322,6 +360,7 @@ export class Sound {
     const dur = L.lengthSlow + (L.lengthFast - L.lengthSlow) * fast;
     if (!this.sample(speed >= L.fastFrom ? 'boost-thud-fast' : 'boost-thud-slow', vol * L.thud, dur)) this.land(AUDIO.landFull); // not loaded yet
     this.sample('boost-rocket', vol * L.rocket, dur);
+    this.music.duck(0.45, 0.2);
     // Wind and ski hiss make room for the hit, then come back.
     const t = ctx.currentTime;
     this.ambienceBus.gain.setTargetAtTime(this.ambience * L.duck, t, 0.01);
@@ -362,6 +401,7 @@ export class Sound {
 
   /** Crash: running into the tree, then flopping onto the snow as the skier does. */
   crash(): void {
+    this.music.duck(0.6, 0.5);
     if (!this.sample('crash-hit', AUDIO.crash)) return this.thump(AUDIO.crash, 220, 0.35); // not loaded yet
     this.flop = this.sample('crash-flop', AUDIO.crash, undefined, CRASH_LOOK.fallTime - 0.02);
   }
@@ -372,29 +412,70 @@ export class Sound {
     this.flop = null;
   }
 
-  gate(): void {
-    this.tone(1320, 0.09, AUDIO.gate, 'sine');
+  /** Through a gate. run: how many clean ones in a row, this one included: each rings a step higher up
+   * the chord the music is on. last: the finish is next. */
+  gate(run = 1, last = false): void {
+    const i = 3 + Math.min(run - 1, 5);
+    this.bell(this.music.chordNote(i), AUDIO.gate, 0.5);
+    this.bell(this.music.chordNote(i + 2), AUDIO.gate * 0.5, 0.4, 0.045);
+    if (last) this.bell(this.music.chordNote(i + 3), AUDIO.gate * 0.8, 0.7, 0.1);
+  }
+
+  /** A split-second past a tree. side: −1 left … 1 right. */
+  closeCall(side: number, k: number): void {
+    this.swish(AUDIO.closeCall * k, 900, 260, 0.26, side * 0.8);
+  }
+
+  /** Found a shortcut: a run of sparkles up the chord. */
+  shortcut(): void {
+    for (let i = 0; i < 6; i++) this.bell(this.music.chordNote(3 + i), AUDIO.gate * (0.55 + i * 0.07), 0.5, i * 0.06);
+  }
+
+  /** A button. */
+  tap(): void {
+    this.tone(620, 0.05, AUDIO.tap, 'triangle', 420);
+    this.thump(AUDIO.tap * 0.5, 2200, 0.02);
   }
 
   missed(): void {
-    this.tone(180, 0.3, AUDIO.missed, 'square', 120);
+    this.tone(196, 0.16, AUDIO.missed, 'square', 175);
+    this.tone(147, 0.34, AUDIO.missed, 'square', 98, 0.13);
+    this.music.duck(0.5, 0.25);
   }
 
   /** Countdown beep: 3-2-1 low, GO high. */
   beep(go: boolean): void {
-    this.tone(go ? 1046 : 523, go ? 0.35 : 0.14, AUDIO.beep, 'triangle');
+    this.thump(AUDIO.beep * (go ? 1.3 : 0.8), go ? 900 : 260, go ? 0.22 : 0.1);
+    if (!go) {
+      this.tone(this.music.chordNote(0), 0.16, AUDIO.beep, 'triangle');
+      return;
+    }
+    for (const i of [3, 4, 5]) this.tone(this.music.chordNote(i), 0.5, AUDIO.beep * 0.55, 'triangle');
+    this.swish(AUDIO.landSnow * 0.6, 1200, 5200, 0.3);
   }
 
   split(ahead: boolean): void {
     if (ahead) {
-      this.tone(880, 0.1, AUDIO.gate, 'sine');
-      this.tone(1320, 0.14, AUDIO.gate, 'sine', undefined, 0.08);
-    } else this.tone(330, 0.18, AUDIO.gate, 'sine');
+      this.bell(this.music.chordNote(4), AUDIO.gate * 0.9, 0.4);
+      this.bell(this.music.chordNote(6), AUDIO.gate * 1.1, 0.7, 0.09);
+    } else {
+      this.tone(this.music.chordNote(1), 0.14, AUDIO.gate, 'triangle');
+      this.tone(this.music.chordNote(0), 0.26, AUDIO.gate, 'triangle', undefined, 0.11);
+    }
   }
 
   finish(best: boolean): void {
-    const notes = best ? [523, 659, 784, 1046] : [523, 659, 784];
-    notes.forEach((f, i) => this.tone(f, 0.22, AUDIO.beep, 'triangle', undefined, i * 0.11));
+    const up = best ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3], N = (i: number) => this.music.chordNote(i);
+    up.forEach((n, i) => {
+      this.tone(N(n), 0.2, AUDIO.beep * 0.7, 'triangle', undefined, i * 0.075);
+      this.bell(N(n + 3), AUDIO.beep * 0.3, 0.6, i * 0.075);
+    });
+    const end = up.length * 0.075;
+    if (best) { // and it opens out
+      for (const n of [0, 2, 3, 4, 5]) this.tone(N(n), 1.3, AUDIO.beep * 0.42, 'triangle', undefined, end);
+      for (let i = 0; i < 9; i++) this.bell(N(6 + (i % 4)), AUDIO.beep * 0.16, 0.5, end + 0.1 + i * 0.075);
+      this.swish(AUDIO.landSnow * 0.8, 1600, 7000, 0.7);
+    } else this.tone(N(0), 0.6, AUDIO.beep * 0.5, 'triangle', undefined, end);
   }
 
   /** A coin landing in the counter: a bright two-note ping, a semitone higher each time (i). */
@@ -426,6 +507,9 @@ export class Sound {
 
   /** Glass bursting: a crash, then a shower of tinkles. */
   shatter(): void {
+    this.tone(110, 0.55, AUDIO.globe.boom, 'sine', 34);
+    this.thump(AUDIO.globe.boom * 0.8, 1400, 0.2);
+    this.swish(AUDIO.globe.boom * 0.9, 7000, 900, 0.7);
     this.thump(AUDIO.beep * 2.2, 1500, 0.35);
     this.thump(AUDIO.beep * 1.2, 5200, 0.16);
     for (let i = 0; i < 12; i++) this.tone(2600 + Math.random() * 3600, 0.09, AUDIO.beep * 0.11, 'sine', undefined, 0.03 + Math.random() * 0.55);
@@ -542,6 +626,101 @@ export class Sound {
     if (!bus || !ctx) return;
     bus.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
     setTimeout(() => bus.disconnect(), 900);
+  }
+
+  // ---------- Opening a snow globe (src/cases.ts). level: 0 common … 3 legendary. ----------
+  /** The whole build-up: a rising rush under it, the music out of the way. */
+  globeRise(seconds: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.music.duck(0.92, seconds + 1.2);
+    const t = ctx.currentTime, end = t + seconds;
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = this.noise;
+    src.loop = true;
+    f.type = 'bandpass';
+    f.Q.value = 1.4;
+    f.frequency.setValueAtTime(220, t);
+    f.frequency.exponentialRampToValueAtTime(2600, end);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(AUDIO.globe.rise, end - 0.05);
+    g.gain.linearRampToValueAtTime(0, end);
+    src.connect(f).connect(g).connect(this.effectsBus);
+    src.start(t);
+    src.stop(end + 0.05);
+    this.rise = { src, g };
+  }
+  private rise: { src: AudioBufferSourceNode; g: GainNode } | null = null;
+
+  /** Skipped, or everything holds its breath: the rush stops. */
+  globeQuiet(): void {
+    if (!this.rise || !this.ctx) return;
+    this.rise.g.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.rise.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+    this.rise = null;
+  }
+
+  /** A crack lit up a rarity: a chord, higher and fuller each time. */
+  globeStep(level: number): void {
+    const at = [0, 3, 5, 7][level] ?? 0, v = AUDIO.globe.step * (0.7 + level * 0.18);
+    [0, 4, 7, 12].slice(0, 2 + level).forEach((n, i) => {
+      const f = 392 * 2 ** ((at + n) / 12);
+      this.tone(f, 0.5 + level * 0.15, v * 0.6, 'triangle', undefined, i * 0.035);
+      this.bell(f * 2, v * 0.5, 0.6 + level * 0.2, i * 0.035);
+    });
+    this.tone(60, 0.3, v * 1.2, 'sine', 42);
+  }
+
+  /** One heartbeat in the silence before it bursts. */
+  heartbeat(k = 1): void {
+    this.tone(66, 0.16, AUDIO.globe.heart * k, 'sine', 40);
+    this.tone(58, 0.2, AUDIO.globe.heart * 0.7 * k, 'sine', 36, 0.17);
+  }
+
+  /** What came out: a small ta-da for a common, a fanfare with bells for a legendary. */
+  globeWin(level: number): void {
+    const v = AUDIO.globe.win, note = (n: number) => 392 * 2 ** (n / 12);
+    const tune = [[0, 7, 12], [0, 4, 7, 12], [0, 4, 7, 12, 16, 19], [0, 0, 0, 5, 9, 12, 17, 21, 24]][level], gap = level === 3 ? 0.115 : 0.085;
+    tune.forEach((n, i) => {
+      this.tone(note(n), i === tune.length - 1 ? 0.9 : 0.2, v, 'triangle', undefined, 0.1 + i * gap);
+      if (level > 1) this.tone(note(n - 12), 0.24, v * 0.35, 'sawtooth', undefined, 0.1 + i * gap);
+    });
+    const end = 0.1 + tune.length * gap;
+    if (level < 2) return;
+    for (const n of level === 3 ? [5, 9, 12, 17] : [0, 4, 7, 12]) this.tone(note(n), 1.6 + level * 0.4, v * 0.5, 'triangle', undefined, end);
+    for (let i = 0; i < level * 9; i++) this.bell(note((level === 3 ? [17, 21, 24, 29] : [12, 16, 19, 24])[i % 4]) * 2, v * 0.16, 0.6, end + i * 0.07);
+    this.tone(48, 0.9, v * 1.6, 'sine', 32);
+  }
+
+  /** A bell: a clear note with a quick shimmer on top. */
+  private bell(freq: number, vol: number, dur: number, delay = 0): void {
+    this.tone(freq, dur, vol, 'sine', undefined, delay);
+    this.tone(freq * 2.76, dur * 0.35, vol * 0.28, 'sine', undefined, delay);
+    this.tone(freq * 5.4, dur * 0.14, vol * 0.12, 'sine', undefined, delay);
+  }
+
+  /** A rush of air or snow, its colour sliding from one frequency to another. pan: −1 left … 1 right. */
+  private swish(vol: number, from: number, to: number, dur: number, pan = 0): void {
+    const ctx = this.ctx;
+    if (!ctx || vol <= 0) return;
+    const t = ctx.currentTime, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = this.noise;
+    f.type = 'bandpass';
+    f.Q.value = 0.8;
+    f.frequency.setValueAtTime(from, t);
+    f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + dur * 0.25);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let end: AudioNode = src.connect(f).connect(g);
+    if (pan && ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      end = end.connect(p);
+    }
+    end.connect(this.effectsBus);
+    src.start(t, Math.random());
+    src.stop(t + dur + 0.02);
   }
 
   private tone(freq: number, dur: number, vol: number, type: OscillatorType, slideTo?: number, delay = 0): void {

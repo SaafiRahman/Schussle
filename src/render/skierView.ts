@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { AIR, CRASH, CRASH_LOOK, EMOTE, GHOST, SIM, SKIER_POSE, VISUAL } from '../config.ts';
+import { AIR, CRASH, CRASH_LOOK, EMOTE, GHOST, SIM, SKIER_LIFE, SKIER_POSE, VISUAL } from '../config.ts';
 import type { SkierState } from '../sim/skier.ts';
 import { animNow } from './clock.ts';
 import { EmoteRig, type EmoteState } from './emotes.ts';
@@ -60,6 +60,8 @@ const POSES = ['Ski', 'Tuck', 'Tuck_L', 'Tuck_R', 'Brake', 'Carve_L', 'Carve_R',
 type PoseName = (typeof POSES)[number];
 type BonePose = { p: THREE.Vector3; q: THREE.Quaternion };
 type Pose = Map<string, BonePose>;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let views = 0; // skiers made so far
 const UP = new THREE.Vector3(0, 1, 0);
 const FORWARD = new THREE.Vector3(0, 0, 1);
 const LEFT = new THREE.Vector3(1, 0, 0); // the skier's left (body space)
@@ -138,6 +140,21 @@ export class SkierView {
   // Eased blend weights.
   private w = { tuck: 0, brake: 0, left: 0, right: 0, air: 0, crash: 0, bank: 0 };
   private last = animNow();
+  // Life on top of the poses (SKIER_LIFE in config.ts).
+  /** 0 … 1: how far into the start crouch (the 3-2-1; main.ts sets it). */
+  ready01 = 0;
+  /** No idling (still pictures). */
+  still = false;
+  private crouch = 0; // ready01, eased
+  private squat = 0; // + = pressed down by a landing, − = stretched tall; a spring
+  private squatV = 0;
+  private bankV = 0;
+  private airTime = 0;
+  private pushT = -1; // seconds into pushing off (−1 = not)
+  private wasSpeed = 0;
+  private lookYaw = 0; // where the head turns to (radians, + = left)
+  private idle = 0; // 0 … 1: standing around
+  private readonly phase = (views = (views + 1) % 64) * 1.7; // so a crowd doesn't breathe in step
   private handL: THREE.Object3D | null = null;
   private handR: THREE.Object3D | null = null;
   private shoulderL: THREE.Object3D | null = null;
@@ -273,6 +290,7 @@ export class SkierView {
 
   /** Colour every material: modelled colour, the outfit's colour on top, a finish on the trim, then the ghost tint. */
   private paint(): void {
+    this.cover();
     for (const [name, mat] of this.materials) mat.color.setHex(this.original.get(name) ?? 0xffffff);
     const finishes = new Map<string, { id: LookId; band: boolean }>(); // by material
     const palettes = new Map<string, number[]>(); // Phoenix fire in another colour, by material
@@ -297,12 +315,19 @@ export class SkierView {
     }
     for (const [name, mat] of this.materials) {
       const fire = burning(name);
-      const f = fire ? { id: fire, band: false } : finishes.get(name) ?? null;
+      const f = finishes.get(name) ?? (fire ? { id: fire, band: false } : null);
       setFinish(mat, f?.id ?? null, f?.band, this.ghost ? this.finishTint : undefined, palettes.get(name));
       if (f && !f.band) mat.color.setHex(0xffffff); // the finish reads the plain light off it
     }
     this.finishTint.amount.value = this.tint;
     if (this.ghost && this.tint > 0) for (const mat of this.materials.values()) mat.color.lerp(this.tintColor, this.tint);
+  }
+
+  /** A helmet that's closed all round hides your goggles and hair. */
+  private cover(): void {
+    const helmet = GEAR_CATEGORIES.find((c) => c.id === 'helmet')!.items.find((i) => i.id === this.wearing.get('helmet'));
+    for (const m of this.parts.get('goggles') ?? []) m.visible = !helmet?.covers;
+    for (const m of this.parts.get('head') ?? []) m.visible = !helmet?.covers || (m.material as THREE.Material).name === 'skin';
   }
 
   private async swap(cat: string, item: string): Promise<void> {
@@ -421,8 +446,15 @@ export class SkierView {
     // past the authored pose if tuckTurnLean > 1 (slerp/lerp extrapolate).
     const upright = (1 - w.tuck) * (SKIER_POSE.steerLean + (1 - SKIER_POSE.steerLean) * w.brake);
     const tucked = w.tuck * SKIER_POSE.tuckTurnLean;
+    // A landing, the start crouch and a stretch are all some way towards (or away from) the tuck.
+    const breath = this.idle * (1 - this.emoteWeight) * SKIER_LIFE.breathBob * (1 + Math.sin((animNow() / 1000 + this.phase) * SKIER_LIFE.breath * Math.PI * 2));
+    const low = THREE.MathUtils.clamp(this.squat + this.crouch * SKIER_LIFE.readyCrouch + breath, -SKIER_LIFE.stretchMax, 1);
+    // Pushing off, you stay up until the poles have done their work, sinking a little into the push.
+    const up = this.pushT >= 0 ? 1 - THREE.MathUtils.smoothstep(this.pushT, SKIER_LIFE.pushHold * 0.65, SKIER_LIFE.pushHold) : 0;
+    const bob = up * 0.3 * Math.max(0, Math.sin((this.pushT / SKIER_LIFE.push) * Math.PI * 2 - 1.2));
+    const tuck = w.tuck * (1 - up) + bob + low * (w.tuck > 0.5 ? SKIER_LIFE.landTucked * w.tuck : 1 - w.tuck) * (1 - w.crash);
     const layers: [PoseName, number][] = [
-      ['Tuck', w.tuck],
+      ['Tuck', tuck],
       ['Brake', w.brake],
       ['Carve_L', w.left * upright], ['Carve_R', w.right * upright],
       ['Tuck_L', w.left * tucked], ['Tuck_R', w.right * tucked],
@@ -434,14 +466,14 @@ export class SkierView {
       b.position.copy(s.p);
       b.quaternion.copy(s.q);
       for (const [name, wt] of layers) {
-        if (wt < 1e-3) continue;
+        if (Math.abs(wt) < 1e-3) continue;
         const t = this.poses.get(name)?.get(b.name);
         if (!t) continue;
         b.position.lerp(t.p, wt);
         b.quaternion.slerp(t.q, wt);
       }
     }
-    this.splayPoles(w.tuck, w.right * w.tuck, w.left * w.tuck);
+    this.splayPoles(Math.max(0, Math.min(1, tuck)), w.right * w.tuck, w.left * w.tuck);
     this.armsOut(w.air * (1 - w.tuck) * (1 - w.crash));
   }
 
@@ -459,6 +491,81 @@ export class SkierView {
       shoulder.quaternion.premultiply(parentQ.clone().invert().multiply(bodyQ).multiply(turn).multiply(bodyInv).multiply(parentQ));
     }
     this.root.updateMatrixWorld(true);
+  }
+
+  /** Turn a bone by `rot` as seen from the skier's body (+z forward, +x their left, +y up). */
+  private swing(bone: THREE.Object3D | null, rot: THREE.Quaternion): void {
+    if (!bone?.parent) return;
+    const bodyQ = this.spin.getWorldQuaternion(this.tq1), parentQ = bone.parent.getWorldQuaternion(this.tq4);
+    const local = this.tq5.copy(parentQ).invert().multiply(bodyQ).multiply(rot).multiply(this.tq2.copy(bodyQ).invert()).multiply(parentQ);
+    bone.quaternion.premultiply(local);
+  }
+
+  /** Springs and timers behind the small movements. */
+  private live(dt: number, now: number, steer: number, speed: number, airborne: boolean, crashing: boolean): void {
+    const L = SKIER_LIFE, grounded = !airborne && !crashing;
+    const t = now / 1000 + this.phase;
+    // Landing: the knees take it, the harder the longer you flew. Taking off: a stretch.
+    if (airborne) {
+      if (this.airTime === 0) this.squatV -= L.takeoff * Math.min(1, speed / 15);
+      this.airTime += dt;
+    } else {
+      if (this.airTime > L.landFrom && !crashing) this.squatV += L.land * (0.35 + 0.65 * Math.min(1, this.airTime / L.landFull));
+      this.airTime = 0;
+    }
+    const n = Math.max(1, Math.ceil(dt / 0.01)), h = dt / n;
+    for (let i = 0; i < n; i++) {
+      this.squatV += (-this.squat * L.spring * L.spring - 2 * L.bounce * L.spring * this.squatV) * h;
+      this.squat += this.squatV * h;
+    }
+    this.crouch += (this.ready01 - this.crouch) * (1 - Math.exp(-dt * 9));
+    // Pushing off from a standstill, once, with both poles.
+    if (grounded && this.wasSpeed < 0.4 && speed >= 0.4 && speed < 4) this.pushT = 0;
+    if (this.pushT >= 0) {
+      this.pushT += dt;
+      if (this.pushT > Math.max(L.push, L.pushHold) || !grounded || speed < 0.2) this.pushT = -1;
+    }
+    this.wasSpeed = speed;
+    // The head leads the turn; standing around, it looks about.
+    const resting = speed < 0.5 && grounded && this.ready01 === 0 && !this.still && !this.ghost && !calm.matches ? 1 : 0;
+    this.idle += (resting - this.idle) * (1 - Math.exp(-dt * 3));
+    const glance = Math.sin(t * 0.43) + Math.sin(t * 0.71 + 1.3);
+    const about = Math.sign(glance) * Math.min(1, Math.max(0, Math.abs(glance) - 0.75) * 2.2) * L.glance * this.idle;
+    const yaw = crashing ? 0 : THREE.MathUtils.degToRad(-steer * L.look * Math.min(1, speed / 8) + about);
+    this.lookYaw += (yaw - this.lookYaw) * (1 - Math.exp(-dt * 8));
+  }
+
+  /** The small movements, over the pose. */
+  private enliven(now: number, steer: number): void {
+    const L = SKIER_LIFE, rad = THREE.MathUtils.degToRad, w = this.w;
+    const t = now / 1000 + this.phase, idle = this.idle * (1 - this.emoteWeight), up = 1 - w.crash;
+    if (up < 0.05) return;
+    this.spin.updateMatrixWorld(true);
+    const rot = this.tq3;
+    if (Math.abs(this.lookYaw) > 0.004) this.swing(this.neck, rot.setFromAxisAngle(UP, this.lookYaw * up));
+    if (idle > 0.01) { // breathing: shoulders and arms, never the feet
+      const b = Math.sin(t * L.breath * Math.PI * 2);
+      this.swing(this.neck, rot.setFromAxisAngle(LEFT, rad(-1.6 * b) * idle));
+      this.swing(this.shoulderL, rot.setFromAxisAngle(FORWARD, rad(L.breathArms * (0.6 + b)) * idle));
+      this.swing(this.shoulderR, rot.setFromAxisAngle(FORWARD, -rad(L.breathArms * (0.6 + b)) * idle));
+    }
+    const arms = (l: number, r: number, axis: THREE.Vector3) => {
+      this.swing(this.shoulderL, rot.setFromAxisAngle(axis, rad(l)));
+      this.swing(this.shoulderR, rot.setFromAxisAngle(axis, rad(r)));
+    };
+    if (this.pushT >= 0) { // reach forward, pull through, let go behind
+      const f = Math.min(1, this.pushT / L.push), k = 1 - THREE.MathUtils.smoothstep(this.pushT, L.push * 0.7, L.push);
+      const a = f < 0.3 ? -L.pushReach * Math.sin((f / 0.3) * Math.PI * 0.5) : f < 0.75 ? -L.pushReach + (L.pushReach + L.pushBack) * Math.sin(((f - 0.3) / 0.45) * Math.PI * 0.5) : L.pushBack * Math.cos(((f - 0.75) / 0.25) * Math.PI * 0.5);
+      arms(a * k, a * k, LEFT);
+    }
+    const flying = w.air * (1 - w.tuck) * up;
+    if (flying > 0.02 && !calm.matches) { // balancing: the arms barely sway, and tip as you steer
+      const k = flying * Math.min(1, this.airTime / 0.7), c = Math.sin(this.airTime * L.airCircle * Math.PI * 2);
+      arms((c * L.airArms + steer * L.airSteer) * k, (-c * L.airArms + steer * L.airSteer) * k, FORWARD);
+    }
+    const turning = (w.right + w.left + w.brake * 0.5) * (1 - w.air) * (1 - w.tuck * 0.7) * up;
+    if (turning > 0.02 && Math.abs(steer) > 0.05) arms(steer * L.turnArms * turning, steer * L.turnArms * turning, FORWARD);
+    if (this.crouch > 0.02) arms(-L.readyArms * this.crouch, -L.readyArms * this.crouch, LEFT); // poles ready to plant
   }
 
   /** Untucked in the air: swing both arms up and out for balance (weight 0 … 1). */
@@ -552,7 +659,14 @@ export class SkierView {
       bank: crashing || airborne ? 0 : Math.sign(steer) * Math.abs(steer) * speedT * bankDeg * (Math.PI / 180),
     };
     const k = 1 - Math.exp(-dt * SKIER_POSE.blendRate);
-    for (const key of ['tuck', 'brake', 'left', 'right', 'air', 'crash', 'bank'] as const) this.w[key] += (target[key] - this.w[key]) * k;
+    for (const key of ['tuck', 'brake', 'left', 'right', 'air', 'crash'] as const) this.w[key] += (target[key] - this.w[key]) * k;
+    // The weight swings over into a turn a touch too far and settles.
+    const bn = Math.max(1, Math.ceil(dt / 0.01)), bh = dt / bn, B = SKIER_LIFE;
+    for (let i = 0; i < bn; i++) {
+      this.bankV += ((target.bank - this.w.bank) * B.bankSpring ** 2 - 2 * B.bankBounce * B.bankSpring * this.bankV) * bh;
+      this.w.bank += this.bankV * bh;
+    }
+    this.live(dt, now, steer, speed, airborne, crash !== null);
     this.spin.scale.set(1, 1, 1);
     if (this.stars) this.stars.visible = false;
     if (crash) this.knockedDown(crash, heading, now);
@@ -562,6 +676,7 @@ export class SkierView {
       this.spin.position.y = 0;
     }
     this.applyPose();
+    this.enliven(now, steer);
     this.playEmote(dt);
     const turned = Math.atan2(Math.sin(heading - this.lastHeading), Math.cos(heading - this.lastHeading));
     const step = Math.max(dt, 1 / 240);

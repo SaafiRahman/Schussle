@@ -4,7 +4,7 @@
 import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
-import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, EMOTE, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
+import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, CLOSE_CALL, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, EMOTE, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
 import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -281,7 +281,10 @@ function start(world: World): void {
   const skiTracks = new SkiTracks(scene, world);
   const iceTracks = new SkiTracks(scene, world, ICE_TRACKS); // thin scratches on ice instead of grooves
   const trailFx = new TrailFx(scene, world); // sparkles and mist over the trail (Glitter, Frostbreath)
-  const sound = new Sound();
+  const sound = new Sound(track.date);
+  document.addEventListener('click', (e) => { // (the race's own buttons are the controls: silent)
+    if (mode !== 'race' && (e.target as Element | null)?.closest?.('button:not(:disabled), .set-row input')) sound.tap();
+  });
   const podium = setupPodium(renderer, sound, () => quality.level === 0);
   // Cosmetics: the outfit on the skier, and the colour and sound of your trail (no effect on skiing).
   const dressUp = (l: Loadout) => {
@@ -638,6 +641,9 @@ function start(world: World): void {
   let seenLand = -1;
   let seenShortcuts = 0;
   let seenMissed = 0;
+  let gateRun = 0; // clean gates in a row
+  let gatesMissed = 0;
+  let closeCallAt = 0; // when the next one may be heard
   let seenRespawns = 0;
   let seenSplits = 0;
   let seenFalls = 0;
@@ -1592,7 +1598,7 @@ function start(world: World): void {
     if (!p) return;
     if (p.shot !== cineShot) director.cut();
     cineShot = p.shot;
-    Object.assign(shotPose, { px: p.from[0] - x, py: p.from[1] - y, pz: p.from[2] - z, lx: p.look[0] - x, ly: p.look[1] - y, lz: p.look[2] - z, fov: p.fov, ox: 0, oy: 0 });
+    Object.assign(shotPose, { px: p.from[0] - x, py: p.from[1] - y, pz: p.from[2] - z, lx: p.look[0] - x, ly: p.look[1] - y, lz: p.look[2] - z, fov: p.fov, ox: 0, oy: 0, roll: 0 });
   }
   /** Is a tree or rock between this camera pose and the skier (or right by the camera)? */
   function blocked(p: Pose, x: number, z: number): boolean {
@@ -2442,6 +2448,8 @@ function start(world: World): void {
     }
     skierView.emote = celebrating && now >= emoteFrom ? { id: mine, t: (now - emoteFrom) / 1000, turn: emoteTurn } : null;
     if (mode === 'customize' && customizer.emote) skierView.emote = { id: customizer.emote.id, t: EMOTE.turn - 0.15 + Math.max(0, now - customizer.emote.since) / 1000, turn: 0 }; // trying one on
+    // Down in the start crouch for the 3-2-1, and lower on every beat.
+    skierView.ready01 = countdownEnd > 0 && countdownShown > 0 ? 0.45 + 0.55 * ((4 - countdownShown) / 3) : 0;
     skierView.update(x, y, z, world.height(x, z), heading, steer, speed, state.tuck, state.carve, state.airborne, crash, blink);
     const ghostsShown = shot !== 'menu' && shot !== 'custom' && shot !== 'profile';
     rival.render(a, now, x, z, ghostsShown);
@@ -2453,12 +2461,14 @@ function start(world: World): void {
     shotZ = z;
     const replayTick = replay ? Math.max(0, replayIndex - 1 + a) : 0; // where the picture is, between two ticks
     if (replay) crew.draw(replayTick, shot === 'overview');
+    shotPose.roll = 0;
     if (shot === 'chase') {
       // Dragging a camera slider: jump straight to where the camera would settle (or let it shake).
+      cam.airborne = state.airborne && state.falling === 0;
       if (camPreview && camPreview !== 'shake') cam.snap(x, y, z, heading, Math.hypot(state.vx, state.vz));
       else cam.update(frozen && !camPreview ? 0 : frameDt, x, y + crashFall(crash), z, state.vx, state.vz, heading);
       const p = cam.camera.position, l = cam.lookPoint;
-      Object.assign(shotPose, { px: p.x - x, py: p.y - y, pz: p.z - z, lx: l.x - x, ly: l.y - y, lz: l.z - z, fov: cam.fov, ox: 0, oy: 0 });
+      Object.assign(shotPose, { px: p.x - x, py: p.y - y, pz: p.z - z, lx: l.x - x, ly: l.y - y, lz: l.z - z, fov: cam.fov, ox: 0, oy: 0, roll: cam.roll });
     } else if (shot === 'overview') {
       overviewPose(x, y, z, state.vx, state.vz, frozen ? 0 : frameDt * (replay ? replaySpeed : 1));
     } else if (shot === 'finish') {
@@ -2504,8 +2514,21 @@ function start(world: World): void {
     $('speedo').classList.toggle('boosting', boostFx.active);
     sound.update({
       speed: frozen ? 0 : speed, carve: state.carveAmount, steer, skidding: state.skidding && !frozen, grounded: !state.airborne && state.falling === 0,
-      tuck: state.tuck, running: state.started && state.falling === 0 && !frozen,
+      tuck: state.tuck, ice: snowHere === 'ice', running: state.started && state.falling === 0 && !frozen,
     });
+    const down = state.tumble > 0 || state.falling > 0;
+    sound.music.setScene(mode === 'podium' ? 'off' : mode === 'finish' ? 'finish' : shot === 'chase' || replay ? 'race' : 'menu');
+    sound.music.update(frameDt, { speed, airborne: state.airborne, running: state.started && !state.finished && !frozen, down: down || frozen });
+    // A tree you only just missed: hear it go by.
+    if (!frozen && !down && !state.airborne && state.started && !state.finished && speed > CLOSE_CALL.speed && now > closeCallAt) {
+      world.forNearbyObstacles(x, z, (o) => {
+        const dx = o.x - x, dz = o.z - z, ahead = (dx * state.vx + dz * state.vz) / speed;
+        const side = (dz * state.vx - dx * state.vz) / speed; // + = on your right
+        if (Math.abs(ahead) > 1 || Math.abs(side) - o.r > CLOSE_CALL.gap || now <= closeCallAt) return;
+        closeCallAt = now + CLOSE_CALL.again * 1000;
+        sound.closeCall(Math.sign(side), Math.min(1, speed / 30));
+      });
+    }
     if (state.airborne && airFrom < 0) airFrom = state.tick;
     if (!state.airborne && airFrom >= 0) {
       lastAir = (state.tick - airFrom) / SIM.tickRate;
@@ -2613,7 +2636,10 @@ function start(world: World): void {
     }
     if (now > flashUntil) hide(hud.flash, true);
     const passed = state.gateResults.filter((r) => r === GATE_PASSED).length;
-    if (passed > seenPassed) sound.gate();
+    if (state.missed > gatesMissed) gateRun = 0; // the chimes climb with every clean gate in a row
+    gatesMissed = state.missed;
+    if (passed < seenPassed) gateRun = 0;
+    if (passed > seenPassed) sound.gate((gateRun += passed - seenPassed), passed === totalGates);
     seenPassed = passed;
     if (state.splits.length > seenSplits) {
       seenSplits = state.splits.length;
@@ -2636,6 +2662,7 @@ function start(world: World): void {
       if (state.landTick > 0 && state.started && lastAir >= CAMERA.landShakeMinAir) {
         const k = (state.landImpact - CAMERA.landShakeMin) / (CAMERA.landShakeFull - CAMERA.landShakeMin);
         if (k > 0) cam.shake(Math.min(1, k) * 0.8);
+        cam.land(Math.min(1, state.landImpact / CAMERA.landShakeFull));
         if (snowHere !== 'ice' || SPRAY.iceMul > 0) spray.burst(x, ground, z, state.vx, state.vz, (snowHere === 'ice' ? SPRAY.iceMul : 1) * (0.3 + 0.7 * Math.min(1, state.landImpact / CAMERA.landShakeFull)));
         if (state.landGain <= 0) sound.land(Math.max(state.landImpact, 3)); // a boost has its own thud
       }
@@ -2660,6 +2687,7 @@ function start(world: World): void {
         const taken = track.shortcuts.filter((_, i) => state.shortcutsTaken & (1 << i)).length;
         hud.popup.innerHTML = `<span class="dot"></span>Shortcut found <span class="d good">${taken}/${track.shortcuts.length}</span>`;
         hud.popup.hidden = false;
+        sound.shortcut();
         popupUntil = now + UI.popupTime * 1000 * 1.4;
       }
     }

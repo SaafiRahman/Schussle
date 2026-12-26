@@ -1,7 +1,7 @@
 // The Snow Globes screen (the shop; "case" in code and on the server): every skin comes from a globe
 // bought with coins. Shows what's inside with the odds, opens one on the server (it rolls; see
-// open_case in schema.sql), then the 3D globe moves to the centre, shakes, cracks (glowing in the
-// prize's colour for epics and up) and bursts to show what you got. Duplicates turn back into coins.
+// open_case in schema.sql), then the 3D globe moves to the centre, shakes, cracks (each crack
+// can light it up a rarity), goes silent and bursts to show what you got. Duplicates turn back into coins.
 import { CASES } from './config.ts';
 import { CASE_POOL, FINISHES, finishKey, finishOf, trailCss, type Finish, type FinishId, type CategoryId, type PoolItem, type Rarity } from './cosmetics.ts';
 import { trailPic } from './trailShapes.ts';
@@ -9,7 +9,7 @@ import { partThumb } from './render/thumbs.ts';
 import { COIN } from './coins.ts';
 import type { Shop } from './shop.ts';
 import type { Sound } from './audio.ts';
-import { Globe3D } from './render/globe3d.ts';
+import { Globe3D, openingTime, type GlobeCrack, type GlobeOpening } from './render/globe3d.ts';
 import { Prize3D } from './render/prize3d.ts';
 import * as online from './net/online.ts';
 
@@ -148,12 +148,18 @@ export function setupCases(h: CasesHooks): CasesUI {
     }
     h.setBalance(r.coins - r.refund); // the globe is paid; a duplicate's refund lands with the prize
     sound.purchase();
-    // Shake (rattling), crack, crack, crack, burst; the prize card comes out of the burst.
+    // Shake (rattling), crack, crack, crack, silence, burst; the prize card comes out of the burst.
     const rar = won.item.rarity;
     const fin = finishOf(r.finish as FinishId | null);
-    const colour = fin?.glow ?? RARITY_COLOUR[rar]; // a finish lights the cracks in its own colour
-    globeBox.style.setProperty('--rc', hex(colour));
+    const level = RARITIES.indexOf(rar);
     prizeView()?.load(won, fin?.id ?? null).catch(() => {}); // ready by the time the glass bursts
+    // Every crack can light it up a rarity: white, blue, purple, gold. A special finish gets a crack of its own.
+    const cracks: GlobeCrack[] = Array.from({ length: Math.max(3, level + 1) }, (_, i) => {
+      const l = Math.min(i, level);
+      return { wait: CASES.crackWait[i], colour: RARITY_COLOUR[RARITIES[l]], level: l, up: i > 0 && l === i };
+    });
+    if (fin) cracks.push({ wait: CASES.finishWait, colour: fin.glow, level: Math.max(2, level), up: true });
+    glowUp(0, cracks[0].colour);
     let rattle = 0;
     const shakeRattle = (ms: number) => {
       rattle = window.setTimeout(() => {
@@ -162,30 +168,63 @@ export function setupCases(h: CasesHooks): CasesUI {
       }, ms);
     };
     shakeRattle(160);
-    globe().play({
+    const best = Math.max(level, fin ? 2 : 0);
+    const show: GlobeOpening = {
       shake: CASES.shakeTime,
-      gap: CASES.crackGap,
-      cracks: CASES.cracks,
-      colour,
-      glow: fin !== null || rar === 'epic' || rar === 'legendary',
-      onCrack: (i) => sound.crack(i),
+      cracks,
+      settle: CASES.settle,
+      hush: CASES.hush[best],
+      onCrack: (i) => {
+        clearTimeout(rattle);
+        sound.crack(i);
+        if (!cracks[i].up) return;
+        sound.globeStep(cracks[i].level);
+        glowUp(cracks[i].level, cracks[i].colour);
+        jolt('step');
+      },
+      quick: best > 0 ? { crack: CASES.skipCrack, settle: CASES.skipSettle, hush: CASES.skipHush[best] } : null,
+      onHush: (ms) => {
+        sound.globeQuiet();
+        sound.heartbeat();
+        if (ms > 550) setTimeout(() => spinning && !section.hasAttribute('data-revealed') && sound.heartbeat(1.3), ms * 0.55);
+      },
       onBurst: () => {
         clearTimeout(rattle);
+        sound.globeQuiet();
         sound.shatter();
+        const last = cracks[cracks.length - 1];
+        glowUp(last.level, last.colour); // (skipped: it hadn't got there yet)
         globeBox.classList.remove('flash');
         void globeBox.offsetWidth;
         globeBox.classList.add('flash');
+        jolt(last.level > 1 ? 'big' : 'small');
         section.dataset.revealed = ''; // the broken globe fades away; the item takes its place
-        setTimeout(() => showPrize(won, r.duplicate, r.refund, r.coins, fin, r.had ?? false), 260);
+        setTimeout(() => showPrize(won, r.duplicate, r.refund, r.coins, fin, r.had ?? false), 200);
       },
-    });
+    };
+    sound.globeRise(openingTime(show) - show.hush / 1000);
+    globe().play(show);
+  }
+
+  /** The light the globe throws on the whole screen. */
+  function glowUp(level: number, colour: number): void {
+    section.style.setProperty('--glow', hex(colour));
+    globeBox.style.setProperty('--rc', hex(colour));
+    section.dataset.level = String(level);
+  }
+  /** Knock the picture about for a moment. */
+  function jolt(kind: 'step' | 'small' | 'big'): void {
+    globeBox.dataset.jolt = '';
+    void globeBox.offsetWidth;
+    globeBox.dataset.jolt = kind;
   }
 
   function showPrize(won: PoolItem, dup: boolean, refund: number, coins: number, fin: Finish | null, had: boolean): void {
     spinning = false;
     prizeUp = true;
     const r = won.item.rarity;
-    sound.medal(fin || r === 'epic' || r === 'legendary' ? 'gold' : r === 'rare' ? 'silver' : 'bronze');
+    const level = Math.max(RARITIES.indexOf(r), fin ? 2 : 0);
+    sound.globeWin(level);
     if (dup) h.setBalance(coins);
     const again = shop.free > 0 || (h.balance() ?? 0) >= CASES.price;
     prize.className = `case-prize ${r}${fin ? ' has-finish' : ''}`;
@@ -194,7 +233,7 @@ export function setupCases(h: CasesHooks): CasesUI {
     const flat = won.cat.id === 'trail'
       ? `<div class="trail-bar" style="background:${trailCss({ item: won.item.id, colour: won.item.colours ? won.cat.colours[1] ?? won.cat.colours[0] : null, finish: fin?.id })}"></div>`
       : `<img alt="" data-thumb="${won.key}" data-finish="${fin?.id ?? ''}" />`;
-    prize.innerHTML = `<div class="burst"></div><div class="prize-pic"></div>` +
+    prize.innerHTML = `<div class="burst"></div>${level > 1 ? '<div class="rays"></div>' : ''}<div class="prize-pic"></div>` +
       `<b class="prize-name">${esc(fin ? `${fin.name} ${won.item.name}` : won.item.name)}</b><div class="prize-rarity">${r} · ${esc(won.cat.name)}</div>` +
       (dup ? `<div class="prize-dup"><span>DUPLICATE</span><em>+<b data-refund="${refund}">0</b>${COIN} back</em></div>` : `<div class="prize-new">${fin ? (had ? 'NEW FINISH!' : 'NEW, WITH A FINISH!') : 'NEW!'}</div>`) +
       `<div class="prize-actions">${dup ? '' : '<button type="button" data-a="equip" class="cta-small">Equip</button>'}` +
@@ -214,7 +253,7 @@ export function setupCases(h: CasesHooks): CasesUI {
       if (!spun) box.insertAdjacentHTML('beforeend', '<span class="prize-hint">Drag to spin</span>');
       view.show(won, fin?.id ?? null).catch(showFlat);
     } else showFlat();
-    setTimeout(() => prizeUp && globe3d?.stop(), 900); // the broken globe has faded out by now
+    setTimeout(() => prizeUp && globe3d?.stop(), 2700); // the last bits have come down by now
     // A duplicate: count the refund up, a coin ping per step.
     const n = prize.querySelector<HTMLElement>('[data-refund]');
     if (n) {
@@ -236,6 +275,8 @@ export function setupCases(h: CasesHooks): CasesUI {
     prize.hidden = true;
     globeBox.classList.remove('flash');
     delete section.dataset.revealed;
+    delete section.dataset.level;
+    delete globeBox.dataset.jolt;
     if (!again) delete section.dataset.opening;
     globe().reset();
     globe().start();

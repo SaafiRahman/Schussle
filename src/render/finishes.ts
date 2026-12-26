@@ -35,10 +35,15 @@ const FIRE = /* glsl */ `
   c = w > 0.86 ? uC[0] : w > -0.62 ? uC[1] : uC[2];
   c = mix(c, uC[3], step(0.74, rim));
   c *= n.y < -0.35 ? 0.86 : 1.0;`;
+// A light: ignores the sun, and breathes a little.
+const LIGHT = /* glsl */ `
+  float beat = 0.5 + 0.5 * sin(uTime * 3.4 - p.y * 5.0);
+  c = mix(uC[1], uC[0], step(rim, 0.36 + 0.16 * beat));
+  c = mix(c, uC[2], step(0.74, rim));`;
 /** Looks a material can have: a globe's finish, or the Phoenix set's own fire. */
-export type LookId = FinishId | 'fire' | 'core';
-/** Materials that always burn (or shine, the set's gold), by the end of their name. */
-export const burning = (name: string): LookId | null => (name.endsWith('_phoenix_fire') ? 'fire' : name.endsWith('_phoenix_core') ? 'core' : name.endsWith('_phoenix_gold') ? 'gold' : null);
+export type LookId = FinishId | 'fire' | 'core' | 'glow' | 'jet';
+/** Materials that burn, glow or shine by themselves, by the end of their name (a finish on the item goes over the shine). */
+export const burning = (name: string): LookId | null => (name.endsWith('_phoenix_fire') ? 'fire' : name.endsWith('_phoenix_core') ? 'core' : name.endsWith('_glow') ? 'glow' : name.endsWith('_jet') ? 'jet' : /_phoenix_gold$|_astro_visor$/.test(name) ? 'gold' : null);
 /** The colours a burning material gets when its item has a colour (undefined = as designed; the gold stays gold). */
 export function burningColours(look: LookId, colour: number | null): number[] | undefined {
   return colour !== null && (look === 'fire' || look === 'core') ? phoenixColours(colour)[look] : undefined;
@@ -52,6 +57,8 @@ export function plainColour(name: string, item: string, colour: number, main: bo
 const LOOKS: Record<LookId, string> = {
   fire: FIRE,
   core: FIRE,
+  glow: LIGHT,
+  jet: FIRE,
   gold: METAL,
   chrome: METAL,
   // Night sky: deep blue to violet, with stars that twinkle.
@@ -89,8 +96,10 @@ const LOOKS: Record<LookId, string> = {
 
 // Secondary materials that stay as they are: parts too big or too plain to count as trim.
 const NOT_TRIM = new Set(['goggles_strap', 'jacket_bell_shirt', 'helmet_teapot_steam', 'helmet_viking_fur', 'helmet_viking_plait']);
+// … and those of the 1.4 sets: lights, dark parts, the dragon's belly, a stick's wood and tape …
+const PLAIN = /_(glow|jet)$|_dynamo_dark$|_astro_(grey|white)$|_katana_wrap$|_dragon_(belly|teeth|dark|eye)$|_hockey_(dark|steel|wood|tape)$/;
 /** Is this material the trim of its item (what a finish goes on)? `main`: the category's colour materials. */
-export const isTrim = (name: string, main: string[]): boolean => !main.includes(name) && !NOT_TRIM.has(name);
+export const isTrim = (name: string, main: string[]): boolean => !main.includes(name) && !NOT_TRIM.has(name) && !PLAIN.test(name);
 
 // Items that are all one colour have no trim of their own: a finish paints a band on them instead.
 // By the start of the piece's name (no dots): below = everything under this height (metres, in the piece's

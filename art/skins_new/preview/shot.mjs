@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const [out, url, w, h] = process.argv.slice(2);
 const port = 9400 + (process.pid % 400);
-const p = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', '--mute-audio', `--remote-debugging-port=${port}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${path.join(os.tmpdir(), 'sk' + process.pid)}`, `--window-size=${w},${h}`, 'about:blank'], { stdio: 'ignore' });
+const p = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', '--mute-audio', `--remote-debugging-port=${port}`, '--use-angle=d3d11', `--user-data-dir=${path.join(os.tmpdir(), 'sk' + process.pid)}`, `--window-size=${w},${h}`, 'about:blank'], { stdio: 'ignore' });
 const sl = (ms) => new Promise((f) => setTimeout(f, ms));
 let t; for (let i = 0; i < 60; i++) { try { t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page'); if (t) break; } catch {} await sl(200); }
 const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((f) => (ws.onopen = f));

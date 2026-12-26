@@ -9,7 +9,7 @@ import bpy, bmesh, json, logging, math, os, struct
 logging.disable(logging.INFO)  # quiet glTF exporter
 from mathutils import Matrix, Vector, Euler
 
-HERE = r"C:\Homework\Skidle\art\skins_new"
+HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "glb")
 PI, TAU = math.pi, math.tau
 

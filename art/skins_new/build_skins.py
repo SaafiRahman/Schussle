@@ -1,8 +1,8 @@
-"""All the new skins. In Blender: open art/blender/skidle_skins.blend, then run
-exec(open(r"C:/Homework/Skidle/art/skins_new/build_skins.py").read(), {"ONLY": ["helmet"]})
+"""All the new skins. Build them with make.py (python make.py helmet jacket.dragon), or in Blender: open
+art/blender/skidle_skins.blend, then run exec(open(PATH).read(), {"ONLY": ["helmet"], "__file__": PATH}).
 ONLY picks slots or slot.item names (leave it out to build everything)."""
-import importlib, sys, math
-sys.path.insert(0, r"C:\Homework\Skidle\art\skins_new")
+import importlib, os, sys, math
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import skinlib; importlib.reload(skinlib)
 from skinlib import *
 ITEMS = {}
@@ -1123,6 +1123,278 @@ def _():
         for k in (1, -1): (dark if i % 2 else gold).append(plume((LEG + 0.006 * k, y, z(y) + 0.003), (0.3 * k, 1, (z(y + 0.1) - z(y)) / 0.1), 0.13, 0.021, (0, 0, 1), bow=0.03))
     for k in (1, -1): dark.append(plume((LEG + 0.02 * k, 0.5, z(0.5)), (0.12 * k, -1, (z(0.4) - z(0.5)) / 0.1), 0.3, 0.02, (0, 0, 1), bow=0.02))
     return [A("ski", "ski_L", PLUM, g), A("ski_gold", "skis_phoenix_gold", GOLD, join(*gold)), A("ski_plumes", "skis_phoenix_plume", CRIMSON, join(*dark)), (*A("ski_fire", "skis_phoenix_fire", FIRE, jn(*fire)), C), (*A("ski_core", "skis_phoenix_core", CORE, jn(*core)), C)]
+
+# ================= THE 1.4 SETS: Dynamo (armour), Astronaut, Katana, Dragon, Hockey. =================
+# Materials ending _glow are lit from inside, _jet burn blue, _astro_visor shines (render/finishes.ts).
+GLOW, STEEL, DARK, IVORY = "#8FF3FF", "#AEBBCB", "#2B3044", "#F3EBDD"
+def around(prof, a0, a1, sy=1.0, y=0.0):
+    """Surface f(u, v) round the z axis from angle a0 to a1 (0 = front, 90 = left) along prof [(r, z)], v 0 = first."""
+    P = curve(prof, 25)
+    def f(u, v):
+        a = math.radians(a0 + (a1 - a0) * u); k = v * 24; i = min(23, int(k)); t = k - i
+        r = P[i][0] + (P[i + 1][0] - P[i][0]) * t; z = P[i][1] + (P[i + 1][1] - P[i][1]) * t
+        return (r * math.sin(a), y - sy * r * math.cos(a), z)
+    return f
+def rrect(w, h, n=5.0, k=28):
+    """Rounded rectangle outline, w by h (n: how square)."""
+    s = lambda c: math.copysign(abs(c) ** (2 / n), c)
+    return [(w / 2 * s(math.cos(TAU * i / k)), h / 2 * s(math.sin(TAU * i / k))) for i in range(k)]
+def shift(o, dx, dz): return [(x + dx, z + dz) for x, z in o]
+def hexagon(r): return [(r * math.cos(TAU * i / 6), r * math.sin(TAU * i / 6)) for i in range(6)]
+def behind(g): return warp(g, lambda v: (-v.x, -v.y, v.z))  # a plate made for the chest, on the back
+def flameout(C, p, d, L, r, i=0, side=0):
+    """A jet of light out of a nozzle: p, direction, length, radius."""
+    p, d = Vector(p), Vector(d).normalized(); at_ = lambda t: tuple(p + d * L * t)
+    return C.soft(tube([at_(t) for t in (-0.08, 0.2, 0.45, 0.72, 1)], [r * 0.8, r, r * 0.8, r * 0.45, r * 0.05], 8, up=(1, 0.02, 0.01), cap=1),
+                  [at_(0), at_(0.5), at_(1)], i=i, side=side, stiff=16, drag=1.5, wind=1.0, heavy=-0.3, limit=24)
+
+def rad(prof, z):
+    """Radius of a profile [(r, z)] at height z."""
+    P = sorted(curve(prof, 40), key=lambda q: q[1])
+    if z <= P[0][1]: return P[0][0]
+    for (r0, z0), (r1, z1) in zip(P, P[1:]):
+        if z <= z1: return r0 + (r1 - r0) * (z - z0) / max(1e-6, z1 - z0)
+    return P[-1][0]
+def plate(prof, z0, z1, a0=-180, a1=180, lift=0.01, sy=0.8, thick=0.014, n=26, m=5, y=0.0):
+    """A shaped plate lying on a body: from angle a0 to a1 (0 = front, 90 = left), between heights z0 and z1.
+    z0, z1 and lift may be functions of the angle, so its edges can be any shape."""
+    g = lambda q, a: q(a) if callable(q) else q
+    def f(u, v):
+        d = a0 + (a1 - a0) * u; a = math.radians(d); z = g(z0, d) + (g(z1, d) - g(z0, d)) * v; r = rad(prof, z) + g(lift, d)
+        return (r * math.sin(a), y - sy * r * math.cos(a), z)
+    return sheet(f, n, m, thick, a1 - a0 >= 359.9)
+def solid(prof, sy=0.8, seg=24): return at(lathe([(0, prof[-1][1] - 0.004), *reversed(prof), (0, prof[0][1] + 0.004)], seg), scale=(1, sy, 1))
+def flake(r, w, at_, tilt=0): # a snow crystal facing the front
+    arms = [at(join(at(pill(w, 2 * r, 6, 1)), *[at(pill(w * 0.8, r * 0.5, 5, 1), (k * r * 0.17, 0, e * r * 0.62), (0, k * e * 48, 0)) for k in (1, -1) for e in (1, -1)]), (0, 0, 0), (0, a, 0)) for a in (0, 60, 120)]
+    return at(join(*arms), at_, (tilt, 0, 0))
+
+DYN, COPPER = "#3763C4", "#EE8B3A"
+HEADP = [(0.05, 1.775), (0.115, 1.75), (0.16, 1.7), (0.182, 1.63), (0.186, 1.56), (0.176, 1.49), (0.145, 1.42)]
+@item("helmet", "dynamo")
+def _():
+    # One V of light under a heavy brow, a jutting jaw, a crest and fins swept back.
+    q = lambda a, w: min(1, abs(a) / w); pl = lambda *a, **k: plate(HEADP, *a, sy=1.05, **k)
+    lo, hi = (lambda a: 1.528 + 0.075 * q(a, 80)), (lambda a: 1.582 + 0.05 * q(a, 80))
+    socket = pl(lambda a: lo(a) - 0.02, lambda a: hi(a) + 0.02, -88, 88, lift=0.004); visor = pl(lo, hi, -78, 78, lift=0.013, m=3)
+    brow = pl(lambda a: hi(a) + 0.012, lambda a: 1.735 - 0.055 * q(a, 100), -100, 100, lift=lambda a: 0.032 - 0.02 * q(a, 100), thick=0.02)
+    trim = pl(lambda a: hi(a) + 0.004, lambda a: hi(a) + 0.028 + 0.022 * (1 - q(a, 26)), -92, 92, lift=lambda a: 0.047 - 0.024 * q(a, 92), m=2, thick=0.016)
+    jaw = pl(lambda a: 1.405 + 0.03 * q(a, 80), lambda a: lo(a) - 0.016, -80, 80, lift=lambda a: 0.04 - 0.026 * q(a, 80), thick=0.022)
+    chin = pl(lambda a: 1.4 + 0.02 * q(a, 24), lambda a: 1.492 - 0.03 * q(a, 24), -24, 24, lift=lambda a: 0.06 - 0.012 * q(a, 24), n=10, m=3, thick=0.018)
+    slots = join(*[at(pill(0.0065, 0.05 - 0.007 * abs(k), 6, 1), (0.024 * k, -0.247 + 0.004 * abs(k), 1.443), (-14, 0, 0)) for k in (-1, 0, 1)])
+    crest = strand([(0, -0.185, 1.7, 0.018), (0, -0.13, 1.775, 0.032), (0, 0.0, 1.81, 0.04), (0, 0.13, 1.775, 0.04), (0, 0.215, 1.68, 0.03), (0, 0.24, 1.58, 0.01)], 14, 8, (0.42, 1))
+    fin = strand([(0.186, 0.0, 1.575, 0.045), (0.206, 0.075, 1.625, 0.042), (0.222, 0.16, 1.7, 0.026), (0.232, 0.235, 1.785, 0.004)], 9, 8, (0.3, 1), (0, 0, 1)); hub = lambda r, d: at(puff(hexagon(r), d, 0.01, 0.86), (0.194, 0, 1.565), (0, 0, 90))
+    return [H("helmet", "helmet", DYN, join(solid(HEADP, 1.05, 26), brow, jaw)), H("helmet_socket", "helmet_dynamo_dark", DARK, join(socket, slots)), H("helmet_visor", "helmet_dynamo_glow", GLOW, visor),
+            H("helmet_trim", "helmet_dynamo_copper", COPPER, join(trim, chin, crest)), H("helmet_fin_L", "helmet_dynamo_copper", COPPER, fin), H("helmet_hub_L", "helmet_dynamo_dark", DARK, hub(0.052, 0.024)), H("helmet_hublight_L", "helmet_dynamo_glow", GLOW, hub(0.026, 0.034))]
+
+ARMOUR = [(0.1, 1.425), (0.168, 1.375), (0.205, 1.28), (0.206, 1.16), (0.184, 1.02), (0.172, 0.92), (0.178, 0.85), (0.13, 0.8)]
+@item("jacket", "dynamo")
+def _():
+    C = Chains(); q = lambda a, w: min(1, abs(a) / w); pl = lambda *a, **k: plate(ARMOUR, *a, **k)
+    low = lambda a: 1.085 + 0.075 * q(a, 86); chest_ = pl(low, lambda a: 1.375 - 0.035 * q(a, 86), -86, 86, lift=lambda a: 0.034 - 0.012 * q(a, 86), thick=0.022)
+    rim = pl(lambda a: low(a) - 0.012, lambda a: low(a) + 0.018, -87, 87, lift=lambda a: 0.044 - 0.012 * q(a, 86), m=2, thick=0.018); collar = pl(lambda a: 1.375 + 0.012 * q(a, 180), lambda a: 1.425 + 0.03 * q(a, 180), lift=0.03, thick=0.024, m=3)
+    lames = [pl(lambda a, z=z: z + 0.028 * q(a, 74), lambda a, z=z: z + 0.052 + 0.028 * q(a, 74), -74, 74, lift=0.014, m=2, thick=0.018) for z in (1.012, 0.946, 0.88)]
+    hips = pl(0.79, lambda a: 0.86, lift=0.016, m=2, thick=0.02); buckle = at(puff(hexagon(0.045), 0.024, 0.01, 0.86), (0, -0.165, 0.828))
+    hexp = lambda r, d, y: at(puff(hexagon(r), d, 0.02, 0.88), (0, y, 1.25)); core = flake(0.05, 0.0085, (0, -0.234, 1.25), 4)
+    lights = join(*[pl(lambda a, k=k: 1.19 + 0.0011 * (abs(a) - 30), lambda a: 1.204 + 0.0011 * (abs(a) - 30), *((34, 62) if k > 0 else (-62, -34)), lift=0.044, n=6, m=1, thick=0.012) for k in (1, -1)])
+    pack = at(puff(rrect(0.27, 0.3, 4.5, 28), 0.07, 0.055, 0.9), (0, 0.215, 1.215)); ring_ = at(torus(0.084, 0.018, 24, 7), (0, 0.272, 1.25), (90, 0, 0)); well = at(lathe([(0, -0.02), (0.08, -0.02), (0.08, 0), (0, 0)], 20), (0, 0.268, 1.25), (-90, 0, 0))
+    blades = join(*[at(pill(0.011, 0.06, 6, 1), (0.042 * math.sin(TAU * i / 7), 0.277, 1.25 + 0.042 * math.cos(TAU * i / 7)), (0, math.degrees(TAU * i / 7) + 28, 0), (1.25, 0.8, 1)) for i in range(7)]); boss = at(sphere(0.02, 10, 6), (0, 0.282, 1.25))
+    noz = at(cone(0.05, 0.034, 0.1, 0.01, 14, 2), (0.09, 0.245, 1.05), (22, 0, 0)); jet = flameout(C, (0.09, 0.265, 1.0), (0, 0.45, -1), 0.24, 0.036, side=1); jets = [jet, *C.flip([jet], 0)]
+    cap_ = at(sphere(0.112, 18, 9), (0.226, 0, 1.352), (0, 24, 0), (1.05, 1.08, 0.68)); cap2 = at(sphere(0.1, 18, 8), (0.25, 0, 1.285), (0, 30, 0), (0.86, 1.05, 0.62)); edge1 = at(torus(0.11, 0.013, 24, 6), (0.229, 0, 1.343), (0, 24, 0), (1.06, 1.09, 1)); spike = strand([(0.2, 0.0, 1.42, 0.03), (0.25, 0.02, 1.44, 0.028), (0.31, 0.045, 1.475, 0.003)], 7, 7, (0.6, 1), (0, 1, 0))
+    brace = arm_at(lathe([(0, -0.1), (0.054, -0.098), (0.062, -0.05), (0.072, 0.02), (0.088, 0.085), (0.082, 0.105), (0.05, 0.1), (0, 0.1)], 14), 0.355)
+    return [B("jacket_body", "jacket", DYN, join(solid(ARMOUR), chest_, collar)), B("jacket_body_lames", "jacket", DYN, join(*lames)), B("jacket_body_rim", "jacket_dynamo_copper", COPPER, join(rim, buckle, ring_, boss)), B("jacket_body_hips", "jacket_dynamo_dark", DARK, join(hips, well)),
+            B("jacket_body_hex", "jacket_dynamo_copper", COPPER, hexp(0.082, 0.03, -0.19)), B("jacket_body_hexin", "jacket_dynamo_dark", DARK, hexp(0.066, 0.034, -0.196)), B("jacket_body_core", "jacket_dynamo_glow", GLOW, join(core, lights)),
+            B("jacket_body_pack", "jacket", DYN, pack), B("jacket_body_blades", "jacket_dynamo_glow", GLOW, blades), B("jacket_body_nozzle_L", "jacket_dynamo_copper", COPPER, noz), mv(B("jacket_body_jets", "jacket_dynamo_jet", GLOW, jn(*jets)), C),
+            ("sleeve_upper_L", "shoulder_L", "jacket_dynamo_dark", DARK, arm_at(pill(0.064, 0.3, 14, 3), 0.1)), ("sleeve_lower_L", "elbow_L", "jacket_dynamo_dark", DARK, arm_at(pill(0.056, 0.27, 14, 3), 0.34)),
+            ("sleeve_upper_cap_L", "shoulder_L", "jacket", DYN, join(cap_, cap2)), ("sleeve_upper_edge_L", "shoulder_L", "jacket_dynamo_copper", COPPER, join(edge1, spike)), ("sleeve_lower_brace_L", "elbow_L", "jacket", DYN, brace),
+            ("sleeve_lower_rings_L", "elbow_L", "jacket_dynamo_copper", COPPER, join(arm_at(torus(0.084, 0.012, 18, 6), 0.265), arm_at(torus(0.056, 0.013, 18, 6), 0.45))), ("sleeve_lower_light_L", "elbow_L", "jacket_dynamo_glow", GLOW, arm_at(at(pill(0.012, 0.1, 7, 2), (0.071, 0, 0.0), (0, 11, 0)), 0.355))]
+
+@item("pants", "dynamo")
+def _():
+    cuisse = [(0.06, 0.86), (0.092, 0.8), (0.1, 0.7), (0.094, 0.6), (0.088, 0.56)]; greave = [(0.06, 0.43), (0.086, 0.4), (0.096, 0.33), (0.098, 0.25), (0.108, 0.17), (0.1, 0.13)]; move = lambda g: at(g, (LEG, -0.003, 0)); q = lambda a, w: min(1, abs(a) / w)
+    thigh = move(plate(cuisse, lambda a: 0.565 + 0.03 * q(a, 105), lambda a: 0.79 - 0.03 * q(a, 105), -70, 140, lift=0.012, sy=1, n=18, thick=0.02)); tasset = at(puff(ring([(-0.05, 0.86), (0.055, 0.86), (0.062, 0.76), (0.0, 0.69), (-0.055, 0.76)], 18), 0.022, 0.016, 0.88, centre=(0, 0.79)), (LEG + 0.1, 0.0, 0), (0, -6, 90))
+    knee = at(puff(hexagon(0.066), 0.045, 0.02, 0.84), (LEG, -0.075, 0.485), (0, 30, 0)); chev = move(plate(greave, lambda a: 0.29 + 0.05 * q(a, 42), lambda a: 0.308 + 0.05 * q(a, 42), -42, 42, lift=0.014, sy=1, n=8, m=1)); chev2 = at(chev, (0, 0.0, -0.045))
+    return [T("", "pants_dynamo_dark", DARK, leg([(0, 0.46), (0.06, 0.462), (0.08, 0.5), (0.088, 0.6), (0.09, 0.72), (0.082, 0.83), (0.05, 0.89), (0, 0.9)], 16)), T("_plate", "pants", DYN, thigh), T("_tasset", "pants", DYN, tasset),
+            K("", "pants", DYN, at(solid(greave, 1, 18), (LEG, -0.003, 0))), K("_joint", "pants_dynamo_dark", DARK, at(sphere(0.076, 14, 8), (LEG, -0.003, 0.47))), K("_knee", "pants_dynamo_copper", COPPER, knee), K("_cuff", "pants_dynamo_copper", COPPER, at(torus(0.106, 0.013, 20, 6, 1.2), (LEG, -0.003, 0.155))), K("_light", "pants_dynamo_glow", GLOW, join(chev, chev2))]
+
+@item("mittens", "dynamo")
+def _():
+    fist = at(sphere(0.072, 14, 8), (0, 0, -0.01), scale=(0.9, 1.05, 1.05)); thumb = tube([(0.01, -0.05, 0.03), (0.008, -0.078, -0.008), (0.002, -0.07, -0.04)], [0.025, 0.028, 0.02], 8, up=(1, 0, 0), cap=2)
+    hx = lambda r, d: at(puff(hexagon(r), d, 0.012, 0.86), (0.058, 0, 0.0), (0, 0, 90))
+    return [M("", "mittens", DYN, arm_at(join(fist, thumb), HAND)), M("_plate", "mittens_dynamo_copper", COPPER, arm_at(join(hx(0.05, 0.016), at(torus(0.052, 0.017, 16, 6, 1.3), (0, 0, 0.08))), HAND)), M("_light", "mittens_dynamo_glow", GLOW, arm_at(hx(0.028, 0.026), HAND))]
+
+@item("boots", "dynamo")
+def _():
+    c = DYN; C = Chains(); b = shoe([(0, 0.075, 0.105, 0.07), (0, 0.0, 0.112, 0.077), (0, -0.1, 0.094, 0.074), (0, -0.185, 0.075, 0.056)])
+    sole = warp(tube([(0, 0.1, 0.054), (0, 0.0, 0.054), (0, -0.1, 0.054), (0, -0.2, 0.056)], [0.068, 0.08, 0.082, 0.066], 10, (1.06, 0.3), cap=3), lambda v: (v.x + LEG, v.y, v.z))
+    toe = at(sphere(0.062, 12, 7), (LEG, -0.205, 0.08), (-14, 0, 0), (1.02, 0.85, 0.66)); noz = [at(cone(0.036, 0.025, 0.055, 0.007, 12, 2), (LEG + k * 0.036, 0.145, 0.125), (62, 0, 0)) for k in (1, -1)]
+    jets = [flameout(C, (LEG + k * 0.036, 0.168, 0.112), (0, 1, -0.12), 0.21, 0.026, i=i, side=1) for i, k in enumerate((1, -1))]
+    return [A("boot", "boot_L", c, join(b, at(torus(0.066, 0.026, 16, 6, 1.3), (LEG, 0.01, 0.182), (4, 0, 0)))), A("boot_gold", "boots_dynamo_copper", COPPER, join(toe, *noz)), A("boot_sole", "boots_dynamo_dark", DARK, sole), mv(A("boot_jet", "boots_dynamo_jet", GLOW, jn(*jets)), C)]
+
+@item("skis", "dynamo")
+def _():
+    c = DYN; C = Chains(); g, z = ski(1.58, 0.13, 0.04, 0.36, 0.15, 0.1, 0.02, wf=lambda u: 1 - 0.16 * math.sin(PI * u) + (0.05 if u > 0.8 else 0))
+    strip = tube([(LEG, y, z(y) - 0.001) for y in [-0.24 - 0.46 * i / 10 for i in range(11)]], [0.016] * 9 + [0.012, 0.004], 6, (1, 0.6), cap=1); strip2 = tube([(LEG, y, z(y) - 0.001) for y in (0.2, 0.32, 0.44)], 0.016, 6, (1, 0.6), cap=1)
+    chev = lambda y, w=0.045: tube([(LEG - w, y + 0.05, z(y + 0.05) + 0.002), (LEG, y, z(y) + 0.004), (LEG + w, y + 0.05, z(y + 0.05) + 0.002)], 0.013, 6, (1, 0.7), cap=1)
+    noz = join(at(cone(0.05, 0.036, 0.09, 0.01, 12, 2), (LEG, 0.7, 0.085), (90, 0, 0)), at(pill(0.03, 0.2, 8, 2), (LEG, 0.6, 0.07), (90, 0, 0)))
+    return [A("ski", "ski_L", c, g), A("ski_gold", "skis_dynamo_copper", COPPER, join(chev(-0.74, 0.038), chev(-0.66), chev(0.5))), A("ski_engine", "skis_dynamo_dark", DARK, noz), A("ski_light", "skis_dynamo_glow", GLOW, join(strip, strip2)),
+            mv(A("ski_jet", "skis_dynamo_jet", GLOW, flameout(C, (LEG, 0.735, 0.085), (0, 1, 0.03), 0.3, 0.036, side=1)), C)]
+
+# ---------- Astronaut ----------
+SUIT, GREY, ORANGE = "#F2F4F8", "#9AA7BA", "#FF6B2C"
+BUB = Vector((0, 0.008, 1.582))
+def bubble(lat, lon, r):
+    a, o = math.radians(lat), math.radians(lon); return BUB + Vector((r * math.cos(a) * math.sin(o), -r * math.cos(a) * math.cos(o), r * math.sin(a)))
+@item("helmet", "astro")
+def _():
+    C = Chains(); R = 0.212; s = lambda q: math.copysign(abs(q) ** 0.72, q)
+    def visor(u, v): a = TAU * u; k = 0.02 + 0.98 * v; return bubble(-3 + 37 * s(math.sin(a)) * k, 66 * s(math.cos(a)) * k, R + 0.012 * (1 - v ** 3))
+    rim = tube([bubble(-3 + 38 * s(math.sin(TAU * i / 40)), 68 * s(math.cos(TAU * i / 40)), R + 0.002) for i in range(40)], 0.019, 7, closed=True, up=(0, 1, 0.01))
+    def glint(u, v): return bubble(14 + 13 * v, -44 + 26 * u + 6 * v, R + 0.0165)
+    stripe = tube([bubble(lat, lon, R - 0.002) for lat, lon in ((44, 0), (60, 0), (78, 0), (84, 180), (66, 180), (46, 180), (26, 180), (6, 180))], 0.028, 7, (1, 0.35), (0, 0.4, 1), cap=1)
+    pod = join(at(lathe([(0, -0.02), (0.056, -0.02), (0.06, 0), (0.048, 0.02), (0, 0.022)], 14), (0.215, 0.02, 1.58), (0, 90, 0)))
+    aerial = C.soft(join(tube([(0.225, 0.03, 1.6), (0.235, 0.045, 1.72), (0.238, 0.055, 1.82)], 0.008, 5, cap=1), at(sphere(0.026, 10, 6), (0.238, 0.057, 1.835))), [(0.225, 0.03, 1.61), (0.238, 0.057, 1.835)], stiff=16, drag=1.3, wind=0.5, heavy=0.4, limit=35, side=1)
+    return [H("helmet", "helmet", SUIT, at(sphere(R, 26, 14), BUB)), H("helmet_visor", "helmet_astro_visor", GOLD, sheet(visor, 30, 6, 0.012, True)), H("helmet_rim", "helmet_astro_grey", GREY, join(rim, at(torus(0.142, 0.03, 24, 7, 1.0), (0, 0.006, 1.412)))),
+            H("helmet_glint", "helmet_astro_white", WHITE, sheet(glint, 6, 2, 0.006)), H("helmet_stripe", "helmet_astro_orange", ORANGE, stripe), H("helmet_pod_L", "helmet_astro_grey", GREY, pod), mv(H("helmet_aerial", "helmet_astro_orange", ORANGE, aerial), C)]
+
+@item("jacket", "astro")
+def _():
+    C = Chains(); body = at(lathe(bulges([0.8, 0.95, 1.1, 1.26, 1.42], [0.2, 0.208, 0.21, 0.186], 0.014, 5, 0.62), 22), scale=(1.03, 0.84, 1))
+    box = lambda w, h, z, d, lift=0.02, dx=0: chest(puff(shift(rrect(w, h, 6, 24), dx, z), d, 0.03, 0.92, centre=(dx, z)), lift)
+    btn = lambda dx, z, r=0.013: at(sphere(r, 8, 5), (dx, -0.225, z), scale=(1, 0.7, 1))
+    # The backpack, with two little thrusters under it.
+    pk = lambda g, y=0.262, z=1.13: at(g, (0, y, z)); pack = pk(puff(rrect(0.3, 0.42, 5, 30), 0.085, 0.085, 0.9)); lid = pk(puff(rrect(0.2, 0.13, 5, 24), 0.03, 0.022, 0.9), 0.345, 1.235)
+    straps = [tube([(k * 0.095, 0.2, 1.36), (k * 0.1, 0.1, 1.435), (k * 0.1, -0.04, 1.425), (k * 0.105, -0.125, 1.345), (k * 0.115, -0.165, 1.25), (k * 0.12, -0.172, 1.12)], 0.02, 6, (1.3, 0.6), (0, 0, 1), cap=1) for k in (1, -1)]
+    hose = tube([p[:3] for p in curve([(0.13, 0.25, 1.0), (0.215, 0.14, 0.94), (0.215, -0.06, 0.965), (0.14, -0.172, 1.05), (0.07, -0.2, 1.09)], 14)], 0.017, 7, cap=1)
+    noz = at(cone(0.05, 0.03, 0.075, 0.008, 12, 2), (0.085, 0.275, 0.895)); jet = flameout(C, (0.085, 0.278, 0.865), (0, 0.3, -1), 0.17, 0.034, side=1); jets = [jet, *C.flip([jet], 0)]
+    seg = arm_at(join(at(torus(0.066, 0.02, 16, 6, 1.6), (0, 0, 0.03)), at(torus(0.066, 0.02, 16, 6, 1.6), (0, 0, -0.03))), 0.12)
+    return [B("jacket_body", "jacket", SUIT, body), B("jacket_body_pack", "jacket", SUIT, pack), B("jacket_body_lid", "jacket_astro_orange", ORANGE, lid), B("jacket_body_noz_L", "jacket_astro_grey", GREY, noz),
+            mv(B("jacket_body_jets", "jacket_astro_jet", GLOW, jn(*jets)), C), B("jacket_body_straps", "jacket_astro_grey", GREY, join(*straps, hose, box(0.17, 0.115, 1.12, 0.035))),
+            B("jacket_body_lights", "jacket_astro_orange", ORANGE, join(btn(-0.045, 1.14), btn(-0.045, 1.1))), B("jacket_body_screen", "jacket_astro_glow", GLOW, at(puff(rrect(0.07, 0.05, 6, 16), 0.012, 0.02), (0.022, -0.217, 1.12))),
+            B("jacket_body_belt", "jacket_astro_grey", GREY, at(torus(0.192, 0.022, 24, 6, 1.4), (0, 0, 0.862), scale=(1.03, 0.84, 1))),
+            *sleeves(SUIT, 0.076, 0.068), ("sleeve_upper_seg_L", "shoulder_L", "jacket", SUIT, seg), ("sleeve_upper_band_L", "shoulder_L", "jacket_astro_orange", ORANGE, arm_at(torus(0.073, 0.013, 18, 6, 1.8), 0.19)),
+            ("sleeve_lower_cuff_L", "elbow_L", "jacket_astro_grey", GREY, arm_at(torus(0.058, 0.02, 16, 6, 1.3), 0.44))]
+
+@item("pants", "astro")
+def _():
+    puffs = lambda zs, rs, d: leg(bulges(zs, rs, d, 4, 0.7), 16)
+    return [T("", "pants", SUIT, puffs([0.44, 0.55, 0.67, 0.79, 0.9], [0.088, 0.094, 0.097, 0.09], 0.016)), K("", "pants", SUIT, puffs([0.13, 0.24, 0.35, 0.47], [0.1, 0.097, 0.092], 0.016)),
+            K("_knee", "pants_astro_grey", GREY, at(puff(rrect(0.11, 0.1, 4, 18), 0.03, 0.03), (LEG, -0.085, 0.475))), T("_band", "pants_astro_orange", ORANGE, at(torus(0.092, 0.014, 18, 6, 1.6), (LEG, -0.003, 0.61))), K("_cuff", "pants_astro_grey", GREY, at(torus(0.09, 0.02, 18, 6, 1.2), (LEG, -0.003, 0.14)))]
+
+# ---------- Katana poles ----------
+INK, SCARF = "#232A40", "#E5344A"
+def ribbon(C, P, i, side, r_flat=0.2, up=(0, 0, 1), k=5, **s):
+    return C.soft(strand(P, 4 * k - 3, 6, (1, r_flat), up, cap=1), joints(P, k), i=i, side=side, **{"stiff": 1.5, "drag": 1.9, "wind": 1.25, "heavy": 0.75, "over": 0.12, **s})
+@item("poles", "katana")
+def _():
+    zs = [0.7, 0.55, 0.35, 0.15, -0.03, -0.13, -0.19]; bow = lambda z: 0.035 * ((0.72 - z) / 0.9) ** 2
+    blade = tube([(PX, bow(z), z) for z in zs], [0.026, 0.026, 0.026, 0.025, 0.023, 0.016, 0.002], 6, (0.32, 1), (0, 1, 0), cap=1); edge_ = tube([(PX, bow(z) - 0.021, z) for z in zs[:-1]], [0.009] * 5 + [0.005], 5, (0.9, 1), (0, 1, 0), cap=1)
+    hilt = down(pill(0.025, 0.23, 8, 2), 0.83); wrap = join(*[at(torus(0.026, 0.008, 10, 5, 1.1), (PX, 0, 0.75 + 0.03 * i), (24 * (-1) ** i, 0, 0)) for i in range(6)])
+    guard = down(lathe([(0, -0.012), (0.058, -0.012), (0.064, 0), (0.058, 0.012), (0, 0.012)], 12), 0.712)
+    return [P("grip", "poles", SCARF, hilt), P("wrap", "poles_katana_wrap", INK, wrap), P("blade", "poles_katana_blade", "#C9D5E3", blade), P("edge", "poles_katana_edge", WHITE, edge_), P("guard", "poles_katana_gold", GOLD, join(guard, down(sphere(0.028, 9, 5), 0.945), down(cone(0.028, 0.03, 0.04, 0.006, 10, 1), 0.685)))]
+
+# ---------- Dragon ----------
+SCALE, BELLY = "#1FA866", "#F4DE9A"
+@item("helmet", "dragon")
+def _():
+    C = Chains(); horn = strand([(0.085, 0.05, 1.7, 0.046), (0.125, 0.12, 1.775, 0.044), (0.155, 0.225, 1.82, 0.036), (0.165, 0.33, 1.9, 0.024), (0.15, 0.39, 1.985, 0.005)], 12, 9, up=(1, 0, 0))
+    rings = [put(torus(r, 0.008, 12, 5), pole(d, p)) for p, d, r in (((0.12, 0.112, 1.77), (0.3, 0.7, 0.6), 0.043), ((0.143, 0.17, 1.802), (0.2, 1, 0.35), 0.04))]
+    # The upper jaw: a snout over the goggles, nostrils up front, teeth along its lip.
+    def jaw(u, v):
+        a = (u - 0.5) * PI; L = 0.115 + 0.165 * v; w = 0.15 - 0.055 * v ** 1.4
+        return (w * math.sin(a), -L - 0.035 * math.cos(a) * (1 - 0.3 * v), 1.672 + 0.052 * math.cos(a) * (1 - 0.35 * v) + 0.03 * v * v - 0.012 * v)
+    muzzle = at(sphere(0.092, 16, 9), (0, -0.215, 1.678), scale=(1.12, 1.15, 0.5)); base_ = at(sphere(0.13, 16, 9), (0, -0.09, 1.69), scale=(1.16, 1.05, 0.5))
+    nose = lambda k: at(sphere(0.026, 9, 6), (0.045 * k, -0.292, 1.712), scale=(1, 1, 0.8)); hole = lambda k: at(sphere(0.012, 7, 5), (0.05 * k, -0.314, 1.718))
+    tooth = [at(cone(0.013, 0.002, L, 0.003, 6, 1), (x, y, 1.642 - L * 0.3), (180, 0, 0)) for x, y, L in ((0.03, -0.302, 0.045), (0.07, -0.272, 0.06), (0.093, -0.22, 0.042), (0.105, -0.165, 0.042))]
+    eye = at(sphere(0.042, 12, 8), (0.075, -0.125, 1.765), (0, 0, -20), (0.8, 0.9, 1)); slit = at(sphere(0.02, 8, 6), (0.083, -0.156, 1.766), (0, 0, -20), (0.42, 0.55, 1.35))
+    lid = strand([(0.03, -0.15, 1.782, 0.012), (0.07, -0.168, 1.806, 0.024), (0.118, -0.12, 1.808, 0.02), (0.13, -0.06, 1.79, 0.006)], 8, 6, (1, 0.8), cap=1)
+    def ear(u, v): # a webbed fin behind the jaw
+        a = math.radians(-38 + 84 * u); r = 0.04 + (0.15 + 0.03 * abs(((u * 3) % 1) * 2 - 1)) * v; return (0.15 + 0.07 * v, 0.03 + r * math.cos(a), 1.575 + r * math.sin(a))
+    spikes = []
+    for i, (lat, lon, h) in enumerate(((66, 180, 0.07), (88, 0, 0.09), (62, 0, 0.1), (36, 0, 0.09), (12, 0, 0.075))):
+        p, n = on_dome(lat, lon, -0.012); spikes.append(tube([p, p + n * h * 0.55 + Vector((0, 0.02, 0)), p + n * h + Vector((0, 0.055, 0))], [0.034, 0.024, 0.003], 6, (0.45, 1.1), (0, 1, 0.4), cap=1))
+    return [H("helmet", "helmet", SCALE, join(dome(), base_, muzzle, nose(1), nose(-1))), H("helmet_lid_L", "helmet", SCALE, lid), H("helmet_horn_L", "helmet_dragon_horn", IVORY, join(horn, *rings)), H("helmet_teeth_L", "helmet_dragon_teeth", WHITE, join(*tooth)),
+            H("helmet_eye_L", "helmet_dragon_eye", "#FFC21A", eye), H("helmet_slit", "helmet_dragon_dark", NAVY, join(slit, mirror(slit), hole(1), hole(-1))), H("helmet_ear_L", "helmet_dragon_fin", ORANGE, sheet(ear, 12, 3, 0.012)), H("helmet_spikes", "helmet_dragon_fin", ORANGE, join(*spikes))]
+
+@item("jacket", "dragon")
+def _():
+    C = Chains(); scales = []
+    for k, z in enumerate((1.31, 1.215, 1.12, 1.025, 0.93)):
+        n = 8 - (k == 0)
+        for i in range(n):
+            deg = 62 + 236 * (i + 0.5 * (k % 2)) / (n - 0.5)
+            if abs(deg - 180) < 9: continue
+            p, m = on_body(deg, z, -0.004); scales.append(put(at(sphere(0.047, 7, 4), scale=(1, 1.15, 0.36)), pole(m + Vector((0, 0, 0.22)), p)))
+    bellies = join(*[chest(puff(shift(rrect(w, 0.082, 3.2, 18), 0, z), 0.022, 0.02, 0.86, centre=(0, z)), 0.006 + 0.002 * (i % 2)) for i, (z, w) in enumerate(((1.335, 0.15), (1.262, 0.19), (1.186, 0.21), (1.11, 0.21), (1.034, 0.2), (0.958, 0.18)))])
+    spine = join(*[tube([(0, 0.13 + 0.0 * i, z), (0, 0.13 + h * 0.6, z + 0.012), (0, 0.13 + h, z - 0.02)], [0.04, 0.03, 0.003], 6, (0.42, 1.1), (0, 0, 1), cap=1) for i, (z, h) in enumerate(((1.34, 0.12), (1.23, 0.14), (1.12, 0.14), (1.01, 0.13)))])
+    # The tail: one long chain; its fins, belly and the spade at the end ride on it.
+    TP = [(0, 0.1, 0.93, 0.1), (0, 0.24, 0.86, 0.088), (0, 0.4, 0.74, 0.072), (0, 0.57, 0.64, 0.056), (0, 0.75, 0.6, 0.04), (0, 0.93, 0.63, 0.026), (0, 1.05, 0.69, 0.016)]
+    tail = C.soft(strand(TP, 20, 10, (1, 1), (0, 0, 1)), joints(TP, 6), stiff=4, drag=1.9, wind=0.16, heavy=0.4, limit=36, out=(0, 1, 0.1)); q = curve(TP, 40)
+    fins = join(*[tube([(0, y, z + r * 0.7), (0, y + 0.03, z + r + 0.035 + r * 0.3), (0, y + 0.075, z + r + 0.05 + r * 0.3)], [0.034 * (0.5 + r * 6), 0.022, 0.003], 6, (0.4, 1), (0, 1, 0.3), cap=1) for y, z, r in [(p[1], p[2], p[3]) for p in (q[8], q[13], q[18], q[23], q[28], q[33])]])
+    spade = at(puff([(0, -0.085), (0.075, -0.03), (0.05, 0.03), (0, 0.12), (-0.05, 0.03), (-0.075, -0.03)], 0.02, 0.02, 0.8), (0, 1.1, 0.715), (-62, 0, 0))
+    under = tube([(0, y, z - r * 0.34) for _, y, z, r in q[5:34:4]], [r * 0.8 for _, y, z, r in q[5:34:4]], 8, (0.8, 1), (0, 0, 1), cap=2)
+    pads = arm_at(join(*[at(sphere(0.05, 8, 5), (0.045, y, 0.07 - 0.06 * i), (0, 60, 0), (1.1, 1, 0.45)) for i, ys in enumerate(((0.0,), (-0.035, 0.035), (0.0,))) for y in ys]), 0.07); spur = arm_at(tube([(0.04, 0.02, 0.0), (0.075, 0.05, 0.03), (0.095, 0.09, 0.075)], [0.028, 0.02, 0.002], 7, cap=1), 0.28)
+    return [trunk(SCALE), B("jacket_body_scales", "jacket", SCALE, join(*scales)), B("jacket_body_belly", "jacket_dragon_belly", BELLY, bellies), B("jacket_body_spine", "jacket_dragon_fin", ORANGE, spine), B("jacket_body_collar", "jacket", SCALE, at(torus(0.115, 0.038, 20, 7), (0, 0.012, 1.405), (-8, 0, 0))),
+            mv(B("jacket_body_tail", "jacket", SCALE, tail), C), mv(B("jacket_body_tailfin", "jacket_dragon_fin", ORANGE, C.same(join(fins, spade))), C), mv(B("jacket_body_tailbelly", "jacket_dragon_belly", BELLY, C.same(under)), C),
+            *sleeves(SCALE, 0.067, 0.058), ("sleeve_upper_scales_L", "shoulder_L", "jacket", SCALE, pads), ("sleeve_lower_spur_L", "elbow_L", "jacket_dragon_horn", IVORY, spur), ("sleeve_lower_cuff_L", "elbow_L", "jacket_dragon_belly", BELLY, arm_at(torus(0.055, 0.018, 16, 6, 1.4), 0.43))]
+
+@item("mittens", "dragon")
+def _():
+    paw = at(sphere(0.074, 14, 8), (0, 0, 0.005), scale=(0.95, 1.06, 0.98)); toes, claws = [], []
+    for y in (-0.045, 0.0, 0.045):
+        toes.append(at(sphere(0.031, 9, 6), (0.018, y, -0.058))); claws.append(tube([(0.024, y * 1.05, -0.07), (0.036, y * 1.2, -0.108), (0.022, y * 1.25, -0.148)], [0.021, 0.016, 0.002], 7, up=(0, 1, 0), cap=1))
+    claws.append(tube([(0.0, -0.075, 0.0), (0.004, -0.105, -0.025), (-0.004, -0.112, -0.062)], [0.02, 0.015, 0.002], 7, up=(1, 0, 0), cap=1))
+    sc = [at(sphere(0.026, 7, 4), (0.062, y, z), scale=(0.45, 1, 1.1)) for y, z in ((0, 0.035), (-0.032, 0.008), (0.032, 0.008))]
+    return [M("", "mittens", SCALE, arm_at(join(paw, *toes, *sc), HAND)), M("_claws", "mittens_dragon_claw", IVORY, arm_at(join(*claws), HAND)), M("_cuff", "mittens_dragon_fin", ORANGE, arm_at(at(torus(0.053, 0.021, 16, 6, 1.3), (0, 0, 0.082)), HAND))]
+
+# ---------- Hockey ----------
+ICEBLUE = "#1E5BD8"
+@item("helmet", "hockey")
+def _():
+    shell = dome(0.172)
+    ear = at(puff(rrect(0.12, 0.13, 3, 20), 0.022, 0.024), (0.158, 0.02, 1.55), (0, 0, 90)); R = 0.222
+    wire = lambda P, r=0.0085: tube([p[:3] for p in curve(P, 13)], r, 6, cap=1); cg = lambda a, z, r=R: (r * math.sin(math.radians(a)), -r * math.cos(math.radians(a)) * 1.02, z)
+    bar = lambda z, r, w=68: wire([cg(a, z, r) for a in (-w, -w / 2, 0, w / 2, w)])
+    cage = [bar(1.665, 0.2, 70), bar(1.615, R), bar(1.562, R + 0.004), bar(1.508, R), bar(1.455, 0.2, 60), *[wire([cg(a, 1.672, 0.2), cg(a, 1.615, R + 0.002), cg(a, 1.54, R + 0.005), cg(a * 0.94, 1.45, 0.195)]) for a in (-46, -23, 0, 23, 46)]]
+    frame = wire([cg(-72, 1.675, 0.186), cg(-74, 1.56, 0.196), cg(-60, 1.45, 0.196), cg(-28, 1.412, 0.186), cg(0, 1.402, 0.183), cg(28, 1.412, 0.186), cg(60, 1.45, 0.196), cg(74, 1.56, 0.196), cg(72, 1.675, 0.186)], 0.014)
+    vent = [put(at(pill(0.012, 0.062, 7, 2), scale=(1, 0.5, 1)), Matrix.Translation(on_dome(lat, lon, 0.008)[0]) @ on_dome(lat, lon)[1].to_track_quat("Y", "Z").to_matrix().to_4x4()) for lat, lon in ((48, 52), (48, -52), (34, 24), (34, -24), (46, 128), (46, -128))]
+    return [H("helmet", "helmet", ICEBLUE, shell), H("helmet_ear_L", "helmet_hockey_white", WHITE, ear), H("helmet_cage", "helmet_hockey_steel", "#D5DEE9", join(*cage, frame)), H("helmet_vents", "helmet_hockey_dark", DARK, join(*vent)),
+            H("helmet_stripe", "helmet_hockey_white", WHITE, tube([on_dome(lat, lon, 0.008)[0] for lat, lon in ((52, 0), (34, 0), (16, 0), (0, 0))], 0.03, 7, (1, 0.35), (0, 1, 0.3), cap=1)), H("helmet_chin", "helmet_hockey_dark", DARK, at(sphere(0.05, 12, 7), (0, -0.165, 1.425), scale=(1.25, 0.7, 0.62)))]
+
+@item("jacket", "hockey")
+def _():
+    c = ICEBLUE; prof = [(0.0, 0.735), (0.17, 0.737), (0.232, 0.752), (0.228, 0.85), (0.218, 0.98), (0.216, 1.12), (0.222, 1.26), (0.205, 1.35), (0.14, 1.415), (0, 1.43)]
+    def rz(z):
+        for (r0, z0), (r1, z1) in zip(prof[1:], prof[2:]):
+            if z <= z1: return r0 + (r1 - r0) * (z - z0) / (z1 - z0)
+        return 0.14
+    sx, sy = 1.04, 0.86; body = at(lathe(prof, 24), scale=(sx, sy, 1))
+    def hoop(z, h): return at(lathe([(rz(z - h / 2) - 0.02, z - h / 2 - 0.002), (rz(z - h / 2) + 0.009, z - h / 2), (rz(z + h / 2) + 0.009, z + h / 2), (rz(z + h / 2) - 0.02, z + h / 2 + 0.002)], 24), scale=(sx, sy, 1))
+    def on(g, s): # flat letters (x, depth, z in world height) laid on the front (s -1) or back (s 1)
+        def f(v): r = rz(v.z); return (v.x * -s, s * (sy * math.sqrt(max(1e-4, r * r - (v.x / sx) ** 2)) + 0.004 - v.y), v.z)
+        return warp(g, f)
+    bars = lambda S, r: join(*[tube([(x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t) for t in (0, 0.33, 0.67, 1)], r, 6, (1, 0.5), (0, 1, 0), cap=1) for x0, z0, x1, z1 in S])
+    def digit(d, cx, cz, w, h): # like a scoreboard
+        a, b, m = cx - w, cx + w, cz; t, u = cz + h, cz - h
+        seg = {"t": (a, t, b, t), "m": (a, m, b, m), "b": (a, u, b, u), "tl": (a, t, a, m), "tr": (b, t, b, m), "bl": (a, m, a, u), "br": (b, m, b, u)}
+        return [seg[k] for k in d.split()]
+    num = lambda r: on(bars(digit("t tr m bl b", -0.066, 1.14, 0.04, 0.085) + digit("t tl m bl br b", 0.066, 1.14, 0.04, 0.085), r), 1)
+    S = [(0.05, 1.255, -0.03, 1.26), (-0.03, 1.26, -0.052, 1.215), (-0.052, 1.215, 0.045, 1.16), (0.045, 1.16, 0.028, 1.11), (0.028, 1.11, -0.055, 1.115)]
+    pads = at(sphere(0.12, 16, 8), (0.225, 0, 1.335), (0, 16, 0), (1.05, 1.08, 0.72)); yoke = at(lathe([(0.2, 1.33), (0.212, 1.345), (0.165, 1.402), (0.13, 1.43), (0.1, 1.42)], 24), scale=(sx * 1.02, sy * 1.03, 1))
+    sl = lambda g: arm_at(g, 0.35); fore = sl(lathe([(0, 0.13), (0.05, 0.125), (0.074, 0.08), (0.08, 0.0), (0.084, -0.07), (0.07, -0.092), (0, -0.09)], 16)); collar = at(torus(0.112, 0.03, 20, 7, 1.2), (0, 0.012, 1.415), (-8, 0, 0))
+    lace = join(*[at(pill(0.007, 0.05, 6, 1), (0, -0.172, 1.35 - 0.022 * i), (0, 90 + 30 * (-1) ** i, 0)) for i in range(3)])
+    return [B("jacket_body", "jacket", c, body), B("jacket_body_white", "jacket_hockey_white", WHITE, join(hoop(0.83, 0.075), yoke, num(0.021), on(bars(S, 0.024), -1), lace)), B("jacket_body_gold", "jacket_hockey_gold", GOLD, join(hoop(0.888, 0.022), hoop(0.772, 0.022), collar)),
+            ("sleeve_upper_L", "shoulder_L", "jacket", c, arm_at(pill(0.08, 0.31, 14, 3), 0.11)), ("sleeve_upper_pad_L", "shoulder_L", "jacket", c, pads), ("sleeve_lower_L", "elbow_L", "jacket", c, fore),
+            ("sleeve_lower_white_L", "elbow_L", "jacket_hockey_white", WHITE, sl(lathe([(0.06, 0.04), (0.086, 0.035), (0.09, -0.02), (0.06, -0.025)], 16))), ("sleeve_lower_gold_L", "elbow_L", "jacket_hockey_gold", GOLD, sl(join(at(torus(0.078, 0.012, 16, 5, 1.2), (0, 0, 0.052)), at(torus(0.081, 0.012, 16, 5, 1.2), (0, 0, -0.038)))))]
+
+@item("poles", "hockey")
+def _():
+    c = ICEBLUE; WOOD = "#E9C48A"
+    stick = tube([(PX, 0, z) for z in (0.93, 0.7, 0.4, 0.1, -0.08)], 0.021, 4, (1, 1.25), (0, 1, 0), cap=1)
+    path = [(PX, 0.012, -0.05, 0.022), (PX, -0.018, -0.13, 0.034), (PX, -0.1, -0.158, 0.04), (PX + 0.008, -0.19, -0.158, 0.042), (PX + 0.028, -0.275, -0.15, 0.036)]
+    blade = strand(path, 9, 6, (0.32, 1), (0, 0.2, 1), cap=2); q = curve(path, 13)
+    tape = join(*[tube([Vector(q[i][:3]), Vector(q[i][:3]).lerp(Vector(q[i + 1][:3]), 0.55)], q[i][3] + 0.006, 6, (0.42, 1), (0, 0.2, 1), cap=1) for i in (5, 6, 7, 8, 9, 10)])
+    butt = join(*[down(torus(0.022, 0.009, 10, 5, 1.2), z) for z in (0.93, 0.905, 0.88)], down(sphere(0.03, 9, 6), 0.95))
+    return [P("grip", "poles", c, stick), P("blade", "poles_hockey_wood", WOOD, blade), P("tape", "poles_hockey_tape", DARK, join(tape, butt, down(torus(0.021, 0.008, 10, 5, 3.0), 0.72))), P("band", "poles_hockey_white", WHITE, join(*[down(torus(0.021, 0.008, 10, 5, 2.2), z) for z in (0.46,)]))]
 
 only = globals().get("ONLY")
 for key, fn in ITEMS.items():
