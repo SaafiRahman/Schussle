@@ -26,7 +26,7 @@ const flag = (name: string) => { const i = args.indexOf(name); return i < 0 ? nu
 const why = flag('--why');
 const remove = args.includes('--remove');
 const [id, ...names] = args.filter((a) => a !== '--remove');
-const secret = TITLES.filter((t) => t.secret);
+const secret = TITLES.filter((t) => t.secret && t.stat === t.id); // (a stat of its own name: title_gifts. The others are earned)
 
 if (!id) {
   const had = await sql<{ title: string; name: string; why: string | null }>(`select g.title, p.name, g.why from title_gifts g join profiles p on p.id = g.user_id order by g.title, g.given_at`);
@@ -38,7 +38,7 @@ if (!id) {
 }
 const title = TITLES.find((t) => t.id === id);
 if (!title) throw new Error(`No title "${id}" in src/titles.ts.`);
-if (!title.secret) throw new Error(`"${id}" isn't a secret title: everyone can earn it, so it isn't given by hand.`);
+if (!secret.includes(title)) throw new Error(`"${id}" is earned in the game, so it isn't given by hand.`);
 if (!names.length) throw new Error('Name at least one player.');
 if (!(await sql(`select 1 from titles where id = ${lit(id)}`)).length) throw new Error(`"${id}" isn't in the database yet: push it first (npm run shop:sql, then the titles insert).`);
 

@@ -1324,6 +1324,7 @@ language sql stable security definer set search_path = public as $$
   || (select jsonb_build_object(
     'top50', count(*) filter (where n >= 4 and rk <= ceil(n * 0.5)),
     'top25', count(*) filter (where n >= 8 and rk <= ceil(n * 0.25)),
+    'last', count(*) filter (where n >= 10 and rk = n),                 -- secret title: Scenic Route
     'seconds', count(*) filter (where n >= 5 and rk = 2),
     'photo', count(*) filter (where n >= 5 and rk = 2 and time - ahead < 0.1),
     'runaway', count(*) filter (where n >= 5 and rk = 1 and behind - time > 0.5),

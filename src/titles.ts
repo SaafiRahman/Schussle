@@ -12,8 +12,9 @@ export type TitleStat = 'bunny' | 'days' | 'streak' | 'golds' | 'top10' | 'podiu
   | 'chaosgold' | 'expertgold' | 'goldenweek' | 'early' | 'firsttry' | 'snowangel' | 'restarts' | 'ice' | 'powder'
   | 'backwards' | 'backgold' | 'crashgold' | 'mostcrashes' | 'soclose' | 'dayruns' | 'hours' | 'tourist'
   | 'pastrecord' // past mountains whose winning time you beat later (within the free days)
+  | 'last' // last of the day, 10+ players
   | 'dead_heat'; // given by hand (title_gifts in schema.sql)
-/** A title's tier: the case rarities, and 'secret' above legendary (given by hand for one moment). */
+/** A title's tier: the case rarities, and 'secret' above legendary (given by hand for one moment, or a surprise). */
 export type TitleRarity = Rarity | 'secret';
 /** rarity: how hard it is to earn; sets how it looks (titleTag.ts). */
 export interface Title { id: string; name: string; rarity: TitleRarity; coins: number; stat: TitleStat; goal: number; how: string; secret?: boolean } // coins: paid once, when earned; secret: listed only once you have it
@@ -65,6 +66,7 @@ const STAT_UNIT: Record<TitleStat, [string, string]> = {
   dayruns: ['try in a day', 'tries in a day'],
   hours: ['hour skied', 'hours skied'],
   tourist: ['past mountain', 'past mountains'],
+  last: ['last place', 'last places'],
   dead_heat: ['shared win', 'shared wins'],
 };
 
@@ -114,7 +116,8 @@ export const TITLES: Title[] = [
   // Past mountains (2026-12-21): beat a day's winning time after the day closed (All time board).
   { id: 'time_traveler', name: 'Time Traveler', rarity: 'epic', coins: 150, stat: 'pastrecord', goal: 1, how: "Beat a past mountain's winning time" },
   { id: 'history_maker', name: 'History Maker', rarity: 'legendary', coins: 300, stat: 'pastrecord', goal: 5, how: "Beat the winning time on 5 past mountains" },
-  // Given by hand, for one moment (secret: only the players who have it see it).
+  // Secret: only the players who have it see it. Scenic Route is earned (a player's idea, Łettuce, 2026-12-26); the rest are given by hand, for one moment.
+  { id: 'scenic_route', name: 'Scenic Route', rarity: 'secret', coins: 150, stat: 'last', goal: 1, how: 'Finish a day in last place (10+ players)', secret: true },
   { id: 'dead_heat', name: 'Dead Heat', rarity: 'secret', coins: 150, stat: 'dead_heat', goal: 1, how: 'Shared first place on Dec 20, 2026', secret: true },
   { id: 'back_to_back', name: 'Back to Back', rarity: 'legendary', coins: 300, stat: 'backtoback', goal: 2, how: 'Win two days in a row' },
   // The week and the clock.

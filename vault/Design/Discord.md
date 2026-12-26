@@ -15,7 +15,8 @@ updated: 2026-12-24
 ## Roles (2026-12-25)
 - **Supporter** (flame orange): bought the supporter pack. **Schussler** (light blue): plays the game. Both get their own group in the member list and no extra permissions: looks only, like the pack itself.
 - Made by `scripts/discord-setup.ts`. The bot can't reorder roles: its own sits at the bottom.
-- Given by hand for now. Automatic needs a "Connect Discord" button in the game, so the server knows who paid (and takes the role back on a refund). Not built.
+- **Schussler is automatic** (user, live since 2026-12-26): every minute the `discord-roles` job gives it to members with no role at all, so roles set by hand are never undone. Needs Server Members Intent on in the bot's settings (it is). The bot's key is in the function's secrets. Off: `select cron.unschedule('discord-roles')`. Not seen giving a real role yet.
+- Supporter is given by hand for now. Automatic needs a "Connect Discord" button in the game, so the server knows who paid (and takes the role back on a refund). Not built.
 
 ## Nightly results
 - 12:30 am ET (again at 12:45 if that failed): yesterday's top 3, how many played, and today's mountain with its weather and medal times. Each day is posted once at most (`discord_posts`).

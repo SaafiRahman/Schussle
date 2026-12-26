@@ -53,6 +53,7 @@ import { setupCoins, summarize } from './coins.ts';
 import { shareRun } from './share.ts';
 import { setupStreak, streakNote } from './streak.ts';
 import { setupNews } from './news.ts';
+import { setupFlagAsk } from './flagAsk.ts';
 import { setupSecretTitle } from './secretTitle.ts';
 import { setupFeedback, type FeedbackUI } from './feedback.ts';
 import { setupFriends } from './friends.ts';
@@ -412,6 +413,7 @@ function start(world: World): void {
   // while you're not skiing. Or a skier you picked on the leaderboard (Race), until you pick again or reload.
   const rival = new Ghost(scene, world, GHOST.rivalColor);
   let rivalPref = stored('skidle.rival') !== '0';
+  let podiumPref = stored('skidle.podiumOff') !== '1'; // yesterday's podium when the game opens (Settings)
   const showAttempts = (on: boolean) => $('board-list').classList.toggle('no-eff', !on); // everyone's attempts and time on the leaderboard
   showAttempts(stored('skidle.attempts') !== '0');
   let picked: string | null = null; // the skier you chose to race
@@ -519,6 +521,11 @@ function start(world: World): void {
     onAttempts(on) {
       store('skidle.attempts', on ? '1' : '0');
       showAttempts(on);
+    },
+    podium: podiumPref,
+    onPodium(on) {
+      podiumPref = on;
+      store('skidle.podiumOff', on ? '0' : '1');
     },
     onRival: (on) => {
       rivalPref = on;
@@ -881,13 +888,15 @@ function start(world: World): void {
       openCases();
     });
   }
-  // Yesterday's podium (src/podium.ts): plays once, when the game is opened on a new day. New players see it the
-  // first time they're back on the menu after a run (they came to ski, and get the bunny hill question first).
+  // Yesterday's podium (src/podium.ts): plays once a day, when the game is opened. Never on someone's first day
+  // (user, 2026-12-26): who is new when the page opens counts as having seen it.
+  let podiumSeen = false; // this visit (storage can be blocked)
   let justOpened = false; // plainly: not from a link to something else
   const podiumTry = import.meta.env.DEV && new URLSearchParams(location.search).has('podium'); // dev: on any day, every time
-  const podiumDue = () => !coach && (podiumTry || (track.date === gameDate() && !newHere() && stored('skidle.podium') !== gameDate()));
+  const podiumDue = () => !coach && (podiumTry || (podiumPref && track.date === gameDate() && !podiumSeen && !newHere() && stored('skidle.podium') !== gameDate()));
   function openPodium(): boolean {
     if (mode !== 'menu' || !podiumDue() || !podium.ready(podiumTry ? '' : gameDate()) || document.querySelector('#hud [role="dialog"]:not([hidden])')) return false;
+    podiumSeen = true;
     store('skidle.podium', gameDate());
     setMode('podium');
     podium.play();
@@ -933,7 +942,7 @@ function start(world: World): void {
     newHere: () => newHere(),
     leave: leavePopup,
     ok: () => mode === 'menu' && !coach && !reveal.active && !account.isOpen && $('welcome').hidden && $('challenge').hidden && $('calendar').hidden
-      && $('name-ask').hidden && $('streak').hidden && !('waiting' in hud.root.dataset) && !new URLSearchParams(location.search).has('watch'),
+      && $('name-ask').hidden && $('streak').hidden && $('secret-title').hidden && $('flag-ask').hidden && !('waiting' in hud.root.dataset) && !new URLSearchParams(location.search).has('watch'),
   });
   $('menu-news').addEventListener('click', () => mode === 'menu' && news.toggleMenu());
   // The day changes while the page is open (user, 2026-12-21: you could keep racing yesterday's mountain
@@ -943,7 +952,7 @@ function start(world: World): void {
   let toldNewDay = false;
   const fakeNewDay = import.meta.env.DEV && new URLSearchParams(location.search).has('newday'); // dev: act as if midnight just passed
   const newDayOk = () => (mode === 'menu' || mode === 'finish') && !reveal.active && !account.isOpen && !news.isOpen && !secretTitle.isOpen
-    && $('welcome').hidden && $('challenge').hidden && $('calendar').hidden && $('name-ask').hidden && $('streak').hidden && !('waiting' in hud.root.dataset);
+    && $('welcome').hidden && $('challenge').hidden && $('calendar').hidden && $('name-ask').hidden && $('streak').hidden && $('flag-ask').hidden && !('waiting' in hud.root.dataset);
   const closeNewDay = (go: boolean): void => {
     if (go) return goTo('/');
     leavePopup($('new-day'));
@@ -962,12 +971,26 @@ function start(world: World): void {
     store,
     leave: leavePopup,
     ok: () => mode === 'menu' && !coach && !reveal.active && !account.isOpen && !news.isOpen && $('welcome').hidden && $('challenge').hidden && $('calendar').hidden
-      && $('name-ask').hidden && $('streak').hidden && !('waiting' in hud.root.dataset) && !document.querySelector('.fly-coin'),
+      && $('name-ask').hidden && $('streak').hidden && $('flag-ask').hidden && !('waiting' in hud.root.dataset) && !document.querySelector('.fly-coin'),
     wear: async (id) => {
       const ok = await titles.set(id);
       if (ok) refreshMenu();
       return ok;
     },
+  });
+  // Returning players without a flag: asked once to pick one (src/flagAsk.ts).
+  const flagTry = import.meta.env.DEV && new URLSearchParams(location.search).has('flagask'); // dev: every time
+  const flagAsk = setupFlagAsk({
+    stored,
+    store,
+    leave: leavePopup,
+    ok: () => mode === 'menu' && !coach && !reveal.active && !account.isOpen && !news.waiting && !news.menuOpen && !('waiting' in hud.root.dataset)
+      && !document.querySelector('#hud [role="dialog"]:not([hidden]), .fly-coin') && !new URLSearchParams(location.search).has('watch'),
+    name: () => leaderboard.name(),
+    country: () => leaderboard.country(),
+    save: (code) => leaderboard.setCountry(code),
+    returning: !newHere(),
+    preview: flagTry,
   });
   // Feedback and bug reports (src/feedback.ts), from Settings.
   const feedback = replyBox = setupFeedback({
@@ -1411,7 +1434,7 @@ function start(world: World): void {
     unnamed.send();
     refreshMenu();
     news.maybeShow();
-    if (podiumDue()) setTimeout(() => void podium.load().then(openPodium), 1200); // not seen yet today: new here, or it came too late
+    if (podiumDue()) setTimeout(() => void podium.load().then(openPodium), 1200); // not seen yet today: it came too late
   }
 
   let toldRemoved = false; // the "your name was removed" popup was shown this visit
@@ -1444,7 +1467,7 @@ function start(world: World): void {
       // Name taken away after reports (npm run reports -- --hide): say so, once per visit.
       if (n === '' && !toldRemoved) {
         void online.nameRemoved().then((gone) => {
-          if (!gone || toldRemoved || mode !== 'menu' || !nameAsk.hidden || !$('welcome').hidden || news.isOpen || (newHere() && stored('skidle.welcomed') !== '1')) return; // (the welcome popup comes first: next time)
+          if (!gone || toldRemoved || mode !== 'menu' || !nameAsk.hidden || !$('welcome').hidden || !$('flag-ask').hidden || news.isOpen || (newHere() && stored('skidle.welcomed') !== '1')) return; // (the welcome popup comes first: next time)
           toldRemoved = true;
           askName('removed');
         });
@@ -1469,7 +1492,7 @@ function start(world: World): void {
     stored,
     store,
     clear: () => (mode === 'finish' || mode === 'menu') && !reveal.active && !account.isOpen && hud.nameCard.hidden
-      && $('welcome').hidden && $('challenge').hidden && !news.isOpen && !calendar.isOpen && !('waiting' in hud.root.dataset) && !document.querySelector('.fly-coin'),
+      && $('welcome').hidden && $('challenge').hidden && $('flag-ask').hidden && !news.isOpen && !calendar.isOpen && !('waiting' in hud.root.dataset) && !document.querySelector('.fly-coin'),
     changed: () => {
       customizer.sync();
       globeDot();
@@ -2138,6 +2161,10 @@ function start(world: World): void {
           if (k === 'Escape') $('name-ask-skip').click();
           else if (k === 'Enter') $('name-ask').querySelector('form')!.requestSubmit();
           else return;
+        } else if (flagAsk.isOpen) {
+          if (k === 'Escape') flagAsk.close();
+          else if (k === 'Enter') flagAsk.save();
+          else return;
         } else if (!$('challenge').hidden) {
           if (go) closeChallenge(true);
           else if (k === 'Escape') closeChallenge(false);
@@ -2311,6 +2338,10 @@ function start(world: World): void {
   // Once the skier is dressed and the fonts are in: everything again, and the game shows.
   loadStep(0.9, 1);
   // Opening the game on a new day: yesterday's podium first, if it's ready in time.
+  if (newHere()) {
+    podiumSeen = true;
+    store('skidle.podium', gameDate());
+  }
   const podiumIn = podiumDue() ? podium.load() : null;
   void revealGame([skierView.dressed(), fontsReady(), ...(visit ? [visit] : []), ...(challengeAsked ? [challengeAsked] : []),
     ...(podiumIn && justOpened ? [Promise.race([podiumIn, new Promise((r) => setTimeout(r, PODIUM.waitFor))])] : [])], () => {

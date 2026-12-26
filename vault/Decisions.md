@@ -6,12 +6,16 @@ updated: 2026-12-25
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-26: Podium switch and a secret title (1.3)
+- **Decision (user):** an option to turn off the podium (Settings → Podium ceremony, on by default), and Łettuce's idea, a title for finishing last, as a **secret tier** reward.
+- **Claude's choices:** named Scenic Route, 150 coins (as Dead Heat), last on a closed day with 10+ players, past days count. The patch notes only say there's a new secret title.
+
 ## 2026-12-25: What goes in 1.3
 - **Decision (user):** the Discord button joins 1.3 ("Yea it will go into 1.3"), and nothing else is added ("I think thats enough for this patch"). Needs a never-expiring invite link and a patch-note line. Next focus is marketing: [[Viral Strategy]].
 
 ## 2026-12-25: Emotes, bought with coins (next update)
 - **Decision (user):** make all of them ("just make all of them"): the eight, plus a free one for everyone. Bought directly with coins, never in globes; play after your own run, not in replays (2026-12-24), and on yesterday's podium.
-- **Prices (Claude's proposal, went in with that answer):** Little Hop free; Big Wave, Fist Pump 300; Take a Bow, Louder! 600; Flex, Air Guitar 1,000; Slope Shuffle, Backflip 1,500. `EMOTE.prices` in `src/config.ts`, then `npm run shop:sql` and `npm run db`.
+- **Prices (Claude's proposal, went in with that answer):** Little Hop free; Big Wave, Fist Pump 300; Take a Bow, Louder! 600; Flex, Air Guitar 1,000; Backflip 1,500 (Slope Shuffle taken out before release, user, 2026-12-26). `EMOTE.prices` in `src/config.ts`, then `npm run shop:sql` and `npm run db`.
 - **Popular dances (user, after seeing videos of the first nine: "these are good, add some popular dances too, like the floss, the griddy"):** three more, prices proposed by Claude, not confirmed: Six Seven, Robot, Giddy Up (Gangnam-style horse dance) 1,000.
 - **Turned down (user):** Aura Farming (the boat kid) and the Dab. The Floss and the Griddy too: made twice, still "so bad". Dances people know by heart need real recorded motion, not formulas.
 - **How Fortnite does it (user asked, 2026-12-25):** each emote is an animation clip on a shared skeleton, reported to come from motion capture; ours are formulas. Ways to get real motion, not decided: a filmed dance turned into motion, or Mixamo clips (free for games if built in).

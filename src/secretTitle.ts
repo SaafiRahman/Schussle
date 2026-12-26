@@ -1,5 +1,5 @@
-// The popup for a secret title (titles.ts: given by hand for one moment, e.g. Dead Heat). The first
-// time the game opens after a player is given one, it comes up on the menu: the badge, why they got
+// The popup for a secret title (titles.ts: hidden until you have it, e.g. Dead Heat). The first
+// time the game opens after a player gets one, it comes up on the menu: the badge, why they got
 // it, how few own it, and a button to wear it. Once per title per device ('skidle.secretSeen').
 import { titleShares } from './net/online.ts';
 import { titleTag } from './titleTag.ts';

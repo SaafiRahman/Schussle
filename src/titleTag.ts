@@ -51,6 +51,7 @@ const STAT_ICON: Record<TitleStat, string> = {
   dayruns: 'M7 5h8V1l7 6.500L15 14v-4H7a2 2 0 0 0-2 2H1a7 7 0 0 1 6-7zM17 19H9v4l-7-6.500L9 11v4h8a2 2 0 0 0 2-2h4a6 6 0 0 1-6 6z',
   hours: 'M5 1h14v3l-5 8 5 8v3H5v-3l5-8-5-8zM8 4l4 6 4-6zM12 14l-4 6h8z',
   tourist: 'M8 4l1.500-2.500h5L16 4h5a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 18h16l-5-8-4 5-2-2z',
+  last: 'M9 1a3 3 0 0 1 3 3c0 2-3 5-3 5S6 6 6 4a3 3 0 0 1 3-3zM9 3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM11 8h6a4 4 0 0 1 0 8H7a1.500 1.500 0 0 0 0 3h14v3H7a4.500 4.500 0 0 1 0-9h10a1 1 0 0 0 0-2h-6z', // a pin and a winding road
   dead_heat: 'M1 8l2.7 2.3L6 6.5l2.3 3.8L11 8l-1 9H2zM13 8l2.7 2.3L18 6.5l2.3 3.8L23 8l-1 9h-8z', // two crowns: a shared win
 };
 /** … and a few of their own. */

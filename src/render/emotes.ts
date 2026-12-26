@@ -174,20 +174,6 @@ export const EMOTES: Emote[] = [
     },
   },
   {
-    id: 'dance', name: 'Slope Shuffle', length: 4,
-    pose: (t) => {
-      // Arms swing across in front and behind while the hips go the other way, then hands in the air.
-      const on = part(t, 0, 0.25, 3.7, 4), air = part(t, 2.2, 2.45, 3.6, 3.85), a = Math.sin(t * 10) * on, b = Math.sin(t * 10 - 0.7) * on, bounce = Math.abs(Math.cos(t * 10)) * on;
-      const swing = (out: number): V3 => [0.4 * a + out * 0.02, -0.26, (Math.floor((t * 10) / Math.PI + 0.5) % 2 ? out : -out) * 0.25 * Math.abs(a)];
-      return {
-        hips: [-0.14 * a, -0.09 * on + 0.06 * bounce, 0], lean: 0.05 * on, side: 0.2 * a, twist: 0.22 * b, head: [0.08 * bounce, -0.14 * b, -0.2 * a],
-        handL: to(to(REST.handL, swing(1), on), [0.25 + 0.14 * b, 0.36 - 0.1 * bounce, 0.08], air), elbowL: to(REST.elbowL, [0.9, -0.3, -0.2], on),
-        handR: to(to(REST.handR, swing(-1), on), [-0.25 + 0.14 * b, 0.36 - 0.1 * bounce, 0.08], air), elbowR: to(REST.elbowR, [-0.9, -0.3, -0.2], on),
-        footL: [0, Math.max(0, a) * 0.11, 0], tipL: Math.max(0, a) * 0.16, footR: [0, Math.max(0, -a) * 0.11, 0], tipR: Math.max(0, -a) * 0.16,
-      };
-    },
-  },
-  {
     id: 'backflip', name: 'Backflip', length: 2.6,
     pose: (t) => {
       const wind = part(t, 0, 0.36, 0.4, 0.5), tuck = part(t, 0.52, 0.68, 0.95, 1.14), land = part(t, 1.16, 1.28, 1.34, 1.7), win = part(t, 1.45, 1.75, 2.2, 2.6, 'back'), swing = part(t, 0.38, 0.52, 0.6, 0.72);

@@ -19,6 +19,8 @@ export interface NewsUI {
   /** ok: closed with the GOT IT key. */
   close(ok?: boolean): void;
   readonly isOpen: boolean;
+  /** The newest note still has to pop up for this player. */
+  readonly waiting: boolean;
   /** Count everything as seen (new players). */
   markSeen(): void;
   /** The answers to their feedback changed: update the bell. */
@@ -188,6 +190,9 @@ export function setupNews(opts: {
       return !menu.hidden;
     },
     close,
+    get waiting() {
+      return unseen() && !newest.quiet && !opts.newHere();
+    },
     get isOpen() {
       return !root.hidden;
     },

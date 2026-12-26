@@ -2,6 +2,7 @@
 // and again at 12:45 in case that failed (scripts/discord-deploy.ts sets that up). A day is only ever posted once.
 //   POST /discord/share  { day }  from the game, signed in: post your own best run of today to #replays.
 //   POST /discord  { watch: true }  with the same header, while the day is on: a new #1, one hour left, feedback from the game.
+//   POST /discord  { roles: true }  with the same header, every minute: new members get the Schussler role.
 //   POST /discord  { day?: 'YYYY-MM-DD' }  with header x-report-key: REPORT_KEY. No day = yesterday (US Eastern).
 import { dailyPost, feedbackPost, hourPost, leadPost, sharePost, type Daily, type Feedback, type Lead, type Mountain, type Shared } from './post.ts';
 
@@ -98,11 +99,44 @@ async function watch(env: Env, now: Date): Promise<Response> {
   return new Response(`posted ${done.join(', ') || 'nothing'}${failed.length ? `; failed ${failed.join(', ')}` : ''}`, { status: failed.length ? 502 : 200 });
 }
 
+/** New members of the server get the Schussler role (user, 2026-12-26). Only someone with no role at all, so a role
+ * set by hand is never undone; bots and people who haven't accepted the rules yet are left alone. */
+interface Member { user: { id: string; bot?: boolean }; roles: string[]; pending?: boolean }
+const ROLES_AT_ONCE = 20; // the rest a minute later: Discord limits how fast
+async function giveRoles(env: Env): Promise<Response> {
+  const { DISCORD_BOT_TOKEN: bot, DISCORD_SERVER: server, DISCORD_ROLE_PLAYER: role } = env;
+  if (!bot || !server || !role) return new Response('no DISCORD_BOT_TOKEN, _SERVER or _ROLE_PLAYER', { status: 500 });
+  const api = async (path: string, method = 'GET') => {
+    const res = await fetch(`https://discord.com/api/v10/guilds/${server}/${path}`, { method, headers: { authorization: `Bot ${bot}` } });
+    if (!res.ok) throw new Error(`discord ${method} ${res.status} ${(await res.text()).slice(0, 200)}`);
+    return res;
+  };
+  let given = 0;
+  try {
+    const fresh: Member[] = [];
+    for (let after = '0'; fresh.length < ROLES_AT_ONCE;) {
+      const page = (await (await api(`members?limit=1000&after=${after}`)).json()) as Member[];
+      fresh.push(...page.filter((m) => !m.user.bot && !m.pending && !m.roles.length));
+      if (page.length < 1000) break;
+      after = page[page.length - 1].user.id;
+    }
+    for (const m of fresh.slice(0, ROLES_AT_ONCE)) {
+      await api(`members/${m.user.id}/roles/${role}`, 'PUT');
+      given++;
+    }
+    return new Response(`roles given: ${given}`);
+  } catch (err) {
+    console.error(err);
+    return new Response(`roles given: ${given}, then failed`, { status: 502 });
+  }
+}
+
 export async function handle(req: Request, env: Env, now = new Date()): Promise<Response> {
   if (new URL(req.url).pathname.endsWith('/share')) return share(req, env);
   if (req.method !== 'POST' || !env.REPORT_KEY || req.headers.get('x-report-key') !== env.REPORT_KEY) return new Response('no', { status: 403 });
+  const body = (await req.json().catch(() => null)) as { day?: string; watch?: boolean; roles?: boolean } | null, asked = body?.day;
+  if (body?.roles) return giveRoles(env);
   if (!env.DISCORD_HOOK_DAILY) return new Response('no DISCORD_HOOK_DAILY', { status: 500 });
-  const body = (await req.json().catch(() => null)) as { day?: string; watch?: boolean } | null, asked = body?.day;
   if (body?.watch) return watch(env, now);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now);
   const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : next(today, -1);

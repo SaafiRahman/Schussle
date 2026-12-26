@@ -61,6 +61,10 @@ export interface LeaderboardUI {
   /** Rename form on the leaderboard screen. */
   openRename(): void;
   closeRename(): boolean; // true if it was open
+  /** The flag by your name: '' none, null not known (offline, or no name yet). */
+  country(): Promise<string | null>;
+  /** Pick a flag. True if saved. */
+  setCountry(code: string): Promise<boolean>;
 }
 
 // What a run was played on (the game sends it with the run; older runs have none).
@@ -449,6 +453,15 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
       return scope;
     },
     name: getName,
+    async country() {
+      await loadCountry();
+      return country;
+    },
+    async setCountry(code) {
+      if (!(await online.setCountry(code))) return false;
+      country = code;
+      return true;
+    },
     get knownName() {
       return name;
     },

@@ -28,6 +28,7 @@
     "steps": "node --experimental-strip-types --no-warnings scripts/steps.ts",
     "recap:story": "node --experimental-strip-types --no-warnings scripts/recap-story.ts",
     "recap:watch": "node --experimental-strip-types --no-warnings scripts/recap-watch.ts",
+    "announce": "node --experimental-strip-types --no-warnings scripts/discord-announce.ts",
     "gift": "node --experimental-strip-types --no-warnings scripts/gift-title.ts",
     "report": "node --experimental-strip-types --no-warnings scripts/report.ts",
     "report:deploy": "node --experimental-strip-types --no-warnings scripts/report-deploy.ts"

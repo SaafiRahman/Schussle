@@ -15,23 +15,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
-    id: '2026-12-25', // the release date: change it (and date) if it goes out on another day
+    id: '2026-12-26',
     version: '1.3',
-    date: 'Dec 25',
+    date: 'Dec 26',
     title: 'Take a bow',
-    tldr: "Yesterday's top three get a podium ceremony and bigger prizes, your skier can celebrate with emotes, and you can put your country's flag by your name.",
+    tldr: "The top three get a podium ceremony and bigger prizes, your skier can celebrate with emotes, you can put your country's flag by your name, and there's also a new secret title to earn.",
     message: [
-      "Winning a day used to get you a line on a leaderboard. Now it gets you a stage. The first time you open the game each day, yesterday's top three jump onto the podium in the outfits they raced in, in front of a crowd dressed like the rest of you.",
-      'The podium, the bigger prizes, the flags and the Discord all started as your feedback. Keep it coming! (Settings → Send feedback)',
+      "Winning a day or getting on a podium is getting an upgrade. The first time you open the game each day, yesterday's top three jump onto the podium to celebrate. You can also rep your country now and it will appear on the leaderboard.",
     ],
     notes: [
-      "Yesterday's podium: a short ceremony when you open the game on a new day. You can skip it at any time.",
+      "Yesterday's podium: a short ceremony when you open the game on a new day. You can skip it at any time, or turn it off in Settings.",
       'Bigger podium prizes: 500, 300 and 150 coins for 1st, 2nd and 3rd, plus 5, 3 and 1 snow globes.',
-      'Emotes: your skier now celebrates after your runs, and on the podium if you make it. Everyone starts with the Little Hop, and there are 11 more to buy with coins, from the Big Wave to the Backflip. Tap one in Customize → Emote to see it first.',
-      "Flags: show your country by your name on the leaderboard. Pick one with the Name & flag button there. It's optional.",
-      'Schussle has a Discord! Talk lines with other Schusslers and see the results every night. The link is in Settings too.',
+      'Emotes: your skier now celebrates after your runs, and on the podium if you make it. You can buy more emotes from the customize menu.',
+      "Flags: show your country by your name on the leaderboard. Pick one with the Name & flag button there (It's completely optional).",
+      'Schussle now has a Discord! Talk lines with other Schusslers and see the results every night. The link is in Settings too.',
       'Post to Discord: show off your best run of the day from the finish screen or its replay. Others can watch it and race your ghost.',
-      'The leaderboard is tidier: icons no longer drop onto a second line.',
+      "There's a new secret title out there, from one of your ideas. Hint: only one person a day can earn it.",
       'Fixed: on phones, the replay bar covered the Done button when picking skiers to compare.',
     ],
     discord: true,

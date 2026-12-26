@@ -274,6 +274,21 @@
       <!-- A secret title someone was given (src/secretTitle.ts): once, on the menu. -->
       <div id="secret-title" role="dialog" aria-modal="true" aria-label="Secret title unlocked" hidden><div class="card"></div></div>
 
+      <!-- Pick a flag (src/flagAsk.ts): once, for returning players without one. -->
+      <div id="flag-ask" role="dialog" aria-modal="true" aria-labelledby="flag-ask-title" hidden>
+        <form class="card">
+          <span class="eyebrow">New on the leaderboard</span>
+          <h2 id="flag-ask-title">Show your flag</h2>
+          <p>Pick your country's flag and everyone sees it by your name.</p>
+          <div class="flag-me"><span id="flag-ask-flag"></span><b id="flag-ask-name"></b></div>
+          <label class="flag-pick"><select id="flag-ask-pick" aria-label="Your country"></select></label>
+          <div id="flag-ask-err"></div>
+          <button id="flag-ask-go" class="cta" type="submit" disabled><span>SAVE</span><kbd class="keys">Enter</kbd></button>
+          <button id="flag-ask-skip" class="popup-skip" type="button">Not now <small class="keys">Esc</small></button>
+          <div class="name-sub">You can change it any time: Leaderboard → Name &amp; flag.</div>
+        </form>
+      </div>
+
       <!-- The calendar of mountains (src/calendar.ts fills it in; menu → Calendar). -->
       <div id="calendar" role="dialog" aria-modal="true" aria-labelledby="calendar-title" hidden><div class="card"></div></div>
 
@@ -628,6 +643,7 @@
             <label id="pad-size-row" class="set-row touch-only"><span>Button size</span><input id="pad-size" class="slider" type="range" min="0" max="100" step="1" /><b id="pad-size-v"></b></label>
             <div class="card-head sep">LEADERBOARD</div>
             <label class="set-row"><span>Attempts and time<small class="sub">Show how often and how long everyone skied</small></span><input id="attempts-toggle" class="switch" type="checkbox" /></label>
+            <label class="set-row"><span>Podium ceremony<small class="sub">Yesterday's top three, once a day</small></span><input id="podium-toggle" class="switch" type="checkbox" /></label>
             <div id="camera-settings">
               <div class="card-head sep">CAMERA</div>
               <label class="set-row"><span>Distance</span><input id="cam-distance" class="slider" type="range" min="0" max="100" step="1" /><b id="cam-distance-v"></b></label>

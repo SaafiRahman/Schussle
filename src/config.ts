@@ -806,7 +806,7 @@ export const VERSION = '1.3';
 /** Emotes: what your skier does after your run and on the podium (render/emotes.ts). */
 export const EMOTE = {
   // Coins to buy each one, once (0: everyone has it). After changing: npm run shop:sql, then npm run db.
-  prices: { hop: 0, wave: 300, 'fist-pump': 300, bow: 600, hype: 600, flex: 1000, 'air-guitar': 1000, dance: 1500, backflip: 1500,
+  prices: { hop: 0, wave: 300, 'fist-pump': 300, bow: 600, hype: 600, flex: 1000, 'air-guitar': 1000, backflip: 1500,
     'six-seven': 1000, robot: 1000, 'giddy-up': 1000 } as Record<string, number>,
   smooth: 30, // seconds an emote on the finish screen is drawn at the full frame rate (then calmFps, to save batteries)
   stand: 0.825, // metres: how high the hips are, standing tall (skiing: 0.79)

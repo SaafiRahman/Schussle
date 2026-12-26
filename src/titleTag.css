@@ -41,12 +41,13 @@
 .tt.t-collector { --p: linear-gradient(90deg, #e0307a, #b24bf0, #2f6df0, #0f93a8, #2a9a4a, #c47400, #e0307a, #b24bf0, #2f6df0, #0f93a8, #2a9a4a, #c47400, #e0307a); --i: #fff; --e: #fff; --g: rgba(160, 80, 240, 0.6); text-shadow: 0 0.06em 0.14em rgba(20, 10, 60, 0.85); }
 .tt.legendary { background-size: 200% 100%; animation: tt-flow 5s linear infinite; }
 
-/* Secret: a tier above legendary, given by hand for one moment (titles.ts). Near-black with a shifting
+/* Secret: a tier above legendary, hidden until you have it (titles.ts). Near-black with a shifting
    rainbow sheen and edge, so it reads as rarer than anything you can earn. */
 .tt.secret { --p: linear-gradient(90deg, #2a0f3d, #4b1f8f, #123a6b, #4b1f8f, #2a0f3d, #4b1f8f, #123a6b, #4b1f8f, #2a0f3d);
   --i: #fff; --e: rgba(214, 170, 255, 0.9); --g: rgba(150, 90, 255, 0.75); background-size: 200% 100%; animation: tt-flow 6s linear infinite; text-shadow: 0 0 0.35em rgba(200, 150, 255, 0.9); }
 .tt.secret svg { filter: drop-shadow(0 0 0.2em rgba(255, 220, 120, 0.9)); }
 .tt.t-dead_heat svg { color: #ffd34d; }
+.tt.t-scenic_route svg { color: #8dffb0; }
 
 .tt.locked { filter: grayscale(0.85); opacity: 0.6; }
 .tt.locked, .tt.locked::before, .tt.locked::after { animation: none !important; }
