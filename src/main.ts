@@ -1756,7 +1756,8 @@ function start(world: World): void {
       tagRival(); // back from the replay's name to the ghost's
       return;
     }
-    hud.replayWho.textContent = r.who;
+    const [who, ...rest] = r.who.split(' · '); // (phones: the name on its own line)
+    hud.replayWho.innerHTML = `<b>${esc(who)}</b>${rest.length ? `<i> · </i><span>${esc(rest.join(' · '))}</span>` : ''}`;
     showReplaySpeed();
   }
   function watchRun(inputs: number[], who: string, name: string, title: string | null, outfit: Loadout | null = null, supporter = false, time: number | null = null, rank?: number, along: CrewRun[] = []): void {
@@ -2751,9 +2752,10 @@ function start(world: World): void {
     for (const [b, time] of [[finish, best?.time ?? null], [watching, own]] as const) {
       const posted = time !== null && discordPosted !== null && Math.abs(time - discordPosted) < 1e-6;
       b.disabled = posted || discordNote !== null;
-      const label = b.firstElementChild!;
+      const label = b.querySelector(':scope > span')!;
       if (discordNote !== null || posted) label.textContent = discordNote ?? 'Posted ✓';
-      else label.innerHTML = '<span class="long">Post to </span>Discord'; // (phones have no room for "Post to" on the finish)
+      else if (b === watching) label.textContent = 'Share'; // (it has the Discord sign)
+      else label.innerHTML = '<span class="long">Post to </span>Discord'; // (phones have no room for "Post to")
     }
   }
   async function postDiscord(time: number | null): Promise<void> {
