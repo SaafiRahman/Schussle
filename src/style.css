@@ -459,13 +459,20 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #board-list li .name small { font: 800 10px var(--body); letter-spacing: 0.1em; color: var(--muted); }
 #board-list li .gap { font: 700 12px var(--body); color: var(--muted); font-variant-numeric: tabular-nums; }
 #board-list li .time { font: 800 22px var(--display); font-variant-numeric: tabular-nums; }
-/* Under the time: PC or phone, attempts and time skied (the title goes under the name). */
+/* Under the time: attempts and time skied, and on phones PC or phone (computers: beside the name). The title goes under the name. */
 #board-list li:has(.under) { min-height: 36px; }
 #board-list li:has(.under) :is(.time, .gap) { position: relative; top: -7px; }
 #board-list li .under { position: absolute; top: calc(100% + 1px); right: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; font: 600 12px/1.2 var(--body); color: var(--muted); }
 #board-list li .eff { display: flex; align-items: center; gap: 3px; }
 #board-list li .dev { display: inline-flex; }
 #board-list li .dev svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+#board-list li .nl .dev { color: var(--muted); }
+#board-list li .nl .dev svg { width: 15px; height: 15px; }
+@media (min-aspect-ratio: 1/1) and (min-height: 501px) {
+  #board-list li .under .dev { display: none; }
+  #board-list.no-eff li :is(.time, .gap), #board-list li:not(:has(.eff)) :is(.time, .gap) { top: 0; } /* nothing under the time: back to the middle */
+}
+@media (max-aspect-ratio: 1/1), (max-height: 500px) { #board-list li .nl .dev { display: none; } }
 #board-list li .eff svg + svg { margin-left: 4px; }
 #board-list li .eff svg { width: 11px; height: 11px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-aspect-ratio: 1/1), (max-height: 500px) {

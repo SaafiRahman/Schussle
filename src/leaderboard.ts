@@ -198,8 +198,9 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   // pinned row with few players.
   const devPage = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('page')) : 0;
   const pageSize = devPage >= 1 ? Math.floor(devPage) : UI.boardPage;
-  // Under the time (the title has the line under the name): what it was skied on, attempts and time
-  // skied. Little signs; hover for the words. The device is always there, the rest can be switched off.
+  // Under the time (the title has the line under the name): attempts and time skied, which can be
+  // switched off, and on phones what it was skied on (computers have room for that beside the name;
+  // it's in both places, style.css shows one). Little signs; hover for the words.
   const underTime = (device?: 'pc' | 'mobile' | null, e?: online.Effort) => (device || e?.attempts ? `<span class="under">${device ? DEVICE[device] : ''}${e?.attempts ? effortLine(e) : ''}</span>` : '');
   const effortLine = (e: online.Effort) => {
     const n = e.attempts.toLocaleString('en-US'), t = playTime(e.seconds), word = `attempt${e.attempts === 1 ? '' : 's'}`;
@@ -294,7 +295,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     closesText();
     const first = board.rows[0]?.time;
     const row = (r: { rank: number; name: string; country?: string | null; title?: string | null; supporter?: boolean; time: number; me: boolean; device?: 'pc' | 'mobile' | null; late?: boolean; watch?: boolean; friend?: boolean; private?: boolean; effort?: online.Effort }) =>
-      `<li class="board-row${r.me ? ' me' : ''}${r.late ? ' late' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nl">${flagTag(r.country)}<span class="nm${r.name.length > 13 ? ' longer' : r.name.length > 10 ? ' long' : ''}" title="${esc(r.name)}">${esc(r.name)}</span>${supporterMark(r.supporter)}${r.late ? `<i class="later-ico" data-hint-head="After hours" data-hint="Skied after ${shortDate(here.date)} ended, so it's not in that day's results." aria-label="After hours"></i>` : ''}${r.me ? '<small>YOU</small>' : r.friend && !friendsOnly ? FRIEND : ''}</span>${titleTag(r.title, false, true)}</span>` +
+      `<li class="board-row${r.me ? ' me' : ''}${r.late ? ' late' : ''}" data-name="${r.me ? '' : esc(r.name)}"><span class="rank">${r.rank}</span><span class="name"><span class="nl">${flagTag(r.country)}<span class="nm${r.name.length > 13 ? ' longer' : r.name.length > 10 ? ' long' : ''}" title="${esc(r.name)}">${esc(r.name)}</span>${supporterMark(r.supporter)}${r.late ? `<i class="later-ico" data-hint-head="After hours" data-hint="Skied after ${shortDate(here.date)} ended, so it's not in that day's results." aria-label="After hours"></i>` : ''}${r.device ? DEVICE[r.device] : ''}${r.me ? '<small>YOU</small>' : r.friend && !friendsOnly ? FRIEND : ''}</span>${titleTag(r.title, false, true)}</span>` +
       `<span class="rep">${r.me ? '' : reportButton(r.name)}</span>` + // its own column: the same place on every row
       `<span class="gap">${r.rank === 1 || first === undefined ? '–' : `+${fmt(r.time - first)}`}</span><span class="time">${medalDot(medalFor(r.time, medals))}${fmt(r.time)}${underTime(r.device, r.effort)}</span>${here !== track ? '' : r.me || r.watch === false ? '<span class="race"></span>' : '<button type="button" class="race"></button>'}${r.watch === false
         ? `<button type="button" class="watch locked"${r.private ? ' data-private' : ''} title="${r.private ? 'Private' : `For ${esc(r.name)}'s friends`} until the day is over" aria-label="${esc(r.name)}'s run is ${r.private ? 'private' : 'for friends'} until the day is over">${LOCK}</button>`
