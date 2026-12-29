@@ -1385,7 +1385,8 @@ $$;
 -- Your stats, the titles you've earned, and the one you show.
 create or replace function public.my_titles() returns json
 language sql stable security definer set search_path = public as $$
-  with st as (select title_stats(auth.uid()) as s)
+  -- (materialized: inlined, it ran title_stats again for every title, 0.4 s a call; like title_shares below)
+  with st as materialized (select title_stats(auth.uid()) as s)
   select json_build_object(
     'stats', st.s,
     'earned', coalesce((select json_agg(t.id order by t.ord) from titles t where coalesce((st.s->>t.stat)::int, 0) >= t.goal), '[]'::json),
