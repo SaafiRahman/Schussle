@@ -233,12 +233,13 @@
             <button id="crew-done" class="cta" type="button"><span>DONE</span></button>
           </div>
         </div>
+        <div id="free-hint"><span><b>Drag</b> look</span><span><b>Scroll</b> <i class="near">zoom</i><i class="fly">forward, back</i></span><span><b>W A S D</b> fly</span><span><b>Q E</b> down, up</span><span class="fly"><b>Shift</b> faster</span><button id="free-back" type="button"><kbd>F</kbd>Back to the skier</button></div>
         <div id="replay-bar" class="glass">
           <button id="replay-play" type="button" aria-label="Play or pause"></button>
           <div id="replay-track"><div id="replay-fill"></div><div id="replay-ticks"></div><div id="replay-knob"></div></div>
           <span id="replay-time"></span>
           <div id="replay-speed" class="seg"><button data-v="0.5" type="button">½×</button><button data-v="1" type="button">1×</button><button data-v="2" type="button">2×</button></div>
-          <div id="replay-view" class="seg" title="Camera (V)"><button data-v="chase" type="button">Chase</button><button data-v="cine" type="button">Cinematic</button><button data-v="overview" type="button">Mountain</button></div>
+          <div id="replay-view" class="seg" title="Camera (V)"><button data-v="chase" type="button">Chase</button><button data-v="cine" type="button">Cinematic</button><button data-v="overview" type="button">Mountain</button><button data-v="free" type="button">Free</button></div>
           <button id="replay-hide" type="button" aria-label="Hide the controls" title="Hide the controls (B)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7.500l5 5 5-5"/></svg></button>
         </div>
         <button id="replay-show" class="glass" type="button" title="Show the controls (B)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 12.500l5-5 5 5"/></svg>Show controls</button>
@@ -433,12 +434,14 @@
             <div class="board-mine" hidden><span>Your time skiing</span><b id="board-played">–</b></div>
           </div>
           <div id="board-stats-phone" class="info"></div>
+          <div id="board-record-what" class="info"></div>
           <button id="board-ski" class="today-btn" type="button" hidden>Ski this mountain</button>
         </div>
         <div id="board-card" class="card">
           <!-- A past mountain's board (src/leaderboard.ts): the day's final standings, and with this on, after-hours runs too (marked). -->
-          <div class="board-bar"><div id="board-tabs" class="seg"><button type="button" data-v="all" class="on">Everyone</button><button type="button" data-v="friends">Friends</button></div>
+          <div class="board-bar"><div id="board-tabs" class="seg"><button type="button" data-v="all" class="on">Everyone</button><button type="button" data-v="friends">Friends</button><button type="button" data-v="records">Records</button></div>
             <button id="board-scope" class="later-toggle" type="button" aria-pressed="false" data-hint-head="After hours" data-hint="Also show runs skied after this day ended." hidden><i class="later-ico" aria-hidden="true"></i><span>After hours</span><b class="sw" aria-hidden="true"></b></button></div>
+          <div id="board-records" role="group" aria-label="Which record" hidden></div>
           <div class="board-row board-head"><span class="rank">#</span><span class="name">PLAYER</span><span class="rep"></span><span class="gap">GAP</span><span class="time">TIME</span><span id="board-race-head" class="race"></span><span class="watch"></span></div>
           <ol id="board-list"></ol>
           <div id="board-foot"><button id="board-compare" type="button" hidden>Compare replays</button><span id="board-count"></span><span class="keys">←→ other days</span></div>
@@ -637,6 +640,14 @@
             <label class="set-row"><span>Next player's ghost<small class="sub">Race whoever is just ahead of you</small></span><input id="rival-toggle" class="switch" type="checkbox" /></label>
             <div class="set-row"><span>Speedometer</span>
               <div id="speedo-mode" class="seg"><button data-v="off" type="button">Off</button><button data-v="compact" type="button">Compact</button><button data-v="detailed" type="button">Detailed</button></div>
+            </div>
+            <label class="set-row"><span>Minimal mode<small class="sub">Smaller display and names, no boost pop-up</small></span><input id="minimal-toggle" class="switch" type="checkbox" /></label>
+            <label id="chat-row" class="set-row"><span>Match chat<small class="sub">In Live knockout. Off: you don't see it either</small></span><input id="chat-toggle" class="switch" type="checkbox" /></label>
+            <div class="set-row"><span>Display<small class="sub">Hidden: only the timer</small></span>
+              <div id="hud-size" class="seg"><button data-v="full" type="button">Full</button><button data-v="small" type="button">Small</button><button data-v="hidden" type="button">Hidden</button></div>
+            </div>
+            <div class="set-row"><span>Pop-ups<small class="sub">Boosts, missed gates, splits</small></span>
+              <div id="hud-pops" class="seg"><button data-v="full" type="button">Full</button><button data-v="small" type="button">Small</button><button data-v="off" type="button">Off</button></div>
             </div>
             <div class="set-row"><span>Graphics<small class="sub">Auto lowers them if the game runs slowly</small></span>
               <div id="graphics-mode" class="seg"><button data-v="auto" type="button">Auto</button><button data-v="high" type="button">High</button><button data-v="low" type="button">Low</button></div>

@@ -3,7 +3,10 @@
 #                         (how long each line really takes, and when each word is said: shots are cut to that)
 #   clip <date> [video] [final]   the same without a voice, for the short daily clip (recaps/DATE.clip.json)
 #   mix <date> [video] [final]    lays voice, music and effects under the made video at TikTok loudness -> Desktop/...-final.mp4
-# Your own voice: put recaps/audio/DATE/voice.wav (the whole script read over the video) there and mix uses it.
+#   own <date> <recording> [skip 3,5]   your own voice: one recording of the whole script, about 2 seconds quiet between lines.
+#                         Cleans it, cuts it into the lines and puts them in the robot's place; then recap:story cuts the shots to them.
+#                         A line you said twice: it lists what it heard, `skip` leaves those out. `voice DATE` first (word times).
+# Or put recaps/audio/DATE/voice.wav (the whole script read over the finished video) there and mix uses it.
 # Music: the first file in recaps/music/ named DATE.*, else default.*, else a plain beat made here (free to use).
 import hashlib, json, os, re, subprocess, sys
 import numpy as np
@@ -19,6 +22,9 @@ sys.stdout.reconfigure(encoding="utf-8")
 def spoken(t):
     t = re.sub(r"[Ss]chussl", lambda m: "Shussl" if m.group(0)[0] == "S" else "shussl", t)  # rhymes with hustle
     t = re.sub(r"\b[A-Z]{3,}\b", lambda m: m.group(0).capitalize() if re.search(r"[AEIOUY]", m.group(0)) else m.group(0), t)
+    t = re.sub(r"\b([Ss]kied)\b", r"[\1](/skˈid/)", t)  # "skeed": the voice said "sky-d"
+    t = re.sub(r"\b[Ll]uiejan\b", "[luiejan](/lˈuijɑn/)", t)  # "Louie-yahn"
+    t = t.replace("DumbyDan4", "Dumby Dan four")
     return t.replace("…", ", ").replace("−", "minus ")
 
 def key(line):
@@ -50,6 +56,49 @@ def say_all(lines, folder):
             known[key(l)] = {"line": l, "seconds": round(len(a) / KOKORO, 3), "words": [[round(max(0, t - lo / KOKORO), 3), w] for t, w in words]}
         json.dump(known, open(book, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return {l: {**known[key(l)], "file": os.path.join(folder, key(l) + ".wav")} for l in dict.fromkeys(lines)}
+
+GAP = 1.1  # seconds of quiet that end a line in your own recording (a breath between sentences is shorter)
+
+def talking(a, rate):
+    """Which 10 ms steps have a voice in them: well above the room's own noise."""
+    n = rate // 100
+    db = 10 * np.log10((a[: len(a) // n * n].reshape(-1, n) ** 2).mean(axis=1) + 1e-10)
+    room, voice = np.percentile(db, 10), np.percentile(db, 95)
+    on = db > max(room + 8, voice - 32, room + 0.35 * (voice - room))
+    return np.convolve(on, np.ones(5), "same") >= 3  # not a click
+
+def own_voice(lines, folder, recording, skip):
+    import imageio_ffmpeg
+    book = os.path.join(folder, "lines.json")
+    known = json.load(open(book, encoding="utf-8")) if os.path.exists(book) else {}
+    if any(key(l) not in known for l in lines): sys.exit("Run `voice DATE` first: the word times come from it.")
+    clean = os.path.join(folder, "own-clean.wav")
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-i", recording, "-vn", "-ac", "1", "-ar", str(RATE), "-af",
+        "highpass=f=80,afftdn=nr=12:nf=-45:tn=1", clean], check=True)  # rumble and room hiss
+    a = load(clean); on = talking(a, RATE)
+    at = np.where(on)[0]
+    if not len(at): sys.exit("No voice in that recording.")
+    cuts = np.where(np.diff(at) > GAP * 100)[0]
+    parts = [(at[i], at[j] + 1) for i, j in zip(np.r_[0, cuts + 1], np.r_[cuts, len(at) - 1])]
+    parts = [p for p in parts if p[1] - p[0] > 40]  # a cough or a knock
+    kept = [p for i, p in enumerate(parts) if i + 1 not in skip]
+    if len(kept) != len(lines):
+        for i, (b, e) in enumerate(parts): print(f"{i + 1:3}  {b / 100:6.1f} to {e / 100:6.1f} s  ({(e - b) / 100:.1f} s)")
+        sys.exit(f"Heard {len(kept)} lines, the script has {len(lines)}. Nothing changed. Leave repeats out with: skip 3,5")
+    for l, (b, e) in zip(lines, kept):
+        k, robot = known[key(l)], os.path.join(folder, key(l) + ".wav")
+        keep = os.path.join(folder, key(l) + "-robot.wav")
+        if not os.path.exists(keep): os.replace(robot, keep); k["robot"] = {"seconds": k["seconds"], "words": k["words"]}
+        lo, hi = max(0, b * RATE // 100 - 1440), min(len(a), e * RATE // 100 + 3840)
+        mine = a[lo:hi].copy(); f = 480; mine[:f] *= np.linspace(0, 1, f); mine[-f:] *= np.linspace(1, 0, f)
+        sf.write(robot, mine, RATE)
+        # When each word is said: the same share of the talking (pauses left out) as in the robot's reading.
+        r, m = np.cumsum(talking(load(keep), RATE)), np.cumsum(talking(mine, RATE))
+        when = lambda t: float(np.searchsorted(m, r[min(len(r) - 1, int(t * 100))] / r[-1] * m[-1]) / 100)
+        k["words"] = [[round(when(t), 3), w] for t, w in k["robot"]["words"]]
+        was, k["seconds"] = k["robot"]["seconds"], round(len(mine) / RATE, 3)
+        print(f"{k['seconds']:5.1f}s (robot {was:.1f}) {len(l.split()) / k['seconds'] * 60:4.0f} wpm  {l}")
+    json.dump(known, open(book, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 def load(path):
     a, r = sf.read(path, dtype="float32", always_2d=True)
@@ -111,6 +160,10 @@ def main():
     clip = mode == "clip"  # the short daily clip (src/replay/clip.ts): no voice
     folder = f"recaps/audio/{date}{'-clip' if clip else ''}"
     os.makedirs(folder, exist_ok=True)
+    if mode == "own":
+        story = json.load(open(f"recaps/{date}.story.json", encoding="utf-8"))
+        skip = [int(x) for x in sys.argv[5].split(",")] if len(sys.argv) > 5 else []
+        return own_voice([s["line"].strip() for s in story["shots"] if s.get("line")], folder, sys.argv[3], skip)
     if mode == "voice":
         story = json.load(open(f"recaps/{date}.story.json", encoding="utf-8"))
         lines = [s["line"] for s in story["shots"] if s.get("line")]

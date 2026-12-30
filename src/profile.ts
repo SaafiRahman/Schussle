@@ -5,6 +5,7 @@ import * as online from './net/online.ts';
 import { CATEGORIES, cleanLoadout, defaultLoadout, trailCss, type Loadout } from './cosmetics.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
 import { TITLES, listedTitles } from './titles.ts';
+import { playTime } from './records.ts';
 import { shortDate } from './track/names.ts';
 
 export interface ProfileHooks {
@@ -14,6 +15,8 @@ export interface ProfileHooks {
   wear(l: Loadout | null): void;
   /** Ask to be friends, or accept (src/friends.ts). */
   addFriend(name: string): Promise<{ state: online.FriendState; say: string }>;
+  /** Show an all-time record's board. */
+  openRecord(stat: online.RecordStat): void;
 }
 
 export interface ProfileUI {
@@ -25,14 +28,9 @@ export interface ProfileUI {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const num = (n: number | undefined) => Math.round(n ?? 0).toLocaleString('en-US');
-/** 45s, 12m, 3h 05m */
-export function playTime(sec: number | undefined): string {
-  const s = Math.floor(sec ?? 0), m = Math.floor(s / 60);
-  return s < 60 ? `${s}s` : m < 60 ? `${m}m` : `${Math.floor(m / 60).toLocaleString('en-US')}h ${String(m % 60).padStart(2, '0')}m`;
-}
 function airtime(sec: number | undefined): string {
   const s = Math.floor(sec ?? 0);
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+  return s < 60 ? `${s}s` : s >= 3600 ? playTime(s) : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 }
 
 export function setupProfile(hooks: ProfileHooks): ProfileUI {
@@ -54,7 +52,12 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
     $('profile-trail-label').textContent = `${cat.items.find((i) => i.id === l.trail.item)?.name ?? 'Classic'} trail`;
   }
 
-  function render(p: online.Profile): void {
+  function render(p: online.Profile, places: Awaited<ReturnType<typeof online.recordRanks>>): void {
+    // In the top 25 of an all-time record: the place, which opens that board.
+    const place = (k: online.RecordStat) => {
+      const r = places?.[k]?.rank;
+      return r ? `<button type="button" class="pf-place${r <= 3 ? ` top${r}` : ''}" data-record="${k}" title="Number ${r} of all time: see the board" aria-label="Number ${r} of all time">#${r}</button>` : '';
+    };
     const st = p.stats ?? {};
     const m = p.medals ?? { gold: 0, silver: 0, bronze: 0 };
     const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -70,24 +73,27 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
       : (st.top10 ?? 0) > 0 ? [num(st.top10), 'Top 10%']
       : [num(p.earned.length), plural(p.earned.length, 'Title', 'Titles')];
     const big = (v: string, label: string) => `<div class="pf-big"><b>${v}</b><span>${label}</span></div>`;
+    const winPlace = (st.wins ?? 0) > 0 ? place('wins') : '';
 
     const list = (rows: [string, string][]) => `<ul class="pf-records">${rows.map(([l, v]) => `<li><span>${l}</span><b>${v}</b></li>`).join('')}</ul>`;
 
     // Records: only the ones that have been set.
     const recs: [string, string][] = [];
-    if (st.speed) recs.push(['Top speed', `${num(st.speed)} <small>km/h</small>`]);
-    if (st.air) recs.push(['Longest jump', `${((st.air ?? 0) / 10).toFixed(1)} <small>s</small>`]);
-    if (st.airtotal) recs.push(['Time in the air', airtime(st.airtotal)]);
+    // Speed and jump as on the record boards; the profile's own numbers if those can't be had.
+    const speed = places ? places.speed?.value : st.speed, jump = places ? places.jump?.value : (st.air ?? 0) / 10;
+    if (speed) recs.push(['Top speed', `${place('speed')}${num(speed)} <small>km/h</small>`]);
+    if (jump) recs.push(['Longest jump', `${place('jump')}${jump.toFixed(places ? 2 : 1)} <small>s</small>`]);
+    if (st.airtotal) recs.push(['Time in the air', place('airtime') + airtime(st.airtotal)]);
     if (st.shortcuts) recs.push(['Shortcuts found', num(st.shortcuts)]);
     if (st.clean) recs.push(['Clean runs', num(st.clean)]);
-    if (st.runs) recs.push(['Runs finished', num(st.runs)]);
+    if (st.runs) recs.push(['Runs finished', place('runs') + num(st.runs)]);
     const records = recs.length
       ? list(recs)
       : `<p class="pf-empty">${mine ? 'Finish a run on today\'s mountain to start setting records.' : 'No records yet.'}</p>`;
 
     // Attempts (restarts too) and time on the slope: ever, and on today's mountain.
     const effort: [string, string][] = st.attempts
-      ? [['Attempts', num(st.attempts)], ['Time skiing', playTime(st.playtime)], ['Attempts today', num(st.attemptsToday)], ['Time today', playTime(st.playtimeToday)]] : [];
+      ? [['Attempts', num(st.attempts)], ['Time skiing', place('playtime') + playTime(st.playtime)], ['Attempts today', num(st.attemptsToday)], ['Time today', playTime(st.playtimeToday)]] : [];
 
     // Titles: the earned ones, and the closest one still to get.
     const earned = TITLES.filter((t) => p.earned.includes(t.id));
@@ -101,7 +107,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
 
     $('profile-card').innerHTML =
       `<div class="pf-medals">${medal('gold', 'Gold')}${medal('silver', 'Silver')}${medal('bronze', 'Bronze')}</div>` +
-      `<div class="pf-bigs">${big(num(days), plural(days, 'Day skied', 'Days skied'))}${big(num(streak), 'Best streak')}${big(third[0], third[1])}</div>` +
+      `<div class="pf-bigs">${big(num(days), plural(days, 'Day skied', 'Days skied'))}${big(num(streak), 'Best streak')}${big(third[0] + winPlace, third[1])}</div>` +
       (effort.length ? `<section><h3>Time on the mountain</h3>${list(effort)}</section>` : '') +
       `<section><h3>Records</h3>${records}</section>` +
       `<section><h3>Titles <span>${earned.length} / ${listedTitles(new Set(p.earned)).length}</span></h3>` +
@@ -126,6 +132,11 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
     friendBtn.textContent = r.say;
   });
 
+  $('profile-card').addEventListener('click', (e) => {
+    const stat = (e.target as Element).closest<HTMLElement>('.pf-place')?.dataset.record;
+    if (stat) hooks.openRecord(stat as online.RecordStat);
+  });
+
   function message(text: string): void {
     $('profile-card').innerHTML = `<div class="pf-msg">${esc(text)}</div>`;
   }
@@ -144,7 +155,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
       $('profile-cta').hidden = !mine;
       friend(undefined);
       message('Loading…');
-      void online.profile(name).then((p) => {
+      void Promise.all([online.profile(name), online.recordRanks(name)]).then(([p, places]) => {
         if (t !== token) return;
         if (typeof p === 'string') {
           message(p === 'outdated' ? 'Profiles need the latest database update: run supabase/schema.sql in Supabase.'
@@ -162,7 +173,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
           hooks.wear(theirs);
           trail(theirs);
         }
-        render(p);
+        render(p, places);
       });
     },
   };

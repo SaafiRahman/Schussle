@@ -3,7 +3,7 @@
 // It's our toon material with the final colour worked out differently. Hard-edged bands rather than real reflections, so a gold helmet
 // still looks drawn. Plain materials don't change at all. Render-only.
 import * as THREE from 'three';
-import { phoenixColours, type FinishId } from '../cosmetics.ts';
+import { phoenixColours, soulColours, type FinishId } from '../cosmetics.ts';
 import { animNow } from './clock.ts';
 import { LOOK } from './look.ts';
 
@@ -40,18 +40,29 @@ const LIGHT = /* glsl */ `
   float beat = 0.5 + 0.5 * sin(uTime * 3.4 - p.y * 5.0);
   c = mix(uC[1], uC[0], step(rim, 0.36 + 0.16 * beat));
   c = mix(c, uC[2], step(0.74, rim));`;
+// Deep-sea lights: a flash runs from the body out to the tips, over and over, on a slow glow.
+const ABYSS = /* glsl */ `
+  float far = length(p.xy) + abs(p.z) * 0.6;
+  float run = fract(far * 0.8 - uTime * 0.75);
+  float flash = smoothstep(0.72, 0.9, run) * (1.0 - smoothstep(0.93, 1.0, run));
+  c = mix(uC[2], uC[1], 0.35 + 0.35 * sin(uTime * 1.9 + far * 9.0));
+  c = mix(c, uC[0], flash);
+  c = mix(c, uC[2], step(0.8, rim) * (1.0 - flash));`;
 /** Looks a material can have: a globe's finish, or the Phoenix set's own fire. */
-export type LookId = FinishId | 'fire' | 'core' | 'glow' | 'jet';
+export type LookId = FinishId | 'fire' | 'core' | 'glow' | 'jet' | 'abyss' | 'soul';
 /** Materials that burn, glow or shine by themselves, by the end of their name (a finish on the item goes over the shine). */
-export const burning = (name: string): LookId | null => (name.endsWith('_phoenix_fire') ? 'fire' : name.endsWith('_phoenix_core') ? 'core' : name.endsWith('_glow') ? 'glow' : name.endsWith('_jet') ? 'jet' : /_phoenix_gold$|_astro_visor$/.test(name) ? 'gold' : null);
+export const burning = (name: string): LookId | null => (name.endsWith('_phoenix_fire') ? 'fire' : name.endsWith('_phoenix_core') ? 'core' : name.endsWith('_kraken_light') ? 'abyss' : name.endsWith('_grim_soul') ? 'soul' : name.endsWith('_glow') ? 'glow' : name.endsWith('_jet') ? 'jet' : /_phoenix_gold$|_astro_visor$/.test(name) ? 'gold' : null);
 /** The colours a burning material gets when its item has a colour (undefined = as designed; the gold stays gold). */
-export function burningColours(look: LookId, colour: number | null): number[] | undefined {
-  return colour !== null && (look === 'fire' || look === 'core') ? phoenixColours(colour)[look] : undefined;
+export function burningColours(look: LookId, item: string, colour: number | null): number[] | undefined {
+  if (colour === null) return undefined;
+  if (look === 'soul') return soulColours(colour);
+  return item === 'phoenix' && (look === 'fire' || look === 'core') ? phoenixColours(colour)[look] : undefined;
 }
 /** A plain material's colour on an item wearing `colour`, or null to leave it: Phoenix cloth is a dark
  * version so the flames stand out, and its feathers change too. main: one of the category's colour materials. */
 export function plainColour(name: string, item: string, colour: number, main: boolean): number | null {
   if (item === 'phoenix') return main ? phoenixColours(colour).cloth : name.endsWith('_phoenix_plume') ? phoenixColours(colour).plume : null;
+  if (item === 'grim') return null; // its soulfire takes the colour (burningColours); the cloth stays black
   return main ? colour : null;
 }
 const LOOKS: Record<LookId, string> = {
@@ -59,6 +70,8 @@ const LOOKS: Record<LookId, string> = {
   core: FIRE,
   glow: LIGHT,
   jet: FIRE,
+  abyss: ABYSS,
+  soul: FIRE,
   gold: METAL,
   chrome: METAL,
   // Night sky: deep blue to violet, with stars that twinkle.

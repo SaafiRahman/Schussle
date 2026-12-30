@@ -205,6 +205,24 @@ export const CINEMA = {
   smoothZoom: 0.4, // … and how they zoom
 };
 
+/** The free camera of a replay, on computers (src/render/freeCam.ts). */
+export const FREE_CAM = {
+  turn: 0.0045, // radians the view turns for each pixel dragged
+  steepest: 1.45, // radians it can look up or down (1.57 = straight)
+  start: 9, // metres from the skier, if it has nowhere to start from
+  near: 2.5, // metres: closest to the skier …
+  far: 90, // … and farthest, with the scroll wheel …
+  back: 30, // … and farthest it starts at when it comes back to them (F)
+  lookUp: 1, // metres above the skis it looks at
+  scrollZoom: 0.0016, // how much closer or farther per pixel scrolled …
+  scrollFly: 0.06, // … or metres forward and back when flying
+  speed: 22, // m/s it flies (WASD, Q, E) …
+  fast: 3.5, // … times this with Shift held
+  clear: 0.5, // metres it stays above the snow
+  highest: 260, // metres above the snow it can fly
+  fov: 62, // field of view (degrees)
+};
+
 /** Comparing replays (src/replayCrew.ts). */
 export const COMPARE = {
   max: 10, // most skiers in one replay (at least as many colours below)
@@ -609,6 +627,72 @@ export const GHOST = {
   gapEvery: 0.1, // seconds between live gap readout updates (steadier to read than every frame)
 };
 
+/** Live matches (src/live/). The rules of a match (cuts, prizes) are the server's: live_rule in supabase/live.sql. */
+export const LIVE = {
+  min: 3, // skiers to start a match (shown only; the server decides: live_rule)
+  max: 8, // … and at most
+  pairs: 6, // … where two are out per round until this many are left, if there are more than `max`
+  maxPrivate: 16, // … in a private match (the menu's text)
+  every: 1, // seconds between check-ins during a match: sends your keys so far, gets everyone else's
+  behind: 2.3, // seconds the others are shown late, so there's always something to play: two check-ins and the trip
+  watchBehind: 2.7, // … and when you only watch: nothing is ever guessed then, so it has to be enough
+  resume: 0.35, // seconds of it needed to go on after running out all the same
+  spare: 18, // ticks that should be left when the next ones come (more: they play a little faster, fewer: slower) …
+  slower: 0.12, // … by at most this share
+  faster: 0.06,
+  guess: [1, 0.3], // seconds of guessing what they do when nothing has come: just after the start, and later
+  late: 4, // seconds behind at which they catch up at double speed
+  drawn: 7, // skiers drawn at most: in a big private match only the nearest ones, so it stays smooth
+  opacity: 0.75, // how solid the others look (0 … 1)
+  eyeNear: 4, // metres from the camera at which someone has faded to …
+  eyeOpacity: 0.08, // … this share of that, so nobody blocks your view
+  eyeFar: 10, // … and where they're fully there again
+  // The start of a round: everyone from the same spot, off together.
+  lineOpacity: 0.1, // how solid the others are while they're still on your spot (you stay easy to see) …
+  lineClear: [0.6, 3.5], // … and metres from you where they come up, to fully there
+  lineTime: 11, // seconds into a round that count as the start
+  launchEvery: 0.35, // seconds between check-ins in the first seconds, so their start is really theirs (then slowly up to `every`)
+  sure: 1.3, // seconds after GO without a sign of someone setting off: they're put back on the line
+  namesAt: [4, 5.5], // seconds into a round when names come up (all of them on the start line is too much)
+  namesNear: 28, // metres from you up to which a name shows fully …
+  namesFar: 42, // … and from where it's gone
+  again: 2.6, // seconds from the finish line to standing at the start again, with how the run went (R is quicker)
+  push: 0.6, // seconds after a round's GO in which you set off by yourself, in a tuck, until you press something
+  stageAngle: 0.45, // radians from straight ahead the camera stands, for the winner beside the results …
+  stageFill: 0.5, // … and how much of their space they fill
+  hurry: 15, // seconds before a cut when the clock turns red
+  lobbyOff: 4, // seconds before the start when the lobby card goes
+  sweep: 0.3, // seconds until the sweep covers the screen after the last chance (then you're at the start)
+  revealOff: 0.25, // seconds before the 3-2-1 when "X is out" goes
+  oldTimes: 2.4, // seconds the wiped times stay on the list, struck through
+  boardAfter: 0.7, // seconds into the match when the list and the clock show
+  newsTime: 3, // seconds a message stays up
+  chatTime: 9, // seconds a chat message stays on screen while you ski …
+  chatKeep: 40, // … how many you can look back at …
+  chatMax: 100, // … and letters in one (the server cuts at 120)
+  waitEvery: 2.5, // seconds between check-ins while looking for a match (the server drops you after 10)
+  foundWait: 1.5, // seconds "Match found" shows before you're taken there
+  joinTries: 6, // times a match's page asks to get in when nothing comes back, before it gives up and shows the menu …
+  joinWait: 0.7, // … seconds between them …
+  joinSlow: 5, // … and how long one may take
+  lobbyEvery: 1.5, // seconds between check-ins in a lobby
+  listOpen: 20, // seconds the lobby holds still for the list of mountains at most
+  palsEvery: 6, // seconds between looks at which friends are online, in a lobby
+  invitedEvery: 8, // seconds between looks for an invite, if you have friends …
+  invitedIdle: 120, // … and if you don't
+  lookEvery: 45, // seconds between looks at how many people are waiting (menu only)
+};
+
+/** The skins you only get from public live matches, in the order you get them. The server hands them out
+ * (live_items, filled by supabase/shop.sql). on: whether they're in the game. They must be off
+ * in a release without live mode: nobody could get them. */
+export const LIVE_SET = {
+  on: true,
+  id: 'grim',
+  name: 'Grim',
+  items: ['boots.grim', 'mittens.grim', 'pants.grim', 'poles.grim', 'skis.grim', 'trail.grim', 'helmet.grim', 'jacket.grim'] as string[],
+};
+
 /** Daily quests (picked by scripts/quests-sql.ts; after changing this: npm run quests:sql). */
 export const QUESTS = {
   coins: [10, 20, 30], // for the easy, medium and hard quest; all three also give a free snow globe
@@ -661,7 +745,7 @@ export const COUNTDOWN = {
 };
 
 type SoundFile = [file: string, volume: number]; // in public/sounds/trail
-interface TrailSounds { loop?: SoundFile; hits: { files: SoundFile[]; every: [number, number]; pitch: number }[]; land: SoundFile[] }
+interface TrailSounds { soften?: number; /* Hz: everything sharper is rolled off, so no hiss or harsh snaps */ loop?: SoundFile; hits: { files: SoundFile[]; every: [number, number]; pitch: number }[]; land: SoundFile[] }
 export const AUDIO = {
   master: 0.7, // overall volume at 100% on the settings slider (M mutes)
   defaultVolume: 0.5, // starting position of the ambience and effects sliders (0 … 1) until the player changes them
@@ -725,17 +809,18 @@ export const AUDIO = {
     // land: touching down after a jump (one of them). Each file comes with its volume.
     kinds: {
       flame: { loop: ['fire-loop', 1], hits: [], land: [['fire-land', 1]] },
-      storm: { // a soft crackle with a snap now and then; a loud thunderclap when you land
-        loop: ['storm-loop', 0.45],
-        hits: [{ files: [['storm-snap', 0.73]], every: [0.35, 0.9], pitch: 0.17 }],
-        land: [['storm-land', 1.05]],
+      storm: { // a soft snap now and then (loud here because soften takes most of it), distant thunder when you land. No steady crackle: it was plain static (a player, 2026-12-27)
+        soften: 2200,
+        hits: [{ files: [['storm-snap', 0.64]], every: [0.12, 0.3], pitch: 0.17 }],
+        land: [['storm-land', 0.24]],
       },
-      crystal: { // light glass taps over crunching snow; ice cracks when you land
+      crystal: { // light glass taps over crunching snow; ice cracks when you land. Turned well down 2026-12-27
+        soften: 2200,
         hits: [
-          { files: [['crystal-tap-1', 0.31], ['crystal-tap-2', 0.34], ['crystal-tap-3', 0.36]], every: [0.7, 1.8], pitch: 0.13 },
-          { files: [['crystal-crunch-1', 0.59], ['crystal-crunch-2', 0.35]], every: [1.2, 3], pitch: 0.14 },
+          { files: [['crystal-tap-1', 0.124], ['crystal-tap-2', 0.136], ['crystal-tap-3', 0.144]], every: [0.4, 0.9], pitch: 0.13 },
+          { files: [['crystal-crunch-1', 0.16], ['crystal-crunch-2', 0.1]], every: [0.5, 1.2], pitch: 0.14 },
         ],
-        land: [['crystal-land-1', 0.73], ['crystal-land-2', 0.96]],
+        land: [['crystal-land-1', 0.2], ['crystal-land-2', 0.24]],
       },
     } as Record<string, TrailSounds>,
   },
@@ -946,10 +1031,12 @@ export const PODIUM = {
 
 export const UI = {
   calmFps: 30, // frame rate on screens where nothing moves fast (menu, finish, boards); skiing and replays get every frame
+  livelyFps: 72, // … but on the menu, Customize and profile while you wear something that moves by itself (fire, cloaks, tails): 60 on most screens
   dayOne: '2026-12-07', // the first day: the leaderboard flips back no further than this
   pastFreeDays: 7, // past mountains anyone can ski (runs post as after-hours runs); older ones are for supporters (same as free_past_days() in schema.sql)
   timeDecimals: 3, // decimals on every time shown, the running clock too (user: always 3, never switch). 3 since 2026-12-21: two #1s both showed 25.65
   boardPage: 100, // leaderboard rows loaded at a time; scrolling to the bottom loads the next page (server max 200)
+  recordsTop: 25, // places on an all-time record's board (records in supabase/schema.sql)
   // Difficulty badge: one level per pip. Mon–Sat: the day's difficulty (0…1) split into the first 5;
   // Sunday is always the 6th, CHAOS. Colour per level, green (easy) to red (expert), chaos purple.
   slideOutTime: 0.34, // seconds an old screen gets to slide out (matches slide-away in style.css)
@@ -1087,8 +1174,84 @@ export const WINGS = {
   sparksStanding: 3,
 };
 
+/**
+ * The Kraken set's tentacles (src/render/flameRig.ts). A pose, in degrees: open = how far they reach out from
+ * the body (0 = straight back, 90 = straight out), curl = how much further each joint bends, wave = how
+ * much they writhe, rate = how fast (radians/s), close 0 … 1 = drawn together.
+ */
+export const TENTACLES = {
+  stand: { open: 48, curl: 15, wave: 20, rate: 1.9, close: 0 },
+  ski: { open: 56, curl: 6, wave: 20, rate: 5, close: 0 },
+  tuck: { open: 7, curl: 0, wave: 5, rate: 8, close: 0.45 }, // slicked back: straight behind, close together, only the tips stirring
+  brake: { open: 74, curl: 15, wave: 12, rate: 8, close: 0 }, // thrown open
+  air: { open: 60, curl: 5, wave: 9, rate: 6, close: 0 }, // the middle of a stroke
+  crash: { open: 80, curl: 20, wave: 38, rate: 13, close: 0 },
+  swim: 42, // how far a stroke in the air goes each way
+  swimRate: 1.7, // strokes per second
+  landFlare: 0.5, // seconds they stay thrown open after a landing
+  turnOpen: 24, // how much the outer ones reach out in a turn
+  sway: 15, // how far they're swung aside by a turn
+  rise: 3, // how much going up or down in the air bends them
+  snap: 15, // how quickly they change pose (higher = snappier)
+};
+
+/** The Dragon's tail (src/render/flameRig.ts): it has muscles, on top of its weight. Degrees are per joint (it has 6),
+ * and grow towards the tip. wave: side to side; lift: up, away from the body; rate: radians/s. */
+export const TAIL = {
+  stand: { wave: 13, lift: 3, rate: 2.2 }, // a lazy swish
+  ski: { wave: 11, lift: 4, rate: 5 },
+  tuck: { wave: 2.5, lift: -11, rate: 5 }, // streaming straight, the tip stirring
+  brake: { wave: 10, lift: 8, rate: 7 }, // up and lashing
+  air: { wave: 8, lift: 9, rate: 8 },
+  crash: { wave: 22, lift: 12, rate: 13 },
+  turn: 13, // it swings to the outside of a turn, to balance
+  climb: 1.6, // in the air: down as you rise, up as you drop (per m/s)
+  slap: 16, // a landing: thrown up, then it settles …
+  slapTime: 0.6, // … in this many seconds
+  lag: 0.85, // how much later each joint moves than the one before (higher = snakier)
+  flickEvery: 4.5, // standing: seconds between flicks of the tip
+  flick: 32,
+};
+
+/** The Grim set (src/render/flameRig.ts): ghosts that circle you, and smoke off the cloak. */
+export const GRIM = {
+  souls: 2, // ghosts round you; in a live match one for everyone who's out instead (at most 7)
+  radius: 0.68, // metres from your middle
+  tuckRadius: 0.5, // … in a tuck
+  rate: 1.5, // radians/s they circle …
+  rateSpeed: 1.1, // … and this much more at full speed
+  bob: 0.13, // metres up and down
+  height: 0.12, // metres above your middle
+  smoke: 24, // puffs per second off the hem at full speed
+  smokeStanding: 7, // … and standing still
+  smokeLife: 0.6, // seconds
+  smokeSize: 0.16, // metres, at its biggest
+  smokeDrag: 0.72, // how much of your speed a puff keeps (0 = hangs where it came off)
+  smokeColours: [0x14151d, 0x2a2d3d, 0x6fe02c], // dark, lighter, ember
+  smokeOpacity: 0.85,
+  emberShare: 0.16, // how many are embers
+  maxSmoke: 60,
+};
+
 /** Capes, coat tails, hair, plumes and other loose things on the skier (src/render/flameRig.ts). How stiff
  * or heavy each one is is set where it's modelled (art/skins_new/build_skins.py). */
+/** The Dynamo set's and the Astronaut's thrusters (render/flameRig.ts): length and width of the flames, 1 = as modelled. */
+export const JETS = {
+  idle: 0.4, // length standing still
+  cruise: 1.2, // … at cruiseSpeed
+  cruiseSpeed: 20, // m/s
+  top: 2.6, // … at topSpeed
+  topSpeed: 38, // m/s
+  tuck: 0.25, // … and this much more in a tuck
+  tuckDown: 0.75, tuckApart: 0.45, // how far the backpack's turn down and apart in a tuck, so they show from behind
+  burst: 2.4, // extra length at the moment a full jump boost lands (a small boost: half of it)
+  burstWide: 0.9, // … and extra width
+  burstTime: 1.1, // seconds until the burst has died down
+  width: 0.27, // … and width, as a share of the modelled length
+  colours: [0xfffbe0, 0xffd22e, 0xff8a1c, 0xe8431a], // from the white-hot heart to the edge
+  flicker: 0.12, // how much the length flutters
+  sparks: 46, // sparks a burst throws out
+};
 export const CLOTH = {
   gravity: 11, // m/s²
   wind: 0.75, // how hard the wind of your own speed pulls (m/s² per m/s)
@@ -1117,7 +1280,15 @@ export const TRAIL_FX = {
     aurora: { perMetre: 1.6, life: 1.1, size: 0.06, length: 20 }, // the stars in it
     star: { perMetre: 3.4, life: 1.2, size: 0.11, length: 15 },
     ink: { perMetre: 5, life: 1.0, size: 0.075, length: 14 },
+    smoke: { perMetre: 2.2, life: 0.9, size: 0.27, length: 11 },
   },
+  smokeColours: [0x14151d, 0x20222f, 0x33364a, 0x6fe02c], // three shades of smoke, and its embers
+  smokeEmbers: 0.14, // how many are embers
+  smokePuff: 0.5, // how solid a puff is (0 … 1); they overlap
+  smokeGlow: 0.3, // how long the fire shows in a puff (share of its life)
+  smokeOpacity: 0.34, // the low bank of smoke they roll out of
+  smokeWidth: 0.7, // metres
+  smokeHeight: 0.13, // metres above the snow
   spread: 0.32, // metres each side of the trail's centre that loose things appear in
   mistColour: 0xcff6ff,
   mistTint: 0.55, // how much of your trail colour is in the mist (0 … 1)
@@ -1147,13 +1318,14 @@ export const MUSIC = {
   menuBpm: 78, // … and of the menu's
   swing: 0.06, // how late every second 16th comes (0 = straight)
   rate: 32000, // samples per second it's made in (lower = quicker to make, duller)
-  fullSpeed: 36, // m/s (130 km/h) at which everything plays
-  // When each part joins in: [starts at, fully in] as a share of fullSpeed.
-  layers: { pad: [0, 0], bass: [0.06, 0.2], arp: [0.12, 0.38], kick: [0.24, 0.36], drums: [0.44, 0.6], lead: [0.68, 0.84] } as Record<'pad' | 'bass' | 'arp' | 'kick' | 'drums' | 'lead', [number, number]>,
+  fullSpeed: 47.2, // m/s (170 km/h): the speed the shares below are of
+  // When each part joins in: [starts at, fully in] as a share of fullSpeed. In km/h: bass 20-40, arp 45-70,
+  // kick 75-95, drums 100-120, lead (the melody) 130-155. Half of all skiing is above 117 km/h.
+  layers: { pad: [0, 0], bass: [0.12, 0.235], arp: [0.265, 0.41], kick: [0.44, 0.56], drums: [0.59, 0.705], lead: [0.765, 0.91] } as Record<'pad' | 'bass' | 'arp' | 'kick' | 'drums' | 'lead', [number, number]>,
   // How loud each part is.
   mix: { pad: 0.5, bass: 0.62, arp: 0.6, kick: 0.72, drums: 0.62, lead: 0.62, 'm-pad': 1.15, 'm-keys': 1.4 } as Record<string, number>,
-  rise: 0.7, // seconds to build up when you get faster …
-  fall: 3.5, // … and to calm down when you slow: a turn must not lose the drums
+  rise: 1.2, // seconds to build up when you get faster …
+  fall: 2.5, // … and to calm down when you slow: a turn must not lose the drums
   rest: 1.0, // … and after a restart
   airAfter: 0.4, // seconds in the air before the drums and bass drop out (mogul hops don't)
   open: 16000, // Hz: the filter over it all when nothing's up …

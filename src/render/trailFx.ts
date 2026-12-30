@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { TRACKS, TRAIL_FX } from '../config.ts';
 import { finishOf, trailEffect, TRAIL, type Slot, type TrailEffect } from '../cosmetics.ts';
 import type { World } from '../sim/world.ts';
+import { puffTexture } from './smoke.ts';
 import { CONFETTI, effectColours, TRAIL_SHAPES, type Pt } from '../trailShapes.ts';
 
 export interface TrailFxInput { x: number; z: number; heading: number; laying: boolean } // laying: track is being drawn
@@ -110,22 +111,30 @@ export class TrailFx {
     const s = TRAIL_SHAPES[kind];
     m = { rim: make(s.outer, s.hole, 3), core: make(s.inner, undefined, 4) };
     if (kind === 'confetti') (m.core.material as THREE.MeshBasicMaterial).opacity = 0.35;
+    if (kind === 'smoke') (m.rim.material as THREE.MeshBasicMaterial).opacity = (m.core.material as THREE.MeshBasicMaterial).opacity = TRAIL_FX.smokePuff;
+    if (kind === 'smoke') for (const x of [m.rim, m.core]) { // soft, not cut out of paper
+      x.geometry = new THREE.PlaneGeometry(2, 2);
+      (x.material as THREE.MeshBasicMaterial).map = puffTexture();
+    }
     this.made.set(kind, m);
     return m;
   }
 
+  private ember: number = TRAIL_FX.smokeColours[3]; // the Grim trail's fire
   /** Pick the effect and colour of a trail (most trails have none). */
   setTrail(slot: Slot): void {
     const kind = trailEffect(slot);
+    this.ember = slot.colour ?? TRAIL_FX.smokeColours[3];
     if (kind !== this.kind) this.clear();
     this.kind = kind;
     if (!kind) return;
     this.colour = finishOf(slot.finish)?.trail[0] ?? slot.colour ?? TRAIL[0];
-    this.mistColour.set(TRAIL_FX.mistColour).lerp(this.c.set(this.colour), TRAIL_FX.mistTint);
+    if (kind === 'smoke') this.mistColour.set(TRAIL_FX.smokeColours[0]);
+    else this.mistColour.set(TRAIL_FX.mistColour).lerp(this.c.set(this.colour), TRAIL_FX.mistTint);
     const { rim, core } = this.meshes(kind);
     const [a, b] = effectColours(kind, this.colour);
-    (rim.material as THREE.MeshBasicMaterial).color.set(kind === 'confetti' ? 0xffffff : a);
-    (core.material as THREE.MeshBasicMaterial).color.set(b);
+    (rim.material as THREE.MeshBasicMaterial).color.set(kind === 'confetti' || kind === 'smoke' ? 0xffffff : a);
+    (core.material as THREE.MeshBasicMaterial).color.set(kind === 'smoke' ? this.ember : b);
   }
 
   clear(): void {
@@ -142,7 +151,7 @@ export class TrailFx {
     if (this.bits.length >= TRAIL_FX.maxBits) return;
     const K = TRAIL_FX.kinds[kind], R = Math.random;
     const groove = R() < 0.5 ? -1 : 1;
-    const loose = kind === 'flame' ? R() < TRAIL_FX.emberShare : kind === 'bloom' ? R() < 0.3 : kind === 'crystal' ? R() < 0.2 : false;
+    const loose = kind === 'flame' ? R() < TRAIL_FX.emberShare : kind === 'bloom' ? R() < 0.3 : kind === 'crystal' ? R() < 0.2 : kind === 'smoke' ? R() < TRAIL_FX.smokeEmbers : false;
     const inGroove = (kind === 'flame' || kind === 'crystal' || kind === 'storm') && !loose;
     const off = inGroove ? groove * (TRACKS.skiGap / 2 + (R() - 0.5) * (kind === 'crystal' ? 0.22 : 0.12)) : (R() - 0.5) * 2 * TRAIL_FX.spread * (kind === 'bloom' ? 1.5 : 1);
     x += rx * off;
@@ -190,6 +199,12 @@ export class TrailFx {
       b.y += 0.12 + R() * 0.55;
       b.vy = 0.35 * R();
       b.life *= 0.6 + R() * 0.6;
+    } else if (kind === 'smoke') { // rolls up off the snow
+      b.y += loose ? 0.1 : b.size * 0.3;
+      fly(loose ? 0.9 : 0.6, loose ? 1.3 : 0.4);
+      b.colour = loose ? this.ember : TRAIL_FX.smokeColours[Math.floor(R() * 3)];
+      if (loose) b.size = K.size * 0.15 * (0.7 + R() * 0.8);
+      b.life *= 0.6 + R() * 0.6;
     } else if (kind === 'ink') { // a drop flicked off the brush
       b.y += 0.05;
       fly(1.7, 2.4);
@@ -218,7 +233,7 @@ export class TrailFx {
       }
     } else if (moved >= 8) this.clear();
     this.follow(k, joined);
-    if (kind === 'mist') this.drawMist(k, joined);
+    if (kind === 'mist' || kind === 'smoke') this.drawMist(k, joined);
     if (kind === 'aurora') this.drawVeil(k, joined);
     if (kind === 'storm') this.strike(dt);
     this.laying = k.laying;
@@ -280,6 +295,16 @@ export class TrailFx {
           turn += b.age * 1.1 * b.side;
           size *= pop(b.age / 0.2) * (1 - t ** 3) * (0.82 + 0.18 * Math.sin(b.age * 15 + b.turn * 6));
           break;
+        case 'smoke': // rolls and swells, then thins away; the embers just burn out
+          if (b.loose) {
+            size *= 1 - t ** 2;
+            inner = 0;
+            break;
+          }
+          turn += b.age * 1.1 * b.side;
+          inner = 0.62 * Math.max(0, 1 - t / TRAIL_FX.smokeGlow);
+          size *= (0.4 + 0.9 * Math.min(1, t * 1.8)) * (1 - Math.max(0, (t - 0.4) / 0.6) ** 1.7);
+          break;
         case 'ink': { // falls back and splats on the snow
           const ground = this.world.height(b.x, b.z) + 0.03;
           b.vy -= 9 * dt;
@@ -307,11 +332,11 @@ export class TrailFx {
         }
       }
       this.q.copy(camera.quaternion).multiply(this.spin.setFromAxisAngle(FACING, turn));
-      this.m.compose(this.p.set(b.x, b.y, b.z), this.q, this.s.set(size * sx, size * sy, size));
+      this.m.compose(this.p.set(b.x, b.y + (kind === 'smoke' && !b.loose ? size * 0.7 : 0) /* or the snow cuts it off flat */, b.z), this.q, this.s.set(size * sx, size * sy, size));
       rim.setMatrixAt(n, this.m);
-      if (inner !== 1) this.m.scale(this.s.setScalar(0));
+      if (inner !== 1) this.m.scale(this.s.setScalar(inner));
       core.setMatrixAt(n, this.m);
-      if (kind === 'confetti') rim.setColorAt(n, this.c.set(b.colour));
+      if (kind === 'confetti' || kind === 'smoke') rim.setColorAt(n, this.c.set(b.colour));
       n++;
     }
     this.bits.length = n;
@@ -398,19 +423,20 @@ export class TrailFx {
     const n = line.length;
     this.mist.visible = n > 1;
     if (n < 2) return;
-    const c = this.mistColour;
+    const c = this.mistColour, F = TRAIL_FX, smoke = this.kind === 'smoke';
+    const [opacity, width, height] = smoke ? [F.smokeOpacity, F.smokeWidth, F.smokeHeight] : [F.mistOpacity, F.mistWidth, F.mistHeight];
     for (let i = 0; i < n; i++) {
       const at = line[i], a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)];
       const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       const nx = -(b.z - a.z) / len, nz = (b.x - a.x) / len;
-      const back = (this.dist - at.d) / TRAIL_FX.kinds.mist.length;
-      const alpha = TRAIL_FX.mistOpacity * Math.min(1, back * 6) * (1 - back) * Math.min(1, ends[i] / 3);
-      const half = TRAIL_FX.mistWidth * (0.5 + back * 0.35);
+      const back = (this.dist - at.d) / F.kinds[this.kind!].length;
+      const alpha = opacity * (smoke ? 0.8 + 0.2 * Math.sin(at.d * 1.9 - this.time * 2.5) : 1) * Math.min(1, back * 6) * (1 - back) * Math.min(1, ends[i] / 3);
+      const half = width * (0.5 + back * 0.35);
       const sway = Math.sin(at.d * 1.7 + this.time * 2) * 0.07 * back;
       for (let j = 0; j < 5; j++) {
         const w = (j - 2) / 2;
         const x = at.x + nx * (w * half + sway), z = at.z + nz * (w * half + sway);
-        const lift = TRAIL_FX.mistHeight * (0.5 + 0.5 * (1 - w * w)) + Math.sin(at.d * 2.3 - this.time * 3) * 0.02;
+        const lift = height * (0.5 + 0.5 * (1 - w * w)) + Math.sin(at.d * 2.3 - this.time * 3) * 0.02;
         this.mistPos.setXYZ(i * 5 + j, x, this.world.height(x, z) + lift, z);
         this.mistCol.setXYZW(i * 5 + j, c.r, c.g, c.b, alpha * (1 - w * w));
       }

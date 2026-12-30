@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "video": "vite --open /replay/",
-    "build": "tsc --noEmit && node --experimental-strip-types --no-warnings scripts/run-deploy.ts --check && vite build",
+    "build": "tsc --noEmit && node --experimental-strip-types --no-warnings scripts/run-deploy.ts --check && node --experimental-strip-types --no-warnings scripts/run-deploy.ts --live --check && vite build",
     "preview": "vite preview",
     "gen": "node --experimental-strip-types --no-warnings scripts/generate.ts",
     "check": "node --experimental-strip-types --no-warnings scripts/check-determinism.ts",
@@ -20,6 +20,9 @@
     "db": "node --experimental-strip-types --no-warnings scripts/db-push.ts",
     "hitboxes": "node --experimental-strip-types --no-warnings scripts/hitboxes.ts",
     "run:deploy": "node --experimental-strip-types --no-warnings scripts/run-deploy.ts",
+    "live:deploy": "node --experimental-strip-types --no-warnings scripts/run-deploy.ts --live",
+    "live:tracks": "node --experimental-strip-types --no-warnings scripts/live-tracks.ts",
+    "live:bots": "node --experimental-strip-types --no-warnings scripts/live-bots.ts",
     "pay:deploy": "node --experimental-strip-types --no-warnings scripts/pay-deploy.ts",
     "postgen": "npm run db",
     "bench": "node --experimental-strip-types --no-warnings scripts/bench.ts",

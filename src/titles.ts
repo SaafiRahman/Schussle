@@ -13,7 +13,7 @@ export type TitleStat = 'bunny' | 'days' | 'streak' | 'golds' | 'top10' | 'podiu
   | 'backwards' | 'backgold' | 'crashgold' | 'mostcrashes' | 'soclose' | 'dayruns' | 'hours' | 'tourist'
   | 'pastrecord' // past mountains whose winning time you beat later (within the free days)
   | 'last' // last of the day, 10+ players
-  | 'dead_heat'; // given by hand (title_gifts in schema.sql)
+  | 'dead_heat' | 'silver_lining' | 'contributor'; // given by hand (title_gifts in schema.sql)
 /** A title's tier: the case rarities, and 'secret' above legendary (given by hand for one moment, or a surprise). */
 export type TitleRarity = Rarity | 'secret';
 /** rarity: how hard it is to earn; sets how it looks (titleTag.ts). */
@@ -68,6 +68,8 @@ const STAT_UNIT: Record<TitleStat, [string, string]> = {
   tourist: ['past mountain', 'past mountains'],
   last: ['last place', 'last places'],
   dead_heat: ['shared win', 'shared wins'],
+  silver_lining: ['shared 2nd place', 'shared 2nd places'],
+  contributor: ['idea in the game', 'ideas in the game'],
 };
 
 /** A stat's number as shown (air jumps are kept in tenths of a second). */
@@ -119,6 +121,8 @@ export const TITLES: Title[] = [
   // Secret: only the players who have it see it. Scenic Route is earned (a player's idea, Łettuce, 2026-12-26); the rest are given by hand, for one moment.
   { id: 'scenic_route', name: 'Scenic Route', rarity: 'secret', coins: 150, stat: 'last', goal: 1, how: 'Finish a day in last place (10+ players)', secret: true },
   { id: 'dead_heat', name: 'Dead Heat', rarity: 'secret', coins: 150, stat: 'dead_heat', goal: 1, how: 'Shared first place on Dec 20, 2026', secret: true },
+  { id: 'silver_lining', name: 'Silver Lining', rarity: 'secret', coins: 150, stat: 'silver_lining', goal: 1, how: 'Shared second place on Dec 28, 2026', secret: true }, // squirtle and Big BERT, 0.0000004 s apart
+  { id: 'contributor', name: 'Contributor', rarity: 'secret', coins: 150, stat: 'contributor', goal: 1, how: 'Had an idea that made it into the game', secret: true }, // npm run gift, when a player's feedback is added
   { id: 'back_to_back', name: 'Back to Back', rarity: 'legendary', coins: 300, stat: 'backtoback', goal: 2, how: 'Win two days in a row' },
   // The week and the clock.
   { id: 'early_bird', name: 'Early Bird', rarity: 'common', coins: 25, stat: 'early', goal: 1, how: 'Ski a new mountain in its first hour' },

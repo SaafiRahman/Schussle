@@ -2,7 +2,7 @@
 // odds, refunds, price and pity (CASES in config.ts), so the server rolls what the game shows. Run
 // after adding items or changing CASES (npm run shop:sql), then paste the file into Supabase.
 import { writeFileSync } from 'node:fs';
-import { CASES, EMOTE, STREAK, SUPPORTER } from '../src/config.ts';
+import { CASES, EMOTE, LIVE_SET, STREAK, SUPPORTER } from '../src/config.ts';
 import { CASE_POOL, FINISHES, STREAK_ITEMS, takesFinish } from '../src/cosmetics.ts';
 import { TITLES } from '../src/titles.ts';
 
@@ -33,6 +33,8 @@ ${STREAK.gifts.map((g) => `  (${g.day}, ${g.item ? `'${g.item}'` : 'null'}, ${g.
 on conflict (day) do update set item = excluded.item, globes = excluded.globes;
 create or replace function public.streak_globe_every() returns int language sql immutable as $$ select ${STREAK.globeEvery} $$;
 revoke execute on function public.streak_globe_every() from public, anon, authenticated;
+-- The set from live matches (LIVE_SET in src/config.ts).
+delete from public.live_items;${LIVE_SET.items.length ? `\ninsert into public.live_items (item, ord) values ${LIVE_SET.items.map((i, k) => `('${i}', ${k + 1})`).join(', ')};` : ''}
 -- The supporter pack (SUPPORTER in src/config.ts): what's in it and what it costs.
 delete from public.pack_items where item not in (${SUPPORTER.items.map((i) => `'${i}'`).join(', ')});
 insert into public.pack_items (item) values ${SUPPORTER.items.map((i) => `('${i}')`).join(', ')} on conflict do nothing;

@@ -32,6 +32,9 @@ Setting "Who can watch my replays" (Friends popup), for today's mountain only:
 ## Cinematic view (`src/render/cinema.ts`)
 - V or the Cinematic button. Picks cameras by itself (front, drone, side, low, wide, chase, finish), a jump gets its own shot, never the same camera twice in a row if another works, and only cameras that keep the skier in sight with no gate pole filling the picture. Numbers in `CINEMA`. Separate from the recap video's cameras, which are unchanged.
 
+## Free camera (`src/render/freeCam.ts`, for 1.4, computers only)
+- The fourth camera, **Free** (V or the button), shown only with a mouse. Drag looks round the skier, scroll zooms. WASD, Q and E let go of them and fly anywhere (Shift: faster), also while paused; F or "Back to the skier" follows them again. A line of help sits over the replay bar. Never under the snow. Not remembered: the next replay starts with your last other camera. Numbers in `FREE_CAM`.
+
 ## Answers to feedback
 - `npm run feedback -- --reply ID "text"`: the player gets it in a popup once, on the menu (after the patch note, if that is new too); then it stays under the bell, the last 20. Needs no email.
 - Add `--globes N` (or `--coins N`) for a thank-you: they get it when they press CLAIM, once. An idea that gets added: 3 globes.

@@ -21,6 +21,9 @@ updated: 2026-12-12
 ## Emotes (built 2026-12-25, not live)
 Bought directly with coins, 300 to 1,500; the Little Hop is free. Prices and rules in [[Decisions]].
 
+## The Kraken set (built 2026-12-30, not live)
+Six legendary pieces in the snow globes, with finishes like the rest (user: "just some legendary skin"). First meant as the prize for live matches.
+
 ## Coins and cases
 - **Shown to players as Snow Globes** (2026-12-11; code and DB still say case).
 - **Cases built 2026-12-11:** the shop = cases only (no direct buying yet). Pool = every item except the starter outfit; 150 coins; odds 60/30/9/1 (common/rare/epic/legendary), refunds 30/60/120/300, pity 10. Tune `CASES` in config.ts, then `npm run shop:sql` and paste `supabase/shop.sql`. Needs many more skins.
@@ -35,4 +38,4 @@ Bought directly with coins, 300 to 1,500; the Little Hop is free. Prices and rul
 See [[Concept]].
 
 ## Hand-given titles (2026-12-21)
-Secret titles for one-off moments (user: "hand out other cool titles when people do weird and interesting stuff"). Their own tier, **secret**, above legendary (user, 2026-12-21): dark plate with a rainbow sheen; the hover card says "Only N players own it" instead of a %; a popup announces it the next time the player opens the game (`src/secretTitle.ts`; preview on localhost with `?secret=<id>`). First: **Dead Heat** (secret, 150 coins) for martijn and Kryck007, shown tied for #1 on Dec 20 at 25.65. A secret title is listed only for players who have it and isn't in anyone else's count. To add one: an entry in `TITLES` (`src/titles.ts`) with `secret: true` and a stat named after its id (plus its `STAT_UNIT` and `STAT_ICON`), `npm run shop:sql` and push the titles row; ship the game version; then `npm run gift -- <id> <names> --why "..."` (`npm run gift` lists who has what, `--remove` takes it back). Stored in `title_gifts`; `title_stats` turns each gift into a stat of 1, so coins, showing and % work as for any title.
+Secret titles for one-off moments (user: "hand out other cool titles when people do weird and interesting stuff"). Their own tier, **secret**, above legendary (user, 2026-12-21): dark plate with a rainbow sheen; the hover card says "Only N players own it" instead of a %; a popup announces it the next time the player opens the game (`src/secretTitle.ts`; preview on localhost with `?secret=<id>`). First: **Dead Heat** (secret, 150 coins) for martijn and Kryck007, shown tied for #1 on Dec 20 at 25.65. Second: **Silver Lining** (secret, 150 coins, goes out with 1.4) for squirtle and Big BERT, tied for 2nd on Dec 28 at 18.338. A secret title is listed only for players who have it and isn't in anyone else's count. To add one: an entry in `TITLES` (`src/titles.ts`) with `secret: true` and a stat named after its id (plus its `STAT_UNIT` and `STAT_ICON`), `npm run shop:sql` and push the titles row; ship the game version; then `npm run gift -- <id> <names> --why "..."` (`npm run gift` lists who has what, `--remove` takes it back). Stored in `title_gifts`; `title_stats` turns each gift into a stat of 1, so coins, showing and % work as for any title.

@@ -36,6 +36,7 @@ export interface Shot {
   // Story recaps only (scripts/recap-story.ts):
   words?: { at: number; text: string }[]; // captions, a few words at a time: seconds into the shot
   board?: { rows: { name: string; time: string; at: number }[] }; // times that were #1, oldest first; at: seconds in when it pops up (0: already there)
+  top?: { name: string; time: string }[]; // the day's final top 3, 1st first, in place of the board
   hits?: number[]; // seconds in when the skier it's about crashes (for the sound)
   reveal?: number; // the answer: who it's about is tagged "?" until this many seconds in, when the voice names them
   end?: boolean; // the closing shot: where to play, over the race

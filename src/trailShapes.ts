@@ -36,6 +36,7 @@ export const TRAIL_SHAPES: Record<TrailEffect, TrailShape> = {
   confetti: { outer: [[-0.9, -0.5], [0.9, -0.5], [0.9, 0.5], [-0.9, 0.5]], inner: [[-0.9, 0.05], [0.9, 0.05], [0.9, 0.5], [-0.9, 0.5]] },
   aurora: { outer: star(4, 0.3), inner: scaled(star(4, 0.3), 0.55) },
   star: { outer: star(5, 0.46), inner: scaled(star(5, 0.46), 0.5) },
+  smoke: { outer: round(30, (i) => 0.88 + 0.08 * Math.sin((i / 30) * Math.PI * 6) + 0.05 * Math.sin((i / 30) * Math.PI * 10 + 1)), inner: moved(round(20, () => 0.52), -0.2, 0.24) },
   ink: { outer: round(36, (i) => 0.72 + 0.28 * Math.max(0, Math.sin((i / 36) * Math.PI * 10)) ** 2 + 0.12 * Math.sin(i * 1.7)), inner: moved(round(10, () => 0.16), -0.28, 0.3) },
 };
 
@@ -47,6 +48,7 @@ export function effectColours(fx: TrailEffect, colour: number): [outer: number, 
   if (fx === 'storm') return [colour, pale(colour, 0.78)];
   if (fx === 'aurora') return [0x5ff0c0, 0xffffff];
   if (fx === 'star') return [colour, pale(colour, 0.7)];
+  if (fx === 'smoke') return [TRAIL_FX.smokeColours[0], TRAIL_FX.smokeColours[2]];
   if (fx === 'ink') return [inkOf(colour), pale(inkOf(colour), 0.55)];
   if (fx === 'bubble') return [colour, pale(colour, 0.45)];
   return [colour, 0xffffff];

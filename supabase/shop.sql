@@ -1,6 +1,6 @@
 -- Cases: pool, odds, price. Made by npm run shop:sql; pushed by npm run db (or paste into Supabase → SQL Editor).
 -- Items taken out of the pool are removed from it (players who have them keep them).
-delete from public.case_items where item not in ('trail.tint', 'trail.duotone', 'trail.morse', 'trail.ombre', 'trail.candy', 'trail.pulse', 'trail.wake', 'trail.toonstep', 'trail.rainbow', 'trail.sunset', 'trail.glitter', 'trail.bubbles', 'trail.confetti', 'trail.bloom', 'trail.starry', 'trail.ink', 'trail.frostbreath', 'trail.crystal', 'trail.storm', 'helmet.beanie', 'helmet.bandana', 'helmet.bucket', 'helmet.mohawk', 'helmet.tricorn', 'helmet.chef', 'helmet.unicorn', 'helmet.hockey', 'helmet.viking', 'helmet.teapot', 'helmet.astro', 'helmet.dragon', 'helmet.archmage', 'helmet.dynamo', 'goggles.round', 'goggles.cateye', 'goggles.bugeye', 'goggles.visor', 'goggles.wrap', 'goggles.hearts', 'goggles.snorkel', 'jacket.quilt', 'jacket.hoodie', 'jacket.arrow', 'jacket.bell', 'jacket.tuxedo', 'jacket.hero', 'jacket.hockey', 'jacket.captain', 'jacket.astro', 'jacket.dragon', 'jacket.archmage', 'jacket.dynamo', 'pants.baggy', 'pants.bells', 'pants.knickers', 'pants.genie', 'pants.astro', 'pants.greaves', 'pants.dynamo', 'skis.twin', 'skis.stubby', 'skis.swallow', 'skis.powder', 'skis.banana', 'skis.sword', 'skis.galleon', 'skis.starglide', 'skis.dynamo', 'poles.bauble', 'poles.trident', 'poles.hockey', 'poles.broom', 'poles.katana', 'mittens.boxing', 'mittens.dragon', 'mittens.lobster', 'mittens.dynamo', 'boots.moonboot', 'boots.sneaker', 'boots.pixie', 'boots.clown', 'boots.dynamo');
+delete from public.case_items where item not in ('trail.tint', 'trail.duotone', 'trail.morse', 'trail.ombre', 'trail.candy', 'trail.pulse', 'trail.wake', 'trail.toonstep', 'trail.rainbow', 'trail.sunset', 'trail.glitter', 'trail.bubbles', 'trail.confetti', 'trail.bloom', 'trail.starry', 'trail.ink', 'trail.frostbreath', 'trail.crystal', 'trail.storm', 'helmet.beanie', 'helmet.bandana', 'helmet.bucket', 'helmet.mohawk', 'helmet.tricorn', 'helmet.chef', 'helmet.unicorn', 'helmet.hockey', 'helmet.viking', 'helmet.teapot', 'helmet.astro', 'helmet.dragon', 'helmet.archmage', 'helmet.dynamo', 'helmet.kraken', 'goggles.round', 'goggles.cateye', 'goggles.bugeye', 'goggles.visor', 'goggles.wrap', 'goggles.hearts', 'goggles.snorkel', 'jacket.quilt', 'jacket.hoodie', 'jacket.arrow', 'jacket.bell', 'jacket.tuxedo', 'jacket.hero', 'jacket.hockey', 'jacket.captain', 'jacket.astro', 'jacket.dragon', 'jacket.archmage', 'jacket.dynamo', 'jacket.kraken', 'pants.baggy', 'pants.bells', 'pants.knickers', 'pants.genie', 'pants.astro', 'pants.greaves', 'pants.dynamo', 'pants.kraken', 'skis.twin', 'skis.stubby', 'skis.swallow', 'skis.powder', 'skis.banana', 'skis.sword', 'skis.galleon', 'skis.starglide', 'skis.dynamo', 'skis.kraken', 'poles.bauble', 'poles.trident', 'poles.hockey', 'poles.broom', 'poles.katana', 'mittens.boxing', 'mittens.dragon', 'mittens.lobster', 'mittens.dynamo', 'mittens.kraken', 'boots.moonboot', 'boots.sneaker', 'boots.pixie', 'boots.clown', 'boots.dynamo', 'boots.kraken');
 insert into public.case_items (item, rarity, takes_finish) values
   ('trail.tint', 'common', true),
   ('trail.duotone', 'common', true),
@@ -35,6 +35,7 @@ insert into public.case_items (item, rarity, takes_finish) values
   ('helmet.dragon', 'epic', true),
   ('helmet.archmage', 'legendary', true),
   ('helmet.dynamo', 'legendary', true),
+  ('helmet.kraken', 'legendary', true),
   ('goggles.round', 'common', true),
   ('goggles.cateye', 'common', true),
   ('goggles.bugeye', 'common', true),
@@ -54,6 +55,7 @@ insert into public.case_items (item, rarity, takes_finish) values
   ('jacket.dragon', 'epic', true),
   ('jacket.archmage', 'legendary', true),
   ('jacket.dynamo', 'legendary', true),
+  ('jacket.kraken', 'legendary', true),
   ('pants.baggy', 'common', true),
   ('pants.bells', 'common', true),
   ('pants.knickers', 'rare', true),
@@ -61,6 +63,7 @@ insert into public.case_items (item, rarity, takes_finish) values
   ('pants.astro', 'rare', true),
   ('pants.greaves', 'epic', true),
   ('pants.dynamo', 'legendary', true),
+  ('pants.kraken', 'legendary', true),
   ('skis.twin', 'common', true),
   ('skis.stubby', 'common', true),
   ('skis.swallow', 'common', true),
@@ -70,6 +73,7 @@ insert into public.case_items (item, rarity, takes_finish) values
   ('skis.galleon', 'epic', true),
   ('skis.starglide', 'legendary', true),
   ('skis.dynamo', 'legendary', true),
+  ('skis.kraken', 'legendary', true),
   ('poles.bauble', 'common', true),
   ('poles.trident', 'rare', true),
   ('poles.hockey', 'rare', true),
@@ -79,11 +83,13 @@ insert into public.case_items (item, rarity, takes_finish) values
   ('mittens.dragon', 'rare', true),
   ('mittens.lobster', 'epic', true),
   ('mittens.dynamo', 'legendary', true),
+  ('mittens.kraken', 'legendary', true),
   ('boots.moonboot', 'common', true),
   ('boots.sneaker', 'common', true),
   ('boots.pixie', 'rare', true),
   ('boots.clown', 'epic', true),
-  ('boots.dynamo', 'legendary', true)
+  ('boots.dynamo', 'legendary', true),
+  ('boots.kraken', 'legendary', true)
 on conflict (item) do update set rarity = excluded.rarity, takes_finish = excluded.takes_finish;
 insert into public.case_odds (rarity, weight, refund) values
   ('common', 60, 30),
@@ -108,6 +114,9 @@ insert into public.streak_gifts (day, item, globes) values
 on conflict (day) do update set item = excluded.item, globes = excluded.globes;
 create or replace function public.streak_globe_every() returns int language sql immutable as $$ select 7 $$;
 revoke execute on function public.streak_globe_every() from public, anon, authenticated;
+-- The set from live matches (LIVE_SET in src/config.ts).
+delete from public.live_items;
+insert into public.live_items (item, ord) values ('boots.grim', 1), ('mittens.grim', 2), ('pants.grim', 3), ('poles.grim', 4), ('skis.grim', 5), ('trail.grim', 6), ('helmet.grim', 7), ('jacket.grim', 8);
 -- The supporter pack (SUPPORTER in src/config.ts): what's in it and what it costs.
 delete from public.pack_items where item not in ('helmet.phoenix', 'jacket.phoenix', 'skis.phoenix', 'trail.blaze');
 insert into public.pack_items (item) values ('helmet.phoenix'), ('jacket.phoenix'), ('skis.phoenix'), ('trail.blaze') on conflict do nothing;
@@ -118,8 +127,8 @@ delete from public.emotes where id not in ('hop', 'wave', 'fist-pump', 'bow', 'h
 insert into public.emotes (id, price) values ('hop', 0), ('wave', 300), ('fist-pump', 300), ('bow', 600), ('hype', 600), ('flex', 1000), ('air-guitar', 1000), ('backflip', 1500), ('six-seven', 1000), ('robot', 1000), ('giddy-up', 1000)
 on conflict (id) do update set price = excluded.price;
 -- Titles (src/titles.ts). A removed title disappears from anyone showing it.
-delete from public.titles where id not in ('snow_bunny', 'rookie', 'regular', 'veteran', 'on_a_roll', 'iron_legs', 'unstoppable', 'shiny', 'gold_digger', 'golden_touch', 'sharp', 'podium_regular', 'champion', 'dynasty', 'lucky', 'pathfinder', 'trailblazer', 'cartographer', 'hang_time', 'moon_landing', 'frequent_flyer', 'astronaut', 'speed_demon', 'bullet', 'clean_sheet', 'flawless', 'no_brakes', 'grinder', 'yard_sale', 'cliff_diver', 'upper_half', 'contender', 'photo_finish', 'bridesmaid', 'thumbs_of_steel', 'runaway', 'time_traveler', 'history_maker', 'scenic_route', 'dead_heat', 'back_to_back', 'early_bird', 'buzzer_beater', 'chaos_tamer', 'expert', 'golden_week', 'snow_angel', 'rewind', 'ice_skater', 'powder_hound', 'first_try', 'wrong_way', 'no_look', 'walk_it_off', 'rag_doll', 'so_close', 'one_more_run', 'obsessed', 'snowed_in', 'tourist', 'ski_bum', 'collector');
-update public.profiles set title = null where title is not null and title not in ('snow_bunny', 'rookie', 'regular', 'veteran', 'on_a_roll', 'iron_legs', 'unstoppable', 'shiny', 'gold_digger', 'golden_touch', 'sharp', 'podium_regular', 'champion', 'dynasty', 'lucky', 'pathfinder', 'trailblazer', 'cartographer', 'hang_time', 'moon_landing', 'frequent_flyer', 'astronaut', 'speed_demon', 'bullet', 'clean_sheet', 'flawless', 'no_brakes', 'grinder', 'yard_sale', 'cliff_diver', 'upper_half', 'contender', 'photo_finish', 'bridesmaid', 'thumbs_of_steel', 'runaway', 'time_traveler', 'history_maker', 'scenic_route', 'dead_heat', 'back_to_back', 'early_bird', 'buzzer_beater', 'chaos_tamer', 'expert', 'golden_week', 'snow_angel', 'rewind', 'ice_skater', 'powder_hound', 'first_try', 'wrong_way', 'no_look', 'walk_it_off', 'rag_doll', 'so_close', 'one_more_run', 'obsessed', 'snowed_in', 'tourist', 'ski_bum', 'collector');
+delete from public.titles where id not in ('snow_bunny', 'rookie', 'regular', 'veteran', 'on_a_roll', 'iron_legs', 'unstoppable', 'shiny', 'gold_digger', 'golden_touch', 'sharp', 'podium_regular', 'champion', 'dynasty', 'lucky', 'pathfinder', 'trailblazer', 'cartographer', 'hang_time', 'moon_landing', 'frequent_flyer', 'astronaut', 'speed_demon', 'bullet', 'clean_sheet', 'flawless', 'no_brakes', 'grinder', 'yard_sale', 'cliff_diver', 'upper_half', 'contender', 'photo_finish', 'bridesmaid', 'thumbs_of_steel', 'runaway', 'time_traveler', 'history_maker', 'scenic_route', 'dead_heat', 'silver_lining', 'contributor', 'back_to_back', 'early_bird', 'buzzer_beater', 'chaos_tamer', 'expert', 'golden_week', 'snow_angel', 'rewind', 'ice_skater', 'powder_hound', 'first_try', 'wrong_way', 'no_look', 'walk_it_off', 'rag_doll', 'so_close', 'one_more_run', 'obsessed', 'snowed_in', 'tourist', 'ski_bum', 'collector');
+update public.profiles set title = null where title is not null and title not in ('snow_bunny', 'rookie', 'regular', 'veteran', 'on_a_roll', 'iron_legs', 'unstoppable', 'shiny', 'gold_digger', 'golden_touch', 'sharp', 'podium_regular', 'champion', 'dynasty', 'lucky', 'pathfinder', 'trailblazer', 'cartographer', 'hang_time', 'moon_landing', 'frequent_flyer', 'astronaut', 'speed_demon', 'bullet', 'clean_sheet', 'flawless', 'no_brakes', 'grinder', 'yard_sale', 'cliff_diver', 'upper_half', 'contender', 'photo_finish', 'bridesmaid', 'thumbs_of_steel', 'runaway', 'time_traveler', 'history_maker', 'scenic_route', 'dead_heat', 'silver_lining', 'contributor', 'back_to_back', 'early_bird', 'buzzer_beater', 'chaos_tamer', 'expert', 'golden_week', 'snow_angel', 'rewind', 'ice_skater', 'powder_hound', 'first_try', 'wrong_way', 'no_look', 'walk_it_off', 'rag_doll', 'so_close', 'one_more_run', 'obsessed', 'snowed_in', 'tourist', 'ski_bum', 'collector');
 insert into public.titles (id, stat, goal, coins, ord) values
   ('snow_bunny', 'bunny', 1, 0, 0),
   ('rookie', 'days', 1, 25, 1),
@@ -161,26 +170,28 @@ insert into public.titles (id, stat, goal, coins, ord) values
   ('history_maker', 'pastrecord', 5, 300, 37),
   ('scenic_route', 'last', 1, 150, 38),
   ('dead_heat', 'dead_heat', 1, 150, 39),
-  ('back_to_back', 'backtoback', 2, 300, 40),
-  ('early_bird', 'early', 1, 25, 41),
-  ('buzzer_beater', 'buzzer', 1, 50, 42),
-  ('chaos_tamer', 'chaosgold', 1, 100, 43),
-  ('expert', 'expertgold', 1, 100, 44),
-  ('golden_week', 'goldenweek', 1, 300, 45),
-  ('snow_angel', 'snowangel', 1, 25, 46),
-  ('rewind', 'restarts', 50, 50, 47),
-  ('ice_skater', 'ice', 2000, 50, 48),
-  ('powder_hound', 'powder', 1000, 50, 49),
-  ('first_try', 'firsttry', 1, 100, 50),
-  ('wrong_way', 'backwards', 1, 150, 51),
-  ('no_look', 'backgold', 1, 300, 52),
-  ('walk_it_off', 'crashgold', 1, 50, 53),
-  ('rag_doll', 'mostcrashes', 8, 50, 54),
-  ('so_close', 'soclose', 1, 50, 55),
-  ('one_more_run', 'dayruns', 100, 75, 56),
-  ('obsessed', 'dayruns', 500, 150, 57),
-  ('snowed_in', 'hours', 5, 150, 58),
-  ('tourist', 'tourist', 5, 75, 59),
-  ('ski_bum', 'runs', 500, 300, 60),
-  ('collector', 'skins', 82, 300, 61)
+  ('silver_lining', 'silver_lining', 1, 150, 40),
+  ('contributor', 'contributor', 1, 150, 41),
+  ('back_to_back', 'backtoback', 2, 300, 42),
+  ('early_bird', 'early', 1, 25, 43),
+  ('buzzer_beater', 'buzzer', 1, 50, 44),
+  ('chaos_tamer', 'chaosgold', 1, 100, 45),
+  ('expert', 'expertgold', 1, 100, 46),
+  ('golden_week', 'goldenweek', 1, 300, 47),
+  ('snow_angel', 'snowangel', 1, 25, 48),
+  ('rewind', 'restarts', 50, 50, 49),
+  ('ice_skater', 'ice', 2000, 50, 50),
+  ('powder_hound', 'powder', 1000, 50, 51),
+  ('first_try', 'firsttry', 1, 100, 52),
+  ('wrong_way', 'backwards', 1, 150, 53),
+  ('no_look', 'backgold', 1, 300, 54),
+  ('walk_it_off', 'crashgold', 1, 50, 55),
+  ('rag_doll', 'mostcrashes', 8, 50, 56),
+  ('so_close', 'soclose', 1, 50, 57),
+  ('one_more_run', 'dayruns', 100, 75, 58),
+  ('obsessed', 'dayruns', 500, 150, 59),
+  ('snowed_in', 'hours', 5, 150, 60),
+  ('tourist', 'tourist', 5, 75, 61),
+  ('ski_bum', 'runs', 500, 300, 62),
+  ('collector', 'skins', 88, 300, 63)
 on conflict (id) do update set stat = excluded.stat, goal = excluded.goal, coins = excluded.coins, ord = excluded.ord;

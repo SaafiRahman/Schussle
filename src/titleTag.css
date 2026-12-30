@@ -47,7 +47,9 @@
   --i: #fff; --e: rgba(214, 170, 255, 0.9); --g: rgba(150, 90, 255, 0.75); background-size: 200% 100%; animation: tt-flow 6s linear infinite; text-shadow: 0 0 0.35em rgba(200, 150, 255, 0.9); }
 .tt.secret svg { filter: drop-shadow(0 0 0.2em rgba(255, 220, 120, 0.9)); }
 .tt.t-dead_heat svg { color: #ffd34d; }
+.tt.t-silver_lining svg { color: #e6edf7; }
 .tt.t-scenic_route svg { color: #8dffb0; }
+.tt.t-contributor svg { color: #ffe66b; }
 
 .tt.locked { filter: grayscale(0.85); opacity: 0.6; }
 .tt.locked, .tt.locked::before, .tt.locked::after { animation: none !important; }

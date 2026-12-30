@@ -5,6 +5,8 @@
 //        npm run reports -- --hide "name"        take a name away now (it can't be picked again)
 //        npm run reports -- --restore "Schussler 1234"   give a hidden name back (a wrong call)
 //        npm run reports -- --dismiss "name"     clear a name's reports (they were wrong)
+//        npm run reports -- --chat-ban "name" 7   can't chat in matches for 7 days (0: may again); their chat reports go
+//        npm run reports -- --chat-ok "name"     clear their chat reports (nothing wrong)
 import { existsSync, readFileSync } from 'node:fs';
 
 function token(): string | undefined {
@@ -31,16 +33,23 @@ async function sql<T>(query: string, readOnly: boolean): Promise<T[]> {
 }
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
-const [flag, name] = process.argv.slice(2);
+const [flag, name, days] = process.argv.slice(2);
 if (flag) {
-  if (!name || !['--hide', '--restore', '--dismiss'].includes(flag)) {
-    console.log('Usage: npm run reports -- --hide|--restore|--dismiss "name"');
+  if (!name || !['--hide', '--restore', '--dismiss', '--chat-ban', '--chat-ok'].includes(flag) || (flag === '--chat-ban' && !/^\d{1,4}$/.test(days ?? ''))) {
+    console.log('Usage: npm run reports -- --hide|--restore|--dismiss|--chat-ok "name", or --chat-ban "name" DAYS');
     process.exit(1);
   }
   const who = `(select id from profiles where lower(name) = lower(${lit(name)}))`;
   const q = flag === '--hide' ? `select hide_name(${who}) as r`
     : flag === '--restore' ? `select restore_name(${who}) as r`
     : `with d as (delete from name_reports where target = ${who} and name = (select name from profiles where id = ${who}) returning 1) select count(*)::text as r from d`;
+  if (flag.startsWith('--chat')) {
+    const [c] = await sql<{ found: boolean; n: number }>(`with d as (delete from chat_reports where target = ${who} returning 1)${
+      flag === '--chat-ban' ? `, b as (update profiles set chat_ban = ${Number(days) ? `now() + interval '${Number(days)} days'` : 'null'} where id = ${who} returning 1)` : ''}
+      select ${who} is not null as found, (select count(*)::int from d) as n`, false);
+    console.log(!c.found ? `No player called ${name}.` : `${flag === '--chat-ok' ? '' : Number(days) ? `${name} can't chat for ${Number(days)} day(s). ` : `${name} may chat again. `}Cleared ${c.n} chat report(s).`);
+    process.exit(0);
+  }
   const [row] = await sql<{ r: string | null }>(q, false);
   console.log(
     flag === '--hide' ? (row.r ? `${name} is now ${row.r}.` : `No visible skier called ${name}.`)
@@ -57,6 +66,12 @@ const reported = await sql<{ name: string; reports: number; by: string; last: st
 const hidden = await sql<{ name: string; was: string; at: string }>(`
   select name, hidden_name as was, name_hidden_at::timestamp(0)::text as at
   from profiles where name_hidden_at is not null order by name_hidden_at desc`, true);
+const chat = await sql<{ name: string; by: string; at: string; messages: { at: string; text: string }[] }>(`
+  select p.name, rp.name as by, r.at::timestamp(0)::text as at, r.messages
+  from chat_reports r join profiles p on p.id = r.target join profiles rp on rp.id = r.reporter order by p.name, r.at`, true);
+console.log('\nReported chat (what they wrote in that match, before the filter)');
+if (!chat.length) console.log('  none');
+for (const c of chat) console.log(`  ${c.name}  by ${c.by}  (${c.at} UTC)\n${c.messages.map((m) => `      ${JSON.stringify(m.text)}`).join('\n')}`);
 console.log('\nReported names');
 if (!reported.length) console.log('  none');
 for (const r of reported) console.log(`  ${r.name.padEnd(17)} ${r.reports}  by ${r.by}  (last ${r.last} UTC)`);

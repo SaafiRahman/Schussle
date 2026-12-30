@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
-const FILES = ['supabase/schema.sql', 'supabase/shop.sql', 'supabase/medals.sql', 'supabase/quests.sql', 'supabase/report.sql']; // in this order
+const FILES = ['supabase/schema.sql', 'supabase/shop.sql', 'supabase/medals.sql', 'supabase/quests.sql', 'supabase/report.sql', 'supabase/live.sql', 'supabase/live-tracks.sql', 'supabase/live-bots.sql']; // in this order
 const STATE = 'supabase/.pushed.local'; // hashes of what was last pushed (git-ignored)
 
 function token(): string | undefined {
@@ -41,6 +41,7 @@ const node = (script: string) =>
 node('scripts/shop-sql.ts');
 node('scripts/medals-sql.ts');
 node('scripts/quests-sql.ts');
+execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', 'scripts/live-tracks.ts', '--sql'], { stdio: 'inherit' });
 
 const all = process.argv.includes('--all');
 const pushed: Record<string, string> = existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : {};

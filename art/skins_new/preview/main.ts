@@ -9,7 +9,7 @@ const rows = (q.get('items') ?? '').split(',');
 const S = Number(q.get('s') ?? 230);
 const extra: Record<string, number> = Object.fromEntries((q.get('colour') ?? '').split(';').filter(Boolean).map((x) => { const [a, b] = x.split(':'); return [a, parseInt(b, 16)]; }));
 // camera: angle (0 = face, PI = behind), dist, height, look height, fov, pose flags
-type V = { n: string; a: number; d: number; h: number; l: number; f: number; tuck?: boolean; carve?: boolean; steer?: number; air?: boolean };
+type V = { n: string; a: number; d: number; h: number; l: number; f: number; tuck?: boolean; carve?: boolean; steer?: number; air?: boolean; go?: number; boost?: number };
 const VIEWS: V[] = [
   { n: 'menu', a: 0.45, d: 4.0, h: 1.4, l: 0.95, f: 32 },
   { n: 'back', a: Math.PI - 0.35, d: 4.0, h: 1.7, l: 0.95, f: 32 },
@@ -19,6 +19,10 @@ const VIEWS: V[] = [
   { n: 'carveL', a: Math.PI, d: 4.0, h: 2.0, l: 0.8, f: 32, carve: true, steer: -1 },
   { n: 'carveF', a: 0.3, d: 4.0, h: 1.3, l: 0.8, f: 32, carve: true, steer: 1 },
   { n: 'air', a: 2.2, d: 4.4, h: 1.5, l: 0.9, f: 34, air: true },
+  { n: 'slow', a: 2.2, d: 6, h: 1.7, l: 0.8, f: 32, go: 8 },
+  { n: 'mid', a: 2.2, d: 6, h: 1.7, l: 0.8, f: 32, go: 20 },
+  { n: 'fast', a: 2.2, d: 6, h: 1.7, l: 0.8, f: 32, go: 38, tuck: true },
+  { n: 'boost', a: 2.2, d: 6, h: 1.7, l: 0.8, f: 32, go: 30, boost: 5 },
   { n: 'game', a: Math.PI, d: 8, h: 3.4, l: 0.8, f: 14 },
 ];
 const views = q.get('views') ? VIEWS.filter((v) => q.get('views')!.split(',').includes(v.n)) : VIEWS;
@@ -36,7 +40,7 @@ const wait = (ms: number) => new Promise((f) => setTimeout(f, ms));
     const l: any = defaultLoadout();
     for (const it of rows[ri].split('+')) { const [c, i] = it.split('.'); l[c] = { item: i, colour: extra[c] ?? null }; }
     for (const c in extra) if (l[c]) l[c].colour = extra[c];
-    const sk = new SkierView(scene); sk.wear(l);
+    const sk = new SkierView(scene); sk.wear(l); sk.setSouls(Number(q.get("souls") ?? 2));
     for (let k = 0; k < 100 && !(sk as any).ready; k++) await wait(50);
     for (const it of rows[ri].split('+')) if (false) {
       (sk as any).parts.set('poles', []); const ms: any[] = [];
@@ -47,7 +51,7 @@ const wait = (ms: number) => new Promise((f) => setTimeout(f, ms));
     views.forEach((v, vi) => {
       (sk as any).w = { tuck: 0, brake: 0, left: 0, right: 0, air: 0, crash: 0, bank: 0 };
       // Really skiing (still on the menu), so everything loose hangs and streams as it does in the game.
-      const go = v.n === 'menu' ? 0 : 25, STEPS = 110; for (let n = 0; n < STEPS; n++) { (sk as any).last = performance.now() - 1000 / 60; sk.update(0, 0, (n + 1 - STEPS) * go / 60, 0, 0, v.steer ?? 0, go, !!v.tuck, !!v.carve, !!v.air, null, false); }
+      const go = v.go ?? (v.n === 'menu' ? 0 : 25), STEPS = 110; for (let n = 0; n < STEPS; n++) { if (v.boost && n === STEPS - v.boost) (sk as any).boost = 1; (sk as any).last = performance.now() - 1000 / 60; sk.update(0, 0, (n + 1 - STEPS) * go / 60, 0, 0, v.steer ?? 0, go, !!v.tuck, !!v.carve, !!v.air, null, false); }
       const cam = new THREE.PerspectiveCamera(v.f, 1, 0.05, 300);
       cam.position.set(Math.sin(v.a) * v.d, v.h, Math.cos(v.a) * v.d); cam.lookAt(0, v.l, 0);
       if (q.get('focus') && v.n !== 'game') { const o = (sk as any).bones.find((b: any) => b.name === q.get('focus')); const c = o.getWorldPosition(new THREE.Vector3()); c.y += Number(q.get('dy') ?? 0.12); const z = Number(q.get('zoom') ?? 0.42); cam.position.set(c.x + Math.sin(v.a) * v.d * z, c.y + (v.h - v.l) * z, c.z + Math.cos(v.a) * v.d * z); cam.lookAt(c); }

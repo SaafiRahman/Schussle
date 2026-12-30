@@ -12,8 +12,8 @@ export class NameTag {
     this.el = el;
   }
 
-  set(name: string, title: string | null | undefined, supporter = false): void {
-    this.el.innerHTML = '<b></b>' + supporterMark(supporter) + titleTag(title);
+  set(name: string, title: string | null | undefined, supporter = false, bot = false): void {
+    this.el.innerHTML = '<b></b>' + (bot ? '<mark class="bot">Bot</mark>' : '') + supporterMark(supporter) + titleTag(title);
     this.el.firstElementChild!.textContent = name;
   }
 

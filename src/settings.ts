@@ -6,6 +6,11 @@ import { CAMERA_DEFAULTS, type CameraPrefs } from './render/chaseCamera.ts';
 import type { QualityMode } from './render/quality.ts';
 import type { SpeedoMode } from './speedometer.ts';
 
+/** How much of the racing display shows (luiejan's idea, 2026-12-27). Hidden: only the timer. */
+export type HudSize = 'full' | 'small' | 'hidden';
+/** Jump boost, missed gate, split and shortcut messages. */
+export type HudPops = 'full' | 'small' | 'off';
+
 export interface SettingsOptions {
   ghost: boolean; // ghost shown at start
   rival: boolean; // the next skier's ghost shown at start
@@ -17,6 +22,14 @@ export interface SettingsOptions {
   onPodium: (on: boolean) => void;
   speedo: SpeedoMode;
   onSpeedo: (mode: SpeedoMode) => void;
+  minimal: boolean; // minimal mode: small display, no jump boost message, only names over other skiers
+  onMinimal: (on: boolean) => void;
+  chat: boolean; // the chat in live matches (computers)
+  onChat: (on: boolean) => void;
+  hudSize: HudSize;
+  onHudSize: (v: HudSize) => void;
+  hudPops: HudPops;
+  onHudPops: (v: HudPops) => void;
   graphics: QualityMode;
   onGraphics: (mode: QualityMode) => void;
   camera: CameraPrefs;
@@ -28,7 +41,7 @@ export interface SettingsOptions {
 }
 
 export interface SettingsUI {
-  /** Back to the defaults (sound 50%, unmuted, ghosts, attempts and podium on, compact speedometer, automatic graphics, camera and touch buttons as tuned). */
+  /** Back to the defaults (sound 50%, unmuted, ghosts, attempts and podium on, compact speedometer, minimal mode off, full display and pop-ups, automatic graphics, camera and touch buttons as tuned). */
   reset(): void;
 }
 
@@ -44,6 +57,7 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
   const rival = $<HTMLInputElement>('rival-toggle');
   const attempts = $<HTMLInputElement>('attempts-toggle');
   const podium = $<HTMLInputElement>('podium-toggle');
+  const chat = $<HTMLInputElement>('chat-toggle');
   const seg = $('speedo-mode');
 
   const showSlider = (el: HTMLInputElement, v: number) => {
@@ -81,12 +95,14 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
     sound.setBoostVolume(Number(boost.value) / 100);
   });
   boost.addEventListener('change', () => sound.boost(0.5, 25)); // hear it: a mid-size boost at 90 km/h
-  for (const el of [music, ambience, effects, boost, mute, ghost, rival, attempts, podium]) el.addEventListener('change', () => el.blur()); // keep keys for the game
+  for (const el of [music, ambience, effects, boost, mute, ghost, rival, attempts, podium, chat]) el.addEventListener('change', () => el.blur()); // keep keys for the game
   mute.addEventListener('change', () => sound.setMuted(mute.checked));
 
   ghost.checked = opts.ghost;
   rival.checked = opts.rival;
   attempts.checked = opts.attempts;
+  chat.checked = opts.chat;
+  chat.addEventListener('change', () => opts.onChat(chat.checked));
   podium.checked = opts.podium;
   podium.addEventListener('change', () => opts.onPodium(podium.checked));
   attempts.addEventListener('change', () => opts.onAttempts(attempts.checked));
@@ -103,6 +119,33 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
     opts.onSpeedo(mode);
     b.blur();
   });
+
+  /** A row of buttons, one of them on. Returns how to show another. */
+  const choice = <T extends string>(id: string, now: T, picked: (v: T) => void) => {
+    const box = $(id), show = (v: T) => box.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+    show(now);
+    box.addEventListener('click', (e) => {
+      const b = (e.target as Element).closest('button');
+      if (!b) return;
+      show(b.dataset.v as T);
+      picked(b.dataset.v as T);
+      b.blur();
+    });
+    return show;
+  };
+  // Minimal mode decides both of these, so they're put away while it's on (and come back as they were).
+  const minimal = $<HTMLInputElement>('minimal-toggle');
+  const showMinimal = (on: boolean) => {
+    minimal.checked = on;
+    for (const id of ['hud-size', 'hud-pops']) $(id).closest<HTMLElement>('.set-row')!.hidden = on;
+  };
+  showMinimal(opts.minimal);
+  minimal.addEventListener('change', () => {
+    showMinimal(minimal.checked);
+    opts.onMinimal(minimal.checked);
+    minimal.blur();
+  });
+  const showSize = choice('hud-size', opts.hudSize, opts.onHudSize), showPops = choice('hud-pops', opts.hudPops, opts.onHudPops);
 
   const gfx = $('graphics-mode');
   const showGfx = (mode: QualityMode) => gfx.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === mode));
@@ -181,10 +224,18 @@ export function setupSettings(sound: Sound, opts: SettingsOptions): SettingsUI {
       opts.onRival(true);
       attempts.checked = true;
       opts.onAttempts(true);
+      chat.checked = true;
+      opts.onChat(true);
       podium.checked = true;
       opts.onPodium(true);
       showSeg('compact');
       opts.onSpeedo('compact');
+      showMinimal(false);
+      opts.onMinimal(false);
+      showSize('full');
+      opts.onHudSize('full');
+      showPops('full');
+      opts.onHudPops('full');
       showGfx('auto');
       opts.onGraphics('auto');
       camera = { ...CAMERA_DEFAULTS };

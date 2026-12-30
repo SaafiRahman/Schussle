@@ -194,7 +194,7 @@ class Chains:
     def __init__(self): self.list = []
     def chain(self, g, role, pts, i=0, side=0, on="", **k):
         way = lambda p: [round(p[0], 4), round(p[2], 4), round(-p[1], 4)]
-        for n in ("out", "axis"):
+        for n in ("out", "axis", "back"):
             if n in k: k[n] = way(k[n])
         self.list.append({"role": role, "i": i, "side": side, "on": on, "pts": [way(p) for p in pts], **k})
         return g[0], g[1], [len(self.list)] * len(g[0])

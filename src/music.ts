@@ -306,12 +306,20 @@ export class Music {
   private menuStart = 0;
   private scene: MusicScene = 'off';
   private making = false;
+  private raceOnly = false;
+  private readonly written = new Map<LoopName, AudioBuffer>(); // before sound was allowed (prepare)
   private intensity = 0; // 0 … 1, eased: up quickly, down slowly, so a turn doesn't drop the drums
   private airFor = 0;
   volume: number = MUSIC.defaultVolume;
 
   constructor(day: string) {
     this.tune = tuneOf(day);
+  }
+
+  /** Write the race loops before sound is allowed (Sound.prepare). A match has no menu, so those are left out. */
+  prepare(): void {
+    this.raceOnly = true;
+    if (this.volume > 0) void this.make();
   }
 
   /** Once the browser allows sound. `to`: the master volume. */
@@ -331,6 +339,8 @@ export class Music {
     glue.attack.value = 0.01;
     glue.release.value = 0.2;
     this.filter.connect(glue).connect(this.duckGain).connect(this.out).connect(to);
+    for (const [name, b] of this.written) this.join(name, b);
+    this.written.clear();
     if (this.volume > 0) void this.make();
   }
 
@@ -367,15 +377,17 @@ export class Music {
 
   /** Write the loops one by one, those for the screen you're on first; each joins in as soon as it's there. */
   private async make(): Promise<void> {
-    if (this.making || !this.ctx) return;
+    if (this.making) return;
     this.making = true;
     const failed = new Set<LoopName>();
     for (;;) {
-      const race: LoopName[] = ['kick', 'bass', 'arp', 'drums', 'pad', 'lead'], menu: LoopName[] = [...MENU];
-      const name = (this.scene === 'race' ? [...race, ...menu] : [...menu, ...race]).find((n) => !this.gains.has(n) && !failed.has(n));
+      const race: LoopName[] = ['kick', 'bass', 'arp', 'drums', 'pad', 'lead'], menu: LoopName[] = this.raceOnly ? [] : [...MENU];
+      const name = (this.scene === 'race' ? [...race, ...menu] : [...menu, ...race]).find((n) => !this.gains.has(n) && !this.written.has(n) && !failed.has(n));
       if (!name) break;
       try {
-        this.join(name, await render(name, this.tune));
+        const b = await render(name, this.tune);
+        if (this.ctx) this.join(name, b);
+        else this.written.set(name, b);
       } catch {
         failed.add(name); // a browser that can't: without this layer
       }

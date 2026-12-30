@@ -47,7 +47,7 @@ export async function buildPart(cat: string, item: string, materials: string[], 
     const fire = finish && isTrim(src.name, materials) ? null : burning(src.name);
     if (fire) {
       mat.color.setHex(0xffffff);
-      setFinish(mat, fire, false, undefined, burningColours(fire, item === 'phoenix' ? colour : null));
+      setFinish(mat, fire, false, undefined, burningColours(fire, item, colour));
     } else if (finish && trim === isTrim(src.name, materials)) {
       if (trim) mat.color.setHex(0xffffff);
       markBand(m);

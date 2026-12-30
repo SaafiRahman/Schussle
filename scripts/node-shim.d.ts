@@ -10,6 +10,7 @@ declare module 'node:fs' {
   export function rmSync(path: string, opts?: { recursive?: boolean; force?: boolean }): void;
 }
 declare module 'node:child_process' {
+  export function execFile(file: string, args: string[], opts: { maxBuffer?: number }, done: (err: Error | null, stdout: string) => void): unknown;
   export function execFileSync(file: string, args: string[], opts?: { stdio?: 'inherit' | 'pipe' }): unknown;
   export function spawn(file: string, args: string[]): { kill(): void };
   export function exec(command: string): unknown;

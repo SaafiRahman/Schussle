@@ -22,6 +22,7 @@ interface StoryShot {
   finish?: boolean; // the skier crossing the line
   secret?: boolean; // the answer to the hook: tagged "?" (and no new #1) until the voice says their name
   end?: boolean; // the closing shot: where to play, over the race
+  top?: boolean; // the day's final top 3, names and times (user, 2026-12-28): on the line that says who won
   board?: string[]; // times that were #1, oldest first ("name 24.06"); + in front: pops in during the shot
 }
 const day = process.argv[2];
@@ -114,6 +115,7 @@ const shots: Shot[] = story.shots.map((o, i) => {
       if (!m) throw new Error(`Shot ${i + 1}: "${b}" should look like "name 24.06".`);
       return { name: m[2], time: m[3], at: m[1] && reveal !== undefined ? reveal : m[1] ? Math.round(length * (0.12 + (0.7 * k++) / Math.max(1, fresh)) * 100) / 100 : 0 };
     }) },
+    top: o.top ? runs.slice(0, 3).map((r) => ({ name: r.name, time: r.time.toFixed(3) })) : undefined,
     hits: who >= 0 ? runs[who].mishaps.filter((m) => !m.fall && m.tick > from && m.tick < from + length * RATE).map((m) => (m.tick - from) / RATE) : [],
   };
 });

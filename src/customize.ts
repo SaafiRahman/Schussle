@@ -1,9 +1,9 @@
 // The Customize screen (10k / 11l): pick a category, wear an item, choose its colour. Items you own
 // are worn and saved at once. Locked ones (they come from snow globes) are only shown, greyed out.
-import { EMOTE, SUPPORTER, UI } from './config.ts';
+import { EMOTE, LIVE, LIVE_SET, SUPPORTER, UI } from './config.ts';
 import { COIN } from './coins.ts';
 import { EMOTES, FREE_EMOTE, NO_EMOTE, emoteOf } from './render/emotes.ts';
-import { CATEGORIES, FINISHES, PACK_ITEMS, packShown, finishKey, takesFinish, hexCss, isOwned, loadLoadout, ownedOnly, randomLoadout, saveLoadout, trailCss, type Category, type CategoryId, type FinishId, type Loadout } from './cosmetics.ts';
+import { CATEGORIES, FINISHES, PACK_ITEMS, packShown, finishKey, takesFinish, coloursOf, hexCss, isOwned, loadLoadout, ownedOnly, randomLoadout, saveLoadout, trailCss, type Category, type CategoryId, type FinishId, type Loadout } from './cosmetics.ts';
 import { partThumb } from './render/thumbs.ts';
 import type { Shop } from './shop.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
@@ -171,6 +171,7 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
         : `<button type="button" class="cta pack-go" data-pack="buy"><span>GET IT · ${price}</span></button>`) +
       `<div class="pack-note" role="status">${esc(packNote)}</div>` +
       `<div class="pack-items">${PACK_ITEMS.map((p) => `<div><div class="thumb">${p.cat.id === 'trail' ? trailPic({ item: p.item.id, colour: loadout.trail.colour }) : `<img alt="" data-thumb="${p.key}" />`}</div><b>${esc(p.item.name)}</b><small>${p.cat.name}</small></div>`).join('')}</div>` +
+      (LIVE_SET.on ? `<div class="pack-flame"><span>Host private live matches</span><small>Up to ${LIVE.maxPrivate} friends on the mountain you pick, and others can watch. They join free</small></div>` : '') +
       `<div class="pack-flame"><span>Your name${supporterMark(true)}</span><small>A flame by your name on the leaderboard</small></div>` +
       (own ? '' : `<small class="pack-small">One payment in US dollars, plus tax in some countries. It never makes you faster. Under 18? Ask a parent first. <a href="/terms.html" target="_blank" rel="noopener">Terms and refunds</a></small>`);
     // How many mountains there are so far (from the track index; the text above stands until then).
@@ -219,9 +220,9 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     items.innerHTML = cat.items.map((it) => {
       const on = it.id === slot.item;
       const own = owns(cat.id, it.id);
-      const tag = !own ? `<em class="price">🔒 ${it.supporter ? 'Supporter pack' : it.streak ? `${it.streak}-day streak` : 'In globes'}</em>` : `<em>${on ? 'Equipped' : 'Wear'}</em>`;
+      const tag = !own ? `<em class="price">🔒 ${it.supporter ? 'Supporter pack' : it.streak ? `${it.streak}-day streak` : it.live ? 'Live knockout' : 'In globes'}</em>` : `<em>${on ? 'Equipped' : 'Wear'}</em>`;
       const thumb = cat.id === 'trail'
-        ? trailPic({ item: it.id, colour: it.colours ? slot.colour : null, finish: on ? slot.finish : null })
+        ? trailPic({ item: it.id, colour: it.colours && (on || !coloursOf(cat, it.id).includes(null)) ? slot.colour : null, finish: on ? slot.finish : null })
         : '<img alt="" />';
       return `<button type="button" data-i="${it.id}" class="${on ? 'on' : ''} ${own ? '' : 'locked'}"${own ? '' : ' aria-disabled="true"'}><div class="thumb">${thumb}</div>` +
         `<b>${esc(it.name)}</b><span class="rarity ${it.supporter ? 'supporter' : it.rarity}">${it.supporter ? 'supporter' : it.rarity}</span>${tag}</button>`;
@@ -240,7 +241,7 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
     const item = cat.items.find((i) => i.id === slot.item);
     const coloured = cat.id !== 'trail' || item?.colours === true;
     $('custom-colours').hidden = !coloured;
-    swatches.innerHTML = cat.colours.map((h, i) =>
+    swatches.innerHTML = coloursOf(cat, slot.item).map((h, i) =>
       `<button type="button" data-s="${i}" class="${h === null ? 'orig' : ''} ${h === slot.colour ? 'on' : ''}" style="${h === null ? '' : `background:${hexCss(h)}`}" title="${h === null ? 'Original' : ''}" aria-label="Colour ${i + 1}"></button>`).join('');
     // Finishes: special looks for the trim from snow globes, per item.
     const fins = takesFinish(cat.id, slot.item) ? FINISHES : [];
@@ -314,7 +315,11 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
       openTab(true);
       return render();
     }
-    const { colour, finish } = loadout[cat.id];
+    let { colour, finish } = loadout[cat.id];
+    if (cat.id === 'trail' && item !== loadout.trail.item) { // the Grim trail starts in its own colour; the others have none of their own
+      if (coloursOf(cat, item).includes(null)) colour = null;
+      else colour ??= cat.colours[0];
+    }
     // Keep the finish only if the new item has it too.
     pick(cat.id, item, colour, finish && takesFinish(cat.id, item) && ownsFinish(cat.id, item, finish) ? finish : null);
     if (cat.id === 'trail' && owns('trail', item)) hooks.tryTrail();
@@ -325,8 +330,8 @@ export function setupCustomize(onChange: (l: Loadout) => void, hooks: ShopHooks)
   swatches.addEventListener('click', (e) => {
     const b = (e.target as Element).closest('button');
     if (!b) return;
-    const colour = cat.colours[Number(b.dataset.s)];
     const { item, finish } = loadout[cat.id];
+    const colour = coloursOf(cat, item)[Number(b.dataset.s)];
     pick(cat.id, item, colour, finish ?? null);
   });
   $('custom-finish-swatches').addEventListener('click', (e) => {

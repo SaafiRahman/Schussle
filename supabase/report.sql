@@ -158,14 +158,15 @@ begin
   out := out || jsonb_build_object('accounts', (
     select jsonb_build_object('saved', count(*) filter (where email is not null and not is_anonymous)) from auth.users));
 
-  -- Things to read: feedback and name reports that came in that day.
+  -- Things to read: feedback, and names and chat messages reported, that came in that day.
   out := out || jsonb_build_object('feedback', (
     select coalesce(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'message', left(message, 2000), 'contact', contact) order by at), '[]')
     from feedback where (at at time zone et)::date = p_day));
   out := out || jsonb_build_object('feedback_open', (select count(*) from feedback where done_at is null));
   out := out || jsonb_build_object('reports', (
     select coalesce(jsonb_agg(jsonb_build_object('name', name, 'n', n) order by n desc), '[]')
-    from (select name, count(*) n from name_reports where (at at time zone et)::date = p_day group by 1) t));
+    from (select name, count(*) n from name_reports where (at at time zone et)::date = p_day group by 1
+      union all select p.name || ' (chat)', count(*) from chat_reports c join profiles p on p.id = c.target where (c.at at time zone et)::date = p_day group by 1) t));
 
   return jsonb_build_object('day', p_day) || out;
 end $$;

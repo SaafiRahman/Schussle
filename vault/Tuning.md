@@ -1,10 +1,14 @@
 ---
 tags: [log, feel]
-updated: 2026-12-26
+updated: 2026-12-29
 ---
 # Tuning
 
 Config values tried (`src/config.ts`) and how they felt, from the user's feedback. Newest first. Targets are in [[Skiing Feel]].
+
+## Music build-up (2026-12-29, for 1.4, not committed)
+- User: you are almost always above 110 km/h, and the 8 and 15 km/h steps go by before you'd notice. Right: over 48 real runs (Dec 22-28) the median speed was 117 km/h, 121 after 3 s; everything was in by about 3 s and the melody was heard 72% of the time.
+- Now (`MUSIC` in `src/config.ts`): bass 20-40 km/h, arpeggio 45-70, kick 75-95, drums 100-120, melody 130-155; `rise` 0.7 → 1.2 s, `fall` 3.5 → 2.5 s. On the same runs: melody half in at about 6 s, heard 27% of the time, not at all in 9 of 48. User, same day: "ok the music is good".
 
 ## 2026-12-26: 1.4 look and sound (untested by feel yet)
 - **Feedback:** new animations hard to notice. `SKIER_LIFE` raised a lot (land 9 → 24, look 24 → 40°, air arms 13 → 34°, push 38/52 → 62/78°).

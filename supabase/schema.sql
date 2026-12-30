@@ -194,6 +194,10 @@ create table if not exists public.streak_gifts (
   item text,                        -- a skin that only comes from streaks, or null
   globes int not null default 0     -- free snow globes
 );
+-- The set you win in live matches, in this order (LIVE_SET in src/config.ts, filled by supabase/shop.sql; given by live_pay in live.sql).
+create table if not exists public.live_items (item text primary key, ord int not null);
+alter table public.live_items enable row level security;
+revoke all on public.live_items from anon, authenticated;
 -- What was given. Gifts from the list: start = -infinity, so once ever. The weekly globe: start = the
 -- streak's first day, so once per streak and week.
 create table if not exists public.streak_log (
@@ -706,7 +710,7 @@ begin
 end
 $$;
 
--- An outfit from a player's game, without the case, streak and pack items and the finishes they don't own
+-- An outfit from a player's game, without the case, streak, live and pack items and the finishes they don't own
 -- (their ghost shows the default there). Null if it isn't one.
 create or replace function public.own_loadout(uid uuid, p_loadout jsonb) returns jsonb
 language sql stable security definer set search_path = public as $$
@@ -719,6 +723,7 @@ language sql stable security definer set search_path = public as $$
     where jsonb_typeof(e.v) = 'object' and (
       not (exists (select 1 from case_items s where s.item = e.k || '.' || (e.v->>'item'))
         or exists (select 1 from streak_gifts g where g.item = e.k || '.' || (e.v->>'item'))
+        or exists (select 1 from live_items l where l.item = e.k || '.' || (e.v->>'item'))
         or exists (select 1 from pack_items k where k.item = e.k || '.' || (e.v->>'item')))
       or exists (select 1 from owned_items o where o.user_id = uid and o.item = e.k || '.' || (e.v->>'item')))
   ) end
@@ -1385,7 +1390,8 @@ $$;
 -- Your stats, the titles you've earned, and the one you show.
 create or replace function public.my_titles() returns json
 language sql stable security definer set search_path = public as $$
-  with st as (select title_stats(auth.uid()) as s)
+  -- (materialized: inlined, it ran title_stats again for every title, 0.4 s a call; like title_shares below)
+  with st as materialized (select title_stats(auth.uid()) as s)
   select json_build_object(
     'stats', st.s,
     'earned', coalesce((select json_agg(t.id order by t.ord) from titles t where coalesce((st.s->>t.stat)::int, 0) >= t.goal), '[]'::json),
@@ -1662,6 +1668,79 @@ begin
 end
 $$;
 
+-- Records (src/records.ts): all-time boards that pay nothing (PistePunk's idea, 2026-12-27), and your place on them on your
+-- profile if you're in the top 25 (domm's). One row per player, recounted from every run at most every 10 minutes, by
+-- whoever asks first after that (about 0.6 s at 240,000 runs). Speed and the longest jump count in every run,
+-- finished or not, except ones where you fell off the map (user, 2026-12-30). Hitting trees is fine.
+create table if not exists public.record_totals (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  wins int not null default 0,
+  playtime int not null default 0,          -- seconds
+  runs int not null default 0,              -- finished
+  jump double precision not null default 0, -- seconds
+  airtime double precision not null default 0,
+  speed double precision not null default 0, -- km/h
+  counted_at timestamptz not null default now()
+);
+alter table public.record_totals enable row level security;
+revoke all on public.record_totals from anon, authenticated;
+
+create or replace function public.count_records() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce((select max(counted_at) from record_totals), '-infinity') > now() - interval '10 minutes'
+     or not pg_try_advisory_xact_lock(hashtext('count_records')) then return; end if; -- (one count at a time; others get the last one)
+  insert into record_totals as t (user_id, wins, playtime, runs, jump, airtime, speed, counted_at)
+    select s.user_id, coalesce(w.n, 0), s.playtime, s.runs, s.jump, s.airtime, s.speed, now()
+    from (select user_id, coalesce(sum(ticks), 0) / 60 as playtime, count(*) filter (where finished) as runs,
+        coalesce(max(longest_air) filter (where falls = 0), 0) as jump,
+        coalesce(sum(total_air), 0) as airtime,
+        coalesce(max(top_speed) filter (where falls = 0), 0) * 3.6 as speed
+      from run_stats group by user_id) s
+    left join (select user_id, count(*) as n from coin_log where reason = 'podium1' group by user_id) w using (user_id)
+    on conflict (user_id) do update set wins = excluded.wins, playtime = excluded.playtime, runs = excluded.runs,
+      jump = excluded.jump, airtime = excluded.airtime, speed = excluded.speed, counted_at = excluded.counted_at;
+end
+$$;
+
+-- One player's value for one record.
+create or replace function public.record_of(t public.record_totals, p_stat text) returns double precision
+language sql immutable as $$
+  select case p_stat when 'wins' then t.wins when 'playtime' then t.playtime when 'runs' then t.runs
+    when 'jump' then t.jump when 'airtime' then t.airtime when 'speed' then t.speed end
+$$;
+
+-- The top 25 of one record, and you. Equal values share a place.
+create or replace function public.records(p_stat text) returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  perform count_records();
+  return (with r as materialized (
+      select t.user_id, record_of(t, p_stat) as value, rank() over (order by record_of(t, p_stat) desc) as rank
+      from record_totals t where record_of(t, p_stat) > 0)
+    select json_build_object(
+      'rows', coalesce((select json_agg(json_build_object('rank', r.rank, 'name', p.name, 'country', p.country, 'title', p.title,
+          'supporter', is_supporter(p.id), 'value', r.value, 'me', p.id = auth.uid()) order by r.rank, lower(p.name))
+        from r join profiles p on p.id = r.user_id where r.rank <= 25), '[]'::json),
+      'me', (select json_build_object('rank', rank, 'value', value) from r where user_id = auth.uid())));
+end
+$$;
+
+-- A player's own records (yours with no name) and the places in the top 25 among them: {"speed": {"value": 594.3, "rank": 1}, …}
+create or replace function public.record_ranks(p_name text default null) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := case when p_name is null then auth.uid() else (select id from profiles where lower(name) = lower(left(p_name, 32))) end;
+begin
+  if uid is null then return null; end if;
+  perform count_records();
+  return (select json_object_agg(s.stat, json_build_object('value', record_of(t, s.stat), 'rank', case when k.n < 25 then k.n + 1 end))
+    from record_totals t cross join unnest(array['wins', 'playtime', 'runs', 'jump', 'airtime', 'speed']) s(stat)
+    cross join lateral (select count(*) as n from record_totals o where record_of(o, s.stat) > record_of(t, s.stat)) k
+    where t.user_id = uid and record_of(t, s.stat) > 0);
+end
+$$;
+
 -- The last finished day's podium (src/podium.ts). rows: the top three, what they wore and a few numbers for
 -- the big screen. fans: what other skiers of that day wore, for the crowd: outfits only, no names, the most
 -- dressed-up first (items from snow globes), each look once. Null with fewer than 5 skiers (as for the prizes).
@@ -1745,6 +1824,9 @@ revoke execute on function public.profile(text) from public, anon;
 grant execute on function public.profile(text) to authenticated;
 revoke execute on function public.title_shares() from public, anon;
 grant execute on function public.title_shares() to authenticated;
+revoke execute on function public.count_records(), public.record_of(public.record_totals, text) from public, anon, authenticated;
+revoke execute on function public.records(text), public.record_ranks(text) from public, anon;
+grant execute on function public.records(text), public.record_ranks(text) to authenticated;
 revoke execute on function public.podium() from public, anon;
 grant execute on function public.podium() to authenticated;
 revoke execute on function public.day_totals(date) from public, anon;

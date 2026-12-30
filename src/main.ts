@@ -4,8 +4,8 @@
 import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
-import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, CLOSE_CALL, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, EMOTE, FINISH_STOP, GHOST, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
-import { DT, GATE_PASSED, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
+import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, CLOSE_CALL, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, EMOTE, FINISH_STOP, GHOST, LIVE, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
+import { DT, GATE_PASSED, INPUT, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
 import type { Track, Weather } from './track/types.ts';
@@ -27,7 +27,7 @@ import { BoostFx } from './render/boostFx.ts';
 import { ICE_TRACKS, SkiTracks } from './render/skiTracks.ts';
 import { TrailFx } from './render/trailFx.ts';
 import { Sound } from './audio.ts';
-import { setupSettings } from './settings.ts';
+import { setupSettings, type HudPops, type HudSize } from './settings.ts';
 import { setupAccount } from './account.ts';
 import { loadBest, saveBest, type Best } from './best.ts';
 import { Ghost, progressOf, simulate } from './ghost.ts';
@@ -61,8 +61,13 @@ import { setupPodium } from './podium.ts';
 import { FREE_EMOTE, emoteOf, emoteTry } from './render/emotes.ts';
 import { Crew, plainPaint, type CrewRun } from './replayCrew.ts';
 import { Cinema } from './render/cinema.ts';
+import { FreeCam } from './render/freeCam.ts';
 import { setupCalendar } from './calendar.ts';
 import { dayState } from './pastDays.ts';
+import { setupMatch, type Match } from './live/match.ts';
+import { LiveSkiers } from './live/skiers.ts';
+
+import { setupLiveMenu, type LiveMenu } from './live/menu.ts';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const GEAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -151,7 +156,40 @@ const GLOBE = document.querySelector('.mini-globe')!.outerHTML;
 /** The tutorial course instead of the day's mountain (/?learn). */
 const BUNNY = new URLSearchParams(location.search).has('learn');
 
+/** /?live=CODE: a live match (src/live/). /?live: look for one. */
+const liveAsk = BUNNY ? null : new URLSearchParams(location.search).get('live');
+let liveRoom: string | null = null; // the match we're in
+let liveError = ''; // … or why not
+let liveLobby: string | null = null; // … or it's a lobby still: that's on the menu
+
+/** Ask again until there's an answer: one lost request mustn't cost you the match. */
+async function keepAsking<T>(ask: () => Promise<T | null>): Promise<T | null> {
+  for (let i = 0; i < LIVE.joinTries; i++) {
+    if (i > 0) await new Promise((ok) => setTimeout(ok, LIVE.joinWait * 1000));
+    const got = await Promise.race([ask().catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), LIVE.joinSlow * 1000))]);
+    if (got !== null) return got;
+  }
+  return null;
+}
+
 async function loadTrack(): Promise<Track> {
+  if (liveAsk) {
+    const code = liveAsk.slice(0, 5).toUpperCase(), j = await keepAsking(() => online.liveJoin(code));
+    if (j?.room && j.lobby) liveLobby = j.room;
+    else if (j?.room && j.map) {
+      const file = `/${j.map.startsWith('live-') ? 'live' : 'tracks'}/${j.map}.json`;
+      const map = await keepAsking(async () => {
+        const r = await fetch(file);
+        return r.ok && (r.headers.get('content-type') ?? '').includes('json') ? ((await r.json()) as Track) : null;
+      });
+      if (map) {
+        liveRoom = j.room;
+        // Not a day of the leaderboard's, even on a past mountain: nothing here is posted or saved.
+        return { ...map, date: 'live' };
+      }
+    }
+    if (!liveLobby) liveError = j?.error ?? "Couldn't reach the server.";
+  }
   if (BUNNY) {
     const r = await fetch('/bunny-hill.json');
     if (r.ok && (r.headers.get('content-type') ?? '').includes('json')) return r.json();
@@ -193,12 +231,13 @@ async function main(): Promise<void> {
   loadStep(0.7, 1.2); // glides on while the mountain is built
   await nextPaint();
   start(createWorld(track));
-  if (!track.lessons) void setupAdmin(track.date);
+  if (!track.lessons && !liveRoom) void setupAdmin(track.date);
 }
 
 /** A mountain's heading: its day line and difficulty badge (menu and leaderboard). */
 function fillHead(track: Track, day: HTMLElement, el: HTMLElement): void {
   const s = track.settings;
+  if (track.date === 'live') return void (day.textContent = 'LIVE');
   day.textContent = `${shortDate(track.date).toUpperCase()} · ${WEEKDAYS[s.weekday].toUpperCase()}`; // no theme here (user, 2026-12-22)
   const labels = UI.difficultyLabels;
   const level = s.weekday === 0 ? labels.length // Sunday is chaos day: the last level
@@ -282,6 +321,7 @@ function start(world: World): void {
   const iceTracks = new SkiTracks(scene, world, ICE_TRACKS); // thin scratches on ice instead of grooves
   const trailFx = new TrailFx(scene, world); // sparkles and mist over the trail (Glitter, Frostbreath)
   const sound = new Sound(track.date);
+  if (liveRoom) sound.prepare();
   document.addEventListener('click', (e) => { // (the race's own buttons are the controls: silent)
     if (mode !== 'race' && (e.target as Element | null)?.closest?.('button:not(:disabled), .set-row input')) sound.tap();
   });
@@ -306,7 +346,7 @@ function start(world: World): void {
   });
   dressUp(customizer.loadout());
   // Profiles: yours, or another skier's (their outfit goes on the preview skier while it's open).
-  const profileUI = setupProfile({ addFriend: (n) => friends.add(n), myLoadout: () => customizer.loadout(), wear: (l) => dressUp(l ?? customizer.loadout()) });
+  const profileUI = setupProfile({ addFriend: (n) => friends.add(n), openRecord: (stat) => openRecord(stat), myLoadout: () => customizer.loadout(), wear: (l) => dressUp(l ?? customizer.loadout()) });
   let profileFrom: Mode = 'menu';
   sound.setWeatherWind(weather.snowfall === 'blizzard' ? AUDIO.blizzardWind : weather.snowfall === 'snow' ? AUDIO.snowWind : 0);
   let best: Best | null = loadBest(track);
@@ -502,7 +542,39 @@ function start(world: World): void {
   }
   cam.setPrefs(cameraPrefs);
   let camPreview: keyof CameraPrefs | 'pads' | null = null; // a camera or button size slider is being dragged in the settings
+  // How much shows while racing. Not on the bunny hill: what it teaches is on that display.
+  const showHud = () => {
+    if (track.lessons) return;
+    $('hud').dataset.size = minimal ? 'small' : hudSize;
+    $('hud').dataset.pops = minimal ? 'small' : hudPops;
+    $('hud').toggleAttribute('data-minimal', minimal);
+  };
+  const pick = <T extends string>(v: string | null, ...all: T[]): T => all.find((x) => x === v) ?? all[0];
+  let hudSize = pick<HudSize>(stored('skidle.hudSize'), 'full', 'small', 'hidden');
+  let hudPops = pick<HudPops>(stored('skidle.hudPops'), 'full', 'small', 'off');
+  let minimal = stored('skidle.minimal') === 'on';
+  showHud();
   const settings = setupSettings(sound, {
+    minimal,
+    chat: stored('skidle.chat') !== 'off',
+    onChat(on) {
+      store('skidle.chat', on ? 'on' : 'off');
+      live?.setChat(on);
+    },
+    onMinimal(on) {
+      store('skidle.minimal', (minimal = on) ? 'on' : 'off');
+      showHud();
+    },
+    hudSize,
+    onHudSize(v) {
+      store('skidle.hudSize', (hudSize = v));
+      showHud();
+    },
+    hudPops,
+    onHudPops(v) {
+      store('skidle.hudPops', (hudPops = v));
+      showHud();
+    },
     camera: cameraPrefs,
     onCamera: (p) => {
       cam.setPrefs(p);
@@ -555,7 +627,7 @@ function start(world: World): void {
   });
 
   // --- Camera shots (see render/director.ts).
-  type Shot = 'menu' | 'chase' | 'finish' | 'custom' | 'profile' | 'overview' | 'cine';
+  type Shot = 'menu' | 'chase' | 'finish' | 'custom' | 'profile' | 'overview' | 'cine' | 'free';
   let shot: Shot = 'menu';
   const director = new CameraDirector(cam.camera);
   const shotPose = newPose();
@@ -673,9 +745,13 @@ function start(world: World): void {
   let replaySpeed = 1;
   // Replay camera: behind the skier, or the mountain view (high over the slope, the whole line drawn).
   // … or cinematic: cuts between cameras like the recap video (render/cinema.ts).
-  type ReplayView = 'chase' | 'cine' | 'overview';
+  // … or free: you move it (render/freeCam.ts). Computers only, it needs a mouse; every replay starts with one of the others.
+  type ReplayView = 'chase' | 'cine' | 'overview' | 'free';
   const VIEWS: ReplayView[] = ['chase', 'cine', 'overview'];
   let replayView: ReplayView = VIEWS.find((v) => v === stored('skidle.replayView')) ?? 'chase';
+  const hasMouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  if (hasMouse) VIEWS.push('free');
+  const freeCam = new FreeCam(world);
   const cinema = new Cinema(world);
   let cineShot = -1; // the shot on screen (a new one is a cut)
   const crew = new Crew(scene, world, $('crew-tags')); // others in the replay (comparing)
@@ -692,12 +768,13 @@ function start(world: World): void {
   function setReplayView(v: ReplayView): void {
     replayView = v;
     fitReplay();
-    store('skidle.replayView', v);
+    if (v !== 'free') store('skidle.replayView', v);
     showReplayView();
     if (mode === 'race') refreshShot();
   }
   function showReplayView(): void {
     hud.replayView.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === replayView));
+    flag('free', replayView === 'free');
   }
   /** Pick the shot for the current screen again (glide to it), and set the scene up for it. */
   function refreshShot(): void {
@@ -706,6 +783,7 @@ function start(world: World): void {
     if (next !== shot) {
       if (next === 'chase') cam.snap(state.x, state.y, state.z, state.heading); // its smoothing is stale
       if (next === 'overview') overCam.ok = false;
+      if (next === 'free') freeCam.follow(cam.camera.position, state.x, state.y, state.z);
       const cut = next === 'cine' || shot === 'cine'; // its cameras can be far away: no gliding there and back
       shot = next;
       cineShot = -1;
@@ -713,6 +791,12 @@ function start(world: World): void {
       else director.glide(CAMERA.glideTime, performance.now());
     }
     overviewScene(shot === 'overview');
+  }
+  /** The free camera goes back to circling the skier (F, or the button). */
+  function freeFollow(): void {
+    if (shot !== 'free' || !freeCam.flying) return;
+    freeCam.follow(cam.camera.position, state.x, state.y, state.z);
+    director.glide(CAMERA.glideTime, performance.now());
   }
   /** The ribbon, the marker and far fog exist only in the mountain view. */
   function overviewScene(over: boolean): void {
@@ -793,6 +877,55 @@ function start(world: World): void {
   if (coach) {
     hud.root.dataset.bunny = '';
     $('coach').hidden = false;
+  }
+  // --- A live match: no menu, no leaderboard, nothing saved; the server keeps the times.
+  const matchSkiers = liveRoom ? new LiveSkiers(scene, world, $('race')) : null;
+
+  /** What the winner does beside the results. */
+  function champEmote(): SkierView['emote'] {
+    const id = live?.winner?.emote ?? FREE_EMOTE;
+    return emoteOf(id) && !calm.matches ? { id, t: Math.max(0, performance.now() - stageAt) / 1000, turn: LIVE.stageAngle } : null;
+  }
+  let stageAt = 0, staged: SkierView | null = null, wasWatching: number | null = null; // the winner beside the results, since when; who the camera was on
+  let pushFrom = 0, pushUntil = 0; // a round's GO: you leave with everyone, and have until then to press something
+  let liveLast: Best | null = null; // your last run that counted, whichever round
+  let liveAt = 0; // when to stand at the start again after a finish (0: not finished)
+  const live: Match | null = liveRoom && matchSkiers ? setupMatch({
+    room: liveRoom, mountain: track.name ?? mountainName(track.date), hud: hud.root, sound, skiers: matchSkiers,
+    inputs: () => encodeRLE(recorder.inputs), gates: () => state.nextGate, loadout: () => customizer.loadout(), chat: stored('skidle.chat') !== 'off',
+    countdown: (at) => {
+      if (at <= performance.now()) return;
+      countdownEnd = at;
+      countdownShown = -1;
+      pushFrom = at;
+      pushUntil = at + LIVE.push * 1000;
+    },
+    restart: () => restart(),
+    wipe: () => {
+      best = null;
+      bestInputs = null;
+      loadBestGhost();
+    },
+    souls: (n) => {
+      skierView.setSouls(n);
+      matchSkiers.setSouls(n);
+    },
+    go: (url) => goTo(url),
+  }) : null;
+  /** Over the line in a match: how it went, and back to the start. */
+  function liveFinish(): void {
+    if (liveAt) return;
+    liveAt = performance.now() + LIVE.again * 1000;
+    flag('void', false);
+    const time = raceTime(state), inputs = encodeRLE(recorder.inputs), better = !state.voided && (!best || time < best.time);
+    live!.finished(inputs, { time, voided: state.voided, gate: state.nextGate + 1, splits: state.splits.slice(), last: liveLast, best });
+    hud.split.hidden = true;
+    if (!state.voided) liveLast = { time, splits: state.splits.slice() };
+    if (better) {
+      best = { time, splits: state.splits.slice(), inputs };
+      useBestInputs(inputs, time);
+    }
+    sound.finish(better);
   }
   function goBunny(): void {
     goTo('/?learn');
@@ -899,7 +1032,7 @@ function start(world: World): void {
   let podiumSeen = false; // this visit (storage can be blocked)
   let justOpened = false; // plainly: not from a link to something else
   const podiumTry = import.meta.env.DEV && new URLSearchParams(location.search).has('podium'); // dev: on any day, every time
-  const podiumDue = () => !coach && (podiumTry || (podiumPref && track.date === gameDate() && !podiumSeen && !newHere() && stored('skidle.podium') !== gameDate()));
+  const podiumDue = () => !coach && !live && (podiumTry || (podiumPref && track.date === gameDate() && !podiumSeen && !newHere() && stored('skidle.podium') !== gameDate()));
   function openPodium(): boolean {
     if (mode !== 'menu' || !podiumDue() || !podium.ready(podiumTry ? '' : gameDate()) || document.querySelector('#hud [role="dialog"]:not([hidden])')) return false;
     podiumSeen = true;
@@ -1214,6 +1347,10 @@ function start(world: World): void {
     copyState(state, startState());
     copyState(prev, state);
     recorder.reset();
+    if (live) {
+      live.newTry();
+      liveAt = pushUntil = 0;
+    }
     coach?.reset();
     runTitles.begin();
     unnamed.begin();
@@ -1268,6 +1405,7 @@ function start(world: World): void {
   /** SCHUSS: a fresh run with the 3-2-1. */
   let nameWait = false;
   function startRun(): void {
+    if (live) return restart();
     if (nameWait) return;
     if (!coach && leaderboard.past() && leaderboard.knownName === undefined) {
       // A past mountain, pressed before the name has loaded: wait for it a moment.
@@ -1419,7 +1557,7 @@ function start(world: World): void {
   }
   /** Signed in: if your best on this mountain was skied on another device, bring it here (time, ghost and splits). */
   async function fetchBest(): Promise<void> {
-    if (coach || visit || !(await account.email())) return;
+    if (coach || live || visit || !(await account.email())) return;
     const run = (await leaderboard.watchRun(null))?.run;
     if (!run || mode !== 'menu' || (best && best.time <= run.time + 1e-6)) return;
     const inputs = checkInputs(run.inputs, run.time);
@@ -1434,6 +1572,7 @@ function start(world: World): void {
   /** The main menu, with the skier back at the start behind it. */
   function showMenu(): void {
     if (coach) return leaveBunny();
+    if (live) return live.leave();
     restart();
     setMode('menu');
     runTitles.end(); // send the run you left (quests and titles on the menu count it)
@@ -1558,6 +1697,13 @@ function start(world: World): void {
     setMode('profile');
     profileUI.open(name);
   }
+  /** From a profile: the board of one of its records. */
+  function openRecord(stat: online.RecordStat): void {
+    if (mode !== 'profile') return;
+    if (profileFrom !== 'board') returnTo = profileFrom;
+    setMode('board');
+    leaderboard.openRecord(stat);
+  }
   function closeProfile(): void {
     if (profileFrom === 'board') setMode('board');
     else if (profileFrom === 'finish') setMode('finish');
@@ -1646,6 +1792,47 @@ function start(world: World): void {
   });
   window.addEventListener('pointerup', () => (dragX = null));
   window.addEventListener('pointercancel', () => (dragX = null)); // (a phone took the touch away)
+
+  // The free camera of a replay: drag to look, scroll to get closer (the keys are with the others, below).
+  let lookAt: { x: number; y: number } | null = null;
+  let shiftHeld = false;
+  const onPicture = (e: Event) => shot === 'free' && replay !== null && mode === 'race' && !(e.target instanceof Element && e.target.closest('button, input, .glass, .card, #crew'));
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' || !onPicture(e)) return;
+    lookAt = { x: e.clientX, y: e.clientY };
+    flag('looking', true);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!lookAt) return;
+    freeCam.drag(e.clientX - lookAt.x, e.clientY - lookAt.y);
+    lookAt = { x: e.clientX, y: e.clientY };
+  });
+  const lookDone = () => {
+    lookAt = null;
+    flag('looking', false);
+  };
+  window.addEventListener('pointerup', lookDone);
+  window.addEventListener('pointercancel', lookDone);
+  window.addEventListener('contextmenu', (e) => onPicture(e) && e.preventDefault()); // (dragging with the right button works too)
+  window.addEventListener('wheel', (e) => {
+    if (!onPicture(e)) return;
+    e.preventDefault(); // (Ctrl and scroll would zoom the page)
+    freeCam.scroll(e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY);
+  }, { passive: false });
+  window.addEventListener('keydown', (e) => (shiftHeld = e.shiftKey));
+  window.addEventListener('keyup', (e) => {
+    shiftHeld = e.shiftKey;
+    freeCam.release(e.code);
+  });
+  window.addEventListener('blur', () => { // alt-tabbed: the key never comes up here
+    freeCam.releaseAll();
+    shiftHeld = false;
+    lookDone();
+  });
+  $('free-back').addEventListener('click', (e) => {
+    freeFollow();
+    (e.currentTarget as HTMLElement).blur();
+  });
 
   function openSettings(): void {
     void showAccount();
@@ -1759,6 +1946,11 @@ function start(world: World): void {
     replayPlaying = r !== null;
     flag('replay', r !== null);
     if (!r) {
+      freeCam.releaseAll();
+      if (replayView === 'free') { // the next replay starts with a camera that needs no hands
+        replayView = VIEWS.find((v) => v !== 'free' && v === stored('skidle.replayView')) ?? 'chase';
+        showReplayView();
+      }
       tagRival(); // back from the replay's name to the ghost's
       return;
     }
@@ -2118,6 +2310,14 @@ function start(world: World): void {
 
   // --- Keyboard (game controls themselves are in input.ts).
   window.addEventListener('keydown', (e) => {
+    if (live?.cardOpen) {
+      if (e.code === 'Escape') live.closeCard();
+      return;
+    }
+    if (liveMenu?.isOpen) {
+      if (e.code === 'Escape') liveMenu.close();
+      return;
+    }
     if (account.isOpen) {
       if (e.code === 'Escape') account.close();
       return; // the popup has the keys
@@ -2231,6 +2431,8 @@ function start(world: World): void {
           else if (k === 'Space' || k === 'KeyK') toggleReplay();
           else if (k === 'ArrowLeft' || k === 'ArrowRight') seekReplay(replayIndex + (k === 'ArrowLeft' ? -2 : 2) * SIM.tickRate);
           else if (k === 'KeyB') hideControls(!$('hud').classList.contains('bare'));
+          else if (shot === 'free' && k === 'KeyF') freeFollow();
+          else if (shot === 'free' && !e.ctrlKey && !e.metaKey && !e.altKey && freeCam.press(k)) { /* flying */ }
           else if (k === 'KeyV') setReplayView(VIEWS[(VIEWS.indexOf(replayView) + 1) % VIEWS.length]);
           else return;
         } else if (k === 'Escape') pause();
@@ -2276,6 +2478,7 @@ function start(world: World): void {
   });
 
   const input = new Input(() => {
+    if (live && (live.locked || live.cardOpen)) return;
     if (mode === 'finish' && nameFirst(restart)) return;
     if (mode === 'race' || mode === 'finish' || mode === 'pause') restart();
   });
@@ -2288,7 +2491,10 @@ function start(world: World): void {
   window.addEventListener('resize', resize);
   resize();
   restart();
-  if (!coach) {
+  if (live) {
+    restart();
+    whenShown(() => director.cut());
+  } else if (!coach) {
     setMode('menu');
     // A past mountain older than the free days: for supporters. Others go back to today, with the calendar
     // saying why (?calendar=that day).
@@ -2322,6 +2528,21 @@ function start(world: World): void {
     } catch {
       whenShown(askWelcome); // storage blocked
     }
+  }
+  const liveMenu: LiveMenu | null = live || coach ? null : setupLiveMenu({
+    hud: hud.root, sound, go: goTo,
+    onMenu: () => mode === 'menu' && !document.hidden,
+    free: () => !replay && mode !== 'podium' && (mode !== 'race' || (!state.started && countdownEnd === 0)),
+    withName: (go) => void leaderboard.name().then((n) => (n === '' ? askName('live', go) : go())),
+    supporter: () => shop.supporter,
+    pack: (note) => {
+      openCustomize();
+      customizer.showPack(note);
+    },
+  });
+  if (liveMenu && liveAsk !== null) {
+    history.replaceState(null, '', '/');
+    whenShown(() => (liveAsk === '' ? liveMenu.wait() : liveLobby || liveError === 'name' ? liveMenu.enter(liveAsk.slice(0, 5).toUpperCase()) : liveMenu.open(liveError)));
   }
   setTimeout(() => void fetchBest().then(() => findRival()), 1800);
   setTimeout(refreshMenu, 1600); // rank and name once the leaderboard has signed in
@@ -2371,7 +2592,8 @@ function start(world: World): void {
     // Only skiing, replays and camera moves need every frame (dragging the skier round on Customize /
     // Profile too): the menus, the finish and the boards draw at a lower rate, which roughly halves
     // what an idle tab costs (and more on a 120 Hz screen).
-    if (!(mode === 'race' || mode === 'podium' || replay || countdownEnd > 0 || director.gliding(now) || dragX !== null || (skierView.emote !== null && (mode === 'customize' || skierView.emote.t < EMOTE.smooth))) && now - lastDrawn < 1000 / UI.calmFps - 2) {
+    const menuFps = skierView.lively && (mode === 'menu' || mode === 'customize' || mode === 'profile') ? UI.livelyFps : UI.calmFps;
+    if (!(mode === 'race' || mode === 'podium' || replay || countdownEnd > 0 || director.gliding(now) || dragX !== null || (skierView.emote !== null && (mode === 'customize' || skierView.emote.t < EMOTE.smooth))) && now - lastDrawn < 1000 / menuFps - 2) {
       requestAnimationFrame(frame);
       return;
     }
@@ -2392,7 +2614,11 @@ function start(world: World): void {
       let mask: number;
       const held = input.mask(); // read every tick, so a key pressed on the menu isn't kept for later
       if (replay) mask = replayIndex < replay.length ? (replay.inputs[replayIndex++] ?? 0) : 0;
-      else mask = mode !== 'race' || now < countdownEnd ? 0 : held; // locked off the slope and during the 3-2-1
+      else mask = mode !== 'race' || now < countdownEnd || live?.locked || live?.cardOpen ? 0 : held; // locked off the slope and during the 3-2-1
+      if (live && mode === 'race' && !replay && now >= pushFrom && now < pushUntil && !live.locked && !live.cardOpen) {
+        if (held !== 0) pushUntil = 0; // yours from here
+        else mask = INPUT.TUCK;
+      }
       const racing = state.started || mask !== 0;
       if (racing && !state.finished && !replay) recorder.push(mask);
       if (racing) rival.tick();
@@ -2448,21 +2674,51 @@ function start(world: World): void {
     }
     skierView.emote = celebrating && now >= emoteFrom ? { id: mine, t: (now - emoteFrom) / 1000, turn: emoteTurn } : null;
     if (mode === 'customize' && customizer.emote) skierView.emote = { id: customizer.emote.id, t: EMOTE.turn - 0.15 + Math.max(0, now - customizer.emote.since) / 1000, turn: 0 }; // trying one on
+    if (staged === skierView) skierView.emote = champEmote();
     // Down in the start crouch for the 3-2-1, and lower on every beat.
     skierView.ready01 = countdownEnd > 0 && countdownShown > 0 ? 0.45 + 0.55 * ((4 - countdownShown) / 3) : 0;
     skierView.update(x, y, z, world.height(x, z), heading, steer, speed, state.tuck, state.carve, state.airborne, crash, blink);
     const ghostsShown = shot !== 'menu' && shot !== 'custom' && shot !== 'profile';
     rival.render(a, now, x, z, ghostsShown);
+    const watching = live?.watching ?? null, champ = live?.winner ?? null;
+    if (matchSkiers) matchSkiers.hidden = !!champ;
+    matchSkiers?.render(now, watching === null ? x : 1e6, watching === null ? z : 1e6, cam.camera.position, watching);
+    // The match is over: the winner at the start, doing their emote beside the results.
+    if (champ && !stageAt) {
+      stageAt = now;
+      staged = champ.slot === null ? skierView : matchSkiers!.stage(champ.slot);
+      staged?.setOpacity(1);
+      director.cut();
+    }
+    if (staged && champ) {
+      staged.emote = champEmote();
+      if (staged !== skierView) staged.update(x, y, z, world.height(x, z), heading, 0, 0, false, false, false, null, false);
+    }
+    if (watching !== null || (champ && staged !== skierView)) skierView.hide();
+    // Who the camera is on: you, or the one you're watching.
+    const on = watching === null ? null : matchSkiers!.whereIs(watching), fx = on?.x ?? x, fy = on?.y ?? y, fz = on?.z ?? z;
+    if (watching !== wasWatching || (on && Math.hypot(on.x - shotX, on.z - shotZ) > 8)) {
+      wasWatching = watching;
+      const v = on ?? { vx: state.vx, vz: state.vz, heading };
+      cam.snap(fx, fy, fz, v.heading, Math.hypot(v.vx, v.vz));
+      director.cut();
+    }
     ghost.render(a, now, x, z, ghostsShown); // those are pictures of you alone
     // Camera: this screen's shot (gliding in from the last one). A teleport (back to the start,
     // a respawn) cuts instead of gliding across the mountain.
-    if (Math.hypot(x - shotX, z - shotZ) > 8) director.cut();
-    shotX = x;
-    shotZ = z;
+    if (Math.hypot(fx - shotX, fz - shotZ) > 8) director.cut();
+    shotX = fx;
+    shotZ = fz;
     const replayTick = replay ? Math.max(0, replayIndex - 1 + a) : 0; // where the picture is, between two ticks
     if (replay) crew.draw(replayTick, shot === 'overview');
     shotPose.roll = 0;
-    if (shot === 'chase') {
+    if (champ) closeUp(shotPose, 'live-stage', LIVE.stageAngle, LIVE.stageFill, x, y, z, heading);
+    else if (on) {
+      cam.airborne = on.airborne;
+      cam.update(frameDt, fx, fy, fz, on.vx, on.vz, on.heading);
+      const p = cam.camera.position, l = cam.lookPoint;
+      Object.assign(shotPose, { px: p.x - fx, py: p.y - fy, pz: p.z - fz, lx: l.x - fx, ly: l.y - fy, lz: l.z - fz, fov: cam.fov, ox: 0, oy: 0, roll: cam.roll });
+    } else if (shot === 'chase') {
       // Dragging a camera slider: jump straight to where the camera would settle (or let it shake).
       cam.airborne = state.airborne && state.falling === 0;
       if (camPreview && camPreview !== 'shake') cam.snap(x, y, z, heading, Math.hypot(state.vx, state.vz));
@@ -2479,9 +2735,13 @@ function start(world: World): void {
       finishTurn += (finishAngle - finishTurn) * Math.min(1, frameDt * 3);
       pose(finishTurn + sway);
     } else if (shot === 'cine') cinePose(replayTick, x, y, z);
+    else if (shot === 'free') {
+      freeCam.update(shotPose, frameDt, shiftHeld, x, y, z);
+      hud.root.toggleAttribute('data-flying', freeCam.flying);
+    }
     else if (shot === 'menu') closeUp(shotPose, 'menu-stage', CAMERA.menuAngle, CAMERA.menuFill, x, y, z, heading);
     else closeUp(shotPose, shot === 'profile' ? 'profile-preview' : 'custom-preview', orbit, COSMETICS.previewFill, x, y, z, heading);
-    director.show(shotPose, x, y, z, now, window.innerWidth, window.innerHeight);
+    director.show(shotPose, fx, fy, fz, now, window.innerWidth, window.innerHeight);
     if (replay) {
       nametag.place(cam.camera, x, y, z, 1, shot === 'overview' ? NAMETAG.overviewLift : 0);
       crew.names(replayTick, cam.camera, shot === 'overview' ? NAMETAG.overviewLift : 0);
@@ -2491,6 +2751,7 @@ function start(world: World): void {
       nametag.place(cam.camera, g.x, g.y, g.z, g.opacity);
     }
     else nametag.hide();
+    matchSkiers?.names(cam.camera, mode === 'race' && !champ);
     const ground = world.height(x, z);
     skiTracks.commit();
     iceTracks.commit();
@@ -2575,13 +2836,18 @@ function start(world: World): void {
     wasStarted = state.started;
     if (!hud.countdown.hidden && countdownEnd === 0 && now > goUntil) hideCountdown();
     // The mountain view looks back up the slope (−z): its shadow box is centred uphill of the skier.
-    const sz = sunWide ? z - OVERVIEW.shadowUphill : z;
+    const sz = sunWide ? z - OVERVIEW.shadowUphill : fz;
     const sd = sunWide ? 400 : 60;
-    sun.position.set(x + LOOK.sunDir[0] * sd, y + LOOK.sunDir[1] * sd, sz + LOOK.sunDir[2] * sd);
-    sun.target.position.set(x, y, sz);
-    lamp.position.set(x, y + 2.2, z);
-    lamp.target.position.set(x + Math.sin(heading) * 20, y - 3, z + Math.cos(heading) * 20);
-    worldView.updateGates(state.gateResults, shot === 'cine' ? -1 : state.nextGate, state.voided, now); // (no beam over the next gate in the cinematic view)
+    sun.position.set(fx + LOOK.sunDir[0] * sd, fy + LOOK.sunDir[1] * sd, sz + LOOK.sunDir[2] * sd);
+    sun.target.position.set(fx, fy, sz);
+    const look = on?.heading ?? heading;
+    lamp.position.set(fx, fy + 2.2, fz);
+    lamp.target.position.set(fx + Math.sin(look) * 20, fy - 3, fz + Math.cos(look) * 20);
+    if (champ) { // on the winner, from the camera's side
+      lamp.position.set(x + shotPose.px * 1.5, y + shotPose.py + 4, z + shotPose.pz * 1.5);
+      lamp.target.position.set(x, y + 0.6, z);
+    }
+    worldView.updateGates(state.gateResults, shot === 'cine' || shot === 'free' || on ? -1 : state.nextGate, state.voided, now); // (no beam over the next gate in the cinematic and free views)
 
     // HUD: timer, gate dashes, live gap, void, toasts.
     const running = (state.tick + (frozen ? 0 : a)) / SIM.tickRate;
@@ -2697,7 +2963,7 @@ function start(world: World): void {
     speedo.update(speed, state.tuck);
     const flags = `${state.airborne ? 'AIR ' : ''}${state.tuck ? 'TUCK ' : ''}${state.carve ? 'CARVE ' : ''}${state.skidding ? 'SKID ' : ''}`;
     if (debugOn) hud.debug.textContent = `${flags}${world.snowAt(x, z)}`;
-    hide(hud.hint, state.started || countdownEnd > 0 || !hud.countdown.hidden || replay !== null);
+    hide(hud.hint, state.started || !!live?.locked || countdownEnd > 0 || !hud.countdown.hidden || replay !== null);
 
     // Replay bar.
     if (replay) {
@@ -2712,7 +2978,11 @@ function start(world: World): void {
         showCrew(replayTick);
       }
       hud.replayPlay.classList.toggle('playing', replayPlaying);
-    } else if (state.finished && mode === 'race') showFinish();
+    } else if (state.finished && mode === 'race') live ? liveFinish() : showFinish();
+    if (live) {
+      live.frame();
+      if (liveAt && now > liveAt && mode === 'race') restart();
+    }
 
     snowfall?.update(cam.camera, frameDt);
     worldView.cullProps(cam.camera, scene.fog instanceof THREE.Fog ? scene.fog.far : cam.camera.far, sun.shadow.camera);
@@ -2830,16 +3100,17 @@ function start(world: World): void {
    * menu), from the menu's "Pick a name" button ('menu'), or on the menu after your name was taken away ('removed').
    * 'past': skiing a past mountain needs one; then: what to do once it's saved. */
   let askThen: (() => void) | null = null;
-  function askName(why: 'finish' | 'bunny' | 'menu' | 'removed' | 'past', then: (() => void) | null = null): void {
+  function askName(why: 'finish' | 'bunny' | 'menu' | 'removed' | 'past' | 'live', then: (() => void) | null = null): void {
     askThen = then;
     const bunny = why === 'bunny', removed = why === 'removed', past = why === 'past';
-    $('name-ask-eyebrow').textContent = bunny ? 'Your rewards are waiting' : removed ? 'Your name was removed' : past ? 'Past mountains' : "You're not on the leaderboard yet";
+    $('name-ask-eyebrow').textContent = bunny ? 'Your rewards are waiting' : removed ? 'Your name was removed' : past ? 'Past mountains' : why === 'live' ? 'Live' : "You're not on the leaderboard yet";
     $('name-ask-title').textContent = removed ? 'Pick a new name' : 'Pick a name';
     $('name-ask-text').textContent = bunny ? 'Your new title and free snow globe are kept under it, along with your best times.'
       : removed ? "Other players reported it. Your times, coins and items are safe: pick a new name to get back on the leaderboard."
       : past ? 'You need a name to ski past mountains. Your runs go on their leaderboards.'
+      : why === 'live' ? 'The others in the match see it.'
       : "Without one, your time doesn't show on today's leaderboard.";
-    $('name-ask-go').textContent = bunny ? 'GET MY REWARDS' : past ? 'SAVE & SCHUSS' : why === 'menu' || removed ? 'SAVE' : 'SAVE & SCHUSS AGAIN';
+    $('name-ask-go').textContent = bunny ? 'GET MY REWARDS' : past ? 'SAVE & SCHUSS' : why === 'menu' || why === 'live' || removed ? 'SAVE' : 'SAVE & SCHUSS AGAIN';
     $('name-ask-skip-label').textContent = why === 'finish' ? 'Schuss without a name' : 'Not now';
     nameAskInput.value = '';
     nameAskInput.dispatchEvent(new Event('input'));
@@ -3095,7 +3366,7 @@ function start(world: World): void {
     }
     : {};
   // For poking at the game from the console; never on the live site (it would make cheating trivial).
-  if (import.meta.env.DEV) (window as unknown as { skidle: unknown }).skidle = { state, recorder, track, world, input, ghost, rival, watchRun, cam, scene, renderer, ...dev };
+  if (import.meta.env.DEV) (window as unknown as { skidle: unknown }).skidle = { state, recorder, track, world, input, ghost, rival, watchRun, cam, scene, renderer, matchSkiers, match: live, ...dev };
 }
 
 main().catch((err: unknown) => {

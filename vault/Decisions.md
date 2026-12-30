@@ -1,11 +1,73 @@
 ---
 tags: [log]
-updated: 2026-12-25
+updated: 2026-12-30
 ---
 # Decisions
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-30: Chat in matches, and adding people you raced
+- **Decision (user):** a chat during matches, at least on PC, and a quick way to add someone as a friend, like in the list at the end.
+- **Claude's choices:** computers only; words, links and phone numbers filtered on the server; 5 messages in 10 s; click a name to mute; on by default with a switch in Settings; messages are deleted with the match (a day at most). Reports work like the ones for names: collected, and the user decides by hand. "Add friend" also shows before the start.
+
+## 2026-12-30: Bots fill public matches nobody joins
+- **Decision (user):** 3 real people start a match as before, without bots. Only after about a minute, or a bit less, with nobody new joining do bots fill up. Marked BOT, half the coins. The first two bots use their fastest runs, the others slower ones.
+- **Claude's choices:** 45 s, counted from the last person who came; up to 6 in all; people who still come take a bot's place; no globes or pieces unless 3 real people from at least two parties are in it; at most 3 paid bot matches a day, apart from the 5 others.
+
+## 2026-12-30: No phoenix animations
+- **Decision (user):** the firebird knockout and the Phoenix Rise emote are bad and not needed. Removed the same day, with the knockout cutscene. The supporter perk of live mode is hosting private matches.
+
+## 2026-12-30: Private live matches are a supporter perk
+- **Decision (user):** nothing new to buy. Making a private match takes the supporter pack; friends join free. Bigger lobbies and spectators. Also in the pack: a knockout effect and a victory pose. It also stops bots from flooding the server with private matches.
+- **Decision (user):** with 16 players the first rounds knock out two at a time.
+- **Claude's choices:** up to 16 play and 8 watch; with more than 8 players two are out per round until 6 are left; the host picks the mountain and how long rounds are; someone else hosts if the supporter leaves the lobby, but a rematch needs a supporter there; a cap on how much runs at once.
+- **Turned down:** a second pack or anything else for sale (user); selling Grim pieces or faster progress.
+
+## 2026-12-30: The match set is Grim
+- **Decision (user):** Reaper, picked from Reaper, Overtime, Alpha and Stormbringer; Overwatch-inspired without copying. Smoke as part of the trail, and the scythe as poles instead of on the back.
+- Named Grim, because Reaper is that character's name.
+
+## 2026-12-30: Kraken goes into the globes
+- **Decision (user):** likes the skin, but not as the live match prize: a normal legendary. Tentacles slicked back in a tuck. A more fitting set for the matches is to be picked from ideas first.
+
+## 2026-12-30: Live matches: bigger prizes and the Kraken set
+- **Decision (user):** prizes about doubled, for every place; a full skin set you win piece by piece. A win gives a piece, other places build up to one. The user wanted it as dynamic as the Phoenix and left the theme open; Kraken (living tentacles) is Claude's pick, not yet approved.
+- **Options considered:** boxing champion, gladiator, ice knight, golden racer (none dynamic enough); pieces for wins only (most players would never get any).
+
+## 2026-12-29: Live matches: rounds with a 3 s last chance, one shared start spot
+- **User:** every player visible off the line but not all the names; times reset after every cut with a clear sign; one out at a time; everyone starts from the middle. After trying it without a restart: everyone is reset to the start after each round after all, with 3 s of grace once the clock runs out, to finish a run and as a warning. And the screen should look about twice as cool.
+- **Turned down:** two out per round, skiers drawn side by side on the line, cuts in the middle of runs without a restart (tried the same day).
+- **Claude's choices:** a run counts by when it crossed the line, not when it was checked; 10 s between rounds. Details: [[Live Mode]].
+
+## 2026-12-29: Live matches: parties
+- **User:** wants to queue for a public match with friends, and couldn't tell how to set up a private one.
+- **Built:** the menu panel has Public match (Solo, With friends) and Private match (Create), each with its own screen.
+- **Turned down (user):** one "Play with friends" party screen offering both: the name implies a private match.
+- **Claude's choices:** at most 4 friends in the public queue; a party never gets a prize match on its own. Friends can be invited straight from the friends list (user). Details: [[Live Mode]].
+
+## 2026-12-28: Free camera in replays, computers only (1.4)
+- **User:** "the ability to freely move the camera around during a replay on pc only".
+- **Claude's choices:** a fourth replay camera instead of dragging in every view; it circles the skier until you press a flying key, so it can't lose them by accident. Details: [[Friends and Replays]].
+
+## 2026-12-28: Minimal mode
+- **User**, after a player asked to get rid of the jump boost pop-up (it blocks the path ahead at speed): "maybe make a minimal mode so both that and like player names and titles for other player ghosts are much more minimal".
+- **Claude's choices:** one switch, off by default, in Settings → Race. It takes over the Display and Pop-ups rows while it's on: both small, no jump boost message (the speedometer still flashes orange), and other skiers get a small faded name without title or supporter flame. Replays keep the full names. For 1.4. Details: [[2026-12-28]].
+
+## 2026-12-27: All-time records, and a smaller display
+- **User:** add luiejan's, PistePunk's and domm's ideas from Discord; "im not sure where or how we would do these tho".
+- **Claude's choices:** one Records tab on the leaderboard with six boards (not six screens), plus the place on your profile when you're in the top 25. No prizes, as PistePunk suggested. Speed and jump only from finished runs without a fall. Two settings: Display (Full, Small, Hidden) and Pop-ups (Full, Small, Off). Details: [[2026-12-27]]. **Undone 2026-12-30 (user: "too restrictive"):** speed and jump count in every run, finished or not, except ones where you fell off the map (trees are fine). The old rule lowered top speed for 849 of 1,956 players and the record was still 594 km/h.
+
+## 2026-12-26: A title for players whose feedback made it into the game
+- **User:** "a contributor title for people whove left feedback thats been added to the game. Doesnt necessarily have to be contributor".
+- **Claude's choices:** named **Contributor** (user, 2026-12-28; was Mastermind), secret tier (announced by the popup, "Only N players own it"), 150 coins like Dead Heat, given by hand (`npm run gift -- contributor NAME --why "…"`) when an idea goes live. Hidden from the list, so it doesn't bring in junk feedback.
+- To get it once it's live: PistePunk., Łettuce, domm, Big BERT.
+
+
+## 2026-12-26: Live mode: the format
+- **User's answers:** one mountain per match; everyone keeps retrying to shave down their best time, and the player with the worst best time is knocked out at each cut. About 5 minutes (first cut after about 90 s, then about every 35 s). Up to 8 players, real people only, starts with 3 or more. New mountains made for it, mixed with past ones. Quick match and private lobbies with a link. Bigger prizes: coins plus snow globes for winning.
+- Options not taken: one race with cut lines, knockout rounds, plain race; filling places with saved runs or bots; today's mountain; wins only.
+- Chosen while building: prizes and daily limits, and past mountains only up to a 33 s gold: see [[Live Mode]].
+- Bigger prizes mean the server must decide everything (times re-skied by the server, cuts by its clock, prizes with a daily limit). Built on branch `live`, on top of 1.4 (committed on `revamp`, not pushed).
 
 ## 2026-12-26: 1.4 is a look, sound and feel overhaul; live racing comes after
 - **User:** "I want a small overhaul … Better Animations, music, sounds, other gameplay tweaks. The core game should stay pretty much the same", plus new skins. Built on the new branch `revamp` (from `next`). The live racing mode moves to the update after it.
@@ -41,7 +103,7 @@ Dated log: decision, options considered, why. Newest first.
 - **First version:** a country saved with the player (`profiles.country`), a drop-down in the leaderboard's name form (its button is now "Name & flag"), a flag in front of the name on each leaderboard row (user: liked it there; Claude had tried it after the name). Not asked for when picking a first name. Later, maybe: a country filter once there are enough players, flags in the recap video.
 - **Flags:** 247, in one picture (`public/flags.webp`, 82 KB, public domain from flagcdn.com), not emoji (Windows shows those as two letters). List in `src/flags.ts`, picture made by `scripts/flags.py`. England, Scotland, Wales and Northern Ireland have their own.
 - **To release:** `npm run db` before the site; set the date on the privacy page (its text already mentions the flag); a patch note. When live: 3 snow globes for domm (the usual thank-you for an added idea), then answer and close #9.
-- **Leaderboard rows (user: symbols kept dropping to a second line):** the name line never wraps now. PC/phone symbol moved under the time, beside attempts; FRIEND is a small green icon; the panel is wider on PC (48% of the window, 540 to 640 px); less spacing and a smaller Race button on phones; GAP hidden in windows under 1200 px; play time there shows whole hours (hover for minutes).
+- **Leaderboard rows (user: symbols kept dropping to a second line):** the name line never wraps now. PC/phone symbol moved under the time, beside attempts (since 2026-12-27 on phones only; on computers it's beside the name, user); FRIEND is a small green icon; the panel is wider on PC (48% of the window, 540 to 640 px); less spacing and a smaller Race button on phones; GAP hidden in windows under 1200 px; play time there shows whole hours (hover for minutes).
 - **Built 2026-12-25, approved by the user, committed on `next`, not live.**
 
 ## 2026-12-24: Yesterday's podium is a ceremony on its own stage

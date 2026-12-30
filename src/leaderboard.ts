@@ -4,7 +4,7 @@
 // game plays the same offline.
 import { saveBest, type Best } from './best.ts';
 import { NAME_ERRORS, nameProblem, tidyName } from './net/names.ts';
-import { playTime } from './profile.ts';
+import { playTime, RECORDS } from './records.ts';
 import * as online from './net/online.ts';
 import { flagTag, setupFlagPick } from './flags.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
@@ -58,6 +58,8 @@ export interface LeaderboardUI {
   say(text: string): void;
   /** The day the board is showing. */
   readonly shownDay: string;
+  /** Show an all-time record (the Records tab). */
+  openRecord(stat: online.RecordStat): void;
   /** Rename form on the leaderboard screen. */
   openRename(): void;
   closeRename(): boolean; // true if it was open
@@ -158,6 +160,8 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   let scope: 'day' | 'all' = urlScope === 'all' ? 'all' : 'day';
   const allTime = (d: string) => isPast(d) && scope === 'all';
   let friendsOnly = false; // the Friends tab
+  let record: online.RecordStat | null = null; // the Records tab, and which one
+  let lastRecord: online.RecordStat = RECORDS[0].id;
   let rowsShown: online.BoardRow[] = [];
 
   async function getName(): Promise<string | null> {
@@ -213,6 +217,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     $('board-played').textContent = playTime(effort.seconds);
   }
   function closesText(): void {
+    if (record) return;
     const ms = online.msToReset();
     const live = open(shown.date), all = allTime(shown.date);
     $('board-total-label').textContent = live ? 'Schusslers today' : all ? 'Schusslers, after hours too' : 'Schusslers that day';
@@ -240,6 +245,10 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   async function render(): Promise<void> {
     closeRename();
     closeReport();
+    boardEl.classList.toggle('records', !!record);
+    document.querySelectorAll<HTMLElement>('#board-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === (record ? 'records' : friendsOnly ? 'friends' : 'all')));
+    $('board-records').hidden = !record;
+    if (record) return renderRecord(record);
     const mine = ++token;
     const here = shown;
     const medals = medalsOf(here);
@@ -268,7 +277,6 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     el.count.textContent = '';
     rowsShown = [];
     mark();
-    document.querySelectorAll('#board-tabs button').forEach((b) => b.classList.toggle('on', ((b as HTMLElement).dataset.v === 'friends') === friendsOnly));
     const [board, n] = await Promise.all([friendsOnly ? online.friendsBoard(here.date, keyOf(here), all) : online.fetchBoard(here.date, keyOf(here), 0, pageSize, all), getName(), loadCountry()]);
     if (mine !== token) return; // flipped on meanwhile
     el.renameButton.textContent = n ? 'Name & flag' : 'Pick a name';
@@ -362,12 +370,50 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     watchMore();
   }
 
+  /** The Records tab: the top 25 of one all-time record, and your own place under it. */
+  async function renderRecord(stat: online.RecordStat): Promise<void> {
+    const mine = ++token, r = RECORDS.find((x) => x.id === stat)!;
+    lastRecord = stat;
+    $('board-records').querySelectorAll<HTMLElement>('button').forEach((b) => b.classList.toggle('on', b.dataset.v === stat));
+    el.day.textContent = 'ALL-TIME RECORDS';
+    el.mountain.textContent = r.tab;
+    el.phone.textContent = $('board-record-what').textContent = r.what;
+    el.scope.hidden = $('board-ski').hidden = true;
+    $('board-foot').classList.remove('note');
+    el.list.innerHTML = '<li class="msg">Loading…</li>';
+    el.count.textContent = '';
+    rowsShown = [];
+    mark();
+    const [board, n] = await Promise.all([online.records(stat), getName(), loadCountry()]);
+    if (mine !== token) return; // another tab meanwhile
+    el.renameButton.textContent = n ? 'Name & flag' : 'Pick a name';
+    el.renameButton.hidden = n === null;
+    if (!board) {
+      el.list.innerHTML = `<li class="msg">Couldn't load the records. Try again in a moment.</li>`;
+      return;
+    }
+    const row = (x: online.RecordRow) =>
+      `<li class="board-row${x.me ? ' me' : ''}" data-name="${x.me ? '' : esc(x.name)}"><span class="rank top${x.rank}">${x.rank}</span><span class="name"><span class="nl">${flagTag(x.country)}<span class="nm${x.name.length > 13 ? ' longer' : x.name.length > 10 ? ' long' : ''}" title="${esc(x.name)}">${esc(x.name)}</span>${supporterMark(x.supporter)}${x.me ? '<small>YOU</small>' : ''}</span>${titleTag(x.title, false, true)}</span><span class="value">${r.show(x.value)}</span></li>`;
+    const pinned = board.me && !board.rows.some((x) => x.me) ? row({ ...board.me, name: n || 'You', country, me: true }).replace('board-row', 'board-row pinned') : '';
+    el.list.innerHTML = board.rows.map(row).join('') + pinned || '<li class="msg">Nobody is on this one yet.</li>';
+    el.count.textContent = `Top ${UI.recordsTop} of all time · counted every 10 minutes`;
+    el.list.scrollTop = 0;
+  }
+  $('board-records').innerHTML = RECORDS.map((r) => `<button type="button" data-v="${r.id}">${r.tab}</button>`).join('');
+  $('board-records').addEventListener('click', (e) => {
+    const v = (e.target as Element).closest<HTMLElement>('button')?.dataset.v as online.RecordStat | undefined;
+    if (!v || v === record) return;
+    record = v;
+    void render();
+  });
+
   /** A message under the list (phones hide that line otherwise). */
   function say(text: string): void {
     el.count.textContent = text;
     $('board-foot').classList.add('note');
   }
   function flip(by: number): void {
+    if (record) return;
     const to = addDays(shown.date, by);
     if (to < UI.dayOne || to > online.gameDate() || !el.rename.hidden) return;
     const mine = ++token;
@@ -383,8 +429,9 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   }
   $('board-tabs').addEventListener('click', (e) => {
     const v = (e.target as Element).closest<HTMLElement>('button')?.dataset.v;
-    if (!v || (v === 'friends') === friendsOnly) return;
-    friendsOnly = v === 'friends';
+    if (!v || v === (record ? 'records' : friendsOnly ? 'friends' : 'all')) return;
+    record = v === 'records' ? lastRecord : null;
+    if (!record) friendsOnly = v === 'friends';
     void render();
   });
   watchReports(el.list);
@@ -495,8 +542,15 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     },
     shownNames: () => rowsShown.filter((r) => r.watch !== false).map((r) => (r.me ? '' : r.name)),
     render(keep = false) {
-      if (!keep) shown = track;
+      if (!keep) {
+        shown = track;
+        record = null;
+      }
       return render();
+    },
+    openRecord(stat) {
+      record = stat;
+      void render();
     },
     flip,
     say,

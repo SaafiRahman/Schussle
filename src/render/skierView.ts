@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { AIR, CRASH, CRASH_LOOK, EMOTE, GHOST, SIM, SKIER_LIFE, SKIER_POSE, VISUAL } from '../config.ts';
+import { AIR, CRASH, CRASH_LOOK, EMOTE, GHOST, JETS, SIM, SKIER_LIFE, SKIER_POSE, VISUAL } from '../config.ts';
 import type { SkierState } from '../sim/skier.ts';
 import { animNow } from './clock.ts';
 import { EmoteRig, type EmoteState } from './emotes.ts';
@@ -301,13 +301,14 @@ export class SkierView {
           const worn = new Set([...c.materials, ...(this.parts.get(c.id) ?? []).map((m) => (m.material as THREE.Material).name)]);
           for (const name of worn) {
             const look = burning(name);
-            const own = look ? burningColours(look, item === 'phoenix' ? colour : null) : undefined;
+            const own = look ? burningColours(look, item, colour) : undefined;
             if (own) palettes.set(name, own);
             const plain = plainColour(name, item, colour, c.materials.includes(name));
             if (plain !== null) this.materials.get(name)?.color.setHex(plain);
           }
         }
-        if (c.id === 'jacket') this.flames.setSparks(colour === null ? null : phoenixColours(colour).sparks);
+        if (c.id === 'jacket') this.flames.setEmbers(item === 'grim' ? colour : null);
+        if (c.id === 'jacket') this.flames.setSparks(item === 'kraken' ? [LOOK.finishes.abyss[1], LOOK.finishes.abyss[2]] : colour === null ? null : phoenixColours(colour).sparks);
         if (!finish || !takesFinish(c.id, item)) continue;
         const trim = (this.parts.get(c.id) ?? []).map((m) => (m.material as THREE.Material).name).filter((n) => isTrim(n, c.materials));
         for (const name of trim.length ? trim : c.materials) finishes.set(name, { id: finish, band: trim.length === 0 });
@@ -321,6 +322,11 @@ export class SkierView {
     }
     this.finishTint.amount.value = this.tint;
     if (this.ghost && this.tint > 0) for (const mat of this.materials.values()) mat.color.lerp(this.tintColor, this.tint);
+  }
+
+  /** How many ghosts circle this skier, if they wear the Grim jacket. */
+  setSouls(n: number): void {
+    this.flames.souls = n;
   }
 
   /** A helmet that's closed all round hides your goggles and hair. */
@@ -348,6 +354,10 @@ export class SkierView {
       if (!m.isMesh || !o.parent) return;
       const bone = this.bones.find((b) => b.name === o.parent!.name);
       if (!bone) return;
+      if ((m.material as THREE.Material).name.endsWith('_jet')) { // a thruster's flame is drawn live (jetFlame.ts); see-through ghosts go without
+        if (!this.ghost) this.flames.mesh(cat, m, bone);
+        return;
+      }
       const copy = this.flames.mesh(cat, m, bone) ?? new THREE.Mesh(m.geometry, m.material);
       copy.name = m.name;
       copy.position.copy(m.position);
@@ -363,6 +373,12 @@ export class SkierView {
     });
     this.parts.set(cat, fresh);
     if (this.loadout) this.wear(this.loadout); // paint any new materials (hair, pompom …)
+  }
+
+  /** Not drawn until the next update. */
+  hide(): void {
+    this.root.visible = this.shadow.visible = false;
+    this.flames.hide();
   }
 
   /** Ghost only: 0 hides it. */
@@ -501,6 +517,8 @@ export class SkierView {
     bone.quaternion.premultiply(local);
   }
 
+  private boost = 0; // a jump boost, fading (the jets burst)
+  private landed: { speed: number; for: number } | null = null; // just now, this fast, this long ago
   /** Springs and timers behind the small movements. */
   private live(dt: number, now: number, steer: number, speed: number, airborne: boolean, crashing: boolean): void {
     const L = SKIER_LIFE, grounded = !airborne && !crashing;
@@ -511,8 +529,13 @@ export class SkierView {
       this.airTime += dt;
     } else {
       if (this.airTime > L.landFrom && !crashing) this.squatV += L.land * (0.35 + 0.65 * Math.min(1, this.airTime / L.landFull));
+      if (this.airTime > AIR.boostMinAir * 0.7 && !crashing) this.landed = { speed: this.wasSpeed, for: 0 };
       this.airTime = 0;
     }
+    // Faster right after landing: a jump boost (seen here, so replays and other players' skiers have it too).
+    this.boost = Math.max(0, this.boost - dt / JETS.burstTime);
+    if (this.landed && (airborne || crashing || (this.landed.for += dt) > 0.15)) this.landed = null;
+    if (this.landed && speed > this.landed.speed * 1.06 && speed > 5) this.boost = Math.max(this.boost, Math.min(1, 0.5 + (0.5 * (speed / this.landed.speed - 1)) / AIR.maxBoost));
     const n = Math.max(1, Math.ceil(dt / 0.01)), h = dt / n;
     for (let i = 0; i < n; i++) {
       this.squatV += (-this.squat * L.spring * L.spring - 2 * L.bounce * L.spring * this.squatV) * h;
@@ -694,16 +717,22 @@ export class SkierView {
     this.lastAt.copy(at);
     this.flames.update({
       dt, t: (now / 1000) % 3600, tuck: this.w.tuck, brake: this.w.brake, left: this.w.left, right: this.w.right, air: this.w.air, crash: this.w.crash,
-      speed: Math.min(1, speed / VISUAL.leanFullSpeed), turnRate: jumped ? 0 : turned / step, climb: this.vel.y,
+      speed: Math.min(1, speed / VISUAL.leanFullSpeed), pace: speed, boost: this.boost ** 1.5, turnRate: jumped ? 0 : turned / step, climb: this.vel.y,
       vel: this.vel, acc: this.acc, at,
     });
     this.lastHeading = heading;
     if (crash && this.kick) for (const b of this.knees) b.rotateX(-this.kick);
     this.root.visible = !blink;
+    this.shadow.visible = true;
     const h = Math.max(0, y - groundY);
     this.shadow.position.set(x, groundY + 0.03, z);
     this.shadow.rotation.set(this.pitch, heading, this.roll, 'YXZ');
     this.shadow.scale.setScalar(1 / (1 + h * 0.3));
+  }
+
+  /** Wears something that moves by itself (drawn more often on the menus). */
+  get lively(): boolean {
+    return this.flames.lively;
   }
 
   /** The emote over the skiing pose, eased in and out. */
@@ -711,7 +740,7 @@ export class SkierView {
     if (this.emote && this.ready) this.lastEmote = this.emote;
     const want = this.emote ? 1 : 0;
     this.emoteWeight += (want - this.emoteWeight) * (1 - Math.exp(-dt * EMOTE.blend));
-    if (!this.lastEmote || (this.emoteWeight < 0.004 && !want)) return void ((this.emoteWeight = 0), (this.lastEmote = null));
+    if (!this.lastEmote || (this.emoteWeight < 0.004 && !want))  return void ((this.emoteWeight = 0), (this.lastEmote = null));
     if (!this.emoteRig) {
       const w = { ...this.w };
       for (const k of Object.keys(this.w) as (keyof typeof w)[]) this.w[k] = 0;

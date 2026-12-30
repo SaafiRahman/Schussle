@@ -1,7 +1,7 @@
 // Every emote side by side, to judge the movements (dev only: /replay/emotes.html on npm run dev; not in the
 // build). Click one to see it big. Render-only.
 import * as THREE from 'three';
-import { CASE_POOL, STREAK_ITEMS, randomLoadout } from '../cosmetics.ts';
+import { CASE_POOL, LIVE_ITEMS, STREAK_ITEMS, randomLoadout } from '../cosmetics.ts';
 import { EMOTES } from '../render/emotes.ts';
 import { LOOK } from '../render/look.ts';
 import { SkierView } from '../render/skierView.ts';
@@ -17,7 +17,7 @@ const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
 sun.position.set(3, 6, 5);
 scene.add(sun);
 const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 40);
-const everything = new Set([...CASE_POOL, ...STREAK_ITEMS].map((p) => p.key));
+const everything = new Set([...CASE_POOL, ...STREAK_ITEMS, ...LIVE_ITEMS].map((p) => p.key));
 
 const skiers = EMOTES.map((e, i) => {
   const view = new SkierView(scene);

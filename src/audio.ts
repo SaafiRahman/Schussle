@@ -25,7 +25,8 @@ export interface SoundState {
 }
 
 export class Sound {
-  private ctx: AudioContext | null = null;
+  private ctx: AudioContext | null = null; // null until the browser allows sound
+  private built: AudioContext | null = null; // set up already, waiting for that
   private master!: GainNode;
   private ambienceBus!: GainNode; // wind and ski hiss
   private effectsBus!: GainNode; // beeps, gates, crashes, landings
@@ -42,6 +43,7 @@ export class Sound {
   private readonly samples = new Map<SoundFile, AudioBuffer>();
   private trail: string | null = null; // the special trail being worn, if it has sounds (AUDIO.trail.kinds)
   private trailBus!: GainNode;
+  private trailSoft!: BiquadFilterNode; // takes the harsh highs off
   private readonly trailFiles = new Map<string, AudioBuffer | null>(); // null: still loading, or failed
   private trailLoop: { kind: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private trailNext: number[] = []; // per group of single sounds: how far to the next one (1 = due)
@@ -150,15 +152,40 @@ export class Sound {
     }
   }
 
+  /** Everything slow about the sound, before the browser allows any (a match: on the loading screen, or the game
+   * hitches on the first key, at GO). The music goes on being written in the background: don't wait for it, it takes seconds. */
+  prepare(): void {
+    this.music.prepare();
+    const ctx = this.built ?? this.build();
+    // Allowed already (you clicked your way here from another page of the game): on with it.
+    const allowed = () => void (ctx?.state === 'running' && !document.hidden && this.unlock());
+    ctx?.addEventListener('statechange', allowed);
+    allowed();
+  }
+
+  /** The first key, click or touch: sound is allowed from here. */
   private unlock(): void {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') void this.ctx.resume();
       return;
     }
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
+    const ctx = this.built ?? this.build();
+    if (!ctx) return;
     this.ctx = ctx;
+    if (ctx.state === 'suspended') void ctx.resume();
+    this.master.gain.value = this.gain(); // (may have changed since it was built)
+    this.effectsBus.gain.value = this.volume;
+    this.ambienceBus.gain.value = this.ambience;
+    this.music.begin(ctx, this.master);
+    // Another tab or app in front: everything waits (the music too).
+    document.addEventListener('visibilitychange', () => void (document.hidden ? ctx.suspend() : ctx.resume()));
+  }
+
+  private build(): AudioContext | null {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return null;
+    const ctx = new Ctx();
+    this.built = ctx;
     this.master = ctx.createGain();
     this.master.gain.value = this.gain();
     this.master.connect(ctx.destination);
@@ -170,10 +197,9 @@ export class Sound {
     this.ambienceBus.connect(this.master);
     this.trailBus = ctx.createGain();
     this.trailBus.gain.value = AUDIO.trail.level;
-    this.trailBus.connect(this.effectsBus);
-    this.music.begin(ctx, this.master);
-    // Another tab or app in front: everything waits (the music too).
-    document.addEventListener('visibilitychange', () => void (document.hidden ? ctx.suspend() : ctx.resume()));
+    this.trailSoft = ctx.createBiquadFilter();
+    this.trailSoft.type = 'lowpass';
+    this.trailBus.connect(this.effectsBus); // through trailSoft for the trails that need it (loadTrail)
     void this.loadSamples(ctx);
     this.loadTrail();
 
@@ -207,6 +233,7 @@ export class Sound {
     this.edgeGain = ctx.createGain();
     this.edgeGain.gain.value = 0;
     loop(this.edgeFilter, this.edgeGain);
+    return ctx;
   }
 
   /** Weather wind level (0 = calm), heard even standing still. */
@@ -256,9 +283,14 @@ export class Sound {
 
   /** Load the worn trail's files (only those, and only once). */
   private loadTrail(): void {
-    const ctx = this.ctx;
+    const ctx = this.built;
     const K = this.trail ? AUDIO.trail.kinds[this.trail] : null;
     if (!ctx || !K) return;
+    this.trailBus.disconnect();
+    if (K.soften) {
+      this.trailSoft.frequency.value = K.soften;
+      this.trailBus.connect(this.trailSoft).connect(this.effectsBus);
+    } else this.trailBus.connect(this.effectsBus);
     const names = [...(K.loop ? [K.loop] : []), ...K.hits.flatMap((h) => h.files), ...K.land].map(([n]) => n);
     for (const n of names) {
       if (this.trailFiles.has(n)) continue;

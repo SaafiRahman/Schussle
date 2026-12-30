@@ -339,6 +339,16 @@ export function claimTitles(): Promise<{ rewards: Reward[]; coins: number | null
 }
 
 /** How many players there are and how many own each title (recounted by the server at most hourly). */
+export type RecordStat = 'wins' | 'playtime' | 'runs' | 'jump' | 'airtime' | 'speed';
+export interface RecordRow { rank: number; name: string; country?: string | null; title?: string | null; supporter?: boolean; value: number; me: boolean }
+/** The top 25 of an all-time record, and your own place on it (null: nothing yet). */
+export function records(stat: RecordStat): Promise<{ rows: RecordRow[]; me: { rank: number; value: number } | null } | null> {
+  return rpc('records', { p_stat: stat });
+}
+/** A player's records (null = yours): each value, and its place if that's in the top 25. */
+export function recordRanks(name: string | null): Promise<Partial<Record<RecordStat, { value: number; rank: number | null }>> | null> {
+  return rpc('record_ranks', { p_name: name });
+}
 export function titleShares(): Promise<{ players: number; owners: Record<string, number> } | null> {
   return rpc('title_shares');
 }
@@ -499,4 +509,82 @@ export function msToReset(now = new Date()): number {
     .formatToParts(now)
     .reduce<Record<string, number>>((o, x) => (x.type === 'literal' ? o : { ...o, [x.type]: Number(x.value) }), {});
   return (86400 - (p.hour * 3600 + p.minute * 60 + p.second)) * 1000 - now.getMilliseconds();
+}
+
+// --- Live matches (src/live/, supabase/live.sql).
+export interface LivePlayer {
+  // best: this round's; top: the whole match's
+  i: number; me?: true; name: string; bot?: true; title?: string; supporter?: true;
+  best?: number; top?: number; finished: number; place?: number; why?: 'cut' | 'left'; coins?: number; globes?: number;
+  piece?: string; points?: number; // yours only: the piece of the set it gave, or points towards the next
+  loadout?: unknown; // the first time only
+  run?: number; from?: number; inputs?: number[]; // their try: inputs go in from `from` on
+  at?: number; // when it set off, ms after the start of the match
+  talked?: true; // they said something in the match's chat (once it's over)
+  friend?: 'none' | 'sent' | 'asked' | 'friends'; // how you stand with them; only before the start and once it's over, and never for bots
+}
+/** A message in a match's chat. i: their slot (missing: only watching). */
+export interface LiveMessage { id: number; name: string; text: string; me?: true; i?: number }
+/** Your way to the set: pieces you have, and points (of how many) towards the next. */
+export interface LiveSet { had: number; points: number; of: number }
+/** Times in seconds on the server's clock. cuts: when each round's time is up; done: how many are
+ * over; then: grace to finish a run, check for the last times to come in, and rest from the cut to the next start. */
+export interface LiveState { now: number; starts: number | null; ended: number | null; cuts: number[] | null; done: number; grace: number; check: number; rest: number; quick: boolean; next: string | null;
+  seeking: number | null; /* a lobby looking for a public match: how many are waiting in all */ bots: number | null; /* … seconds until bots fill up, if nobody else comes */ found: string | null; /* … and the match it got */ pals: number | null; /* a party for public matches: how many fit (null: a lobby for a private match) */ party: string | null; /* the lobby you came from */
+  watch: boolean; /* you're only watching */ watchers: string[] | null; mine: boolean; /* you're the host */ boss: string | null;
+  set_to: { map: string; pace: LivePace; max: number; mins: number } | null; /* a private lobby: what its host chose, and about how long that takes */ emote: string | null; /* the winner's, once it's over */
+  chat?: LiveMessage[] | null; /* new messages */
+  host: number | null; set?: LiveSet | null; /* once a public match is over */ players: LivePlayer[] }
+export type LivePace = 'short' | 'normal' | 'long';
+type LiveError = { error: string };
+export const liveNow = (): Promise<{ waiting: number; playing: number; set?: LiveSet } | null> => rpc('live_now');
+export const liveWait = (): Promise<{ waiting?: number; busy?: boolean; bots?: number | null; /* seconds until bots fill up, if nobody else comes */ room?: string; error?: string } | null> => rpc('live_wait');
+export const liveUnwait = (): Promise<null> => rpc('live_unwait');
+/** A lobby. party: friends who look for a public match together; otherwise for a private match. */
+export const liveCreate = (party: boolean): Promise<{ room?: string; error?: string } | null> => rpc('live_create', { p_party: party });
+/** The host of a private match picks the mountain ('random': another one) or how long the rounds are. */
+export const liveSet = (room: string, what: { map?: string; pace?: LivePace }): Promise<{ ok?: true; error?: string } | null> => rpc('live_set', { p_room: room, p_map: what.map ?? null, p_pace: what.pace ?? null });
+/** Every mountain a private match can be on (day: a past daily one). */
+export interface LiveMap { id: string; name: string; day: string | null }
+export const liveMaps = (): Promise<LiveMap[] | null> => rpc('live_maps');
+/** In a private lobby: watch, or play after all. */
+export const liveRole = (room: string, watch: boolean): Promise<{ ok?: true; error?: string } | null> => rpc('live_role', { p_room: room, p_watch: watch });
+/** lobby: it hasn't been started yet. watch: only to watch it. */
+export const liveJoin = (room: string): Promise<{ room?: string; lobby?: boolean; watch?: boolean; map?: string; track?: string; error?: string } | null> => rpc('live_join', { p_room: room });
+export const liveStart = (room: string): Promise<{ ok?: true; error?: string } | null> => rpc('live_start', { p_room: room });
+/** Your online friends, to invite into this lobby. any: whether you have friends at all. */
+export interface LivePal { name: string; title?: string | null; state: 'in' | 'busy' | 'invited' | 'declined' | 'free' }
+export const livePals = (room: string): Promise<{ any: boolean; online: LivePal[] } | null> => rpc('live_pals', { p_room: room });
+export const liveInvite = (room: string, name: string): Promise<{ ok?: true; error?: string } | null> => rpc('live_invite', { p_room: room, p_name: name });
+/** Lobbies friends invite you to (at: when, so a new one for the same lobby shows again; party: for public matches; in: how many are there). */
+export interface LiveInvited { room: string; at: number; name: string; title?: string | null; party: boolean; in: number }
+export const liveInvited = (): Promise<{ friends: boolean; invites: LiveInvited[] } | null> => rpc('live_invited');
+export const liveDecline = (room: string): Promise<null> => rpc('live_decline', { p_room: room });
+/** The host has the lobby look for a public match together (or stop). */
+export const liveSeek = (room: string, on: boolean): Promise<{ ok?: true; error?: string } | null> => rpc('live_seek', { p_room: room, p_on: on });
+export const liveRematch = (room: string): Promise<{ room?: string; error?: string } | null> => rpc('live_rematch', { p_room: room });
+export const liveLeave = (room: string): Promise<null> => rpc('live_leave', { p_room: room });
+export const liveSync = (room: string, run: number, inputs: number[], gates: number, have: Record<string, [number, number]>, loadout: unknown, at: number | null, chat: number | null = null): Promise<LiveState | LiveError | null> =>
+  rpc('live_sync', { p_room: room, p_run: run, p_inputs: inputs, p_gates: gates, p_have: have, p_loadout: loadout, p_at: at, p_chat: chat });
+/** Report what someone said in the match: 'ok', 'gone', 'self' or 'limit'. */
+export const liveReport = (room: string, name: string): Promise<string | null> => rpc('live_report', { p_room: room, p_name: name });
+/** Say something to everyone in the match. */
+export const liveSay = (room: string, text: string): Promise<{ ok?: true; error?: string } | null> => rpc('live_say', { p_room: room, p_text: text });
+/** Have a finished try checked: null if it didn't get there. */
+export async function liveFinish(room: string, inputs: number[]): Promise<{ ok?: true; time?: number; best?: number; error?: string } | null> {
+  const c = await client();
+  const { data } = (await c?.auth.getSession()) ?? { data: { session: null } };
+  if (!data.session) return null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/live`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${data.session.access_token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ room, inputs }),
+    });
+    const r = await res.json();
+    return r.error === 'failed' ? null : r;
+  } catch (e) {
+    console.warn('Live run not sent:', e);
+    return null;
+  }
 }

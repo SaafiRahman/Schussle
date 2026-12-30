@@ -1102,8 +1102,9 @@ export class Stage {
       g.font = `900 italic 92px ${DISPLAY}`;
       g.fillText('schussle.com', 0, 28);
       g.restore();
-    } else if (s.board) this.record(s.board.rows, local, before?.board?.rows.length ?? 0);
-    if (!s.end && s.caption && !s.board) this.headline(s.caption, 335, i <= 1 ? 1 : pop(local / 0.3)); // the hook is there the moment the title goes
+    } else if (s.top) this.top(s.top, local);
+    else if (s.board) this.record(s.board.rows, local, before?.board?.rows.length ?? 0);
+    if (!s.end && s.caption && !s.board && !s.top) this.headline(s.caption, 335, i <= 1 ? 1 : pop(local / 0.3)); // the hook is there the moment the title goes
     const tags: { x: number; y: number; w: number }[] = [];
     for (const k of [s.who, ...(s.also ?? [])]) if (k >= 0) this.bigTag(k, tick, tags, k === s.who && local < (s.reveal ?? 0));
     this.saying(s, local);
@@ -1219,6 +1220,26 @@ export class Stage {
       g.textAlign = 'left';
       g.font = `800 ${first ? 46 : 40}px ${BODY}`;
       g.fillText(first ? `#1  ${r.name}` : r.name, x + 34, y + 62);
+      g.textAlign = 'center';
+    }
+    g.globalAlpha = 1;
+  }
+  /** The day's final top 3, 1st at the top: the winner is there at once, 2nd and 3rd drop in under them. */
+  private top(rows: NonNullable<Shot['top']>, local: number): void {
+    const g = this.g, w = 860, x = (W - w) / 2, h = 108;
+    for (let j = rows.length - 1; j >= 0; j--) {
+      const k = j ? ease((local - 0.15 * j) / 0.25) : 1, y = 240 + j * (h + 12) - (1 - k) * 40;
+      if (k <= 0) continue;
+      g.globalAlpha = k;
+      const place = rows.findIndex((r) => r.time === rows[j].time); // the same time: the same place
+      this.card(x, y, w, h, 28, 16, OVERLAY.medals[place]);
+      g.fillStyle = INK;
+      g.textAlign = 'right';
+      g.font = `900 italic 78px ${DISPLAY}`;
+      g.fillText(rows[j].time, x + w - 36, y + 80);
+      g.textAlign = 'left';
+      g.font = `800 50px ${BODY}`;
+      g.fillText(`#${place + 1}  ${rows[j].name}`, x + 36, y + 72, w - 340);
       g.textAlign = 'center';
     }
     g.globalAlpha = 1;
