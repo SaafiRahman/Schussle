@@ -71,3 +71,6 @@ updated: 2026-12-30
 - Chat in matches on computers (`src/live/chat.ts`): Enter to type. The server cleans messages (`chat_clean`), limits them (`live_rule('chat')` in 10 s) and deletes them with the match, a day later at most. Mute by clicking a name; off in Settings.
 - Reporting: the "!" on the results of people who wrote something, or Report after clicking a name in the chat (`live_report`). It keeps a copy of their messages of that match, as typed. Nothing happens by itself: `npm run reports` lists them, `-- --chat-ban "name" DAYS` or `-- --chat-ok "name"` deals with them and deletes the copies. The daily email counts them as "name (chat)".
 - "Add friend" on the lists before and after a match, on phones too.
+
+## Numbers (2026-12-30)
+Kept per match: when, map, people, bots, rounds, length, how many chat messages; per person: place, tries, finishes, best, prizes, left or lost connection. Per wait: how long, and whether it ended in a match. Shown in the daily email ("Live knockout"). Failing to count never stops a match.

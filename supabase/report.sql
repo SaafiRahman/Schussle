@@ -168,6 +168,46 @@ begin
     from (select name, count(*) n from name_reports where (at at time zone et)::date = p_day group by 1
       union all select p.name || ' (chat)', count(*) from chat_reports c join profiles p on p.id = c.target where (c.at at time zone et)::date = p_day group by 1) t));
 
+  -- Live knockout (supabase/live.sql: live_log, live_log_players, live_waits). Bots are never counted as players.
+  out := out || jsonb_build_object('live', (
+    with p as (select l.day, l.quick, x.* from live_log_players x join live_log l on l.id = x.match),
+      d as (select user_id, count(*) n, count(*) filter (where place = 1) won from p where day = p_day group by 1)
+    select jsonb_build_object(
+      'matches', (select count(*) from live_log where day = p_day),
+      'private', (select count(*) from live_log where day = p_day and not quick),
+      'with_bots', (select count(*) from live_log where day = p_day and bots > 0),
+      'people', (select round(avg(people), 1) from live_log where day = p_day),
+      'most', (select max(people) from live_log where day = p_day),
+      'minutes', (select round((percentile_cont(0.5) within group (order by seconds) / 60)::numeric, 1) from live_log where day = p_day and seconds is not null),
+      'messages', (select coalesce(sum(messages), 0) from live_log where day = p_day),
+      'players', (select count(*) from d),
+      'again', (select count(*) from d where n > 1),
+      'first', (select count(*) from d where not exists (select 1 from p where p.user_id = d.user_id and p.day < p_day)),
+      'yesterday', (select count(distinct user_id) from p where day = p_day - 1),
+      'back', (select count(*) from d where exists (select 1 from p where p.user_id = d.user_id and p.day = p_day - 1)),
+      'all_time', (select count(distinct user_id) from p where day <= p_day),
+      'seats', (select count(*) from p where day = p_day),
+      'left', (select count(*) from p where day = p_day and gone = 'left'),
+      'lost', (select count(*) from p where day = p_day and gone = 'lost'),
+      'no_finish', (select count(*) from p where day = p_day and finished = 0),
+      'tries', (select percentile_cont(0.5) within group (order by tries) from p where day = p_day),
+      'party', (select count(*) from p where day = p_day and party),
+      'coins', (select coalesce(sum(coins), 0) from p where day = p_day),
+      'pieces', (select count(piece) from p where day = p_day),
+      'waits', (select count(*) from live_waits where day = p_day),
+      'gave_up', (select count(*) from live_waits where day = p_day and not matched),
+      'wait', (select percentile_cont(0.5) within group (order by seconds) from live_waits where day = p_day and matched),
+      'gave_up_after', (select percentile_cont(0.5) within group (order by seconds) from live_waits where day = p_day and not matched),
+      'friends', (select count(*) from friends f where (f.asked_at at time zone et)::date = p_day and exists (select 1 from live_log_players a
+        join live_log_players b on b.match = a.match join live_log l on l.id = a.match
+        where a.user_id = f.asker and b.user_id = f.friend and f.asked_at between l.at - interval '1 minute' and l.at + interval '20 minutes')),
+      'top', (select coalesce(jsonb_agg(jsonb_build_object('name', name, 'n', n, 'won', won) order by n desc, won desc), '[]')
+        from (select f.name, d.n, d.won from d join profiles f on f.id = d.user_id order by d.n desc, d.won desc limit 5) t),
+      'hours', (select coalesce(jsonb_agg(jsonb_build_object('h', h, 'n', n) order by h), '[]')
+        from (select extract(hour from at at time zone et)::int h, count(*) n from live_log where day = p_day group by 1) t),
+      'days', (select coalesce(jsonb_agg(jsonb_build_object('day', day, 'matches', m, 'players', n) order by day desc), '[]')
+        from (select l.day, count(distinct l.id) m, count(distinct x.user_id) n from live_log l join live_log_players x on x.match = l.id where l.day between p_day - 6 and p_day group by 1) t))));
+
   return jsonb_build_object('day', p_day) || out;
 end $$;
 

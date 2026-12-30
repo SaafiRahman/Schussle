@@ -151,6 +151,21 @@ export function email(r: R): string {
   if (cal.opened || cal.locked)
     out.push(p(`Calendar: <b>${n(cal.opened)}</b> opened it, <b>${n(cal.skied)}</b> of them skied a past mountain · <b>${n(cal.locked)}</b> picked a locked one, <b>${n(cal.pack)}</b> went on to the supporter pack`));
 
+  // Live knockout.
+  const lv = r.live ?? {};
+  if (lv.matches || lv.waits) {
+    out.push(h2('Live knockout'));
+    out.push(p(`<b>${n(lv.matches)}</b> matches (${n(lv.private)} private, ${n(lv.with_bots)} with bots) · <b>${lv.people ?? 0}</b> real people in each on average, at most ${n(lv.most)} · median ${lv.minutes ?? 0} min`));
+    out.push(p(`<b>${n(lv.players)}</b> players (${pct(lv.players, pl.total)} of everyone) · ${n(lv.first)} for the first time · <b>${n(lv.again)}</b> played more than once (${pct(lv.again, lv.players)})${
+      lv.yesterday ? ` · <b>${n(lv.back)}</b> of yesterday's ${n(lv.yesterday)} came back (${pct(lv.back, lv.yesterday)})` : ''} · ${n(lv.all_time)} ever`));
+    out.push(p(`Queue: <b>${n(lv.waits)}</b> times · median wait ${n(lv.wait)} s · <b>${n(lv.gave_up)}</b> gave up (${pct(lv.gave_up, lv.waits)})${lv.gave_up ? `, after ${n(lv.gave_up_after)} s` : ''}`));
+    out.push(p(`Trouble, of ${n(lv.seats)} seats: <b>${n(lv.lost)}</b> lost connection or closed the game (${pct(lv.lost, lv.seats)}) · ${n(lv.left)} pressed Leave (${pct(lv.left, lv.seats)}) · <b>${n(lv.no_finish)}</b> never finished a run (${pct(lv.no_finish, lv.seats)}) · median ${n(lv.tries)} tries`));
+    out.push(p(`${n(lv.messages)} chat messages · ${n(lv.friends)} friend requests from a match · ${n(lv.party)} seats with friends · ${n(lv.pieces)} Grim pieces and ${n(lv.coins)} coins won`));
+    if ((lv.top ?? []).length) out.push(table(['Most matches', 'Matches', 'Won'], lv.top.map((x: R) => [esc(x.name), n(x.n), n(x.won)]), [1, 2]));
+    if ((lv.hours ?? []).length) out.push(note('Matches by hour (US Eastern)'), bars(lv.hours.map((x: R) => ({ label: `${x.h % 12 || 12} ${x.h < 12 ? 'am' : 'pm'}`, value: x.n }))));
+    if ((lv.days ?? []).length > 1) out.push(table(['Day', 'Matches', 'Players'], lv.days.map((x: R) => [day(x.day), n(x.matches), n(x.players)]), [1, 2]));
+  }
+
   // Patch notes: who saw them, for how long.
   const notes: R[] = r.notes ?? [];
   if (notes.length) {

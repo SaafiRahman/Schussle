@@ -95,6 +95,86 @@ alter table public.profiles add column if not exists chat_ban timestamptz; -- ca
 alter table public.live_chat enable row level security;
 alter table public.chat_reports enable row level security;
 revoke all on public.live_chat, public.chat_reports from anon, authenticated;
+-- What's kept of a match for the daily email (live_note writes it once it's over; the match itself goes after a day).
+create table if not exists public.live_log (
+  id bigint generated always as identity primary key,
+  room text not null,
+  day date not null,                -- the game day it started
+  at timestamptz not null,          -- when it started
+  quick boolean not null,
+  map text not null,
+  people int not null,
+  bots int not null,
+  rounds int not null,              -- played
+  seconds int,                      -- null: everyone was gone before it ended
+  messages int not null default 0   -- only how many
+);
+create index if not exists live_log_day on public.live_log (day);
+create table if not exists public.live_log_players (
+  match bigint not null references public.live_log(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  place int,
+  gone text,                        -- left: pressed Leave; lost: not heard from any more
+  tries int not null,
+  finished int not null,
+  top double precision,
+  coins int not null,
+  piece text,
+  party boolean not null,
+  primary key (match, user_id)
+);
+create index if not exists live_log_players_user on public.live_log_players (user_id);
+create table if not exists public.live_waits ( -- each time someone looked for a public match
+  day date not null,
+  seconds int not null,
+  matched boolean not null,         -- false: they gave up
+  party boolean not null
+);
+create index if not exists live_waits_day on public.live_waits (day);
+alter table public.live_log enable row level security;
+alter table public.live_log_players enable row level security;
+alter table public.live_waits enable row level security;
+revoke all on public.live_log, public.live_log_players, public.live_waits from anon, authenticated;
+alter table public.live_rooms add column if not exists log bigint; -- its row in live_log
+-- Counting never gets in the way of playing: if it fails, it's left out.
+create or replace function public.live_note(p_room text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  r live_rooms%rowtype;
+  n bigint;
+begin
+  select * into r from live_rooms where id = p_room;
+  if r.id is null or r.log is not null or r.starts_at is null or r.starts_at > now() then return; end if;
+  insert into live_log (room, day, at, quick, map, people, bots, rounds, seconds, messages)
+    select r.id, (r.starts_at at time zone 'America/New_York')::date, r.starts_at, r.quick, r.map, count(p.person), count(p.bot), r.done,
+      extract(epoch from r.ended_at - r.starts_at)::int, (select count(*) from live_chat where room = r.id)
+    from live_players p where p.room = r.id having count(p.person) > 0 returning id into n;
+  if n is null then return; end if;
+  insert into live_log_players (match, user_id, place, gone, tries, finished, top, coins, piece, party)
+    select n, person, place, case when why = 'left' then case when out_at - seen_at > interval '40 seconds' then 'lost' else 'left' end when r.ended_at is null then 'lost' end,
+      run, finished, top, coins, piece, party is not null
+    from live_players where room = r.id and person is not null;
+  update live_rooms set log = n where id = r.id;
+exception when others then
+  raise warning 'live_note: %', sqlerrm;
+end
+$$;
+create or replace function public.live_waited() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  got boolean;
+begin
+  got := exists (select 1 from live_players p join live_rooms r on r.id = p.room where p.user_id = old.user_id and r.quick and p.joined_at >= old.since);
+  insert into live_waits (day, seconds, matched, party)
+    values ((old.since at time zone 'America/New_York')::date, greatest(0, extract(epoch from (case when got then now() else old.seen_at end) - old.since))::int, got, old.party is not null);
+  return null;
+exception when others then
+  return null;
+end
+$$;
+drop trigger if exists live_waited on public.live_queue;
+create trigger live_waited after delete on public.live_queue for each row execute function public.live_waited();
+
 -- Bots fill a public match when too few people turn up (user, 2026-12-30). They're players without a profile: `bot` is
 -- their number, user_id a made-up one. `person` is the real player, so an account's rows still go with it.
 -- Their runs are ready-made (live-bots.sql) and handed out as time goes by: nothing runs for them.
@@ -200,6 +280,7 @@ declare
   m live_tracks%rowtype;
   made boolean := random() < 0.5; -- half on new mountains, half on past ones
 begin
+  perform live_note(id) from live_rooms where log is null and starts_at < now() - interval '30 minutes'; -- (left by everyone: nobody was there to end them)
   delete from live_rooms where created_at < now() - interval '1 day';
   select * into m from live_tracks where day is null or day < closed_day()
     order by ((day is null) = made) desc, random() limit 1;
@@ -426,6 +507,7 @@ begin
     update live_players set place = 1 where room = p_room and out_at is null;
     update live_rooms set ended_at = now() where id = p_room;
     perform live_pay(p_room);
+    perform live_note(p_room);
   end if;
 end
 $$;
@@ -831,6 +913,7 @@ begin
   if (select count(*) from live_chat where user_id = uid and at > now() - interval '10 seconds') >= live_rule('chat')
     or (select count(*) from live_chat where user_id = uid and room = p_room) >= 150 then return json_build_object('error', 'slow'); end if;
   insert into live_chat (room, user_id, text, raw) values (p_room, uid, t, case when position('***' in t) > 0 then left(p_text, 120) end);
+  update live_log set messages = messages + 1 where id = (select log from live_rooms where id = p_room); -- (after the end)
   return json_build_object('ok', true);
 end
 $$;
@@ -969,9 +1052,12 @@ end
 $$;
 
 revoke execute on function public.live_part(int[], int), public.live_drive(text, timestamptz), public.live_pick(text, text, uuid, int, int, boolean), public.live_fill(text, int), public.live_alone(), public.live_rule(text), public.live_round(int, real, text), public.live_first(text), public.live_outs(int, int), public.live_rounds(int), public.live_mins(int, real, text), public.live_load(), public.live_coins(int, int), public.live_globes(int, int), public.live_points(int, int), public.live_mine(), public.live_new(boolean, uuid), public.live_put(text, text), public.live_match(), public.live_add(text, uuid), public.live_pay(text), public.live_settle(text),
-  public.live_map(text), public.live_finish(uuid, text, text, double precision, int), public.chat_clean(text) from public, anon, authenticated;
+  public.live_map(text), public.live_finish(uuid, text, text, double precision, int), public.chat_clean(text), public.live_note(text), public.live_waited() from public, anon, authenticated;
 grant execute on function public.live_map(text), public.live_finish(uuid, text, text, double precision, int) to service_role;
 revoke execute on function public.live_wait(), public.live_unwait(), public.live_now(), public.live_create(boolean), public.live_join(text), public.live_start(text), public.live_seek(text, boolean), public.live_pals(text), public.live_invite(text, text), public.live_invited(), public.live_decline(text),
   public.live_role(text, boolean), public.live_maps(), public.live_set(text, text, text), public.live_rematch(text), public.live_leave(text), public.live_sync(text, int, int[], int, jsonb, jsonb, int, bigint), public.live_say(text, text), public.live_report(text, text) from public, anon;
 grant execute on function public.live_wait(), public.live_unwait(), public.live_now(), public.live_create(boolean), public.live_join(text), public.live_start(text), public.live_seek(text, boolean), public.live_pals(text), public.live_invite(text, text), public.live_invited(), public.live_decline(text),
   public.live_role(text, boolean), public.live_maps(), public.live_set(text, text, text), public.live_rematch(text), public.live_leave(text), public.live_sync(text, int, int[], int, jsonb, jsonb, int, bigint), public.live_say(text, text), public.live_report(text, text) to authenticated;
+
+-- Matches from before there was a log.
+select live_note(id) from live_rooms where log is null and ended_at is not null;
