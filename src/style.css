@@ -477,13 +477,20 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #board-list li .name small { font: 800 10px var(--body); letter-spacing: 0.1em; color: var(--muted); }
 #board-list li .gap { font: 700 12px var(--body); color: var(--muted); font-variant-numeric: tabular-nums; }
 #board-list li .time { font: 800 22px var(--display); font-variant-numeric: tabular-nums; }
-/* Under the time: PC or phone, attempts and time skied (the title goes under the name). */
+/* Under the time: attempts and time skied, and on phones PC or phone (computers: beside the name). The title goes under the name. */
 #board-list li:has(.under) { min-height: 36px; }
 #board-list li:has(.under) :is(.time, .gap) { position: relative; top: -7px; }
 #board-list li .under { position: absolute; top: calc(100% + 1px); right: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; font: 600 12px/1.2 var(--body); color: var(--muted); }
 #board-list li .eff { display: flex; align-items: center; gap: 3px; }
 #board-list li .dev { display: inline-flex; }
 #board-list li .dev svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+#board-list li .nl .dev { color: var(--muted); }
+#board-list li .nl .dev svg { width: 15px; height: 15px; }
+@media (min-aspect-ratio: 1/1) and (min-height: 501px) {
+  #board-list li .under .dev { display: none; }
+  #board-list.no-eff li :is(.time, .gap), #board-list li:not(:has(.eff)) :is(.time, .gap) { top: 0; } /* nothing under the time: back to the middle */
+}
+@media (max-aspect-ratio: 1/1), (max-height: 500px) { #board-list li .nl .dev { display: none; } }
 #board-list li .eff svg + svg { margin-left: 4px; }
 #board-list li .eff svg { width: 11px; height: 11px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-aspect-ratio: 1/1), (max-height: 500px) {
@@ -1454,7 +1461,7 @@ a.set-go { text-decoration: none; }
    the old screen up for a moment as .leaving. Uses `translate`, so it never fights an element's own
    `transform`. */
 :root { --glide: cubic-bezier(0.16, 1, 0.3, 1); }
-#hud > section .title-block > *, .custom-cats, #race-left, #replay-tag, #menu-socials { --off: -70vw 0; }
+#hud > section .title-block > *, .custom-cats, #race-left, #replay-tag, #menu-socials, #board-surfdle { --off: -70vw 0; }
 #hud > section :is(.card.side, #board-card, #board-name, #custom-card, #cases-card, #profile-card, .settings-cards, #race-right, #menu-listdle) { --off: calc(100% + 60px) 0; }
 #hud > section :is(.dock, #speedo, #hint, #cd-hint, #cd-steer, #replay-bar) { --off: 0 calc(100% + 90px); }
 #hud > section :is(.top-row, .back.round, #replay-exit), #menu-name { --off: 0 -120px; }
@@ -1468,7 +1475,7 @@ a.set-go { text-decoration: none; }
 @keyframes slide-in { from { translate: var(--off); } }
 @keyframes slide-away { to { translate: var(--off); } }
 #hud:not([data-waiting], .revealing) > section:not(.leaving) :is(.title-block > *, .custom-cats, .card.side, #board-card, #board-name, #custom-card, #cases-card, #profile-card, .settings-cards, .dock, .top-row, .back.round, #globe,
-  #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar, #menu-listdle, #menu-socials, #menu-live), #menu-name { animation: slide-in 0.7s var(--glide) 0.18s backwards; } /* (the delay lets the old screen clear the way) */
+  #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar, #menu-listdle, #menu-socials, #menu-live, #board-surfdle), #menu-name { animation: slide-in 0.7s var(--glide) 0.18s backwards; } /* (the delay lets the old screen clear the way) */
 .title-block > :nth-child(2) { animation-delay: 0.22s !important; }
 .title-block > :nth-child(3) { animation-delay: 0.26s !important; }
 .title-block > :nth-child(4) { animation-delay: 0.3s !important; }
@@ -1479,7 +1486,7 @@ a.set-go { text-decoration: none; }
 #hud > section.leaving { display: block; }
 #hud > section.leaving, #hud > section.leaving * { pointer-events: none !important; }
 #hud > section.leaving :is(.title-block > *, .custom-cats, .card.side, #board-card, #board-name, #custom-card, #cases-card, #profile-card, .settings-cards, .dock, .top-row, .back.round, #globe,
-  #race-left, #race-center, #race-right, #speedo, #menu-listdle, #menu-socials, #menu-live),
+  #race-left, #race-center, #race-right, #speedo, #menu-listdle, #menu-socials, #menu-live, #board-surfdle),
 #cases[data-opening] :is(.title-block > *, #cases-card, .dock, .top-row, .back.round) { animation: slide-away 0.32s cubic-bezier(0.55, 0, 0.9, 0.4) both !important; animation-delay: 0s !important; pointer-events: none; }
 #race.leaving > :not(#race-left, #race-center, #race-right, #speedo), #custom.leaving #custom-preview, #profile.leaving #profile-preview { display: none !important; }
 /* The mountain's name is the same on the menu and the leaderboard, so it stays put; so does the logo. */
@@ -1501,7 +1508,7 @@ a.set-go { text-decoration: none; }
 :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about, #friends, #reply, #flag-ask).leaving .card { animation: slide-away 0.32s cubic-bezier(0.55, 0, 0.9, 0.4) both; }
 @media (prefers-reduced-motion: reduce) {
   #hud > section.leaving { display: none; }
-  #hud > section :is(.title-block > *, .card, .custom-cats, .settings-cards, .dock, .top-row, .back.round, #globe, #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar, #menu-listdle, #menu-socials), #menu-name, :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about, #friends, #reply, #flag-ask) .card { animation: none !important; }
+  #hud > section :is(.title-block > *, .card, .custom-cats, .settings-cards, .dock, .top-row, .back.round, #globe, #race-left, #race-center, #race-right, #speedo, #hint, #cd-hint, #cd-steer, #replay-tag, #replay-exit, #replay-bar, #menu-listdle, #menu-socials, #board-surfdle), #menu-name, :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about, #friends, #reply, #flag-ask) .card { animation: none !important; }
   #cases[data-opening] :is(.title-block, #cases-card, .dock, .top-row, .back.round) { opacity: 0; }
   #coins { transition: none; }
 }
@@ -2338,3 +2345,12 @@ mark.bot { flex: none; padding: 1px 5px 0; border-radius: 4px; background: rgba(
   #hud #live-chat ::-webkit-scrollbar { width: 0; }
 }
 @supports not selector(::-webkit-scrollbar) { #hud * { scrollbar-width: thin; scrollbar-color: rgba(20, 33, 61, 0.28) transparent; } }
+
+/* The leaderboard's link to Surfdle, a friend's game: where the menu has the recap card.
+   Computers only, where it plays best (user, 2026-12-27). */
+#board-surfdle { position: absolute; left: var(--pad-x); bottom: calc(32px + var(--safe-b)); width: 250px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 12px; border-radius: 18px;
+  background: rgba(255, 255, 255, 0.72); color: var(--ink); font: 600 13px/1.35 var(--body); text-decoration: none; pointer-events: auto; box-shadow: 0 8px 22px rgba(15, 45, 110, 0.16); transition: background 0.15s; }
+#board-surfdle:hover { background: #fff; }
+#board-surfdle img { flex: none; }
+#board-surfdle b { font-weight: 800; text-decoration: underline; text-underline-offset: 2px; }
+@media (max-aspect-ratio: 1/1), (max-width: 979px), (max-height: 500px), (hover: none), (pointer: coarse) { #board-surfdle { display: none; } }

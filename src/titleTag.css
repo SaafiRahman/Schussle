@@ -115,6 +115,11 @@
 #title-tip small { display: block; margin-top: 3px; font: 600 12.5px/1.3 var(--body); color: #6b7896; }
 #title-tip .arrow { position: absolute; top: var(--ay); left: -5px; width: 10px; height: 10px; margin-top: -5px; background: #fff; transform: rotate(45deg); border-radius: 2px; }
 #title-tip.left .arrow { left: auto; right: -5px; }
+#title-tip:is(.over, .under) { animation-name: title-tip-in-over; }
+#title-tip:is(.over, .under) .arrow { top: auto; left: var(--ax); margin: 0 0 0 -5px; }
+#title-tip.over .arrow { bottom: -5px; }
+#title-tip.under .arrow { top: -5px; }
 #title-tip.left { animation-name: title-tip-in-left; }
 @keyframes title-tip-in { from { opacity: 0; transform: translateX(-4px); } }
+@keyframes title-tip-in-over { from { opacity: 0; } }
 @keyframes title-tip-in-left { from { opacity: 0; transform: translateX(4px); } }

@@ -75,16 +75,28 @@ function show(badge: HTMLElement): void {
   }
   el.hidden = false;
   // Beside the badge (above it would hide the player's name): right, or left if there's no room.
+  // Phones often have room on neither side: then above it (a finger covers what's below), or
+  // below it at the top of the screen.
+  el.style.left = el.style.top = '0'; // (measured from the corner, so its old spot can't squeeze it)
   const r = badge.getBoundingClientRect();
   const w = el.offsetWidth;
   const h = el.offsetHeight;
-  const gap = 12;
-  const left = r.right + gap + w > window.innerWidth - 8;
-  el.style.left = `${left ? r.left - gap - w : r.right + gap}px`;
-  const top = Math.min(Math.max(8, r.top + r.height / 2 - h / 2), window.innerHeight - h - 8);
-  el.style.top = `${top}px`;
+  const gap = 12, edge = 8;
+  const right = r.right + gap + w <= window.innerWidth - edge;
+  const left = !right && r.left - gap - w >= edge;
+  const over = !right && !left && r.top - gap - h >= edge;
+  const under = !right && !left && !over;
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const clamp = (v: number, max: number) => Math.max(edge, Math.min(v, max - edge));
+  const x = right ? r.right + gap : left ? r.left - gap - w : clamp(cx - w / 2, window.innerWidth - w);
+  const y = over ? r.top - gap - h : under ? r.bottom + gap : clamp(cy - h / 2, window.innerHeight - h);
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
   el.classList.toggle('left', left);
-  el.style.setProperty('--ay', `${r.top + r.height / 2 - top}px`);
+  el.classList.toggle('over', over);
+  el.classList.toggle('under', under);
+  el.style.setProperty('--ax', `${Math.max(16, Math.min(cx - x, w - 16))}px`);
+  el.style.setProperty('--ay', `${cy - y}px`);
 }
 
 function hide(): void {
