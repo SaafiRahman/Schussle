@@ -6,6 +6,14 @@ updated: 2026-12-30
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-30: At least 3 real players, then bots
+- **Decision (user):** a public match never starts with fewer than 3 real players; from 3 on, bots fill the rest. Replaces "bots after 45 s alone" below, which had been built the wrong way round.
+- **Claude's choices:** filled to 8; if people leave before the start it waits for a third; full prizes, with bots counting as places.
+
+## 2026-12-30: Others shown as of now
+- **Problem (user):** the others seemed too slow, even with similar times: they were shown 2.3 s late.
+- **Decision:** key presses go straight between the games over Supabase Realtime (part of the plan); asking the database more often would have cost more and stayed about a second late.
+
 ## 2026-12-30: Chat in matches, and adding people you raced
 - **Decision (user):** a chat during matches, at least on PC, and a quick way to add someone as a friend, like in the list at the end.
 - **Claude's choices:** computers only; words, links and phone numbers filtered on the server; 5 messages in 10 s; click a name to mute; on by default with a switch in Settings; messages are deleted with the match (a day at most). Reports work like the ones for names: collected, and the user decides by hand. "Add friend" also shows before the start.

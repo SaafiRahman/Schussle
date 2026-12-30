@@ -9,6 +9,7 @@ import { botMark, css, esc, friendBtn, who } from './people.ts';
 import { drawPieces, pieceCard, setRow } from './set.ts';
 import { colourOf, type LiveSkiers } from './skiers.ts';
 import { setupWatch } from './watch.ts';
+import { setupWire } from './wire.ts';
 
 const fmt = (t: number) => t.toFixed(UI.timeDecimals);
 const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
@@ -22,6 +23,9 @@ export interface MatchDeps {
   skiers: LiveSkiers;
   /** Your try so far, run-length encoded; empty before you set off. */
   inputs(): number[];
+  /** How long it is, and what was pressed in its last tick. */
+  ticks(): number;
+  mask(): number;
   gates(): number;
   loadout(): unknown;
   /** Whether they want the chat (Settings). */
@@ -101,6 +105,7 @@ export function setupMatch(d: MatchDeps): Match {
   d.hud.append(pop);
   const card = pop.lastElementChild as HTMLElement;
   const chat = setupChat(d.hud, d.room, d.chat, () => void sync());
+  const wire = setupWire(d.room, (m) => d.skiers.hear(m));
   const watch = setupWatch(race, () => pop.hidden === true);
   d.hud.dataset.live = '';
 
@@ -111,7 +116,8 @@ export function setupMatch(d: MatchDeps): Match {
   let setOff: number | null = null; // when this try did, ms after the start of the match
   let busy = false;
   let again = false;
-  let told = -1; // the round whose 3-2-1 is set
+  let told = -1; // the round whose 3-2-1 is set …
+  let toldAt = 0; // … for a match starting then (put off if too few people are left)
   let ended = -1; // the round you've been stopped for …
   let stood = -1; // … and put back at the start
   let ticked = -1; // the last chance's number on screen
@@ -137,14 +143,18 @@ export function setupMatch(d: MatchDeps): Match {
   /** Still in, the safest first. */
   const alive = () => (st?.players ?? []).filter((p) => p.place === undefined).sort((a, b) => (bestOf(a) ?? 1e9) - (bestOf(b) ?? 1e9));
 
+  /** When this try set off (null: it hasn't). */
+  function whenOff(): number | null {
+    const ticks = d.ticks();
+    if (ticks === 0) setOff = null;
+    else if (setOff === null && st?.starts != null) setOff = Math.round((clockNow() - ticks / 60 - st.starts) * 1000);
+    return setOff;
+  }
   async function sync(): Promise<void> {
     if (busy) return void (again = true);
     busy = true;
     const inputs = d.inputs(), t0 = performance.now();
-    let ticks = 0;
-    for (let i = 1; i < inputs.length; i += 2) ticks += inputs[i];
-    if (ticks === 0) setOff = null;
-    else if (setOff === null && st?.starts != null) setOff = Math.round((clockNow() - ticks / 60 - st.starts) * 1000);
+    whenOff();
     const r = await online.liveSync(d.room, run, inputs, d.gates(), d.skiers.have(), st ? null : d.loadout(), setOff, chat.since);
     const trip = performance.now() - t0;
     busy = false;
@@ -179,6 +189,7 @@ export function setupMatch(d: MatchDeps): Match {
   function stop(): void {
     stopped = true;
     clearTimeout(timer);
+    wire.close();
   }
   setTimeout(beat); // (once the rest of the game is set up)
 
@@ -186,8 +197,9 @@ export function setupMatch(d: MatchDeps): Match {
     const before = st;
     st = r;
     if (r.done > 0 && stood < r.done - 1 && r.ended === null) backToStart(r.done - 1); // (the game was in the background)
-    if (r.starts !== null && told !== r.done && r.ended === null) {
+    if (r.starts !== null && (told !== r.done || Math.abs(r.starts - toldAt) > 1) && r.ended === null) {
       told = r.done;
+      toldAt = r.starts;
       const at = (startOf(r.done) - offset) * 1000;
       d.skiers.line(startOf(r.done) - r.starts);
       d.skiers.go(at);
@@ -305,8 +317,8 @@ export function setupMatch(d: MatchDeps): Match {
     shown = 'lobby';
     const seats = st.players.map((p) => `<li>${who(p)}${p.me ? '<em>you</em>' : friendBtn(p)}</li>`).join('');
     show(`<header><span class="eyebrow">${st.quick ? 'Match found' : 'Private match'}</span><h2>${esc(d.mountain)}</h2></header>
-      <p>Retry as often as you like. When a round ends ${st.players.length > LIVE.max ? 'the slowest two are out (one at a time from the last 6)' : 'the slowest is out'}, <b>all times reset</b> and everyone starts again. Last one left wins.${st.players.some((p) => p.bot) && st.players.filter((p) => !p.bot).length < LIVE.min ? ' With bots: half the coins, no globes or skins.' : ''}</p>
-      <ul class="live-seats${st.players.length > LIVE.max ? ' many' : ''}">${seats}</ul><div class="live-in">Starts in <b></b></div><button class="popup-skip" data-a="menu" type="button">Leave</button>`);
+      <p>Retry as often as you like. When a round ends ${st.players.length > LIVE.max ? 'the slowest two are out (one at a time from the last 6)' : 'the slowest is out'}, <b>all times reset</b> and everyone starts again. Last one left wins.</p>
+      <ul class="live-seats${st.players.length > LIVE.max ? ' many' : ''}">${seats}</ul><div class="live-in">${st.need ? `Waiting for ${st.need} more player${st.need > 1 ? 's' : ''}` : 'Starts in <b></b>'}</div><button class="popup-skip" data-a="menu" type="button">Leave</button>`);
   }
 
   const prize = (p: LivePlayer) => (p.coins ? `<div class="live-prize"><i class="coin" aria-hidden="true"></i>+${p.coins}${p.globes ? `<span>and ${p.globes === 1 ? 'a free snow globe' : `${p.globes} free snow globes`}</span>` : ''}</div>` : '');
@@ -398,7 +410,8 @@ export function setupMatch(d: MatchDeps): Match {
   };
   function frame(): void {
     if (!st) return;
-    const now = clockNow();
+    const now = clockNow(), you = me();
+    if (you && you.place === undefined && st.ended === null && started()) wire.you(you.i, run, d.ticks(), d.mask(), whenOff, d.inputs);
     watch.frame(alive(), watch.slot === null ? null : d.skiers.timeOf(watch.slot));
     d.hud.toggleAttribute('data-watching', watch.slot !== null);
     if (st.starts !== null && now < st.starts) {

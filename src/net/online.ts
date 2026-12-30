@@ -530,7 +530,7 @@ export interface LiveSet { had: number; points: number; of: number }
 /** Times in seconds on the server's clock. cuts: when each round's time is up; done: how many are
  * over; then: grace to finish a run, check for the last times to come in, and rest from the cut to the next start. */
 export interface LiveState { now: number; starts: number | null; ended: number | null; cuts: number[] | null; done: number; grace: number; check: number; rest: number; quick: boolean; next: string | null;
-  seeking: number | null; /* a lobby looking for a public match: how many are waiting in all */ bots: number | null; /* … seconds until bots fill up, if nobody else comes */ found: string | null; /* … and the match it got */ pals: number | null; /* a party for public matches: how many fit (null: a lobby for a private match) */ party: string | null; /* the lobby you came from */
+  seeking: number | null; /* a lobby looking for a public match: how many are waiting in all */ need?: number | null; /* a public match before its start: how many more real people it waits for */ found: string | null; /* … and the match it got */ pals: number | null; /* a party for public matches: how many fit (null: a lobby for a private match) */ party: string | null; /* the lobby you came from */
   watch: boolean; /* you're only watching */ watchers: string[] | null; mine: boolean; /* you're the host */ boss: string | null;
   set_to: { map: string; pace: LivePace; max: number; mins: number } | null; /* a private lobby: what its host chose, and about how long that takes */ emote: string | null; /* the winner's, once it's over */
   chat?: LiveMessage[] | null; /* new messages */
@@ -538,7 +538,7 @@ export interface LiveState { now: number; starts: number | null; ended: number |
 export type LivePace = 'short' | 'normal' | 'long';
 type LiveError = { error: string };
 export const liveNow = (): Promise<{ waiting: number; playing: number; set?: LiveSet } | null> => rpc('live_now');
-export const liveWait = (): Promise<{ waiting?: number; busy?: boolean; bots?: number | null; /* seconds until bots fill up, if nobody else comes */ room?: string; error?: string } | null> => rpc('live_wait');
+export const liveWait = (): Promise<{ waiting?: number; busy?: boolean; room?: string; error?: string } | null> => rpc('live_wait');
 export const liveUnwait = (): Promise<null> => rpc('live_unwait');
 /** A lobby. party: friends who look for a public match together; otherwise for a private match. */
 export const liveCreate = (party: boolean): Promise<{ room?: string; error?: string } | null> => rpc('live_create', { p_party: party });
@@ -570,6 +570,27 @@ export const liveSync = (room: string, run: number, inputs: number[], gates: num
 export const liveReport = (room: string, name: string): Promise<string | null> => rpc('live_report', { p_room: room, p_name: name });
 /** Say something to everyone in the match. */
 export const liveSay = (room: string, text: string): Promise<{ ok?: true; error?: string } | null> => rpc('live_say', { p_room: room, p_text: text });
+/** A line between everyone in a match (src/live/wire.ts), for what they press. Null: it couldn't be opened. send: false if it isn't connected right now. */
+export interface LiveLink { send(m: unknown): boolean; close(): void }
+export async function liveLink(room: string, hear: (m: unknown) => void): Promise<LiveLink | null> {
+  const c = await client();
+  if (!c) return null;
+  try {
+    let up = false;
+    const ch = c.channel(`match:${room}`, { config: { broadcast: { self: false, ack: false } } });
+    ch.on('broadcast', { event: 'k' }, (m) => hear(m.payload)).subscribe((s) => (up = s === 'SUBSCRIBED'));
+    return {
+      send(m) {
+        if (up) void ch.send({ type: 'broadcast', event: 'k', payload: m }); // (never while it's down: it would go as a web request each)
+        return up;
+      },
+      close: () => void c.removeChannel(ch),
+    };
+  } catch (e) {
+    console.warn('No quick line to the match:', e);
+    return null;
+  }
+}
 /** Have a finished try checked: null if it didn't get there. */
 export async function liveFinish(room: string, inputs: number[]): Promise<{ ok?: true; time?: number; best?: number; error?: string } | null> {
   const c = await client();

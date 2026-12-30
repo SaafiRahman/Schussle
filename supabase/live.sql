@@ -201,7 +201,7 @@ revoke all on public.live_tracks, public.live_queue, public.live_rooms, public.l
 -- The numbers of a match (seconds unless it says otherwise).
 create or replace function public.live_rule(p text) returns int language sql immutable as $$
   select case p
-    when 'min' then 3          -- players to start
+    when 'min' then 3          -- players to start: real ones, never bots (user, 2026-12-30)
     when 'max' then 8
     when 'private' then 16     -- … in a private match
     when 'watch' then 8        -- people watching one
@@ -221,9 +221,10 @@ create or replace function public.live_rule(p text) returns int language sql imm
     when 'chat' then 5         -- messages someone can send in 10 seconds
     when 'drop' then 60        -- … out of a match that's running: long enough to come back from a lost connection
     when 'paid' then 5         -- matches a day that pay
-    when 'botpaid' then 3      -- … and matches with bots, which pay half the coins and nothing else
-    when 'alone' then 45       -- nobody new for this long while there are too few to start: bots fill up …
-    when 'fill' then 6         -- … to this many. People who still come take a bot's place
+    when 'botpaid' then 3      -- … and matches mostly against bots, which pay half the coins and nothing else
+    when 'alone' then 45       -- one party big enough to start, and nobody new for this long: they go with only bots
+    when 'fill' then 8         -- bots fill a public match up to this many. People who still come take a bot's place
+    when 'hold' then 9         -- too few real people left this close to the start: it's put off (live_settle)
     when 'globes' then 9       -- globes a day from matches
     when 'piece' then 100      -- points for a piece of the set, without winning (live_points)
   end
@@ -445,6 +446,12 @@ begin
 end
 $$;
 
+-- How many more real people a match needs before it may start.
+create or replace function public.live_need(p_room text) returns int
+language sql stable security definer set search_path = public as $$
+  select greatest(0, live_rule('min') - count(*))::int from live_players where room = p_room and bot is null and seen_at > now() - live_rule('gone') * interval '1 second'
+$$;
+
 -- Bring a match up to date: who's gone, which rounds are done, whether it's over.
 create or replace function public.live_settle(p_room text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -466,6 +473,12 @@ begin
     elsif not exists (select 1 from live_players where room = p_room and user_id = r.host) and not exists (select 1 from live_watchers where room = p_room and user_id = r.host) then
       update live_rooms set host = (select user_id from live_players where room = p_room order by joined_at, slot limit 1) where id = p_room;
     end if;
+    return;
+  end if;
+  -- People left, or never turned up: a public match doesn't start with fewer than 3 real ones. It waits, and whoever queues next joins it.
+  if r.quick and r.cuts is null and now() > r.starts_at - live_rule('hold') * interval '1 second' and live_need(p_room) > 0 then
+    delete from live_players where room = p_room and bot is null and seen_at < now() - live_rule('drop') * interval '1 second';
+    update live_rooms set starts_at = now() + live_rule('gather') * interval '1 second' where id = p_room;
     return;
   end if;
   if now() < r.starts_at then return; end if;
@@ -530,7 +543,7 @@ begin
 end
 $$;
 
--- Seconds until bots fill up, if nobody else comes: counted from the last one who did.
+-- Seconds until a party goes with only bots, if nobody else comes: counted from the last one who did.
 create or replace function public.live_alone() returns int
 language sql stable security definer set search_path = public as $$
   select greatest(0, ceil(live_rule('alone') - extract(epoch from now() - max(since))))::int from live_queue
@@ -559,19 +572,20 @@ begin
       total := total + u.n;
     end if;
   end loop;
-  if total < live_rule('min') or cardinality(keys) < 2 then
-    -- Too few. Nobody new for a while: with bots, on a mountain they can ski.
-    if total = 0 or live_alone() > 0 or not exists (select 1 from live_lines) then return; end if;
-    bots := greatest(0, live_rule('fill') - total);
-  end if;
+  if total < live_rule('min') then return; end if; -- (bots never make up for people)
+  if cardinality(keys) < 2 and (live_alone() > 0 or not exists (select 1 from live_lines)) then return; end if; -- (one party: others get a while to turn up)
+  bots := greatest(0, live_rule('fill') - total); -- they take the empty places, on a mountain they can ski
   if live_load() + (total + bots) * total > live_rule('load') then return; end if; -- (full: they wait until a match ends)
   code := live_new(true, null);
   if bots > 0 then
     update live_rooms r set map = t.id, track = t.track from (select id, track from live_tracks t where (day is null or day < closed_day())
       and exists (select 1 from live_lines l where l.map = t.id and l.track = t.track) order by random() limit 1) t where r.id = code;
     if not exists (select 1 from live_rooms r join live_lines l on l.map = r.map and l.track = r.track where r.id = code) then
-      delete from live_rooms where id = code; -- (their runs are for older versions of the mountains)
-      return;
+      bots := 0; -- (their runs are for older versions of the mountains)
+      if cardinality(keys) < 2 then
+        delete from live_rooms where id = code;
+        return;
+      end if;
     end if;
   end if;
   for u in select unnest(keys) as k loop perform live_put(code, u.k); end loop;
@@ -598,7 +612,7 @@ begin
     insert into live_queue (user_id) values (uid) on conflict (user_id) do update set seen_at = now(), party = null;
     perform live_match();
   end loop;
-  if code is null then return json_build_object('waiting', (select count(*) from live_queue), 'busy', live_load() + 9 > live_rule('load'), 'bots', case when exists (select 1 from live_lines) then live_alone() end); end if;
+  if code is null then return json_build_object('waiting', (select count(*) from live_queue), 'busy', live_load() + 24 > live_rule('load')); end if;
   delete from live_queue where user_id = uid;
   return (select json_build_object('room', id, 'map', map, 'in', extract(epoch from starts_at - now())) from live_rooms where id = code);
 end
@@ -979,7 +993,7 @@ begin
     'now', extract(epoch from clock_timestamp()), 'starts', extract(epoch from r.starts_at), 'ended', extract(epoch from r.ended_at),
     'cuts', (select json_agg(extract(epoch from c)) from unnest(r.cuts) c), 'done', r.done, 'quick', r.quick, 'next', r.next,
     'seeking', case when r.seeking is not null then (select count(*) from live_queue) end, 'pals', case when r.is_party then live_rule('party') end,
-    'bots', case when r.seeking is not null and exists (select 1 from live_lines) then live_alone() end,
+    'need', case when r.quick and r.cuts is null then live_need(p_room) end,
     'found', (select f.id from live_rooms f join live_players m on m.room = f.id and m.user_id = uid
       where f.id = r.found and f.ended_at is null and m.out_at is null),
     'set', case when r.ended_at is not null and r.quick then live_mine() end,
@@ -1051,7 +1065,7 @@ begin
 end
 $$;
 
-revoke execute on function public.live_part(int[], int), public.live_drive(text, timestamptz), public.live_pick(text, text, uuid, int, int, boolean), public.live_fill(text, int), public.live_alone(), public.live_rule(text), public.live_round(int, real, text), public.live_first(text), public.live_outs(int, int), public.live_rounds(int), public.live_mins(int, real, text), public.live_load(), public.live_coins(int, int), public.live_globes(int, int), public.live_points(int, int), public.live_mine(), public.live_new(boolean, uuid), public.live_put(text, text), public.live_match(), public.live_add(text, uuid), public.live_pay(text), public.live_settle(text),
+revoke execute on function public.live_need(text), public.live_part(int[], int), public.live_drive(text, timestamptz), public.live_pick(text, text, uuid, int, int, boolean), public.live_fill(text, int), public.live_alone(), public.live_rule(text), public.live_round(int, real, text), public.live_first(text), public.live_outs(int, int), public.live_rounds(int), public.live_mins(int, real, text), public.live_load(), public.live_coins(int, int), public.live_globes(int, int), public.live_points(int, int), public.live_mine(), public.live_new(boolean, uuid), public.live_put(text, text), public.live_match(), public.live_add(text, uuid), public.live_pay(text), public.live_settle(text),
   public.live_map(text), public.live_finish(uuid, text, text, double precision, int), public.chat_clean(text), public.live_note(text), public.live_waited() from public, anon, authenticated;
 grant execute on function public.live_map(text), public.live_finish(uuid, text, text, double precision, int) to service_role;
 revoke execute on function public.live_wait(), public.live_unwait(), public.live_now(), public.live_create(boolean), public.live_join(text), public.live_start(text), public.live_seek(text, boolean), public.live_pals(text), public.live_invite(text, text), public.live_invited(), public.live_decline(text),

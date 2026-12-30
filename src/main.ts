@@ -892,7 +892,7 @@ function start(world: World): void {
   let liveAt = 0; // when to stand at the start again after a finish (0: not finished)
   const live: Match | null = liveRoom && matchSkiers ? setupMatch({
     room: liveRoom, mountain: track.name ?? mountainName(track.date), hud: hud.root, sound, skiers: matchSkiers,
-    inputs: () => encodeRLE(recorder.inputs), gates: () => state.nextGate, loadout: () => customizer.loadout(), chat: stored('skidle.chat') !== 'off',
+    inputs: () => encodeRLE(recorder.inputs), ticks: () => recorder.inputs.length, mask: () => recorder.inputs[recorder.inputs.length - 1] ?? 0, gates: () => state.nextGate, loadout: () => customizer.loadout(), chat: stored('skidle.chat') !== 'off',
     countdown: (at) => {
       if (at <= performance.now()) return;
       countdownEnd = at;

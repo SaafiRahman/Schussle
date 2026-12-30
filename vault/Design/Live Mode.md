@@ -31,6 +31,12 @@ updated: 2026-12-30
 - In a match nothing goes on the leaderboard, saved bests or stats.
 - Screens: `src/live/menu.ts` (button, panel, waiting), `src/live/lobby.ts` (party and private lobbies), `src/live/match.ts` (from the match being set: who's in, list, clock, results). Numbers: `LIVE` in `src/config.ts`.
 
+## The quick line (2026-12-30)
+- User: the others "always fall behind even if the finishing times is similar". They were shown 2.3 s late on purpose. Now every key press also goes straight to the others over Supabase Realtime (`src/live/wire.ts`, channel `match:CODE`), about 0.05 s; between two keys the last one goes on, so they're shown as of now. Bots too (their keys come 1.5 s ahead).
+- Only for what you see: the server never reads it, and what comes in is checked. No line, or it breaks: shown late from the check-ins, as before. Watching stays 2.7 s late.
+- Measured with real browsers: 2.19 s late before, 0 after; 12.8 m off before, 0.4 m after; no jumps over 0.7 m.
+- Use: about 3 messages a second per skier, times everyone in the match (Supabase counts each receiver). About 4,000 for 3 people, so roughly 1,200 such matches a month in the 5 million the Pro plan includes; $2.50 per million after that.
+
 ## To put it online (needs the user's go-ahead)
 1. `npm run live:deploy` (the checker; `npm run build` refuses until it's done), 2. `npm run db` (also pushes 1.4's new items), 3. the site.
 - The new mountains must be on the site before anyone plays: the checker reads them from there.
@@ -60,12 +66,12 @@ updated: 2026-12-30
 - **Smooth watching** (user, 2026-12-30: other players looked laggy): whoever only watches sees everyone 2.7 s late (`LIVE.watchBehind`), at their real speed and never guessed; their 3-2-1 is that much later too. Everyone else is moved by the frame's own time, not the moment the code gets to it (that alone made each step about 5% uneven). Racing is still "as of now" at the start, with guesses.
 
 ## Bots (2026-12-30)
-- When: too few to start and nobody new for 45 s (`alone` in `live_rule`): filled up to 6 (`fill`). The game never says so while you wait (user). Private matches never get bots.
+- When (user, 2026-12-30, corrected): **never fewer than 3 real people in a public match**; with 3 or more, bots take the empty places up to 8 (`fill`), and people who come before the start take a bot's place. One party of 3 or 4 on its own waits 45 s for others (`alone`), then goes with bots only. If people leave before the start and fewer than 3 real ones are left, the start is put off (`hold`, `live_need`) and the card says "Waiting for 1 more player"; whoever queues next joins it. Private matches never get bots.
 - They're rows in `live_players` with `bot` set and no profile. `live_drive` moves them from ready-made runs (`live_lines`) as people check in, so nothing runs for them. Their keys are sent 1.5 s ahead: no guessing on screen.
 - Runs come from `npm run live:bots` (about 40 s, writes `supabase/live-bots.sql`; pushed by `npm run db`). **Run it again after new match mountains or any change to the simulation.** Only mountains where the fastest bot is within 10% of gold get any: 25 of 36.
 - `live_pick`: the first two bots left take one of their 5 fastest runs, each one after that 4 places further down the list of 20.
 - Once no real person is left in, the match ends and the best bot wins.
-- Prizes: half the coins (`live_pay`, reason `livebots`), 3 a day (`botpaid`).
+- Prizes: full ones, with bots counting as places, if 3 real people from at least two parties finished a run and have skied on an earlier day. Otherwise half the coins (`live_pay`, reason `livebots`), 3 a day (`botpaid`).
 
 ## Chat and friends (2026-12-30)
 - Chat in matches on computers (`src/live/chat.ts`): Enter to type. The server cleans messages (`chat_clean`), limits them (`live_rule('chat')` in 10 s) and deletes them with the match, a day later at most. Mute by clicking a name; off in Settings.

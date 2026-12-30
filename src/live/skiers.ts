@@ -3,6 +3,8 @@
 // adjusts itself: a little slower when their keys only just arrive in time, a little faster when there are plenty.
 // At the start of a round they're shown as of right now, so you leave the line together. What they press then isn't
 // here yet for a moment, so it's guessed (what they last did goes on) and put right once it comes.
+// With the quick line (wire.ts) their keys are here almost at once, so they're shown as of now the whole way down; bots too,
+// whose keys come ahead of time. The rest (no line, or it broke): late, as above.
 // While you only watch, there's no hurry: everyone is shown LIVE.watchBehind late, at their real speed, never guessed.
 import * as THREE from 'three';
 import { COMPARE, GHOST, LIVE } from '../config.ts';
@@ -14,11 +16,12 @@ import { GHOST_TRACKS, SkiTracks } from '../render/skiTracks.ts';
 import { decodeRLE } from '../sim/replay.ts';
 import { INPUT, copyState, createState, speedOf, step, type SkierState } from '../sim/skier.ts';
 import type { World } from '../sim/world.ts';
+import type { WireRun } from './wire.ts';
 
 interface Lane {
   run: number; // the try the server last told us about …
   rle: number[]; // … and what we have of it
-  next: { run: number; inputs: number[] } | null; // a newer try, once this one has played out
+  next: { run: number; inputs: number[]; at: number } | null; // a newer try, once this one has played out
   playing: number;
   inputs: number[];
   play: number; // where in the try we are, in ticks and parts of one (below 0: waiting to set off) …
@@ -38,6 +41,10 @@ interface Lane {
   base: SkierState; // at the last tick we're sure of …
   baseAt: number; // … which was this one
   err: { x: number; y: number; z: number }; // what a wrong guess was off by: fades, so nobody jumps
+  heard: number; // when the quick line last said something (performance.now()) …
+  ticks: number; // … and how far they were then
+  bot: boolean;
+  at: number; // when the try we play set off, s after the start of the match (NaN: not known)
   gone: boolean; // out, or left
   staged: boolean; // someone else moves them now (being knocked out, or the winner)
   fade: number; // 0 … 1
@@ -97,6 +104,7 @@ export class LiveSkiers {
     l.inputs = [];
     l.next = null;
     l.index = l.baseAt = l.began = l.play = 0;
+    l.at = NaN;
     l.lows = [];
     l.stalled = false;
     copyState(l.state, this.start);
@@ -115,17 +123,44 @@ export class LiveSkiers {
       lane.rle = p.run === lane.run ? lane.rle.slice(0, p.from ?? 0).concat(p.inputs) : p.inputs;
       lane.run = p.run;
       if (p.place !== undefined) continue;
+      if (this.live(lane) && p.run !== lane.playing) continue; // (the quick line knows better)
       const inputs = decodeRLE(lane.rle);
       if (lane.playing < 0 && this.leaving(lane)) {
         // (a try from before this round says nothing about it)
         if (p.at !== undefined && inputs.length > 0 && p.at / 1000 > this.roundAt - 0.5) this.setOff(lane, p.run, inputs, (p.at / 1000 - this.roundAt) * 60);
       } else if (p.run === lane.playing) this.more(lane, inputs);
-      else lane.next = { run: p.run, inputs };
+      else lane.next = { run: p.run, inputs, at: (p.at ?? NaN) / 1000 };
     }
     for (const [i, l] of this.lanes) {
       const p = players.find((q) => q.i === i);
       if (!p || p.place !== undefined) l.gone = true; // left, or out: they fade
     }
+  }
+
+  /** From the quick line: everything someone has pressed in the try they're on. */
+  hear(m: WireRun): void {
+    const l = this.lanes.get(m.i);
+    if (!l || l.gone) return;
+    const inputs = decodeRLE(m.k), at = (m.a ?? NaN) / 1000;
+    l.heard = performance.now();
+    l.ticks = inputs.length;
+    if (l.playing < 0 && this.leaving(l)) {
+      if (inputs.length > 0 && at > this.roundAt - 0.5) this.setOff(l, m.r, inputs, (at - this.roundAt) * 60);
+    } else if (m.r === l.playing) this.more(l, inputs);
+    else l.next = { run: m.r, inputs, at };
+  }
+  /** Whether the quick line is telling us about them. */
+  private live(l: Lane): boolean {
+    return performance.now() - l.heard < LIVE.wireLost * 1000;
+  }
+  /** Where they are in their try right now, in ticks (null: we can't tell, or needn't, as you only watch). */
+  private nowAt(l: Lane, now: number): number | null {
+    if (this.steady) return null;
+    if (l.bot) {
+      const tick = ((now - this.goAt) / 1000 + this.roundAt - l.at) * 60;
+      return tick <= l.inputs.length + LIVE.wireBots * 60 ? tick : null; // (also null if we don't know when)
+    }
+    return this.live(l) ? l.ticks + ((now - l.heard) / 1000 + LIVE.wireTrip) * 60 : null;
   }
 
   /** Whether they're on the line or just off it; ends by itself. */
@@ -138,10 +173,11 @@ export class LiveSkiers {
   private setOff(l: Lane, run: number, inputs: number[], began: number): void {
     l.playing = run;
     l.began = Math.max(0, began);
+    l.at = this.roundAt + began / 60;
     const t = (performance.now() - this.goAt) / 1000;
     l.inputs = inputs;
     if (this.steady) return void (l.play = (t - LIVE.watchBehind) * 60 - l.began); // (below 0: still on the line)
-    l.play = Math.max(-60, t * 60 - l.began - Math.max(0, t - 1) * LIVE.slower * 60);
+    l.play = this.nowAt(l, performance.now()) ?? Math.max(-60, t * 60 - l.began - Math.max(0, t - 1) * LIVE.slower * 60);
     this.redo(l);
   }
 
@@ -198,7 +234,7 @@ export class LiveSkiers {
     for (; l.index < to && !l.state.finished; l.index++) {
       const s = l.state;
       copyState(l.prev, s);
-      step(s, l.inputs[l.index] ?? l.inputs[l.inputs.length - 1] ?? INPUT.TUCK, this.world);
+      step(s, l.inputs[l.index] ?? (l.inputs[l.inputs.length - 1] ?? INPUT.TUCK) & ~INPUT.RESPAWN, this.world);
       if ((l.prev.falling > 0 && s.falling === 0) || s.respawns > l.prev.respawns) copyState(l.prev, s); // put back: no blend
     }
   }
@@ -216,15 +252,31 @@ export class LiveSkiers {
     }
     const have = l.inputs.length;
     if (l.next && l.next.inputs.length > 0 && (l.playing < 0 || l.fade === 0)) { // on to their next try, once this one has faded
-      const { run, inputs } = l.next;
+      const { run, inputs, at } = l.next;
       this.toLine(l);
       l.launch = false;
       l.playing = run;
       l.inputs = inputs;
-      l.play = Math.min(0, inputs.length - (this.steady ? LIVE.watchBehind : LIVE.behind) * 60);
+      l.at = at;
+      l.play = this.nowAt(l, now) ?? Math.min(0, inputs.length - (this.steady ? LIVE.watchBehind : LIVE.behind) * 60);
+      this.sureTo(l, Math.floor(l.play));
+      copyState(l.state, l.base);
+      copyState(l.prev, l.base);
+      l.index = l.baseAt;
+      this.skiTo(l);
       return;
     }
     if (l.playing < 0 || l.state.finished) return;
+    const real = this.nowAt(l, now);
+    if (real !== null) {
+      l.stalled = false;
+      if (l.next) return; // (that try is over)
+      const off = real - (l.play + dt * 60);
+      l.play += dt * 60 + (Math.abs(off) > LIVE.wireJump * 60 ? off : Math.max(-dt * 40, off * Math.min(1, dt / LIVE.wireCatch)));
+      if (l.play < l.index - 1) this.redo(l);
+      this.sureTo(l, Math.floor(l.play));
+      return this.skiTo(l);
+    }
     if (l.stalled) {
       if (!l.next && have - l.play < LIVE.resume * 60) return; // (a newer try: play this one out)
       l.stalled = false;
@@ -273,7 +325,7 @@ export class LiveSkiers {
     const lane: Lane = {
       run: -1, rle: [], next: null, playing: -1, inputs: [], play: 0, index: 0, lows: [], stalled: false,
       dressed: !!p.loadout, state: createState(this.world), prev: createState(this.world), view, tag, el,
-      launch: true, began: 0, base: createState(this.world), baseAt: 0, err: { x: 0, y: 0, z: 0 }, gone: false, staged: false, fade: 0, far: 1,
+      launch: true, began: 0, heard: -Infinity, ticks: 0, bot: !!p.bot, at: NaN, base: createState(this.world), baseAt: 0, err: { x: 0, y: 0, z: 0 }, gone: false, staged: false, fade: 0, far: 1,
       trail: new SkiTracks(this.scene, this.world, { ...GHOST_TRACKS, color: colour }), shown: { x: 0, y: 0, z: 0, opacity: 0 },
     };
     this.lanes.set(p.i, lane);
@@ -327,7 +379,7 @@ export class LiveSkiers {
       l.far = Math.min(1, Math.max(0, l.far + (drawn.has(slot) ? dt : -dt) / 0.4));
       if (!l.gone) this.advance(l, dt, now);
       const launch = this.leaving(l);
-      const over = l.next !== null && l.playing >= 0 && (l.play >= l.inputs.length || l.state.finished); // that try is over: gone until the next one sets off
+      const over = l.next !== null && l.playing >= 0 && (l.play >= l.inputs.length || l.state.finished || (!l.bot && this.nowAt(l, now) !== null)); // that try is over: gone until the next one sets off
       l.fade = Math.min(1, Math.max(0, l.fade + (l.gone || over ? -dt : dt) / 0.5));
       if (l.fade === 0 || this.hidden) {
         l.view.setOpacity(0);

@@ -636,6 +636,16 @@ export const LIVE = {
   every: 1, // seconds between check-ins during a match: sends your keys so far, gets everyone else's
   behind: 2.3, // seconds the others are shown late, so there's always something to play: two check-ins and the trip
   watchBehind: 2.7, // … and when you only watch: nothing is ever guessed then, so it has to be enough
+  // The quick line between the games (src/live/wire.ts): with it the others are shown as of now.
+  wireGap: 0.1, // seconds between two messages at least …
+  wireQuiet: 2, // … and at most, while you're skiing
+  wireBots: 0.5, // seconds a bot is guessed on without its keys (they come 1.5 s ahead)
+  wireLost: 3, // seconds without a word after which someone is shown the late way again (`behind`)
+  wireTrip: 0.07, // seconds a message is on its way, about
+  wireCatch: 0.5, // seconds in which small differences are made up …
+  wireJump: 0.6, // … and seconds of difference from which they're put right at once
+  wireKeys: 2000, // the most a message may hold: key changes …
+  wireTicks: 20000, // … and ticks
   resume: 0.35, // seconds of it needed to go on after running out all the same
   spare: 18, // ticks that should be left when the next ones come (more: they play a little faster, fewer: slower) …
   slower: 0.12, // … by at most this share
@@ -937,7 +947,7 @@ export const LOADING = {
 /** The game's version, shown in Settings, on the patch notes and sent with feedback. A batch with patch
  * notes bumps the middle number (1.2, 1.3 …); a quiet fix in between the last (1.1.1); 2.0 for something
  * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
-export const VERSION = '1.4.1';
+export const VERSION = '1.4.2';
 
 /** Emotes: what your skier does after your run and on the podium (render/emotes.ts). */
 export const EMOTE = {
