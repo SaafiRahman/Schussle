@@ -347,7 +347,6 @@ export function setupMatch(d: MatchDeps): Match {
   const WHY = {
     half: `Half prizes: less than ${LIVE.min} real players finished a run (brand new ones don't count yet)`,
     party: 'Half prizes: only your party was playing',
-    few: `No prizes: less than ${LIVE.min} real players finished a run`,
     new: `Matches with less than ${LIVE.min} real players give prizes from your second day`,
   };
   const whyPrize = (p: LivePlayer) => {

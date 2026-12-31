@@ -59,7 +59,7 @@ alter table public.live_queue add column if not exists party text;          -- t
 alter table public.live_rooms add column if not exists seeking timestamptz; -- a lobby looking for a public match
 alter table public.live_rooms add column if not exists found text;          -- … and the match it got
 alter table public.live_players add column if not exists party text;        -- the lobby they came from (to go back to)
-alter table public.live_players add column if not exists prize text; -- why the prizes were small or none: half, party, few, new (null: whole ones)
+alter table public.live_players add column if not exists prize text; -- why the prizes were small or none: half, party, new (null: whole ones)
 alter table public.live_players add column if not exists came int not null default 0; -- rounds that were over when they joined (live_late)
 alter table public.live_tracks add column if not exists name text;         -- (for choosing one)
 -- A private match belongs to the supporter who made it: they're its host whenever they're there. Friends need nothing.
@@ -309,10 +309,6 @@ begin
   -- (three friends in a party against bots aren't racing others either)
   solo := bots and known >= live_rule('min') and (select count(distinct coalesce(party, user_id::text)) from live_players where room = p_room and person is not null and top is not null) < 2;
   half := known < live_rule('min') or solo;
-  if half and not bots then
-    update live_players set prize = 'few' where room = p_room and top is not null;
-    return;
-  end if;
   select count(*) into n from live_players where room = p_room and top is not null;
   for p in select * from live_players where room = p_room and top is not null and person is not null order by user_id loop
     perform 1 from profiles where id = p.user_id for update;
@@ -321,7 +317,7 @@ begin
     c := 0;
     g := 0;
     note := null;
-    if half then -- mostly against bots: half the coins and half the way to a piece, no globes. No limits a day (user, 2026-12-31)
+    if half then -- few who count, with bots or without (user, 2026-12-31): half the coins and half the way to a piece, no globes. No limits a day (user, 2026-12-31)
       if not exists (select 1 from run_stats s where s.user_id = p.user_id and s.finished and s.day < today_et()) then note := 'new';
       else
         c := give_coins(p.user_id, today_et(), 'livebots ' || p_room, round(live_coins(p.place, n) / 2 * share)::int);

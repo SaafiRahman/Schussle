@@ -516,7 +516,7 @@ export interface LivePlayer {
   // best: this round's; top: the whole match's
   i: number; me?: true; name: string; bot?: true; title?: string; supporter?: true;
   best?: number; top?: number; finished: number; place?: number; why?: 'cut' | 'left'; coins?: number; globes?: number;
-  prize?: 'half' | 'party' | 'few' | 'new'; // yours only: why the prizes were small or none
+  prize?: 'half' | 'party' | 'new'; // yours only: why the prizes were small or none
   piece?: string; points?: number; // yours only: the piece of the set it gave, or points towards the next
   came?: number; // joined while it was running, after this many rounds …
   share?: [number, number]; // … and once it's over (yours only): the rounds you played, of how many. Prizes are that share
