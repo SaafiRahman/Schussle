@@ -339,7 +339,7 @@ export function claimTitles(): Promise<{ rewards: Reward[]; coins: number | null
 }
 
 /** How many players there are and how many own each title (recounted by the server at most hourly). */
-export type RecordStat = 'wins' | 'playtime' | 'runs' | 'jump' | 'airtime' | 'speed' | 'longest';
+export type RecordStat = 'wins' | 'playtime' | 'runs' | 'jump' | 'airtime' | 'speed' | 'longest' | 'shortest';
 export interface RecordRow { rank: number; name: string; country?: string | null; title?: string | null; supporter?: boolean; value: number; me: boolean }
 /** The top 25 of an all-time record, and your own place on it (null: nothing yet). */
 export function records(stat: RecordStat): Promise<{ rows: RecordRow[]; me: { rank: number; value: number } | null } | null> {

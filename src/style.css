@@ -2208,11 +2208,15 @@ a.set-go { text-decoration: none; }
 @keyframes live-fade { 0%, 100% { opacity: 0; } 30%, 58% { opacity: 1; } }
 
 /* The leaderboard's Records tab (src/records.ts) */
-#board-records { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-#board-records[hidden] { display: none; }
-#hud #board-records button { height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(20, 33, 61, 0.07); color: var(--ink); font: 700 13px var(--body); cursor: pointer; pointer-events: auto; }
-#hud #board-records button:hover { background: rgba(20, 33, 61, 0.14); }
-#hud #board-records button.on { background: var(--ink); color: #fff; }
+/* One row, fading out where there's more (phones, narrow windows); the chosen one is yellow (black is the tabs above). */
+#board-records { --l: 0px; --r: 0px; display: flex; justify-content: space-between; gap: 1px; margin: 0 0 6px; padding: 0 0 8px; border-bottom: 1px solid rgba(20, 33, 61, 0.1); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; pointer-events: auto;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); }
+#board-records::-webkit-scrollbar, #board-records[hidden] { display: none; }
+#board-records.left { --l: 34px; }
+#board-records.right { --r: 34px; }
+#hud #board-records button { flex: none; height: 32px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 700 13px var(--body); white-space: nowrap; cursor: pointer; pointer-events: auto; transition: background 0.18s ease, color 0.18s ease; }
+#hud #board-records button:hover { background: rgba(20, 33, 61, 0.09); color: var(--ink); }
+#hud #board-records button.on { background: var(--yellow); color: var(--ink); }
 #board.records :is(#board-diff, .board-days, .board-stats, .board-head, #board-foot .keys) { display: none; }
 #board-record-what { display: none; }
 #board.records #board-record-what { display: block; }
@@ -2235,16 +2239,10 @@ a.set-go { text-decoration: none; }
 #board.records #board-list { transition: opacity 0.18s ease; }
 #board.records #board-list.wait { opacity: 0.35; } /* the last record's rows stay until the next ones are here */
 @media (max-width: 999px) and (pointer: coarse), (max-aspect-ratio: 1/1) {
-  /* Phones: one row to swipe, fading out where there's more; the chosen one is yellow (black is the tabs above). */
   .board-bar:has(#board-scope[hidden]) #board-tabs { flex: 1; margin: 0 5px; } /* (the same on every tab, so nothing jumps) */
   #board-tabs button { flex: 1; height: 34px; }
-  #board-records { --l: 0px; --r: 0px; flex-wrap: nowrap; gap: 2px; margin: 0 0 6px; padding: 0 5px 8px; border-bottom: 1px solid rgba(20, 33, 61, 0.1); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; pointer-events: auto;
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); }
-  #board-records::-webkit-scrollbar { display: none; }
-  #board-records.left { --l: 34px; }
-  #board-records.right { --r: 34px; }
-  #hud #board-records button { flex: none; height: 38px; padding: 0 13px; font-size: 14px; background: none; color: var(--muted); transition: background 0.18s ease, color 0.18s ease; }
-  #hud #board-records button.on { background: var(--yellow); color: var(--ink); }
+  #board-records { gap: 2px; padding: 0 5px 8px; }
+  #hud #board-records button { height: 38px; padding: 0 13px; font-size: 14px; }
   #board .dock-actions { flex: 1; }
 }
 

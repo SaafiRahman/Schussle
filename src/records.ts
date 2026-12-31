@@ -20,4 +20,5 @@ export const RECORDS: { id: RecordStat; tab: string; what: string; show: (v: num
   { id: 'airtime', tab: 'Air time', what: 'Time in the air, all jumps together', show: playTime },
   { id: 'speed', tab: 'Top speed', what: "In any run where you didn't fall off the map", show: (v) => unit(v.toFixed(1), 'km/h') },
   { id: 'longest', tab: 'Longest run', what: 'The slowest run that still made it to the finish', show: (v) => unit(v.toFixed(3), 's') }, // Lettuce's idea; the server takes 15 minutes at most
+  { id: 'shortest', tab: 'Shortest run', what: 'The fastest finished run on any mountain', show: (v) => unit(v.toFixed(3), 's') },
 ];

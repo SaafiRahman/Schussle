@@ -1735,6 +1735,7 @@ create table if not exists public.record_totals (
   counted_at timestamptz not null default now()
 );
 alter table public.record_totals add column if not exists longest double precision not null default 0; -- the slowest finish, seconds (2026-12-30)
+alter table public.record_totals add column if not exists shortest double precision not null default 0; -- the fastest one on any mountain (2026-12-31; 0: none)
 alter table public.record_totals enable row level security;
 revoke all on public.record_totals from anon, authenticated;
 
@@ -1743,17 +1744,18 @@ language plpgsql security definer set search_path = public as $$
 begin
   if coalesce((select max(counted_at) from record_totals), '-infinity') > now() - interval '10 minutes'
      or not pg_try_advisory_xact_lock(hashtext('count_records')) then return; end if; -- (one count at a time; others get the last one)
-  insert into record_totals as t (user_id, wins, playtime, runs, jump, airtime, speed, longest, counted_at)
-    select s.user_id, coalesce(w.n, 0), s.playtime, s.runs, s.jump, s.airtime, s.speed, s.longest, now()
+  insert into record_totals as t (user_id, wins, playtime, runs, jump, airtime, speed, longest, shortest, counted_at)
+    select s.user_id, coalesce(w.n, 0), s.playtime, s.runs, s.jump, s.airtime, s.speed, s.longest, s.shortest, now()
     from (select user_id, coalesce(sum(ticks), 0) / 60 as playtime, count(*) filter (where finished) as runs,
         coalesce(max(longest_air) filter (where falls = 0), 0) as jump,
         coalesce(sum(total_air), 0) as airtime,
         coalesce(max(top_speed) filter (where falls = 0), 0) * 3.6 as speed,
-        coalesce(max(time) filter (where finished), 0) as longest
+        coalesce(max(time) filter (where finished), 0) as longest,
+        coalesce(min(time) filter (where finished), 0) as shortest
       from run_stats group by user_id) s
     left join (select user_id, count(*) as n from coin_log where reason = 'podium1' group by user_id) w using (user_id)
     on conflict (user_id) do update set wins = excluded.wins, playtime = excluded.playtime, runs = excluded.runs,
-      jump = excluded.jump, airtime = excluded.airtime, speed = excluded.speed, longest = excluded.longest, counted_at = excluded.counted_at;
+      jump = excluded.jump, airtime = excluded.airtime, speed = excluded.speed, longest = excluded.longest, shortest = excluded.shortest, counted_at = excluded.counted_at;
 end
 $$;
 
@@ -1761,8 +1763,11 @@ $$;
 create or replace function public.record_of(t public.record_totals, p_stat text) returns double precision
 language sql immutable as $$
   select case p_stat when 'wins' then t.wins when 'playtime' then t.playtime when 'runs' then t.runs
-    when 'jump' then t.jump when 'airtime' then t.airtime when 'speed' then t.speed when 'longest' then t.longest end
+    when 'jump' then t.jump when 'airtime' then t.airtime when 'speed' then t.speed when 'longest' then t.longest when 'shortest' then t.shortest end
 $$;
+-- … and how good it is: more is better, except for the shortest run.
+create or replace function public.record_worth(t public.record_totals, p_stat text) returns double precision
+language sql immutable as $$ select case when p_stat = 'shortest' then -nullif(record_of(t, p_stat), 0) else record_of(t, p_stat) end $$;
 
 -- The top 25 of one record, and you. Equal values share a place.
 create or replace function public.records(p_stat text) returns json
@@ -1770,7 +1775,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   perform count_records();
   return (with r as materialized (
-      select t.user_id, record_of(t, p_stat) as value, rank() over (order by record_of(t, p_stat) desc) as rank
+      select t.user_id, record_of(t, p_stat) as value, rank() over (order by record_worth(t, p_stat) desc) as rank
       from record_totals t where record_of(t, p_stat) > 0)
     select json_build_object(
       'rows', coalesce((select json_agg(json_build_object('rank', r.rank, 'name', p.name, 'country', p.country, 'title', p.title,
@@ -1789,8 +1794,8 @@ begin
   if uid is null then return null; end if;
   perform count_records();
   return (select json_object_agg(s.stat, json_build_object('value', record_of(t, s.stat), 'rank', case when k.n < 25 then k.n + 1 end))
-    from record_totals t cross join unnest(array['wins', 'playtime', 'runs', 'jump', 'airtime', 'speed', 'longest']) s(stat)
-    cross join lateral (select count(*) as n from record_totals o where record_of(o, s.stat) > record_of(t, s.stat)) k
+    from record_totals t cross join unnest(array['wins', 'playtime', 'runs', 'jump', 'airtime', 'speed', 'longest', 'shortest']) s(stat)
+    cross join lateral (select count(*) as n from record_totals o where record_worth(o, s.stat) > record_worth(t, s.stat)) k
     where t.user_id = uid and record_of(t, s.stat) > 0);
 end
 $$;
@@ -1878,7 +1883,7 @@ revoke execute on function public.profile(text) from public, anon;
 grant execute on function public.profile(text) to authenticated;
 revoke execute on function public.title_shares() from public, anon;
 grant execute on function public.title_shares() to authenticated;
-revoke execute on function public.count_records(), public.record_of(public.record_totals, text) from public, anon, authenticated;
+revoke execute on function public.count_records(), public.record_of(public.record_totals, text), public.record_worth(public.record_totals, text) from public, anon, authenticated;
 revoke execute on function public.records(text), public.record_ranks(text) from public, anon;
 grant execute on function public.records(text), public.record_ranks(text) to authenticated;
 revoke execute on function public.podium() from public, anon;
