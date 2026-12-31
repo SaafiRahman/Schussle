@@ -343,6 +343,19 @@ export function setupMatch(d: MatchDeps): Match {
       ${st!.quick ? `<button class="cta" data-a="again" type="button"><span>${st!.party ? 'BACK TO YOUR PARTY' : 'NEW MATCH'}</span></button>` : '<button class="cta" data-a="stay" type="button"><span>WATCH THE REST</span></button>'}
       <div class="live-foot-row">${st!.quick ? '<button class="popup-skip" data-a="stay" type="button">Watch the rest</button>' : ''}<button class="popup-skip" data-a="ski" type="button">Keep skiing</button><button class="popup-skip" data-a="menu" type="button">Leave</button></div>`);
   }
+  /** Why the prizes were smaller, or none at all. */
+  const WHY = {
+    half: `Half prizes: less than ${LIVE.min} real players finished a run (brand new ones don't count yet)`,
+    party: 'Half prizes: only your party was playing',
+    few: `No prizes: less than ${LIVE.min} real players finished a run`,
+    new: `Matches with less than ${LIVE.min} real players give prizes from your second day`,
+    limit: "That's all your match prizes for today. More tomorrow",
+    botlimit: `Matches with less than ${LIVE.min} real players give prizes 3 times a day`,
+  };
+  const whyPrize = (p: LivePlayer) => {
+    const text = !st!.quick ? "Private matches don't give prizes" : p.top === undefined ? 'Finish a run to get prizes' : p.prize ? WHY[p.prize] : '';
+    return text ? `<p class="live-foot live-why">${text}</p>` : '';
+  };
   let earned: Title[] = []; // titles from this match
   function over(): void {
     if (!st) return;
@@ -365,7 +378,7 @@ export function setupMatch(d: MatchDeps): Match {
     const rows = [...st.players].sort((a, b) => (a.place ?? 99) - (b.place ?? 99))
       .map((p) => `<li class="${p.me ? 'me' : ''}${p.place === 1 ? ' first' : ''}"><u>${p.place ?? ''}</u>${who(p)}${p.talked ? `<button class="live-report${reported.has(p.name) ? ' done' : ''}" data-a="report" data-name="${esc(p.name)}" type="button" title="Report their messages" aria-label="Report what ${esc(p.name)} said in the chat"${reported.has(p.name) ? ' disabled>Reported' : '>!'}</button>` : ''}${friendBtn(p)}<em>${p.top !== undefined ? fmt(p.top) : '–'}</em></li>`).join('');
     show(`<header class="${won ? 'won' : ''}"><span class="eyebrow">${esc(d.mountain)}</span><h2>${won ? 'You win!' : `${esc(st.players.find((p) => p.place === 1)?.name ?? 'Nobody')} wins`}</h2></header>
-      ${mine ? prize(mine) : ''}${mine?.share && mine.coins ? `<p class="live-foot">You joined late, so prizes are for ${mine.share[0]} of ${mine.share[1]} rounds</p>` : ''}${mine?.piece ? pieceCard(mine.piece) : ''}${earned.length ? `<div class="live-titles">${earned.map((t) => `<p><span>New title</span>${titleTag(t)}${t.coins ? `<b>+${t.coins}<i class="coin" aria-hidden="true"></i></b>` : ''}</p>`).join('')}</div>` : ''}<ul class="live-seats final${st.players.length > 8 ? ' many' : ''}">${rows}</ul><p class="live-foot">Everyone's best time of the match</p>${st.set ? setRow(st.set, mine?.points ?? 0) : ''}
+      ${mine ? prize(mine) + whyPrize(mine) : ''}${mine?.share && mine.coins ? `<p class="live-foot">You joined late, so prizes are for ${mine.share[0]} of ${mine.share[1]} rounds</p>` : ''}${mine?.piece ? pieceCard(mine.piece) : ''}${earned.length ? `<div class="live-titles">${earned.map((t) => `<p><span>New title</span>${titleTag(t)}${t.coins ? `<b>+${t.coins}<i class="coin" aria-hidden="true"></i></b>` : ''}</p>`).join('')}</div>` : ''}<ul class="live-seats final${st.players.length > 8 ? ' many' : ''}">${rows}</ul><p class="live-foot">Everyone's best time of the match</p>${st.set ? setRow(st.set, mine?.points ?? 0) : ''}
       <button class="cta" data-a="again" type="button"><span>${st.party ? 'BACK TO YOUR PARTY' : st.quick ? 'NEW MATCH' : st.next ? 'JOIN THE REMATCH' : 'REMATCH'}</span></button>
       <div class="live-err"></div><button class="popup-skip" data-a="menu" type="button">Menu</button>`);
   }
