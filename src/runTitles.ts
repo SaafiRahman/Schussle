@@ -35,6 +35,7 @@ export function setupRunTitles(titles: TitlesState, day: string, track: string, 
   let packed = 0; // how many of them are sent or waiting
   let waiting: online.SentRun[] = [];
   let ahead: Partial<Record<TitleStat, number>> | null = null; // your stats with the runs the server doesn't have yet
+  let aheadFound: ReadonlySet<string> | null = null; // and the shortcuts counted in them (else a restart counts the same one again)
   let count = 0;
   let hideAt = 0;
   let timer = 0;
@@ -73,14 +74,19 @@ export function setupRunTitles(titles: TitlesState, day: string, track: string, 
     pack();
     void send(leaving).then((ok) => {
       if (!ok || leaving) return;
-      void titles.load().then(() => waiting.length || (ahead = null)); // fresh totals for the next run
+      void titles.load().then(() => waiting.length || (ahead = aheadFound = null)); // fresh totals for the next run
       logged();
     });
   };
 
   return {
     begin() {
-      if (eligible && masks.length) ahead = withRun(base, tracker.stats, found, track);
+      if (eligible && masks.length) {
+        ahead = withRun(base, tracker.stats, found, track);
+        const all = new Set(found);
+        for (let i = 0; i < 16; i++) if (tracker.stats.shortcuts & (1 << i)) all.add(`${track}:${i}`);
+        aheadFound = all;
+      }
       pack();
       if (waiting.length >= MAX_WAITING) flush();
       tracker.reset();
@@ -98,7 +104,7 @@ export function setupRunTitles(titles: TitlesState, day: string, track: string, 
         if (s.tick > 1 || !canCount()) return; // decided at the first tick of the run
         eligible = true;
         base = { ...(ahead ?? titles.stats) };
-        found = titles.found;
+        found = aheadFound ?? titles.found;
       }
       masks.push(input);
       tracker.observe(s, input);
