@@ -59,7 +59,7 @@ alter table public.live_queue add column if not exists party text;          -- t
 alter table public.live_rooms add column if not exists seeking timestamptz; -- a lobby looking for a public match
 alter table public.live_rooms add column if not exists found text;          -- … and the match it got
 alter table public.live_players add column if not exists party text;        -- the lobby they came from (to go back to)
-alter table public.live_players add column if not exists prize text; -- why the prizes were small or none: half, party, few, new, limit, botlimit (null: whole ones)
+alter table public.live_players add column if not exists prize text; -- why the prizes were small or none: half, party, few, new (null: whole ones)
 alter table public.live_players add column if not exists came int not null default 0; -- rounds that were over when they joined (live_late)
 alter table public.live_tracks add column if not exists name text;         -- (for choosing one)
 -- A private match belongs to the supporter who made it: they're its host whenever they're there. Friends need nothing.
@@ -197,13 +197,10 @@ create or replace function public.live_rule(p text) returns int language sql imm
     when 'gone' then 20        -- not heard from: out of the lobby, or no longer watching
     when 'chat' then 5         -- messages someone can send in 10 seconds
     when 'drop' then 60        -- … out of a match that's running: long enough to come back from a lost connection
-    when 'paid' then 5         -- matches a day that pay
-    when 'botpaid' then 3      -- … and matches mostly against bots, which pay half the coins and half the way to a piece
     when 'late' then 8         -- into a match that's running: seconds to get there, on top of time for a run (live_late)
     when 'alone' then 45       -- too few for a normal match (two people, or one party): how long until they go with bots
     when 'fill' then 8         -- bots fill a public match up to this many. People who still come take a bot's place
     when 'hold' then 9         -- too few real people left this close to the start: it's put off (live_settle)
-    when 'globes' then 9       -- globes a day from matches
     when 'piece' then 100      -- points for a piece of the set, without winning (live_points)
   end
 $$;
@@ -324,22 +321,19 @@ begin
     c := 0;
     g := 0;
     note := null;
-    if half then -- mostly against bots: half the coins and half the way to a piece, no globes, a few times a day
+    if half then -- mostly against bots: half the coins and half the way to a piece, no globes. No limits a day (user, 2026-12-31)
       if not exists (select 1 from run_stats s where s.user_id = p.user_id and s.finished and s.day < today_et()) then note := 'new';
-      elsif (select count(*) from coin_log where user_id = p.user_id and day = today_et() and reason like 'livebots %') >= live_rule('botpaid') then note := 'botlimit';
       else
         c := give_coins(p.user_id, today_et(), 'livebots ' || p_room, round(live_coins(p.place, n) / 2 * share)::int);
         note := case when solo then 'party' else 'half' end;
       end if;
-    elsif (select count(*) from coin_log where user_id = p.user_id and day = today_et() and reason like 'live %') >= live_rule('paid') then note := 'limit';
     else
       c := give_coins(p.user_id, today_et(), 'live ' || p_room, round(live_coins(p.place, n) * share)::int);
     end if;
     update live_players set prize = note where room = p_room and user_id = p.user_id;
     continue when c = 0;
     if not half then
-      g := greatest(0, least(floor(live_globes(p.place, n) * share)::int, live_rule('globes')
-        - (select coalesce(sum(globes), 0) from coin_log where user_id = p.user_id and day = today_et() and reason like 'live %')));
+      g := floor(live_globes(p.place, n) * share)::int;
     end if;
     if g > 0 then
       update profiles set free_globes = free_globes + g where id = p.user_id;

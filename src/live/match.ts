@@ -349,8 +349,6 @@ export function setupMatch(d: MatchDeps): Match {
     party: 'Half prizes: only your party was playing',
     few: `No prizes: less than ${LIVE.min} real players finished a run`,
     new: `Matches with less than ${LIVE.min} real players give prizes from your second day`,
-    limit: "That's all your match prizes for today. More tomorrow",
-    botlimit: `Matches with less than ${LIVE.min} real players give prizes 3 times a day`,
   };
   const whyPrize = (p: LivePlayer) => {
     const text = !st!.quick ? "Private matches don't give prizes" : p.top === undefined ? 'Finish a run to get prizes' : p.prize ? WHY[p.prize] : '';
