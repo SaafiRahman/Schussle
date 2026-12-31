@@ -247,6 +247,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     closeRename();
     closeReport();
     boardEl.classList.toggle('records', !!record);
+    el.list.classList.remove('wait');
     document.querySelectorAll<HTMLElement>('#board-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === (record ? 'records' : friendsOnly ? 'friends' : 'all')));
     $('board-records').hidden = !record;
     if (record) return renderRecord(record);
@@ -375,18 +376,26 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
   async function renderRecord(stat: online.RecordStat): Promise<void> {
     const mine = ++token, r = RECORDS.find((x) => x.id === stat)!;
     lastRecord = stat;
-    $('board-records').querySelectorAll<HTMLElement>('button').forEach((b) => b.classList.toggle('on', b.dataset.v === stat));
+    const tabs = $('board-records');
+    tabs.querySelectorAll<HTMLElement>('button').forEach((b) => {
+      const on = b.dataset.v === stat;
+      b.classList.toggle('on', on);
+      if (on) tabs.scrollTo({ left: b.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); // phones: one row to swipe
+    });
+    recordEdges();
     el.day.textContent = 'ALL-TIME RECORDS';
     el.mountain.textContent = r.tab;
     el.phone.textContent = $('board-record-what').textContent = r.what;
     el.scope.hidden = $('board-ski').hidden = true;
     $('board-foot').classList.remove('note');
-    el.list.innerHTML = '<li class="msg">Loading…</li>';
+    if (el.list.querySelector('.value')) el.list.classList.add('wait'); // from another record: no flash of "Loading…"
+    else el.list.innerHTML = '<li class="msg">Loading…</li>';
     el.count.textContent = '';
     rowsShown = [];
     mark();
     const [board, n] = await Promise.all([online.records(stat), getName(), loadCountry()]);
     if (mine !== token) return; // another tab meanwhile
+    el.list.classList.remove('wait');
     el.renameButton.textContent = n ? 'Name & flag' : 'Pick a name';
     el.renameButton.hidden = n === null;
     if (!board) {
@@ -400,6 +409,13 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     el.count.textContent = `Top ${UI.recordsTop} of all time · counted every 10 minutes`;
     el.list.scrollTop = 0;
   }
+  /** Phones: which ends of the row of records fade out (there's more that way). */
+  function recordEdges(): void {
+    const t = $('board-records');
+    t.classList.toggle('left', t.scrollLeft > 4);
+    t.classList.toggle('right', t.scrollLeft < t.scrollWidth - t.clientWidth - 4);
+  }
+  $('board-records').addEventListener('scroll', recordEdges, { passive: true });
   $('board-records').innerHTML = RECORDS.map((r) => `<button type="button" data-v="${r.id}">${r.tab}</button>`).join('');
   $('board-records').addEventListener('click', (e) => {
     const v = (e.target as Element).closest<HTMLElement>('button')?.dataset.v as online.RecordStat | undefined;

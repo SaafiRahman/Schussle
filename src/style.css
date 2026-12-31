@@ -2231,7 +2231,21 @@ a.set-go { text-decoration: none; }
 #hud .pf-big .pf-place { margin: 0 0 0 6px; vertical-align: 6px; }
 @media (max-width: 999px) {
   #board.records #board-record-what { display: none; } /* (the line under the heading says it) */
-  #hud #board-records button { height: 34px; padding: 0 11px; }
+}
+#board.records #board-list { transition: opacity 0.18s ease; }
+#board.records #board-list.wait { opacity: 0.35; } /* the last record's rows stay until the next ones are here */
+@media (max-width: 999px) and (pointer: coarse), (max-aspect-ratio: 1/1) {
+  /* Phones: one row to swipe, fading out where there's more; the chosen one is yellow (black is the tabs above). */
+  .board-bar:has(#board-scope[hidden]) #board-tabs { flex: 1; margin: 0 5px; } /* (the same on every tab, so nothing jumps) */
+  #board-tabs button { flex: 1; height: 34px; }
+  #board-records { --l: 0px; --r: 0px; flex-wrap: nowrap; gap: 2px; margin: 0 0 6px; padding: 0 5px 8px; border-bottom: 1px solid rgba(20, 33, 61, 0.1); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; pointer-events: auto;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); }
+  #board-records::-webkit-scrollbar { display: none; }
+  #board-records.left { --l: 34px; }
+  #board-records.right { --r: 34px; }
+  #hud #board-records button { flex: none; height: 38px; padding: 0 13px; font-size: 14px; background: none; color: var(--muted); transition: background 0.18s ease, color 0.18s ease; }
+  #hud #board-records button.on { background: var(--yellow); color: var(--ink); }
+  #board .dock-actions { flex: 1; }
 }
 
 /* Settings → Display and Pop-ups (src/settings.ts). Watching a replay always shows its own controls. */

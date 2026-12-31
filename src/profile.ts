@@ -84,6 +84,7 @@ export function setupProfile(hooks: ProfileHooks): ProfileUI {
     if (speed) recs.push(['Top speed', `${place('speed')}${num(speed)} <small>km/h</small>`]);
     if (jump) recs.push(['Longest jump', `${place('jump')}${jump.toFixed(places ? 2 : 1)} <small>s</small>`]);
     if (st.airtotal) recs.push(['Time in the air', place('airtime') + airtime(st.airtotal)]);
+    if (places?.longest?.rank) recs.push(['Longest run', `${place('longest')}${places.longest.value.toFixed(3)} <small>s</small>`]); // only worth showing with a place
     if (st.shortcuts) recs.push(['Shortcuts found', num(st.shortcuts)]);
     if (st.clean) recs.push(['Clean runs', num(st.clean)]);
     if (st.runs) recs.push(['Runs finished', place('runs') + num(st.runs)]);
