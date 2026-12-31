@@ -159,6 +159,9 @@ export function email(r: R): string {
     out.push(p(`<b>${n(lv.players)}</b> players (${pct(lv.players, pl.total)} of everyone) · ${n(lv.first)} for the first time · <b>${n(lv.again)}</b> played more than once (${pct(lv.again, lv.players)})${
       lv.yesterday ? ` · <b>${n(lv.back)}</b> of yesterday's ${n(lv.yesterday)} came back (${pct(lv.back, lv.yesterday)})` : ''} · ${n(lv.all_time)} ever`));
     out.push(p(`Queue: <b>${n(lv.waits)}</b> times · median wait ${n(lv.wait)} s · <b>${n(lv.gave_up)}</b> gave up (${pct(lv.gave_up, lv.waits)})${lv.gave_up ? `, after ${n(lv.gave_up_after)} s` : ''}`));
+    const fl = lv.fills ?? {};
+    out.push(p(`Started with only 2 people: <b>${n(lv.two)}</b> · Joined a running match: <b>${n(fl.n)}</b> times${fl.n ? ` (${n(fl.people)} players, ${n(fl.matches)} matches), in ${(fl.joined ?? []).map((x: R) => `round ${x.round}: ${n(x.n)}`).join(', ')}` : ''}`));
+    if (fl.n) out.push(p(`Of those: <b>${n(fl.won)}</b> won · <b>${n(fl.out_at_once)}</b> out in their first round (${pct(fl.out_at_once, fl.n)}) · ${n(fl.gone)} left or lost connection · ${n(fl.no_finish)} never finished a run · ${fl.rounds ?? 0} rounds each on average · median wait ${n(lv.wait_fill)} s${lv.wait_new != null ? `, against ${n(lv.wait_new)} s for a new match` : ''}`));
     out.push(p(`Trouble, of ${n(lv.seats)} seats: <b>${n(lv.lost)}</b> lost connection or closed the game (${pct(lv.lost, lv.seats)}) · ${n(lv.left)} pressed Leave (${pct(lv.left, lv.seats)}) · <b>${n(lv.no_finish)}</b> never finished a run (${pct(lv.no_finish, lv.seats)}) · median ${n(lv.tries)} tries`));
     out.push(p(`${n(lv.messages)} chat messages · ${n(lv.friends)} friend requests from a match · ${n(lv.party)} seats with friends · ${n(lv.pieces)} Grim pieces and ${n(lv.coins)} coins won`));
     if ((lv.top ?? []).length) out.push(table(['Most matches', 'Matches', 'Won'], lv.top.map((x: R) => [esc(x.name), n(x.n), n(x.won)]), [1, 2]));

@@ -1320,6 +1320,8 @@ create table if not exists public.live_log_players (
   party boolean not null,
   primary key (match, user_id)
 );
+alter table public.live_log_players add column if not exists filled int; -- joined while it was running (live_late), in this round; null: there from the start
+alter table public.live_log_players add column if not exists played int; -- rounds they were in (null: from before 2026-12-31)
 create index if not exists live_log_players_user on public.live_log_players (user_id);
 alter table public.live_log enable row level security;
 alter table public.live_log_players enable row level security;

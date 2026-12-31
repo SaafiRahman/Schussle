@@ -215,7 +215,7 @@ export function setupLiveMenu(d: {
           waiting = false;
           tick();
           chip.classList.add('found');
-          say('Match found!', 'Off you go');
+          say('Match found!', r.late ? `Joining in round ${r.late}` : 'Off you go');
           d.sound.beep(true);
           return void setTimeout(() => d.go(`/?live=${r.room}`), LIVE.foundWait * 1000);
         }

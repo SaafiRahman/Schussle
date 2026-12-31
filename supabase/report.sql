@@ -194,6 +194,14 @@ begin
       'party', (select count(*) from p where day = p_day and party),
       'coins', (select coalesce(sum(coins), 0) from p where day = p_day),
       'pieces', (select count(piece) from p where day = p_day),
+      -- Joining a match that's running, and matches that started with only two people (both from 2026-12-31).
+      'two', (select count(*) from live_log l where day = p_day and quick and (select count(*) from live_log_players x where x.match = l.id and x.filled is null) = 2),
+      'fills', (select json_build_object('n', count(*), 'people', count(distinct user_id), 'matches', count(distinct match), 'won', count(*) filter (where place = 1 and gone is null),
+          'out_at_once', count(*) filter (where played = 1 and gone is null and place > 1), 'gone', count(*) filter (where gone is not null), 'no_finish', count(*) filter (where finished = 0),
+          'rounds', round(avg(played), 1), 'joined', (select json_agg(json_build_object('round', f, 'n', c) order by f) from (select filled f, count(*) c from p where day = p_day and filled is not null group by 1) t))
+        from p where day = p_day and filled is not null),
+      'wait_fill', (select percentile_cont(0.5) within group (order by seconds) from live_waits where day = p_day and matched and filled),
+      'wait_new', (select percentile_cont(0.5) within group (order by seconds) from live_waits where day = p_day and matched and not filled),
       'waits', (select count(*) from live_waits where day = p_day),
       'gave_up', (select count(*) from live_waits where day = p_day and not matched),
       'wait', (select percentile_cont(0.5) within group (order by seconds) from live_waits where day = p_day and matched),

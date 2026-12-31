@@ -66,12 +66,17 @@ updated: 2026-12-30
 - **Smooth watching** (user, 2026-12-30: other players looked laggy): whoever only watches sees everyone 2.7 s late (`LIVE.watchBehind`), at their real speed and never guessed; their 3-2-1 is that much later too. Everyone else is moved by the frame's own time, not the moment the code gets to it (that alone made each step about 5% uneven). Racing is still "as of now" at the start, with guesses.
 
 ## Bots (2026-12-30)
-- When (user, 2026-12-30, corrected): **never fewer than 3 real people in a public match**; with 3 or more, bots take the empty places up to 8 (`fill`), and people who come before the start take a bot's place. One party of 3 or 4 on its own waits 45 s for others (`alone`), then goes with bots only. If people leave before the start and fewer than 3 real ones are left, the start is put off (`hold`, `live_need`) and the card says "Waiting for 1 more player"; whoever queues next joins it. Private matches never get bots.
+- When (user, 2026-12-30, corrected): never only one real person in a public match. **3 or more start at once; 2 go once the first of them has waited 45 s** (`pair`, `alone`; user, 2026-12-31: too many gave up, was at least 3). Bots take the empty places up to 8 (`fill`), and people who come before the start take a bot's place. One party of 2 to 4 on its own waits 45 s for others (`alone`), then goes with bots only. If people leave before the start and fewer than 2 real ones are left, the start is put off (`hold`, `live_need`) and the card says "Waiting for 1 more player"; whoever queues next joins it. Private matches never get bots.
 - They're rows in `live_players` with `bot` set and no profile. `live_drive` moves them from ready-made runs (`live_lines`) as people check in, so nothing runs for them. Their keys are sent 1.5 s ahead: no guessing on screen.
 - Runs come from `npm run live:bots` (about 40 s, writes `supabase/live-bots.sql`; pushed by `npm run db`). **Run it again after new match mountains or any change to the simulation.** Only mountains where the fastest bot is within 10% of gold get any: 25 of 36.
 - `live_pick`: the first two bots left take one of their 5 fastest runs, each one after that 4 places further down the list of 20.
 - Once no real person is left in, the match ends and the best bot wins.
 - Prizes: full ones, with bots counting as places, if 3 real people from at least two parties finished a run and have skied on an earlier day. Otherwise half the coins (`live_pay`, reason `livebots`), 3 a day (`botpaid`).
+
+## Joining a running match (2026-12-31, user)
+- With fewer than 3 waiting, the queue first looks for a public match that's running (`live_late`): **no more than half its rounds over**, a bot still in it whose place they take, and time left in the round for a run (1.4 x gold + 8 s). Three or more waiting get a new match. Never one they've been in; never private ones.
+- Prizes are **the share of rounds played** (`live_share`): joining after 2 of 7 and winning gives 5/7 (357 coins, 2 globes). Instead of a whole set piece, a late win gives that share of the 100 points. The results say so. A late win counts as a win for titles (not decided by the user).
+- Tracked in `live_log_players.filled` (the round they joined in) and `played`, `live_waits.filled`; in the daily email: fills, by round, won, out in their first round, left, wait against a new match, and matches that started with 2 people.
 
 ## Chat and friends (2026-12-30)
 - Chat in matches on computers (`src/live/chat.ts`): Enter to type. The server cleans messages (`chat_clean`), limits them (`live_rule('chat')` in 10 s) and deletes them with the match, a day later at most. Mute by clicking a name; off in Settings.

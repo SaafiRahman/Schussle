@@ -517,6 +517,8 @@ export interface LivePlayer {
   i: number; me?: true; name: string; bot?: true; title?: string; supporter?: true;
   best?: number; top?: number; finished: number; place?: number; why?: 'cut' | 'left'; coins?: number; globes?: number;
   piece?: string; points?: number; // yours only: the piece of the set it gave, or points towards the next
+  came?: number; // joined while it was running, after this many rounds …
+  share?: [number, number]; // … and once it's over (yours only): the rounds you played, of how many. Prizes are that share
   loadout?: unknown; // the first time only
   run?: number; from?: number; inputs?: number[]; // their try: inputs go in from `from` on
   at?: number; // when it set off, ms after the start of the match
@@ -538,7 +540,7 @@ export interface LiveState { now: number; starts: number | null; ended: number |
 export type LivePace = 'short' | 'normal' | 'long';
 type LiveError = { error: string };
 export const liveNow = (): Promise<{ waiting: number; playing: number; set?: LiveSet } | null> => rpc('live_now');
-export const liveWait = (): Promise<{ waiting?: number; busy?: boolean; room?: string; error?: string } | null> => rpc('live_wait');
+export const liveWait = (): Promise<{ waiting?: number; busy?: boolean; room?: string; late?: number | null; /* it's running already: which round it's in */ error?: string } | null> => rpc('live_wait');
 export const liveUnwait = (): Promise<null> => rpc('live_unwait');
 /** A lobby. party: friends who look for a public match together; otherwise for a private match. */
 export const liveCreate = (party: boolean): Promise<{ room?: string; error?: string } | null> => rpc('live_create', { p_party: party });

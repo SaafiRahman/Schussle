@@ -212,6 +212,14 @@ export function setupMatch(d: MatchDeps): Match {
     }
     d.skiers.update(r.players);
     d.souls(r.players.filter((p) => p.place !== undefined && p.place > 1).length);
+    if (before === null && r.ended === null && r.starts !== null && r.now > r.starts) { // you came in while it was running
+      reset.hidden = true;
+      pop.hidden = true; // (nothing to say: no card, or it would block the slope)
+      if (me()?.came && me()!.came === r.done) say("You're in!", `Round ${r.done + 1} of ${r.cuts?.length ?? 0} · set a time before it ends`);
+    } else if (before && r.ended === null) {
+      const late = r.players.filter((p) => p.came && !p.me && p.place === undefined && !before.players.some((q) => q.i === p.i));
+      if (late.length) say(late.map((p) => esc(p.name)).join(' and '), 'joined the match');
+    }
     if (r.done > seenDone) {
       const first = before === null; // (you came back in the middle of it)
       seenDone = r.done;
@@ -357,7 +365,7 @@ export function setupMatch(d: MatchDeps): Match {
     const rows = [...st.players].sort((a, b) => (a.place ?? 99) - (b.place ?? 99))
       .map((p) => `<li class="${p.me ? 'me' : ''}${p.place === 1 ? ' first' : ''}"><u>${p.place ?? ''}</u>${who(p)}${p.talked ? `<button class="live-report${reported.has(p.name) ? ' done' : ''}" data-a="report" data-name="${esc(p.name)}" type="button" title="Report their messages" aria-label="Report what ${esc(p.name)} said in the chat"${reported.has(p.name) ? ' disabled>Reported' : '>!'}</button>` : ''}${friendBtn(p)}<em>${p.top !== undefined ? fmt(p.top) : '–'}</em></li>`).join('');
     show(`<header class="${won ? 'won' : ''}"><span class="eyebrow">${esc(d.mountain)}</span><h2>${won ? 'You win!' : `${esc(st.players.find((p) => p.place === 1)?.name ?? 'Nobody')} wins`}</h2></header>
-      ${mine ? prize(mine) : ''}${mine?.piece ? pieceCard(mine.piece) : ''}${earned.length ? `<div class="live-titles">${earned.map((t) => `<p><span>New title</span>${titleTag(t)}${t.coins ? `<b>+${t.coins}<i class="coin" aria-hidden="true"></i></b>` : ''}</p>`).join('')}</div>` : ''}<ul class="live-seats final${st.players.length > 8 ? ' many' : ''}">${rows}</ul><p class="live-foot">Everyone's best time of the match</p>${st.set ? setRow(st.set, mine?.points ?? 0) : ''}
+      ${mine ? prize(mine) : ''}${mine?.share && mine.coins ? `<p class="live-foot">You joined late, so prizes are for ${mine.share[0]} of ${mine.share[1]} rounds</p>` : ''}${mine?.piece ? pieceCard(mine.piece) : ''}${earned.length ? `<div class="live-titles">${earned.map((t) => `<p><span>New title</span>${titleTag(t)}${t.coins ? `<b>+${t.coins}<i class="coin" aria-hidden="true"></i></b>` : ''}</p>`).join('')}</div>` : ''}<ul class="live-seats final${st.players.length > 8 ? ' many' : ''}">${rows}</ul><p class="live-foot">Everyone's best time of the match</p>${st.set ? setRow(st.set, mine?.points ?? 0) : ''}
       <button class="cta" data-a="again" type="button"><span>${st.party ? 'BACK TO YOUR PARTY' : st.quick ? 'NEW MATCH' : st.next ? 'JOIN THE REMATCH' : 'REMATCH'}</span></button>
       <div class="live-err"></div><button class="popup-skip" data-a="menu" type="button">Menu</button>`);
   }
