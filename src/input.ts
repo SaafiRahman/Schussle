@@ -14,7 +14,7 @@ export class Input {
     this.respawn = true;
   }
 
-  constructor(onRestart: () => void) {
+  constructor(onRestart: () => void, onFly: () => void) {
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, #account')) return; // typing a name, or signing in
       if (document.body.classList.contains('binding')) return; // Settings is waiting for a key to bind
@@ -22,6 +22,10 @@ export class Input {
       if (action === 'restart') {
         if (!e.repeat) onRestart();
         e.preventDefault();
+        return;
+      }
+      if (action === 'fly') {
+        if (!e.repeat) onFly();
         return;
       }
       if (action === 'respawn') {

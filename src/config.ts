@@ -612,6 +612,20 @@ export const TRACKS = {
   iceSmearWidth: 0.35, // total width (m) when carving or skidding on ice
 };
 
+/** Practice from the last gate, at the speed you had there (a player's idea, 2026-12-31). Never counts. */
+export const FLY = {
+  hold: 0.6, // seconds you hang still before it goes on, to get ready …
+  holdPaused: 1.3, // … and from the pause screen, which has to slide away first
+};
+
+/** A game that runs in slow motion (a changed clock) is easier: those runs don't count (src/clockGuard.ts). */
+export const CLOCK_GUARD = {
+  slow: 0.9, // the game's seconds per real one below which a run doesn't count
+  markAt: 120, // ticks into a run at which the server is told it started (run_marks in schema.sql)
+  after: 4, // real seconds of skiing needed to tell
+  gap: 0.3, // frames further apart than this are left out (the tab was in the background, or the computer asleep)
+};
+
 export const GHOST = {
   color: 0x2f9dff, // tint of the see-through ghost skier and its line (strong blue: pale tints vanish against snow)
   opacity: 0.55, // how solid the ghost looks (0 … 1)
@@ -664,6 +678,8 @@ export const LIVE = {
   launchEvery: 0.35, // seconds between check-ins in the first seconds, so their start is really theirs (then slowly up to `every`)
   sure: 1.3, // seconds after GO without a sign of someone setting off: they're put back on the line
   namesAt: [4, 5.5], // seconds into a round when names come up (all of them on the start line is too much)
+  stillGone: 1.2, // seconds without a sign of life (their game is in the background, paused or closed) after which someone fades from the slope …
+  stillStood: 3, // … and seconds of standing still on it
   namesNear: 28, // metres from you up to which a name shows fully …
   namesFar: 42, // … and from where it's gone
   again: 2.6, // seconds from the finish line to standing at the start again, with how the run went (R is quicker)
@@ -947,7 +963,7 @@ export const LOADING = {
 /** The game's version, shown in Settings, on the patch notes and sent with feedback. A batch with patch
  * notes bumps the middle number (1.2, 1.3 …); a quiet fix in between the last (1.1.1); 2.0 for something
  * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
-export const VERSION = '1.4.10';
+export const VERSION = '1.4.11';
 
 /** Emotes: what your skier does after your run and on the podium (render/emotes.ts). */
 export const EMOTE = {

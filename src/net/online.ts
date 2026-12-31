@@ -158,6 +158,13 @@ export async function postRuns(day: string, track: string, runs: SentRun[], { bo
     return null;
   }
 }
+/** Your run has started: what you pressed so far, as a fingerprint. The server notes the time, so it can tell a run skied in slow motion. */
+export async function markRun(inputs: number[]): Promise<void> {
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', Uint8Array.from(inputs));
+    await rpc('mark_run', { p_ticks: inputs.length, p_hash: [...new Uint8Array(digest).slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('') });
+  } catch { /* the run counts all the same */ }
+}
 /** Post one finished run: your standing, or null if it didn't get on the board. */
 export async function submitRun(day: string, track: string, inputs: number[], loadout: unknown, device?: 'pc' | 'mobile'): Promise<Standing | null> {
   const r = await postRuns(day, track, [{ id: `best-${Date.now().toString(36)}`, inputs, device }], { board: { loadout } });

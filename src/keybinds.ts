@@ -1,6 +1,6 @@
 // Which keys do what (computer only): the racing keys can be changed in Settings. Saved on this
 // device. Every key hint on screen with data-key="<action>" shows the action's first key.
-export type Action = 'left' | 'right' | 'tuck' | 'carve' | 'restart' | 'respawn';
+export type Action = 'left' | 'right' | 'tuck' | 'carve' | 'restart' | 'respawn' | 'fly';
 
 export const ACTIONS: { id: Action; name: string }[] = [
   { id: 'left', name: 'Steer left' },
@@ -9,6 +9,7 @@ export const ACTIONS: { id: Action; name: string }[] = [
   { id: 'carve', name: 'Carve' },
   { id: 'restart', name: 'Restart' },
   { id: 'respawn', name: 'Last gate' },
+  { id: 'fly', name: 'Practice last gate' },
 ];
 
 /** Up to this many keys per action. */
@@ -21,6 +22,7 @@ const DEFAULTS: Record<Action, string[]> = {
   carve: ['KeyS', 'ArrowDown', 'Space'],
   restart: ['KeyR'],
   respawn: ['Backspace'],
+  fly: ['KeyF'],
 };
 
 /** Keys kept for the menus and the game itself: they can't be bound. */

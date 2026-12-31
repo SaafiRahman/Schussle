@@ -216,6 +216,10 @@ begin
       'days', (select coalesce(jsonb_agg(jsonb_build_object('day', day, 'matches', m, 'players', n) order by day desc), '[]')
         from (select l.day, count(distinct l.id) m, count(distinct x.user_id) n from live_log l join live_log_players x on x.match = l.id where l.day between p_day - 6 and p_day group by 1) t))));
 
+  -- The day's top 10, to look for slow motion and programs (runs.extra, and what was pressed).
+  out := out || jsonb_build_object('checks', (select coalesce(jsonb_agg(jsonb_build_object('rank', k, 'name', name, 'time', time, 'extra', extra, 'ticks', ticks, 'inputs', inputs) order by k), '[]')
+    from (select row_number() over (order by r.time, r.achieved_at) k, p.name, r.time, r.extra, r.ticks, r.inputs from runs r join profiles p on p.id = r.user_id
+      where r.day = p_day and r.track = (select track from day_medals where day = p_day limit 1) order by r.time, r.achieved_at limit 10) t));
   return jsonb_build_object('day', p_day) || out;
 end $$;
 

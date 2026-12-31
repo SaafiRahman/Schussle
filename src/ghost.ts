@@ -21,6 +21,8 @@ export function progressOf(world: World, s: SkierState, hit = newHit()): number 
   return world.nearRoute(s.x, s.z, hit).s;
 }
 
+export interface GhostMark { at: SkierState; index: number; inputs: number[] }
+
 export class Ghost {
   private inputs: number[] = [];
   private readonly state: SkierState;
@@ -86,6 +88,20 @@ export class Ghost {
     this.index = 0;
     this.finishedAt = -1;
     this.trail.clear();
+  }
+
+  /** Where it is now, to come back to (practice from a gate). */
+  mark(): GhostMark {
+    const at = createState(this.world);
+    copyState(at, this.state);
+    return { at, index: this.index, inputs: this.inputs };
+  }
+  back(m: GhostMark): void {
+    if (m.inputs !== this.inputs) return; // (another run is loaded by now)
+    copyState(this.state, m.at);
+    copyState(this.prev, m.at);
+    this.index = m.index;
+    this.finishedAt = -1;
   }
 
   /** One simulation tick, in step with yours (call only on ticks where you are racing). */

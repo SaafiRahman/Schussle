@@ -31,6 +31,9 @@ create table if not exists public.runs (
 );
 alter table public.runs add column if not exists loadout jsonb; -- for databases made before it existed
 -- What the run was played on, as the game says ('pc' keys, 'mobile' touch; null before it was kept). Looks only.
+-- Slow motion (user, 2026-12-31): seconds the run took by the server's clock, beyond what was skied, from two seconds in to the finish.
+-- About 0 for an honest run; more if the game was slowed down, or paused. Null: not known (an older game, or sent later). Only shown to us, in the daily email.
+alter table public.runs add column if not exists extra real;
 alter table public.runs add column if not exists device text check (device in ('pc', 'mobile'));
 create index if not exists runs_board on public.runs (day, track, time, achieved_at);
 -- Past mountains (2026-12-20): runs skied on a day after it closed. Kept apart from runs, so a day's
@@ -737,6 +740,32 @@ $$;
 --   copied: someone else has exactly this time, which only happens when their run was sent again;
 --   time: more skiing than the day has had time for; limit: 3000 runs a day; bad: shorter than 5 s or over 15 min.
 -- Returns your standing plus the rewards paid, your coins and refused: [{id, why}], or {error}.
+-- The start of the run someone is on, as the server saw it: when, and what they had pressed by then (so it can't be of another run).
+create table if not exists public.run_marks (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  at timestamptz not null default now(),
+  ticks int not null,
+  hash text not null
+);
+alter table public.run_marks enable row level security; -- no policies: only through the functions below
+revoke all on public.run_marks from anon, authenticated;
+create or replace function public.mark_run(p_ticks int, p_hash text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_ticks is null or p_ticks not between 60 and 600 or p_hash is null or p_hash !~ '^[0-9a-f]{32}$' or not exists (select 1 from profiles where id = auth.uid()) then return; end if;
+  insert into run_marks (user_id, ticks, hash) values (auth.uid(), p_ticks, p_hash)
+    on conflict (user_id) do update set at = now(), ticks = excluded.ticks, hash = excluded.hash;
+end
+$$;
+-- … for the run checker (supabase/functions/run): how many seconds ago.
+create or replace function public.run_mark(p_user uuid) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('ticks', ticks, 'hash', hash, 'ago', extract(epoch from now() - at)) from run_marks where user_id = p_user
+$$;
+revoke execute on function public.mark_run(int, text), public.run_mark(uuid) from public, anon, authenticated;
+grant execute on function public.mark_run(int, text) to authenticated;
+grant execute on function public.run_mark(uuid) to service_role;
+
 create or replace function public.post_runs(p_user uuid, p_day date, p_track text, p_runs jsonb, p_board boolean, p_loadout jsonb default null)
 returns json
 language plpgsql security definer set search_path = public as $$
@@ -808,11 +837,11 @@ begin
     end if;
 
     if t is not null and p_board then
-      insert into runs (user_id, day, track, time, ticks, inputs, loadout, device)
-        values (p_user, p_day, p_track, t, len, r->'inputs', own_loadout(p_user, p_loadout),
+      insert into runs (user_id, day, track, time, ticks, inputs, loadout, extra, device)
+        values (p_user, p_day, p_track, t, len, r->'inputs', own_loadout(p_user, p_loadout), (r->>'extra')::real,
           case when r->>'device' in ('pc', 'mobile') then r->>'device' end)
         on conflict (user_id, day, track) do update
-          set time = excluded.time, ticks = excluded.ticks, inputs = excluded.inputs, loadout = excluded.loadout, device = excluded.device, achieved_at = now()
+          set time = excluded.time, ticks = excluded.ticks, inputs = excluded.inputs, loadout = excluded.loadout, extra = excluded.extra, device = excluded.device, achieved_at = now()
           where excluded.time < runs.time;
       best := least(best, t);
     end if;

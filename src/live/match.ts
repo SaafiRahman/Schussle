@@ -49,6 +49,7 @@ export interface MatchDeps {
 export interface Finished {
   time: number;
   voided: boolean;
+  slow: boolean; // the game ran in slow motion (clockGuard.ts): it doesn't count
   gate: number;
   splits: number[];
   last: { time: number; splits: number[] } | null;
@@ -285,13 +286,13 @@ export function setupMatch(d: MatchDeps): Match {
   const diff = (by: number) => `<b class="${by <= 0 ? 'good' : 'bad'}">${by <= 0 ? '−' : '+'}${fmt(Math.abs(by))}</b>`;
   /** How the run went. was, is: your place before and after it (0: it doesn't count for one). */
   function showDone(f: Finished, was: number, is: number, of: number): void {
-    const better = !f.voided && (!f.best || f.time < f.best.time);
-    const head = f.voided ? `Missed gate ${f.gate}` : !f.last ? 'First run' : better ? (f.best ? 'New best' : 'First time this round') : 'Finish';
-    const rows = f.voided ? [] : [...f.splits.map((t, i) => ({ name: `Split ${i + 1}`, t, ref: f.last?.splits[i] })), { name: 'Finish', t: f.time, ref: f.last?.time }];
+    const off = f.voided || f.slow, better = !off && (!f.best || f.time < f.best.time);
+    const head = f.slow ? 'Your clock ran slow' : f.voided ? `Missed gate ${f.gate}` : !f.last ? 'First run' : better ? (f.best ? 'New best' : 'First time this round') : 'Finish';
+    const rows = off ? [] : [...f.splits.map((t, i) => ({ name: `Split ${i + 1}`, t, ref: f.last?.splits[i] })), { name: 'Finish', t: f.time, ref: f.last?.time }];
     const by = f.last ? f.time - f.last.time : 0;
-    done.className = f.voided ? 'void' : better ? 'best' : '';
+    done.className = off ? 'void' : better ? 'best' : '';
     done.innerHTML = `<h3>${head}</h3>`
-      + (f.voided ? "<p>This run doesn't count</p>"
+      + (off ? "<p>This run doesn't count</p>"
         : (f.last ? `<p class="ld-last"><b class="${by <= 0 ? 'good' : 'bad'}">${fmt(Math.abs(by))}</b> ${by <= 0 ? 'faster' : 'slower'} than your last run</p>` : '')
           + (f.best && f.best.time !== f.last?.time ? `<p>${diff(f.time - f.best.time)} on your best this round</p>` : '')
           + `<ul${f.last ? '' : ' class="first"'}>${rows.map((r) => `<li><span>${r.name}</span><em>${fmt(r.t)}</em>${r.ref !== undefined ? diff(r.t - r.ref) : ''}</li>`).join('')}</ul>`
@@ -329,7 +330,7 @@ export function setupMatch(d: MatchDeps): Match {
     shown = 'lobby';
     const seats = st.players.map((p) => `<li>${who(p)}${p.me ? '<em>you</em>' : friendBtn(p)}</li>`).join('');
     show(`<header><span class="eyebrow">${st.quick ? 'Match found' : 'Private match'}</span><h2>${esc(d.mountain)}</h2></header>
-      <p>Retry as often as you like. When a round ends ${st.players.length > LIVE.max ? 'the slowest two are out (one at a time from the last 6)' : 'the slowest is out'}, <b>all times reset</b> and everyone starts again. Last one left wins.</p>
+      <p>Retry as often as you like. When a round ends ${st.players.length > LIVE.max ? 'the slowest two are out (one at a time from the last 6)' : 'the slowest is out'}, and so is anyone without a time. <b>All times reset</b> and everyone starts again. Last one left wins.</p>
       <ul class="live-seats${st.players.length > LIVE.max ? ' many' : ''}">${seats}</ul><div class="live-in">${st.need ? `Waiting for ${st.need} more player${st.need > 1 ? 's' : ''}` : 'Starts in <b></b>'}</div><button class="popup-skip" data-a="menu" type="button">Leave</button>`);
   }
 
@@ -501,11 +502,11 @@ export function setupMatch(d: MatchDeps): Match {
     if (racing && resting()) text = '';
     else if (racing && mine && list.length > 1) {
       const mineT = bestOf(mine);
-      const atRisk = danger !== null && (danger === mine || (two && list[list.length - 2] === mine));
+      const atRisk = danger !== null && (danger === mine || (two && list[list.length - 2] === mine) || bestOf(mine) === null);
       if (atRisk) {
         const beat = bestOf(list[list.length - (two ? 3 : 2)]);
         cls = 'bad';
-        text = beat !== null ? `You'd be out: beat ${fmt(beat)}` : "You'd be out: set a time";
+        text = beat !== null && mineT !== null ? `You'd be out: beat ${fmt(beat)}` : "You'd be out: set a time";
       } else if (mineT === null) {
         cls = 'bad';
         text = 'Set a time';
@@ -522,7 +523,7 @@ export function setupMatch(d: MatchDeps): Match {
     if (old && performance.now() > old.until) old = null;
     const wipedTime = (p: LivePlayer) => (old?.times.get(p.i) ? `<s>${fmt(old.times.get(p.i)!)}</s>` : '–');
     board.classList.toggle('many', st.players.length > 8);
-    drawBoard(list.map((p, i) => ({ p, n: i + 1, cls: `${p.me ? 'me' : ''}${p === danger || (danger && two && i === list.length - 2) ? ' last' : ''}`, time: bestOf(p) !== null ? fmt(bestOf(p)!) : wipedTime(p) }))
+    drawBoard(list.map((p, i) => ({ p, n: i + 1, cls: `${p.me ? 'me' : ''}${p === danger || (danger && ((two && i === list.length - 2) || bestOf(p) === null)) ? ' last' : ''}`, time: bestOf(p) !== null ? fmt(bestOf(p)!) : wipedTime(p) }))
       .concat(st.players.filter((p) => p.place !== undefined).sort((a, b) => a.place! - b.place!)
         .map((p) => ({ p, n: p.place!, cls: `${p.place === 1 ? '' : 'gone'}${p.me ? ' me' : ''}`, time: p.best !== undefined ? fmt(p.best) : '–' }))));
   }
@@ -569,7 +570,7 @@ export function setupMatch(d: MatchDeps): Match {
     finished(inputs, f) {
       void sync(); // the others see you cross the line
       const mine = me(), { time, voided } = f;
-      if (voided || !st || st.ended !== null || mine?.place !== undefined || clockNow() > cutAt(st.done) + st.grace) return showDone(f, 0, 0, 0); // (or the last chance was over)
+      if (voided || f.slow || !st || st.ended !== null || mine?.place !== undefined || clockNow() > cutAt(st.done) + st.grace) return showDone(f, 0, 0, 0); // (or the last chance was over)
       const round = st.done, before = myBest, place = () => alive().findIndex((p) => p.me) + 1, was = bestOf(mine!) === null ? 0 : place();
       myBest = Math.min(myBest ?? Infinity, time);
       showDone(f, was, place(), alive().length);

@@ -502,6 +502,10 @@ begin
     exit when r.done >= coalesce(array_length(r.cuts, 1), 0) or now() < r.cuts[r.done + 1] + (live_rule('grace') + live_rule('check')) * interval '1 second';
     -- The worst best is out; no time at all is worse than any. The same time: whoever set it later.
     outs := live_outs((select count(*) from live_players where room = p_room)::int, alive);
+    -- Everyone without a time is out, not just one of them (a player's idea, 2026-12-31). Nobody has one: only the worst, so there's still a match.
+    if exists (select 1 from live_players where room = p_room and out_at is null and best is not null) then
+      outs := greatest(outs, (select count(*) from live_players where room = p_room and out_at is null and best is null)::int);
+    end if;
     with o as (select user_id, row_number() over (order by best desc nulls first, case when best is null then gates end, best_at desc, joined_at desc, slot desc) as k
       from live_players where room = p_room and out_at is null)
     update live_players p set out_at = now(), why = 'cut', place = alive + 1 - o.k from o where p.room = p_room and p.user_id = o.user_id and o.k <= outs;

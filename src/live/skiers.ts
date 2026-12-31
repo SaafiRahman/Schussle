@@ -48,6 +48,8 @@ interface Lane {
   gone: boolean; // out, or left
   staged: boolean; // someone else moves them now (being knocked out, or the winner)
   fade: number; // 0 … 1
+  quiet: number; // seconds their game hasn't told us anything new …
+  stood: number; // … and that they've stood still on the slope
   far: number; // … and how much of them is left when there are too many nearer ones
 }
 const ease = (a: number, b: number, v: number): number => {
@@ -107,6 +109,7 @@ export class LiveSkiers {
     l.at = NaN;
     l.lows = [];
     l.stalled = false;
+    l.quiet = l.stood = 0;
     copyState(l.state, this.start);
     copyState(l.prev, this.start);
     copyState(l.base, this.start);
@@ -325,7 +328,7 @@ export class LiveSkiers {
     const lane: Lane = {
       run: -1, rle: [], next: null, playing: -1, inputs: [], play: 0, index: 0, lows: [], stalled: false,
       dressed: !!p.loadout, state: createState(this.world), prev: createState(this.world), view, tag, el,
-      launch: true, began: 0, heard: -Infinity, ticks: 0, bot: !!p.bot, at: NaN, base: createState(this.world), baseAt: 0, err: { x: 0, y: 0, z: 0 }, gone: false, staged: false, fade: 0, far: 1,
+      launch: true, began: 0, heard: -Infinity, ticks: 0, bot: !!p.bot, at: NaN, base: createState(this.world), baseAt: 0, err: { x: 0, y: 0, z: 0 }, gone: false, staged: false, fade: 0, quiet: 0, stood: 0, far: 1,
       trail: new SkiTracks(this.scene, this.world, { ...GHOST_TRACKS, color: colour }), shown: { x: 0, y: 0, z: 0, opacity: 0 },
     };
     this.lanes.set(p.i, lane);
@@ -379,8 +382,12 @@ export class LiveSkiers {
       l.far = Math.min(1, Math.max(0, l.far + (drawn.has(slot) ? dt : -dt) / 0.4));
       if (!l.gone) this.advance(l, dt, now);
       const launch = this.leaving(l);
+      // Their game stopped (in the background, paused, closed): they'd stand there like a statue until the server drops them.
+      l.quiet = l.stalled ? l.quiet + dt : 0;
+      l.stood = l.playing >= 0 && l.state.started && !l.state.finished && l.state.falling === 0 && l.state.tumble === 0 && speedOf(l.state) < 0.3 ? l.stood + dt : 0;
+      const still = slot !== follow && (l.quiet > LIVE.stillGone || l.stood > LIVE.stillStood);
       const over = l.next !== null && l.playing >= 0 && (l.play >= l.inputs.length || l.state.finished || (!l.bot && this.nowAt(l, now) !== null)); // that try is over: gone until the next one sets off
-      l.fade = Math.min(1, Math.max(0, l.fade + (l.gone || over ? -dt : dt) / 0.5));
+      l.fade = Math.min(1, Math.max(0, l.fade + (l.gone || over || still ? -dt : dt) / 0.5));
       if (l.fade === 0 || this.hidden) {
         l.view.setOpacity(0);
         l.trail.setVisible(false);

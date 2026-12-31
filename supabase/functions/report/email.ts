@@ -54,6 +54,30 @@ function bars(rows: { label: string; value: number; text?: string; dim?: boolean
     .join('')}</table>`;
 }
 
+/** The top 10, checked for slow motion (seconds the server's clock counted beyond the skiing) and for keys faster than hands.
+ * Limits: the top 15s of Dec 26 to 31, 2026 had at most 4.7 changes a second and 12% taps of 1 or 2 ticks; slow motion at half speed doubles the changes. */
+export function fairPlay(rows: R[]): string[] {
+  if (!rows.length) return [];
+  const seen = rows.map((x) => {
+    const i = x.inputs as number[], from: Record<number, number> = {}, holds: number[] = [];
+    let t = 0;
+    for (let k = 0; k < i.length; k += 2) {
+      for (const b of [1, 2, 4, 8]) {
+        if (i[k] & b) from[b] ??= t;
+        else if (from[b] !== undefined) { holds.push(t - from[b]); delete from[b]; }
+      }
+      t += i[k + 1];
+    }
+    const perSec = i.length / 2 / Math.max(1, t / 60), taps = holds.length ? holds.filter((h) => h <= 2).length / holds.length : 0;
+    const why = [x.extra > 2.5 ? `took ${Number(x.extra).toFixed(1)} s longer than the run (paused, or slowed down)` : '', perSec > 6.5 ? `${perSec.toFixed(1)} key changes a second` : '', taps > 0.3 ? `${Math.round(taps * 100)}% of the presses under 0.04 s` : ''].filter(Boolean);
+    return { x, why };
+  });
+  const odd = seen.filter((s) => s.why.length), timed = rows.filter((x) => x.extra !== null && x.extra !== undefined).length;
+  return [h2('Fair play: the top 10'),
+    odd.length ? table(['#', 'Player', 'Time', 'Look at'], odd.map(({ x, why }) => [String(x.rank), esc(x.name), t3(x.time), why.join(', ')])) : p('Nothing odd.'),
+    note(`${timed} of ${rows.length} timed by the server's clock. A pause looks the same as slow motion, so watch the replay before doing anything.`)];
+}
+
 function table(head: string[], rows: string[][], right: number[] = []): string {
   const cell = (s: string, i: number, th = false) =>
     `<${th ? 'th' : 'td'} style="padding:4px 8px 4px 0;text-align:${right.includes(i) ? 'right' : 'left'};${th ? `color:${SUB};font-weight:600;font-size:12px;` : ''}border-bottom:1px solid ${LINE}">${s}</${th ? 'th' : 'td'}>`;
@@ -142,6 +166,7 @@ export function email(r: R): string {
   out.push(p(`Median player: <b>${runs.median_runs ?? 0}</b> runs · ${n(runs.played_10)} played 10+ runs · ${n(runs.played_100)} played 100+`));
   out.push(table(['Most runs', 'Runs', 'Minutes'], (r.grinders ?? []).map((g: R) => [esc(g.name), n(g.runs), n(g.minutes)]), [1, 2]));
   const past = r.past ?? {};
+  out.push(...fairPlay(r.checks ?? []));
   out.push(h2('Past mountains'));
   if (past.runs)
     out.push(p(`<b>${n(past.players)}</b> players (${pct(past.players, pl.total)}) · <b>${n(past.runs)}</b> runs · <b>${past.hours ?? 0}</b> hours · median ${past.median_minutes ?? 0} min a player`),

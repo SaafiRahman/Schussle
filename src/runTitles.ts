@@ -18,6 +18,8 @@ export interface RunTitles {
   tick(s: SkierState, input: number): void;
   /** The run ended (finish, menu): send it and the ones waiting. leaving: the page is closing. */
   end(leaving?: boolean): void;
+  /** This run doesn't count after all: forget it. */
+  drop(): void;
 }
 
 const newId = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.floor(Math.random() * 1e9)}`).slice(0, 40);
@@ -118,5 +120,11 @@ export function setupRunTitles(titles: TitlesState, day: string, track: string, 
       void send().then((ok) => ok && paid());
     },
     end: flush,
+    drop() {
+      eligible = false;
+      masks = [];
+      packed = 0;
+      waiting = waiting.filter((r) => r.id !== id);
+    },
   };
 }
