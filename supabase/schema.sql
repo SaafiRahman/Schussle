@@ -1726,26 +1726,38 @@ create table if not exists public.title_owners (
 alter table public.title_owners enable row level security;
 revoke all on public.title_owners from anon, authenticated;
 
-create or replace function public.title_shares() returns json
+-- The count itself, every hour in the background (pg_cron). Until 2026-12-31 whoever asked first did it, but at 2,500 players
+-- it went over the 8 seconds a player's request may take, so nobody got numbers.
+create or replace function public.count_titles() returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  if coalesce((select counted_at from title_owners where id = ''), '-infinity') < now() - interval '1 hour'
-     and pg_try_advisory_xact_lock(hashtext('title_shares')) then -- one recount at a time; others get the last one
-    delete from title_owners where true; -- (a bare DELETE is refused when called through the API: "DELETE requires a WHERE clause")
-    -- Each player's stats once (materialized: inlined, it ran title_stats once per player per title,
-    -- ~50× the work, and hit the statement timeout from 2026-12-21 at 1,340 players).
-    insert into title_owners (id, owners)
-      with s as materialized (select title_stats(p.id) as st from profiles p)
-      select '', count(*) from profiles
-      union all
-      select t.id, count(*) filter (where coalesce((s.st->>t.stat)::int, 0) >= t.goal)
-      from titles t cross join s
-      group by t.id;
-  end if;
-  return (select json_build_object(
+  if not pg_try_advisory_xact_lock(hashtext('title_shares')) then return; end if; -- (one count at a time)
+  create temp table if not exists title_count (id text, owners int) on commit drop;
+  -- Each player's stats once (materialized: inlined, it ran title_stats once per player per title, ~50× the work).
+  insert into title_count (id, owners)
+    with s as materialized (select title_stats(p.id) as st from profiles p)
+    select '', count(*) from profiles
+    union all
+    select t.id, count(*) filter (where coalesce((s.st->>t.stat)::int, 0) >= t.goal)
+    from titles t cross join s
+    group by t.id;
+  delete from title_owners where true;
+  insert into title_owners (id, owners) select id, owners from title_count;
+end
+$$;
+create or replace function public.title_shares() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
     'players', coalesce(max(owners) filter (where id = ''), 0),
     'owners', coalesce(json_object_agg(id, owners) filter (where id <> ''), '{}'::json))
-    from title_owners);
+    from title_owners
+$$;
+revoke execute on function public.count_titles() from public, anon, authenticated;
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('count-titles', '7 * * * *', 'select public.count_titles()');
+  end if;
 end
 $$;
 
