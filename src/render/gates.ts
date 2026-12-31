@@ -173,36 +173,44 @@ const HOLO_FRAG = /* glsl */ `
   uniform vec2 uFog;
   uniform float uFogScale;
   uniform vec2 uFadeY;
+  uniform vec3 uArrow;
+  uniform vec3 uInk;
   varying vec3 vN;
   varying vec3 vV;
   varying float vY;
   varying vec2 vUv;
   varying float vDepth;
   void main() {
-    float fres = 1.0 - abs(dot(normalize(vN), normalize(vV)));
-    fres = fres * fres;
-    float scan = 0.6 + 0.4 * step(0.45, fract(vY * 5.0 - uTime * 1.2));
-    float sweep = smoothstep(0.9, 1.0, fract(vY * 0.22 - uTime * 0.55));
-    float flick = 0.94 + 0.06 * sin(uTime * 37.0 + vY * 3.0);
-    vec3 col = mix(uColor, vec3(1.0), 0.35 * fres + 0.4 * sweep);
-    float a = (uBase + 0.75 * fres) * scan + 0.35 * sweep;
+    // Flat facets in three steps, like everything else on the mountain, with chunky arrows climbing up them.
+    float facet = floor((1.0 - abs(dot(normalize(vN), normalize(vV)))) * 2.99) / 2.0;
+    float arrow = uArrow.x > 0.0 ? step(0.72, fract(vY / uArrow.x - uTime * uArrow.y + abs(fract(vUv.x * 3.0) - 0.5) * 0.5)) : 0.0;
+    vec3 col = mix(mix(uColor, vec3(1.0), 0.16 * (1.0 - facet)), uColor * 0.62, 0.55 * facet);
+    col = mix(col, vec3(1.0), uArrow.z * arrow);
+    float a = uBase + 0.15 * facet + 0.25 * uArrow.z * arrow;
     if (uUseMap > 0.5) {
       vec4 t = texture2D(uMap, vUv);
-      float lum = max(t.r, max(t.g, t.b));
-      float ink = step(0.35, lum);
-      col = mix(uColor, mix(t.rgb, vec3(1.0), 0.15), ink);
-      a = mix(0.3 * scan, 0.95, ink) + 0.25 * sweep;
+      // Red channel: white marks. Green: the panel. Neither: its dark outline.
+      col = mix(mix(uInk, uColor, t.g), vec3(1.0), t.r);
+      a = t.a * mix(mix(0.9, uBase, t.g), 1.0, t.r);
     }
     float fog = 1.0 - smoothstep(uFog.x * uFogScale, uFog.y * uFogScale, vDepth);
     float fadeY = 1.0 - smoothstep(uFadeY.x, uFadeY.y, vY);
-    gl_FragColor = vec4(col * uGlow, clamp(a * flick, 0.0, 1.0) * uOpacity * fog * fadeY);
+    gl_FragColor = vec4(col * uGlow, clamp(a, 0.0, 1.0) * uOpacity * fog * fadeY);
   }`;
 
 /** The shared clock and fog range for every hologram (set once per frame). */
 const holoShared = { uTime: { value: 0 }, uFog: { value: new THREE.Vector2(140, 520) } };
 
-/** Translucent scan-lined projection material. `map`: white/coloured parts glow, dark parts stay faint. */
-function holoMaterial(color: number, map: THREE.Texture | null = null, base = 0.22): THREE.ShaderMaterial {
+/** A six-sided tube without ends, flat-shaded. */
+const tube = (top: number, bottom: number, h: number, y: number): THREE.BufferGeometry => {
+  const g = new THREE.CylinderGeometry(top, bottom, h, 6, 1, true).translate(0, y, 0).toNonIndexed();
+  g.computeVertexNormals();
+  return g;
+};
+
+/** Flat see-through material. arrows: metres between the arrows climbing it, how many pass a second, how white they are (0…1).
+ * `map` (the banner): red channel = white marks, green = the panel, neither = dark outline. */
+function holoMaterial(color: number, map: THREE.Texture | null = null, base = 0.22, arrows: [number, number, number] = [0, 0, 0]): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: new THREE.Color(color) },
@@ -216,6 +224,8 @@ function holoMaterial(color: number, map: THREE.Texture | null = null, base = 0.
       uFogScale: { value: 1 },
       uFadeY: { value: new THREE.Vector2(1e6, 2e6) }, // world heights over which it fades out (beam only)
       uWiden: { value: 0 },
+      uArrow: { value: new THREE.Vector3(...arrows) },
+      uInk: { value: new THREE.Color(LOOK.outline) },
     },
     vertexShader: HOLO_VERT,
     fragmentShader: HOLO_FRAG,
@@ -246,9 +256,8 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
   const bannerH = 1.35;
   const top = bannerBottom + bannerH;
 
-  const postMat = holoMaterial(base);
-  const ringMat = holoMaterial(0xffffff, null, 0.75);
-  const beamMat = holoMaterial(base, null, 0.1); // faint light column the emitter throws up
+  const postMat = holoMaterial(base, null, VISUAL.postBase, [2.2, 0.35, VISUAL.postArrows]);
+  const ringMat = holoMaterial(0xffffff, null, 0.7);
   const padMat = new THREE.MeshBasicMaterial({ color: base });
   const pucks = toon(LOOK.outline);
   const holo: THREE.Mesh[] = [];
@@ -261,12 +270,12 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
     post.add(outlined(new THREE.CylinderGeometry(0.55, 0.7, 0.22, 8).translate(0, 0.11, 0), pucks));
     const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 8).translate(0, 0.24, 0), padMat);
     post.add(lens);
-    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, h, 8, 1, true).translate(0, h / 2 + 0.24, 0), postMat);
-    const glowCol = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.5, 1.6, 8, 1, true).translate(0, 1.04, 0), beamMat);
-    post.add(column, glowCol);
-    holo.push(column, glowCol);
-    for (const y of [1.0, 1.8, h - 0.6]) {
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.16, 8, 1, true).translate(0, y, 0), ringMat);
+    const column = new THREE.Mesh(tube(VISUAL.postRadius * 0.85, VISUAL.postRadius, h, h / 2 + 0.24), postMat);
+    post.add(column);
+    holo.push(column);
+    // A chunky collar at the foot and one under the banner.
+    for (const y of [0.55, h - bannerH - 0.35]) {
+      const ring = new THREE.Mesh(tube(VISUAL.postRadius * 1.3, VISUAL.postRadius * 1.3, 0.22, y), ringMat);
       post.add(ring);
       holo.push(ring);
     }
@@ -279,12 +288,20 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
   const panelH = bannerH;
   const label = (passed: boolean) =>
     canvasTexture(512, Math.round((512 * panelH) / panelW), (g, w, h) => {
-      g.fillStyle = INK;
-      g.fillRect(0, 0, w, h);
-      // Thin bright frame.
-      g.strokeStyle = '#ffffff';
-      g.lineWidth = h * 0.06;
-      g.strokeRect(h * 0.05, h * 0.05, w - h * 0.1, h - h * 0.1);
+      // A slanted board with a thick dark outline, like the signs and the lettering.
+      const lean = h * 0.16, m = h * 0.07;
+      g.beginPath();
+      g.moveTo(lean + m, m);
+      g.lineTo(w - m, m);
+      g.lineTo(w - lean - m, h - m);
+      g.lineTo(m, h - m);
+      g.closePath();
+      g.fillStyle = '#00ff00';
+      g.fill();
+      g.strokeStyle = '#000000';
+      g.lineJoin = 'round';
+      g.lineWidth = h * 0.1;
+      g.stroke();
       g.fillStyle = '#ffffff';
       for (const s of [-1, 1]) {
         for (let k = 0; k < 2; k++) {
@@ -321,7 +338,7 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
     });
   const texNum = label(false);
   const texPassed = label(true);
-  const panelMat = holoMaterial(base, texNum);
+  const panelMat = holoMaterial(base, texNum, 0.5);
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(panelW, panelH), panelMat);
   panel.position.set(gate.x, bannerBottom + bannerH / 2, gate.z);
   panel.rotation.y = heading + Math.PI; // readable from up the course; DoubleSide shows it mirrored behind
@@ -329,23 +346,22 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
   holo.push(panel);
   for (const m of holo) m.renderOrder = 2;
 
-  // Next gate only: the hologram carries on up out of the banner as a tall shaft of light, so you
-  // can see where to go from far away (and through fog).
-  const shaftMat = holoMaterial(base, null, VISUAL.beamBase);
+  // Next gate only: both posts carry on up as tall beams, so you can see where to go from far away
+  // (and through fog), and from the air which gap to come down through.
+  const shaftMat = holoMaterial(base, null, VISUAL.beamBase, [VISUAL.beamArrows, 0.25, VISUAL.beamArrowWhite]);
   shaftMat.uniforms.uWiden.value = VISUAL.beamWiden;
   shaftMat.uniforms.uFogScale.value = VISUAL.beamFogScale;
   shaftMat.uniforms.uFadeY.value.set(top + VISUAL.beamHeight * 0.35, top + VISUAL.beamHeight);
   const shaft = new THREE.Group();
-  shaft.position.set(gate.x, top, gate.z);
-  shaft.rotation.y = heading;
   const r = VISUAL.beamRadius;
-  // A flared collar where it leaves the banner, then the shaft itself.
-  shaft.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r * 2.8, 1.2, 8, 1, true).translate(0, 0.6, 0), shaftMat));
-  shaft.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, VISUAL.beamHeight, 8, 1, true).translate(0, VISUAL.beamHeight / 2 + 1.2, 0), shaftMat));
-  shaft.children.forEach((m) => {
+  for (const p of [a, b]) {
+    const m = new THREE.Mesh(tube(r, r, VISUAL.beamHeight, VISUAL.beamHeight / 2), shaftMat);
+    m.position.set(p.x, top + 0.49, p.z); // where the post ends
+    m.rotation.y = heading;
     m.renderOrder = 2;
     m.frustumCulled = false; // the shader widens it with distance
-  });
+    shaft.add(m);
+  }
   shaft.visible = false;
   group.add(shaft);
 
@@ -363,7 +379,7 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
     }
   }
 
-  const mats = [postMat, beamMat, panelMat, shaftMat];
+  const mats = [postMat, panelMat, shaftMat];
   let passed = false;
   let isNext = false;
   let passedAt = -1;

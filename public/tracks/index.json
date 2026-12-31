@@ -55,7 +55,15 @@
   "2027-01-28",
   "2027-01-29",
   "2027-01-30",
-  "2027-01-31"
+  "2027-01-31",
+  "2027-02-01",
+  "2027-02-07",
+  "2027-02-13",
+  "2027-02-14",
+  "2027-02-21",
+  "2027-02-23",
+  "2027-02-27",
+  "2027-02-28"
  ],
  "tracks": {
   "2026-12-07": {
@@ -840,6 +848,118 @@
     "gold": 36.9,
     "silver": 44.8,
     "bronze": 56
+   }
+  },
+  "2027-02-01": {
+   "difficulty": 0.18,
+   "targetSeconds": 37.1,
+   "botTime": 34.221,
+   "twist": "snow",
+   "name": "Käseberg",
+   "weekday": 1,
+   "theme": "terraces",
+   "medals": {
+    "gold": 28.9,
+    "silver": 34.4,
+    "bronze": 42.2
+   }
+  },
+  "2027-02-07": {
+   "difficulty": 0.65,
+   "targetSeconds": 44.2,
+   "botTime": 46.176,
+   "twist": "rain + wind",
+   "name": "Tannengrat",
+   "weekday": 0,
+   "theme": "chaos",
+   "medals": {
+    "gold": 39.5,
+    "silver": 47.6,
+    "bronze": 59
+   }
+  },
+  "2027-02-13": {
+   "difficulty": 0.9,
+   "targetSeconds": 57.1,
+   "botTime": 55.869,
+   "twist": "none",
+   "name": "Nebelhorn",
+   "weekday": 6,
+   "theme": "halfpipe",
+   "medals": {
+    "gold": 43,
+    "silver": 54,
+    "bronze": 69.5
+   }
+  },
+  "2027-02-14": {
+   "difficulty": 0.65,
+   "targetSeconds": 46.1,
+   "botTime": 44.677,
+   "twist": "thunderstorm",
+   "name": "Hirschkopf",
+   "weekday": 0,
+   "theme": "chaos",
+   "medals": {
+    "gold": 33.2,
+    "silver": 41.9,
+    "bronze": 54
+   }
+  },
+  "2027-02-21": {
+   "difficulty": 0.65,
+   "targetSeconds": 47.3,
+   "botTime": 48.144,
+   "twist": "snow + wind",
+   "name": "Strudelspitze",
+   "weekday": 0,
+   "theme": "chaos",
+   "medals": {
+    "gold": 39.6,
+    "silver": 48.4,
+    "bronze": 60.8
+   }
+  },
+  "2027-02-23": {
+   "difficulty": 0.35,
+   "targetSeconds": 40.4,
+   "botTime": 42.509,
+   "twist": "blizzard + wind",
+   "name": "Rosenwand",
+   "weekday": 2,
+   "theme": "bobsled",
+   "medals": {
+    "gold": 33.1,
+    "silver": 41.2,
+    "bronze": 52.6
+   }
+  },
+  "2027-02-27": {
+   "difficulty": 0.9,
+   "targetSeconds": 53.3,
+   "botTime": 55.64,
+   "twist": "wind",
+   "name": "Edelkopf",
+   "weekday": 6,
+   "theme": "terraces",
+   "medals": {
+    "gold": 40.9,
+    "silver": 51.5,
+    "bronze": 66.4
+   }
+  },
+  "2027-02-28": {
+   "difficulty": 0.65,
+   "targetSeconds": 44,
+   "botTime": 42.973,
+   "twist": "rain + wind + night",
+   "name": "Adlergrat",
+   "weekday": 0,
+   "theme": "chaos",
+   "medals": {
+    "gold": 34.5,
+    "silver": 42.5,
+    "bronze": 53.7
    }
   }
  }

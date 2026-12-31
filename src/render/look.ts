@@ -51,6 +51,15 @@ export const LOOK = {
     soul: [0xf7ffd9, 0xa6f53a, 0x57d62b, 0x1d8a3c], // the Grim set's soulfire: streak, body, licks, edge
     jet: [0xf4feff, 0x5fdcff, 0x1f9df0, 0x1573d8], // … and their thrusters: streak, body, licks, edge
   } as Record<'gold' | 'chrome' | 'midnight' | 'frost' | 'neon' | 'fire' | 'core' | 'glow' | 'jet' | 'abyss' | 'soul', number[]>,
+  // Clear days in other light (generator 18, Weather.sky). 'blue' is the usual sky above.
+  skies: {
+    dawn: { sky: ['#5b8fe0', '#ffc2b0', '#ffe6cf'], sun: 0xffd9b8, sunIntensity: 1.8, hemiIntensity: 1.1 },
+    golden: { sky: ['#3f7fd9', '#ffd08a', '#fff0c9'], sun: 0xffd48a, sunIntensity: 2, hemiIntensity: 1.05 },
+    dusk: { sky: ['#3b3a94', '#b86fc4', '#ffb3a1'], sun: 0xffbfa8, sunIntensity: 1.55, hemiIntensity: 1.1 },
+  } as Record<string, { sky: [string, string, string]; sun: number; sunIntensity: number; hemiIntensity: number }>,
+  rain: { sky: ['#3f4d66', '#64748c', '#94a3b5'] as [string, string, string], fogRange: [60, 330] as [number, number], sunIntensity: 0.95, hemiIntensity: 1.15 },
+  stepFace: 0x8fbdf0, // the icy face of a terrace's step …
+  stepEdge: 0xff7a1a, // … and the dye line along its edge
   // Twist days.
   night: { sky: ['#050a2a', '#14205a', '#2c3c86'] as [string, string, string], fogRange: [60, 260] as [number, number], sun: 0xbcd0ff, sunIntensity: 0.8, hemiIntensity: 0.75 },
   fog: { sky: ['#b9c6d8', '#cfd8e4', '#dfe6ee'] as [string, string, string], fogRange: [20, 140] as [number, number] },

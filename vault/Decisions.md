@@ -6,6 +6,33 @@ updated: 2026-12-30
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-31: More detail in the graphics, same low-poly style
+- **User:** keep the low-poly style, "make it more detailed": picked rock walls, snow, and sky and distance from Claude's list. "Make sure this isn't too overboard" (triangles).
+- Rock and snow detail is worked out on the graphics card (`src/render/surface.ts`), not with more triangles, so the drawn ground stays the sim's. Only the sky (`src/render/sky.ts`) adds triangles: about 2% of the scene.
+- The sun is drawn ahead of you and low so you see it, while the light still comes from behind (shadows don't quite match it). Claude's pick.
+
+## 2026-12-31: Two beams per gate, and gates redesigned
+- **User:** one beam on each side "so its easier to fly in between them", since many players fly over everything; "a slight redesign alongside it".
+- Beams stand on both posts of the next gate. Gates are now see-through striped slalom posts with a solid slanted board and dark outline, instead of scan-lined holograms. Same size and place: passing is unchanged.
+
+## 2026-12-31: Wind on any day, storms in the recaps
+- **User:** "wind doesnt have to be sunday exclusive, just make it more common then". 35% of other days (Claude's number), with fewer stretches than a Sunday. Lightning stays a Sunday thing. The 2026-12-10 rule (weather never changes handling) now only holds for snow, fog, rain and night.
+- **User:** "why cant the recaps show rain or thunder?" They do now: rain, wind, and a bolt on everyone who was struck. A strike isn't counted against the tree or edge nearby.
+
+## 2026-12-31: Wind also from the front and from behind
+- **User:** "we should allow the wind to push you forward and back too". Along the course it changes your real speed (you see it on the speedometer) instead of carrying you, so tucking or standing up is a choice. Colours are Claude's pick: green, orange, blue.
+
+## 2026-12-30: No Glacier type; lightning punishes flying
+- **User, on the Glacier:** "it still doesnt look good, and tbh this level type just is not that fun, I think we should get rid of this". Removed, with crevasses everywhere (Freeride and Sundays had some).
+- **User, on lightning:** "if you stay in the air for too long, you get struck, not just random spots of lightning", so people ski the level: "currently the best strat is to find lines that basically let you fly over levels".
+- **Claude's picks, not yet approved:** the fixed spots are gone completely; 1.4 s limit; only on thunderstorm Sundays.
+- **Decision (user):** "we should use the thunder sparingly, it is not super player friendly but its a fun unique challenge". One Sunday in five (was three in five), never with wind on top.
+
+## 2026-12-30: Sunday storms may push you around (generator 18)
+- **Decision (user, from players on Discord):** wind and lightning affect the skier, on Sundays only. "I don't want to make it random, just more chaotic": every gust is in the track file and the same on every attempt. This replaces the 2026-12-10 rule that weather never changes handling; on other days it still holds.
+- **Options:** weather hazards on any day (relearning the feel every few days, rejected on 2026-12-10); random gusts (unfair on a leaderboard).
+- **Claude's picks, not yet approved by the user:** the new types (Halfpipe, Terraces), the skies, how hard wind and lightning hit. See [[Track Generation]].
+
 ## 2026-12-30: Titles for Live knockout
 - **User:** "we need to add titles for the multiplayer". Nine: Challenger, Survivor (was Last One Standing: too long), Runner-up, First Out, Party Crasher, Untouchable, Gladiator, Knockout King, Grim Reaper. Goals and coins: `src/titles.ts`.
 - **Claude's choices:** only public matches count (friends could take turns winning in private ones); leaving before you're out isn't playing and breaks a win streak; matches already played count.

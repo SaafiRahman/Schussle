@@ -18,8 +18,8 @@ export interface Frames extends RunPath {
   speed: Float32Array;
   flags: Uint8Array;
 }
-/** A crash, or a fall off a cliff. */
-export interface Mishap { tick: number; x: number; z: number; heading: number; dx: number; dz: number; fall: boolean }
+/** A crash (zap: struck by lightning), or a fall off a cliff. */
+export interface Mishap { tick: number; x: number; z: number; heading: number; dx: number; dz: number; fall: boolean; zap?: boolean }
 export interface OverlayRun {
   name: string;
   title: string | null; // title id
@@ -80,10 +80,10 @@ export function replayRun(world: World, raw: RawRun, any = false): OverlayRun | 
       if (s.airborne) air = Math.max(air, s.airTicks);
     }
     if (finishTick < 0 ? i >= inputs.length : i >= finishTick + past) break;
-    const { crashes, falling, x, z, shortcutsTaken } = s;
+    const { crashes, zaps, falling, x, z, shortcutsTaken } = s;
     step(s, inputs[i] ?? 0, world);
     for (let k = 0; k < 16; k++) if (s.shortcutsTaken & ~shortcutsTaken & (1 << k)) shortcuts.push({ i: k, tick: i + 1 });
-    if (s.crashes > crashes) mishaps.push({ tick: i + 1, x, z, heading: s.crashHeading, dx: s.crashX, dz: s.crashZ, fall: false });
+    if (s.crashes > crashes) mishaps.push({ tick: i + 1, x, z, heading: s.crashHeading, dx: s.crashX, dz: s.crashZ, fall: false, ...(s.zaps > zaps ? { zap: true } : {}) });
     else if (falling === 0 && s.falling > 0) mishaps.push({ tick: i + 1, x, z, heading: s.heading, dx: 0, dz: 1, fall: true });
   }
   // Not ===: the server rounds the time to 15 digits (see checkInputs in main.ts).

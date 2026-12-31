@@ -3,12 +3,15 @@
 // output for the same date would change.
 // "easy"/"hard" pairs are blended by the day's difficulty (0 … 1).
 
+import type { SkyId, Weather } from '../track/types.ts';
+
 export interface ThemeConfig {
+  from?: string; // first day it can be picked (generator 18's types; older days keep their themes)
   weight: number; // chance of being picked (before the no-repeat rule)
   corners: Partial<Record<'straight' | 'sweeper' | 'scurve' | 'hairpin' | 'switchbacks' | 'tightener' | 'wiggle' | 'berm' | 'fork', number>>; // × section weights
   width: number; // × piste width
   pitches: { steep: number; flat: number }; // chance a pitch is steep / flat (else normal)
-  zones: Partial<Record<'forest' | 'moguls' | 'bowl' | 'chute' | 'ridge' | 'grove', number>>; // × zone weights
+  zones: Partial<Record<'forest' | 'moguls' | 'bowl' | 'chute' | 'ridge' | 'grove' | 'pipe', number>>; // × zone weights
   zoneCount: number; // + zones per day
   jumps: number; // + kickers
   gaps: [number, number]; // gap jumps [min, max] (some kickers become gaps)
@@ -20,12 +23,14 @@ export interface ThemeConfig {
   finish: { plain: number; jump: number; lake: number }; // finish style chances
   gateOffset: number; // × gate offset (wider-set gates)
   minCorners: number; // × bot.minCorners (speed days may have fewer real corners)
+  steps?: [number, number]; // staircases of drops across the whole piste [min, max]
+  skies?: Partial<Record<SkyId, number>>; // light on clear days (default GEN.skies)
   minJumps?: number; // fewest kickers (default jumps.minCount)
   jumpHeading?: number; // kickers may sit where the route points this far (rad) from the fall line (default jumps.maxHeading)
 }
 
 export const GEN = {
-  version: 17, // 17: a Redwood Forest theme (giant trees on the piste in groves); no more ice arches. 16: a theme per day (speed, switchbacks, giant slalom, technical, freeride, forest, bobsled, classic) that never repeats within 3 days; new corners (switchback stacks, tightening corners, quick wiggles, banked berms, forks round an outcrop); steepness that changes along the run (steep pitches, flats); rollers, gap jumps, jump or frozen-lake finishes; courses that drift across the mountain; a chairlift; a check against the last 3 days. 15: lined snow (corduroy) days ski differently. 14: no more dull days: easy days are harder, narrower pistes, at least 2 ramps and 2 shortcuts a day, none of them straight ahead (they leave sideways, between trees), a minimum of real corners. 13: longer runs on the easy days (bot targets 36–56 s, so players land ~25–45 s), splits re-banded. 12: weather (snow, blizzard, fog, night, combined) + powder patches on snowy days; courses unchanged. 11: every gate is mandatory (no penalties): one per ~5 s, none beside shortcuts, a gate before each split and after each rejoin. 10: 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20% top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
+  version: 18, // 18: Halfpipe and Terraces days; Sundays are a type of their own (Chaos) with wind and lightning; skies. 17: a Redwood Forest theme (giant trees on the piste in groves); no more ice arches. 16: a theme per day (speed, switchbacks, giant slalom, technical, freeride, forest, bobsled, classic) that never repeats within 3 days; new corners (switchback stacks, tightening corners, quick wiggles, banked berms, forks round an outcrop); steepness that changes along the run (steep pitches, flats); rollers, gap jumps, jump or frozen-lake finishes; courses that drift across the mountain; a chairlift; a check against the last 3 days. 15: lined snow (corduroy) days ski differently. 14: no more dull days: easy days are harder, narrower pistes, at least 2 ramps and 2 shortcuts a day, none of them straight ahead (they leave sideways, between trees), a minimum of real corners. 13: longer runs on the easy days (bot targets 36–56 s, so players land ~25–45 s), splits re-banded. 12: weather (snow, blizzard, fog, night, combined) + powder patches on snowy days; courses unchanged. 11: every gate is mandatory (no penalties): one per ~5 s, none beside shortcuts, a gate before each split and after each rejoin. 10: 10: moguls are separate bumps with lanes between (mogulShape 'bumps'), fewer and taller. 9: 9: terrain zones (forest, moguls, bowl, chute, ridge). 8: bigger corners (hairpins turn 140–160°, long traverses). 7: section-based route (2D polyline: straights, sweepers, S-curves, hairpins), track format 2. Before: 2: cliffside edges, more jumps and obstacles, tighter gates. 3: closer gates, 3 per shortcut. 4: tuned for +20% top speed (longer bends, gate spacing). 5: longer shortcuts. 6: planning bot (line + speed profile), gate repair
 
   // Day settings by weekday (0 = Sunday … 6 = Saturday). seconds = target run length.
   weekdays: [
@@ -74,6 +79,9 @@ export const GEN = {
   // The day's character. Picked from the date (never one of the last `avoidDays` days' themes);
   // each scales the corner mix, piste width, steepness, zones and features. Multipliers default to 1.
   themes: {
+    // First day of generator 18's mountain types and Sunday storms. Days before it keep the themes they
+    // were made with, so the no-repeat rule still knows them. Move it to the day 1.5 goes out.
+    from18: '2027-02-01',
     epoch: '2026-12-17', // first day with themes; the no-repeat chain starts here
     avoidDays: 3,
     list: {
@@ -85,7 +93,7 @@ export const GEN = {
       speed: { // downhill: long straights, steep pitches, big air, few corners (you live in the tuck)
         weight: 1, corners: { straight: 2.6, sweeper: 2.4, scurve: 0.35, hairpin: 0.15, switchbacks: 0, tightener: 0.8, wiggle: 0, berm: 0.3, fork: 0.6 },
         width: 1.15, pitches: { steep: 0.45, flat: 0.25 }, zones: { bowl: 2, ridge: 1.5, forest: 0.4, moguls: 0.3 }, zoneCount: -1,
-        jumps: 2, gaps: [1, 2], rollers: [1, 2], bermHairpins: 0, shortcuts: 0, lift: 0.5, drift: 0.4,
+        jumps: 2, gaps: [1, 2], rollers: [1, 2], bermHairpins: 0, shortcuts: 0, lift: 0.5, drift: 0.4, steps: [0, 1],
         finish: { plain: 0.2, jump: 0.65, lake: 0.15 }, gateOffset: 0.8, minCorners: 0.35,
       },
       switchbacks: { // a steep face with hairpin after hairpin, like a mountain road
@@ -109,7 +117,7 @@ export const GEN = {
       freeride: { // open faces, cliffs and lots of ways down: pick your own line
         weight: 1, corners: { sweeper: 1.5, scurve: 1, hairpin: 1, fork: 3, tightener: 0.8, wiggle: 0.3, berm: 0.3, switchbacks: 0.3 },
         width: 1.1, pitches: { steep: 0.45, flat: 0.2 }, zones: { bowl: 2.5, ridge: 1.8, forest: 0.4 }, zoneCount: 1,
-        jumps: 1, gaps: [1, 1], rollers: [0, 1], bermHairpins: 0, shortcuts: 1, lift: 0.2, drift: 1.2,
+        jumps: 1, gaps: [1, 1], rollers: [0, 1], bermHairpins: 0, shortcuts: 1, lift: 0.2, drift: 1.2, steps: [0, 1],
         finish: { plain: 0.4, jump: 0.3, lake: 0.3 }, gateOffset: 1.4, minCorners: 0.8,
       },
       forest: { // a trail through the trees: narrow, twisting, dark
@@ -126,9 +134,32 @@ export const GEN = {
       },
       bobsled: { // banked berms and rollers, like a pump track on snow
         weight: 0.9, corners: { berm: 4, hairpin: 0.5, scurve: 1.2, wiggle: 0.8, sweeper: 0.8, straight: 0.6, switchbacks: 0.6, tightener: 0.5, fork: 0.3 },
-        width: 0.9, pitches: { steep: 0.3, flat: 0.15 }, zones: { chute: 1.5, bowl: 0.3 }, zoneCount: -1,
+        width: 0.9, pitches: { steep: 0.3, flat: 0.15 }, zones: { chute: 1.5, bowl: 0.3, pipe: 8 }, zoneCount: 0,
         jumps: 0, gaps: [0, 1], rollers: [2, 3], bermHairpins: 0.9, shortcuts: 0, lift: 0.3, drift: 0.6,
         finish: { plain: 0.6, jump: 0.3, lake: 0.1 }, gateOffset: 1, minCorners: 1, minJumps: 1, jumpHeading: 1.2,
+      },
+      halfpipe: { // long U-shaped channels: swing up the walls, pop off the lip, land with a boost
+        from: '2027-02-01',
+        weight: 1, corners: { sweeper: 2, straight: 2, scurve: 0.8, hairpin: 0.5, switchbacks: 0, tightener: 0.4, wiggle: 0.3, berm: 1.2, fork: 0.4 },
+        width: 1, pitches: { steep: 0.3, flat: 0.1 }, zones: { pipe: 60, moguls: 0.3, ridge: 0.2, bowl: 0.2, forest: 0.4 }, zoneCount: 1,
+        jumps: 0, gaps: [0, 1], rollers: [0, 1], bermHairpins: 0.7, shortcuts: 0, lift: 0.5, drift: 0.6,
+        finish: { plain: 0.4, jump: 0.5, lake: 0.1 }, gateOffset: 0.8, minCorners: 0.7, minJumps: 1,
+        skies: { blue: 3, dusk: 2, golden: 1 },
+      },
+      terraces: { // the mountain drops away in giant steps: launch, land, launch again
+        from: '2027-02-01',
+        weight: 1, corners: { sweeper: 1.8, straight: 2, scurve: 1.4, hairpin: 1.1, switchbacks: 0.3, tightener: 0.7, wiggle: 0.2, berm: 0.4, fork: 0.6 },
+        width: 1.05, pitches: { steep: 0.35, flat: 0.1 }, zones: { bowl: 0.8, ridge: 0.8, moguls: 0.3, forest: 0.6 }, zoneCount: -1,
+        jumps: -2, gaps: [0, 0], rollers: [0, 0], bermHairpins: 0.1, shortcuts: 0, lift: 0.3, drift: 0.8, steps: [1, 3],
+        finish: { plain: 0.7, jump: 0.2, lake: 0.1 }, gateOffset: 1, minCorners: 0.7, minJumps: 0,
+        skies: { golden: 3, dawn: 2, blue: 1 },
+      },
+      chaos: { // every Sunday, and only then: a bit of everything, in a storm
+        from: '2027-02-01',
+        weight: 0, corners: { straight: 1.6, sweeper: 1.6, scurve: 0.8, hairpin: 0.8, switchbacks: 0.7, tightener: 1, wiggle: 1, berm: 1.4, fork: 2 },
+        width: 1.1, pitches: { steep: 0.5, flat: 0.25 }, zones: { pipe: 6, moguls: 1.5, chute: 1.5, ridge: 1.2, bowl: 0.8, forest: 0.4, grove: 3 }, zoneCount: 1,
+        jumps: 0, gaps: [1, 2], rollers: [1, 1], bermHairpins: 0.6, shortcuts: 0, lift: 0, drift: 1.2, steps: [0, 1],
+        finish: { plain: 0, jump: 0.7, lake: 0.3 }, gateOffset: 1, minCorners: 0.7, minJumps: 1,
       },
     } as Record<string, ThemeConfig>,
   },
@@ -152,6 +183,47 @@ export const GEN = {
     lake: { before: 70, after: 140 }, // ice from this far before the finish to this far after
   },
 
+  // Generator 18. Light on clear days, by chance (a theme can have its own).
+  skies: { blue: 4, dawn: 1.5, golden: 2, dusk: 1 } as Partial<Record<SkyId, number>>,
+  steps: { // a staircase of drops across the whole piste
+    count: [2, 4], // drops per staircase
+    minDrops: 3, // a Terraces day has at least this many altogether
+    spacing: [34, 44], // metres from one edge to the next (land, breathe, launch)
+    height: [1.7, 2.5], // m each
+    maxTurn: 0.5, // the piste turns at most this much (rad) along one
+    maxHeading: 1.1, // … and points at most this far (rad) from the fall line
+    clear: 40, // metres from other ramps, and from where shortcuts leave and rejoin
+  },
+  chaosKinds: 4, // a Sunday has at least this many different ones of: halfpipe, moguls, ridge, chute, redwoods, gap jump, staircase, rollers, banked corner, fork
+
+  // Sunday storms, in turn week after week, so no two Sundays running are alike. Thunder is a rare treat
+  // (it's the least forgiving one): one Sunday in five, and never together with wind.
+  storms: [
+    { snowfall: 'none', fog: false, night: false, rain: true, thunder: true }, // THUNDERSTORM
+    { snowfall: 'snow', fog: false, night: false, wind: true }, // gale
+    { snowfall: 'none', fog: false, night: true, rain: true, wind: true }, // wind and rain at night
+    { snowfall: 'blizzard', fog: false, night: false, wind: true }, // blizzard with gusts
+    { snowfall: 'snow', fog: true, night: false, wind: true }, // gale in the fog
+    { snowfall: 'none', fog: false, night: true, rain: true, thunder: true }, // THUNDER AT NIGHT
+    { snowfall: 'snow', fog: false, night: true, wind: true }, // gale at night
+    { snowfall: 'none', fog: true, night: false, rain: true, wind: true }, // wind, rain and fog
+    { snowfall: 'blizzard', fog: false, night: false, wind: true }, // blizzard with gusts
+    { snowfall: 'none', fog: false, night: false, rain: true, wind: true }, // wind and rain
+  ] as Weather[],
+  wind: {
+    chance: 0.35, // of a windy day, Monday to Saturday (Sundays: storms above)
+    count: [3, 5], // windy stretches on a Sunday …
+    countWeek: [1, 3], // … and on any other windy day
+    length: [80, 140], // m
+    speed: [2.4, 3.8], // m/s it carries you sideways on the snow (STORM in config.ts: more in the air, less in a tuck)
+    tail: [2.6, 3.8], // m/s² from behind
+    head: [2.6, 3.8], // m/s² in your face
+    apart: 40, // m of calm between them
+  },
+  lightning: {
+    air: 1.4, // seconds in the air before it strikes you (a clean line's longest jump is about 1.2 s)
+  },
+
   // A new day must not look like the last few: scores (0–5) shared traits, rerolls at or above this.
   similarity: { maxScore: 3, days: 3 },
 
@@ -170,6 +242,7 @@ export const GEN = {
     mogulHeight: 0.8, // mogul bump height (m); the snow between them stays flat
     mogulSpacing: 7.5, // metres between mogul crests (across and down the hill); lanes run between them
     ridgeShoulder: 1.5, // on a ridge the edge starts this close to the piste (m)
+    pipeHeight: 4.2, // a halfpipe's walls at the edge of the piste (m)
     chuteWall: 0.06, // a chute's walls rise this much steeper (× distance²) right past the piste
   },
 
@@ -189,7 +262,8 @@ export const GEN = {
       chute: { weight: [0.15, 0.2], width: 0.5, minDifficulty: 0.4 }, // narrow chute: steep walls both sides
       ridge: { weight: [0.3, 0.35], width: 0.45, minDifficulty: 0.25 }, // ridge: drops on both sides, nothing to hit
       grove: { weight: [0.02, 0.02], width: 1.35, minDifficulty: 0 }, // redwood grove: giant trees standing on a wide piste (mostly Redwood days)
-    } as Record<'forest' | 'moguls' | 'bowl' | 'chute' | 'ridge' | 'grove', { weight: number[]; width: number; minDifficulty: number }>,
+      pipe: { weight: [0.02, 0.02], width: 1.12, minDifficulty: 0 }, // halfpipe: walls curving up both sides, nothing to hit
+    } as Record<'forest' | 'moguls' | 'bowl' | 'chute' | 'ridge' | 'grove' | 'pipe', { weight: number[]; width: number; minDifficulty: number }>,
     grove: { density: 1 / 150, radius: [1.5, 2.4], height: 40, spacing: 7 }, // redwoods on a grove's piste (per m²), trunk radius (m), height (m), least gap between trunks (m)
     redwoodShare: 0.35, // share of off-piste trees that are redwoods on a Redwood day (and in any grove)
     forestDensity: 3, // × off-piste tree density in a forest zone

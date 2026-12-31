@@ -246,6 +246,12 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #race-right .round { width: 40px; height: 40px; }
 .toast { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 999px; white-space: nowrap; font: 700 15px var(--body); margin-top: 12px; }
 .toast .lab { color: var(--muted); }
+#charge { color: #d98a00; padding: 7px 14px; gap: 8px; }
+#charge .bar { width: 120px; height: 8px; border-radius: 4px; background: rgba(20, 33, 61, 0.15); overflow: hidden; }
+#charge .bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: #ffb81f; }
+#flash.storm { background: #1b2542; color: #ffd21f; }
+#charge.hot { color: #e02d12; }
+#charge.hot .bar i { background: #ff3b1f; }
 .toast .t { font: 800 20px var(--display); font-variant-numeric: tabular-nums; }
 .toast .d { font: italic 900 20px var(--display); font-variant-numeric: tabular-nums; }
 .toast .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); }

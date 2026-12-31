@@ -6,6 +6,11 @@ updated: 2026-12-29
 
 Config values tried (`src/config.ts`) and how they felt, from the user's feedback. Newest first. Targets are in [[Skiing Feel]].
 
+## Graphics detail and gates (2026-12-31, untested by the user yet)
+- `SURFACE` in config: `cell` 9 m rock blocks (5.5 with random snow looked like camouflage), `tilt`, `ripple`, bank and hollow colours, `sparkle`. `SKY`: clouds, ranges, plumes, sun direction. Lowest graphics level turns the surface detail off (`GRAPHICS.levels.surface`).
+- Speed (PC, Feb 13, old and new alternating): 148-149 vs 147 fps, 4.15 ms on the graphics card both ways. Triangles in the whole scene 378k to 386k (Feb 27: 360k to 368k).
+- Gates: first version (`beamRadius` 0.3, `beamBase` 0.42): user: "too thick and strong". Now `beamRadius` 0.14, `beamBase` 0.24, `beamArrowWhite` 0.3, `postRadius` 0.28 (was 0.44), `postBase` 0.4, `postArrows` 0.5.
+
 ## Music build-up (2026-12-29, for 1.4, not committed)
 - User: you are almost always above 110 km/h, and the 8 and 15 km/h steps go by before you'd notice. Right: over 48 real runs (Dec 22-28) the median speed was 117 km/h, 121 after 3 s; everything was in by about 3 s and the melody was heard 72% of the time.
 - Now (`MUSIC` in `src/config.ts`): bass 20-40 km/h, arpeggio 45-70, kick 75-95, drums 100-120, melody 130-155; `rise` 0.7 → 1.2 s, `fall` 3.5 → 2.5 s. On the same runs: melody half in at about 6 s, heard 27% of the time, not at all in 9 of 48. User, same day: "ok the music is good".
@@ -197,3 +202,6 @@ _No playtest feedback yet._
 - Round 5: overhead mountain view back as one of the cameras for shots of the whole field. Finish: after the winner's own view through the line, a low camera where they stop shows the slide and the sideways pose (`finishSlide` 2.6 s), then the winner card already zoomed in (no swoop out and back). Dec 16: 57 s.
 - Round 6 (2026-12-17): user: jolt at 0:03, spazzy tracking at ~0:16, the finish skipped the sideways stop, captions too fast and too wordy, and "we need a method that automatically fixes these jittery camera angles". Now every shot's camera is planned over the whole shot, smoothed (`smoothTurn` 0.35 s, `smoothZoom` 0.6 s, `smoothMove` 0.25 s) and checked: turns faster than `maxTurn` 70°/s or zooms faster than `maxZoom`, skiers in view less than `minSeen` 70% of it, or skiers under `minPx` 26 px → another camera takes it (side/chase for one skier; wide/front/overhead for the field). The editor shows the swap. Crowd framing weights skiers by distance (no popping in/out). Name tags hidden past `tagFar` or behind snow. Finish slide runs until the winner stops + `finishHold` 1 s. Script lines cut short, captions 3 words at a time at `wordsPerSecond` 2.3.
 - Round 7: "star beats pister by 0.45" came too early (said while they were still coming in). Moved to the slide-to-a-stop shot, after both have crossed.
+
+## Crevasses (2026-12-30)
+- **User, on the first version (Feb 27):** "completely straight and uniform. it looks weird and unnatural". Redrawn jagged and diagonal; still not good, and not fun: removed ([[Decisions]]).

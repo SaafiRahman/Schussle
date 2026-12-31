@@ -7,7 +7,7 @@
 //   npm run gen -- --reroll             make a fresh attempt for the given day(s) (implies --force)
 import { weatherLabel, weatherOf } from '../src/track/weather.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { generateValidated } from '../src/gen/generate.ts';
+import { generateValidated, weekdayOf } from '../src/gen/generate.ts';
 import { GEN } from '../src/gen/genConfig.ts';
 import type { Track } from '../src/track/types.ts';
 import { addTops } from './hitboxes.ts';
@@ -55,6 +55,8 @@ for (let k = 0; k < days; k++) {
     const pf = `${DIR}/${addDays(date, -b)}.json`;
     if (existsSync(pf)) previous.push(JSON.parse(readFileSync(pf, 'utf8')) as Track);
   }
+  const lastWeek = `${DIR}/${addDays(date, -7)}.json`; // Sundays: not like last Sunday either
+  if (GEN.weekdays[weekdayOf(date)].twist === 'chaos' && existsSync(lastWeek)) previous.push(JSON.parse(readFileSync(lastWeek, 'utf8')) as Track);
   const { track, attempts, log } = generateValidated(date, startReroll, previous);
   addTops(track);
   writeFileSync(file, JSON.stringify(track));
@@ -69,6 +71,7 @@ for (let k = 0; k < days; k++) {
       `${track.obstacles.length} obstacles  ice ${track.ice.length}  weather ${weatherLabel(weatherOf(track)) || 'clear'}${track.powder?.length ? ` (${track.powder.length} powder)` : ''}  (${attempts} attempt${attempts > 1 ? 's' : ''})`,
   );
   console.log(`    theme: ${track.theme ?? '-'}, finish ${track.finishStyle ?? 'plain'}; features: ${(track.features ?? []).map((f) => f.kind).join(', ') || 'none'}; set pieces: ${(track.setPieces ?? []).map((p) => p.kind).join(', ') || 'none'}`);
+  if (track.wind || track.lightning) console.log(`    hazards: wind: ${track.wind?.map((z) => (z.dir ? 'across' : z.along! > 0 ? 'from behind' : 'in your face')).join(', ') ?? 'none'}, ${track.lightning ? `lightning after ${(track.lightning.air / 60).toFixed(1)} s in the air` : 'no lightning'}`);
   console.log(`    corners: ${cornerText}`);
   console.log(`    terrain: ${track.zones.map((z) => `${z.kind} ${Math.round(z.s1 - z.s0)} m`).join(', ') || 'none'}`);
   for (const line of log) console.log(`    ${line}`);

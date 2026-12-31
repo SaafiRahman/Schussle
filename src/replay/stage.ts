@@ -2,7 +2,7 @@
 // marks (Three.js), then the words on top (a 2D canvas, which is also what gets recorded).
 // Render-only: any Math is fine here.
 import * as THREE from 'three';
-import { CAMERA, CLIP, COSMETICS, CRASH, CRASH_LOOK, FINISH_STOP, OVERLAY, OVERVIEW, RECAP, SIM, UI } from '../config.ts';
+import { CAMERA, CLIP, COSMETICS, CRASH, CRASH_LOOK, FINISH_STOP, OVERLAY, OVERVIEW, RECAP, SIM, STORM_LOOK, UI } from '../config.ts';
 import type { Profile } from '../net/online.ts';
 import { LOOK, outlineGeometry, outlineMaterial, skyTexture } from '../render/look.ts';
 import { scenery } from '../render/mountains.ts';
@@ -10,6 +10,8 @@ import { OverviewTrail } from '../render/overview.ts';
 import { SkierView, type Crash } from '../render/skierView.ts';
 import { TrailFx } from '../render/trailFx.ts';
 import { trailEffect } from '../cosmetics.ts';
+import { Sky } from '../render/sky.ts';
+import { Bolt, Rain } from '../render/storm.ts';
 import { Snowfall, weatherLook } from '../render/weather.ts';
 import { buildWorld, type WorldView } from '../render/world.ts';
 import type { World } from '../sim/world.ts';
@@ -95,6 +97,9 @@ export class Stage {
   private readonly sun: THREE.DirectionalLight;
   private readonly worldView: WorldView;
   private readonly snowfall: Snowfall | null;
+  private readonly rain: Rain | null;
+  private readonly sky: Sky;
+  private readonly bolts: Bolt[] = []; // thunder days: as many as can be in the picture at once
   private readonly world: World;
   private readonly noGates: number[];
   private readonly spare: SkierView[] = []; // skiers from an earlier cast, to dress again
@@ -148,7 +153,10 @@ export class Stage {
     Object.assign(this.sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 1, far: 500 });
     this.scene.add(this.sun, this.sun.target);
     this.snowfall = weather.snowfall === 'none' ? null : new Snowfall(this.scene, weather.snowfall, weather.night, false);
+    this.rain = weather.rain ? new Rain(this.scene, weather.night, false, !!weather.wind) : null;
+    if (t.lightning) for (let i = 0; i < OVERLAY.bolts; i++) this.bolts.push(new Bolt(this.scene));
     this.worldView = buildWorld(this.scene, world, { overlay: true });
+    this.sky = new Sky(this.scene, weather, t.seed);
   }
 
   // --- The elimination race: its lines across the snow, and the puffs of whoever is out.
@@ -597,9 +605,28 @@ export class Stage {
     }
     this.worldView.updateGates(this.noGates, -1, false, (tick / RATE) * 1000);
     if (this.lines.length || this.puffs) this.drawLines(tick);
+    this.sky.update(this.camera, (tick / RATE) * 1000);
     this.snowfall?.update(this.camera, dt);
+    this.rain?.update(this.camera, dt);
+    if (this.bolts.length) this.strikes(tick, size, alone);
+    this.worldView.updateHazards((tick / RATE) * 1000);
     this.renderer.render(this.scene, this.camera);
     this.g.drawImage(this.renderer.domElement, 0, 0);
+  }
+
+  /** Everyone struck by lightning just before this tick. */
+  private strikes(tick: number, size: number, alone: boolean): void {
+    let k = 0;
+    for (const { run } of this.skiers) {
+      if ((alone && run !== this.runs[0]) || tick >= (this.gone.get(run) ?? Infinity)) continue;
+      for (const m of run.mishaps) {
+        const since = (tick - m.tick) / RATE;
+        if (!m.zap || since < 0 || since >= STORM_LOOK.lightning.boltTime || k >= this.bolts.length) continue;
+        this.bolts[k].place(m.x, this.world.height(m.x, m.z), m.z, m.tick, size);
+        this.bolts[k++].show(since);
+      }
+    }
+    for (; k < this.bolts.length; k++) this.bolts[k].show(-1);
   }
 
   // --- Recap v2: one shot of the edit at a time.

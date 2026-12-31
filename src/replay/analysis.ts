@@ -169,6 +169,7 @@ export function analyse(world: World, runs: OverlayRun[]): Analysis {
   const spots = new Map<string, Hotspot>();
   runs.forEach((r, k) => {
     for (const m of r.mishaps) {
+      if (m.zap) continue; // lightning: not the fault of any tree or edge
       if (m.tick > r.finishTick) continue;
       let key: string, spot: Omit<Hotspot, 'hits' | 'every'>;
       if (m.fall) { // edges: by where they went over, in cells

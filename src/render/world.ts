@@ -2,15 +2,17 @@
 // shortcut signs, split lines, start and finish. Render-only, no gameplay effect.
 import { isClear, weatherOf } from '../track/weather.ts';
 import * as THREE from 'three';
-import { SCENERY, VISUAL } from '../config.ts';
+import { SURFACE, VISUAL } from '../config.ts';
 import type { Jump, Obstacle } from '../track/types.ts';
 import { smoothstep, valueNoise } from '../sim/math.ts';
 import { newHit, polyAt, polyLength, type World } from '../sim/world.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
 import { bakeProp, buildRock, buildTree, type BakedProp, type RockKind, type TreeKind } from './props.ts';
-import { buildMountains, mountainColour, scenery } from './mountains.ts';
+import { buildMountains, scenery, snowSettles } from './mountains.ts';
+import { setSurfaceDetail, shadeSnow, surfaceMaterial } from './surface.ts';
 import { buildFinish, buildGate, buildSplit, buildStart, updateHolograms } from './gates.ts';
 import { buildSetPieces } from './setPieces.ts';
+import { Hazards, buildPipeLips } from './storm.ts';
 
 const STEP = 2.5; // terrain mesh resolution (m)
 const SUB = 3; // mogul-field cells are split SUB × SUB (2.5 m → 0.83 m)
@@ -35,9 +37,13 @@ export interface WorldView {
   updateGates(results: number[], next: number, voided: boolean, now: number): void;
   /** Trees and rocks with or without their shadows and outlines (render/quality.ts). */
   setTrees(shadows: boolean, outlines: boolean): void;
+  /** Rock blocks, ripples and glints on or off (render/surface.ts). */
+  setSurface(on: boolean): void;
   /** Only draw the trees and rocks in view (call before each frame; the sun's shadow camera needs
    * PROP_SHADOW_LAYER enabled). Without it everything is drawn. */
   cullProps(camera: THREE.Camera, far: number, shadowCamera: THREE.Camera | null): void;
+  /** Sunday storms: the wind at this moment (ms). */
+  updateHazards(now: number): void;
 }
 
 /** overlay: the many-runs video, seen from far above: shorter redwoods. */
@@ -58,6 +64,10 @@ export function buildWorld(scene: THREE.Scene, world: World, opts: WorldOptions 
   for (const j of t.jumps) scene.add(j.kind === 'drop' ? buildCliffFace(world, j) : buildKicker(world, j));
   scene.add(buildShortcutSigns(world));
   scene.add(buildSetPieces(world));
+  const lips = buildPipeLips(world);
+  if (lips) scene.add(lips);
+  const hazards = t.wind ? new Hazards(world) : null;
+  if (hazards) scene.add(hazards.group);
   t.checkpoints.forEach((cp, i) => scene.add(buildSplit(world, cp, i)));
   const arches = [buildStart(world, t.start, t.name), buildFinish(world, t.finish)];
   for (const a of arches) scene.add(a.group);
@@ -69,8 +79,12 @@ export function buildWorld(scene: THREE.Scene, world: World, opts: WorldOptions 
     setTrees(shadows, outlines) {
       props.setTrees(shadows, outlines);
     },
+    setSurface: setSurfaceDetail,
     cullProps(camera, far, shadowCamera) {
       props.cull(camera, far, shadowCamera);
+    },
+    updateHazards(now) {
+      hazards?.update(now);
     },
     updateGates(results, next, _voided, now) {
       for (let i = 0; i < gates.length; i++) {
@@ -122,6 +136,7 @@ function terrainGrid(world: World): TerrainGrid {
   const keep = new Uint8Array(nx * nz);
   const fine = new Uint8Array(nx * nz);
   const reach = world.track.terrain.pisteHalfWidth + 2 * STEP;
+  const steps = world.track.jumps.filter((j) => isStep(world, j));
   for (let iz = 0; iz < nz; iz++) {
     for (let ix = 0; ix < nx; ix++) {
       const cx = x0 + (ix + 0.5) * STEP;
@@ -134,6 +149,10 @@ function terrainGrid(world: World): TerrainGrid {
         const h = STEP / 2;
         if (world.moguls(cx, cz) > 0 || world.moguls(cx - h, cz - h) > 0 || world.moguls(cx + h, cz - h) > 0 ||
             world.moguls(cx - h, cz + h) > 0 || world.moguls(cx + h, cz + h) > 0) fine[iz * nx + ix] = 1;
+        else if (steps.some((j) => {
+          const u = (cx - j.x) * j.dx + (cz - j.z) * j.dz;
+          return Math.abs(u) < 2 * STEP && Math.abs((cx - j.x) * j.dz - (cz - j.z) * j.dx) < j.width / 2 + 10;
+        })) fine[iz * nx + ix] = 1; // the edges of a staircase
       }
     }
   }
@@ -200,15 +219,13 @@ export function terrainSurface(world: World): (x: number, z: number) => number {
 function buildTerrain(world: World): THREE.Mesh {
   const g = terrainGrid(world);
   const sc = scenery(world);
-  const mountainRock = new THREE.Color(SCENERY.rock);
-  const mountainSnow = new THREE.Color(SCENERY.snow);
-  const wildC = new THREE.Color();
+  const edgeOf: number[] = []; // metres past the edge of the piste
+  const rocky: number[] = []; // 1 = past a cliff's edge
   const wildOf: number[] = [];
   const offPiste: number[] = [];
   const pisteOf: number[] = [];
   const distOf: number[] = [];
   const HW = world.track.terrain.pisteHalfWidth;
-  const rockDark = new THREE.Color(SCENERY.rock).offsetHSL(0, 0, -0.08);
   const { x0, z0, nx, nz, keep, fine } = g;
   const f = STEP / SUB;
   const fw = nx * SUB + 1; // fine-grid points per row
@@ -238,8 +255,9 @@ function buildTerrain(world: World): THREE.Mesh {
     const snow = world.snowAt(x, z);
     world.nearRoute(x, z, near);
     uv.push(near.d < 1e5 ? near.e / VISUAL.groomSpacing : 0, snow === 'corduroy' ? 0.25 : 0.75);
-    if (past > 1) c.copy(COLORS.rock).offsetHSL(0, 0, Math.min(0.08, past * 0.004) - 0.04 * valueNoise(x, z, 4, 79));
-    else c.copy(COLORS[snow]); // always the colour of the snow you'd ski on, shortcuts too
+    edgeOf.push(near.d < 1e5 ? near.d - world.zones.halfWidth(near.s) : 99);
+    rocky.push(past > 1 ? 1 : 0);
+    c.copy(COLORS[snow]); // always the colour of the snow you'd ski on, shortcuts too
     // Soft blue-grey patches so speed and bumps read on the white snow.
     const patch = valueNoise(x, z, 7, 77) * 0.6 + valueNoise(x, z, 2.5, 78) * 0.4;
     c.offsetHSL(0, 0, -LOOK.patch * patch);
@@ -280,34 +298,29 @@ function buildTerrain(world: World): THREE.Mesh {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  // Scenery (beyond the fence or over the cliff): rock on steep faces, snow on gentle ones.
+  // Rock on steep faces and in the mountains, snow on gentle ones: surface.ts draws both from `surf`.
   const nrm = geo.attributes.normal as THREE.BufferAttribute;
-  const colA = geo.attributes.color as THREE.BufferAttribute;
-  // Steep off-piste ground (the valley walls too) shows rock in horizontal bands, with snow
-  // holding on the ledges, instead of one smooth white or grey sheet.
+  const surf = new Float32Array(wildOf.length * 4);
   for (let i = 0; i < wildOf.length; i++) {
     const wild = wildOf[i];
-    const off = Math.max(wild, offPiste[i]);
-    if (off <= 0.02) continue;
     const x = pos[i * 3];
     const y = pos[i * 3 + 1];
     const z = pos[i * 3 + 2];
-    c.setRGB(colA.getX(i), colA.getY(i), colA.getZ(i));
-    // Off-piste within reach: snow, with rock bands only on really steep faces.
-    const steep = 1 - smoothstep(0.62, 0.8, nrm.getY(i) + (valueNoise(x, z, 60, 501) - 0.5) * 0.15);
-    if (steep > 0) {
-      const strata = valueNoise(x * 0.35 + z * 0.35, y, 2.6, 504); // layered rock
-      wildC.copy(mountainRock).lerp(rockDark, strata > 0.6 ? 1 : 0).lerp(mountainSnow, strata < 0.18 ? 0.8 : 0);
-      c.lerp(wildC, steep * off);
-    }
+    const ny = nrm.getY(i);
+    // Off-piste within reach: snow, with rock only on really steep faces.
+    const steep = (1 - smoothstep(0.62, 0.8, ny + (valueNoise(x, z, 60, 501) - 0.5) * 0.15)) * Math.max(wild, offPiste[i]);
     // Mountain: the scenery beyond the fence, and the valley walls that rise well above the piste
     // away from it. Rock, with snow only where it settles; the skiable snow near the run stays.
     const wall = smoothstep(HW + 12, HW + 28, distOf[i]) * smoothstep(3, 12, y - pisteOf[i]);
-    const mountain = Math.max(smoothstep(0, 0.6, wild), wall);
-    if (mountain > 0.01) c.lerp(mountainColour(x, y, z, nrm.getY(i), pisteOf[i], wildC), mountain);
-    colA.setXYZ(i, c.r, c.g, c.b);
+    surf.set([Math.max(steep, smoothstep(0, 0.6, wild), wall, rocky[i]), edgeOf[i], offPiste[i], snowSettles(x, y, z, pisteOf[i])], i * 4);
   }
-  const mesh = new THREE.Mesh(geo, toon(0xffffff, world.track.corduroy ? { vertexColors: true, map: groomTexture() } : { vertexColors: true }));
+  geo.setAttribute('surf', new THREE.BufferAttribute(surf, 4));
+  shadeSnow(pos, idx, nrm, geo.attributes.color as THREE.BufferAttribute, (i) => (surf[i * 4] < 0.8 ? 1 : 0));
+  const w = weatherOf(world.track);
+  const mesh = new THREE.Mesh(geo, surfaceMaterial({
+    cell: SURFACE.cell, tilt: SURFACE.tilt, haze: 1, sparkle: isClear(w) ? SURFACE.sparkle : w.night && !w.rain ? SURFACE.sparkle * 0.5 : 0,
+    ...(world.track.corduroy ? { map: groomTexture() } : {}),
+  }));
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -930,7 +943,28 @@ function buildKicker(world: World, j: Jump): THREE.Group {
 }
 
 /** Cliff: a dark rock face at the drop edge. */
-function buildCliffFace(world: World, j: Jump): THREE.Mesh {
+/** One step of a staircase (generator 18): right across the piste, not a shortcut's cliff. */
+const isStep = (world: World, j: Jump) => j.kind === 'drop' && j.width >= world.track.terrain.pisteHalfWidth * 2 - 0.1;
+
+function buildCliffFace(world: World, j: Jump): THREE.Object3D {
+  if (isStep(world, j)) {
+    const face = buildFace(j, LOOK.stepFace, (p) => world.height(p.x - j.dx * 0.01, p.z - j.dz * 0.01), (p) => world.height(p.x + j.dx * 0.05, p.z + j.dz * 0.05) - 0.3, true);
+    // A dye line along the edge, so you see the step coming.
+    const pos: number[] = [];
+    const idx: number[] = [];
+    for (let i = 0; i <= 24; i++) {
+      for (const u of [-0.75, -0.1]) {
+        const p = jumpPoint(j, u, -j.width / 2 + (j.width * i) / 24);
+        pos.push(p.x, world.height(p.x, p.z) + 0.1, p.z);
+      }
+      if (i < 24) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    face.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: LOOK.stepEdge, side: THREE.DoubleSide })));
+    return face;
+  }
   return buildFace(j, 0x5d6573, (p) => world.height(p.x - j.dx * 0.01, p.z - j.dz * 0.01), (p) => world.height(p.x + j.dx * 0.05, p.z + j.dz * 0.05) - 0.3);
 }
 

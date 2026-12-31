@@ -2,10 +2,13 @@
 // to a forested valley floor on cliff sides, and a ring of faceted low-poly peaks behind it all.
 // Render-only. Where the skier can actually go, heights are exactly the simulation's.
 import * as THREE from 'three';
-import { CRASH, SCENERY } from '../config.ts';
+import { CRASH, SCENERY, SURFACE } from '../config.ts';
 import { smoothstep, valueNoise } from '../sim/math.ts';
 import { newHit, polyAt, type World } from '../sim/world.ts';
-import { toon } from './look.ts';
+import { weatherOf } from '../track/weather.ts';
+import { LOOK } from './look.ts';
+import { surfaceMaterial } from './surface.ts';
+import { weatherLook } from './weather.ts';
 
 const SAMPLE = 5; // metres between route samples for the distance lookup
 const EDGE_BLEND = 30; // same blend between cliff sections as the simulation
@@ -267,6 +270,12 @@ export function mountainColour(x: number, y: number, z: number, ny: number, pist
   return out.lerp(SNOW, snow);
 }
 
+/** How well snow settles this high up (0 … 1), for surface.ts. */
+export function snowSettles(x: number, y: number, z: number, piste: number): number {
+  const rel = y - piste + (valueNoise(x, z, 45, 601) - 0.5) * 40;
+  return 0.55 * smoothstep(SCENERY.snowLine - 30, SCENERY.snowLine + 40, rel) + 0.45 * smoothstep(SCENERY.snowCap - 40, SCENERY.snowCap + 40, rel);
+}
+
 /** The ring of mountains beyond the terrain mesh: faceted, rock on the steep faces, snow on top. */
 export function buildMountains(world: World, innerReach: number): THREE.Mesh {
   const t = world.track;
@@ -305,6 +314,7 @@ export function buildMountains(world: World, innerReach: number): THREE.Mesh {
   }
   const pos: number[] = [];
   const col: number[] = [];
+  const surf: number[] = [];
   const forest = new THREE.Color(SCENERY.forest);
   const c = new THREE.Color();
   const u = new THREE.Vector3();
@@ -319,14 +329,17 @@ export function buildMountains(world: World, innerReach: number): THREE.Mesh {
     // Rock with snow where it settles. Far below the piste (cliff sides): forest patches.
     mountainColour(cx, cy, cz, nrm.y, piste, c);
     const low = piste - cy;
+    let rocky = 1;
     if (low > SCENERY.forestBelow && nrm.y > 0.8) {
       const patch = valueNoise(cx, cz, 35, 502);
+      if (patch > 0.38) rocky = 0;
       if (patch > 0.38) c.copy(forest).offsetHSL(0, 0, (patch - 0.6) * 0.12);
     }
     c.offsetHSL(0, 0, (valueNoise(cx, cz, 23, 503) - 0.5) * 0.06);
     for (const w of [p, q, r]) {
       pos.push(w.x, w.y, w.z);
       col.push(c.r, c.g, c.b);
+      surf.push(rocky, 99, 0, snowSettles(w.x, w.y, w.z, piste));
     }
   };
   const P = (ix: number, iz: number) => new THREE.Vector3(x0 + ix * C, H[iz * W + ix], z0 + iz * C);
@@ -353,7 +366,9 @@ export function buildMountains(world: World, innerReach: number): THREE.Mesh {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('surf', new THREE.Float32BufferAttribute(surf, 4));
   geo.computeVertexNormals(); // non-indexed: one normal per face, so the facets show
-  return new THREE.Mesh(geo, toon(0xffffff, { vertexColors: true }));
+  const clear = weatherLook(weatherOf(t)).fogRange[1] >= LOOK.fogRange[1];
+  return new THREE.Mesh(geo, surfaceMaterial({ cell: SURFACE.farCell, tilt: SURFACE.farTilt, haze: clear ? SURFACE.farHaze : 1, sparkle: 0, far: true }));
 }
 

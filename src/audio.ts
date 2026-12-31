@@ -32,6 +32,7 @@ export class Sound {
   private effectsBus!: GainNode; // beeps, gates, crashes, landings
   private noise!: AudioBuffer;
   private windGain!: GainNode;
+  private gustLevel = 0;
   private weatherWind = 0; // wind you hear standing still on snowy days (it gusts)
   private windFilter!: BiquadFilterNode;
   private hissGain!: GainNode;
@@ -241,6 +242,23 @@ export class Sound {
     this.weatherWind = level;
   }
 
+  /** A Sunday gust has you (0 … 1). */
+  setGust(level: number): void {
+    this.gustLevel = level;
+  }
+
+  /** The air crackles as lightning builds up (k: 0 … 1). */
+  crackle(k: number): void {
+    this.swish(AUDIO.crackle * k, 3000 + 3500 * Math.random(), 6500, 0.05, Math.random() - 0.5);
+  }
+
+  /** Struck by lightning. */
+  thunder(): void {
+    const v = AUDIO.thunder;
+    this.swish(v * 0.5, 5200, 300, 0.16, 0);
+    this.thump(v, 130, 0.5);
+  }
+
   /** Every frame: wind and ski hiss follow the skiing. */
   update(s: SoundState): void {
     const ctx = this.ctx;
@@ -249,7 +267,7 @@ export class Sound {
     const v = s.running ? Math.min(1, s.speed / AUDIO.fullSpeed) : 0;
     // Wind: rises with speed², brighter and louder in a tuck and in the air.
     const gust = 0.75 + 0.25 * Math.sin(t * 0.7) * Math.sin(t * 1.9 + 1);
-    const wind = Math.max(AUDIO.wind * v * v * (s.tuck ? 1.25 : 1) * (s.grounded ? 1 : 1.3), this.weatherWind * gust);
+    const wind = Math.max(AUDIO.wind * v * v * (s.tuck ? 1.25 : 1) * (s.grounded ? 1 : 1.3), this.weatherWind * gust, AUDIO.stormWind * this.gustLevel);
     this.windGain.gain.setTargetAtTime(wind, t, 0.15);
     this.windFilter.frequency.setTargetAtTime(250 + 1100 * v + (s.grounded ? 0 : 300), t, 0.2);
     // Ski hiss: a quiet glide sound, much louder when carving, turning hard or skidding.

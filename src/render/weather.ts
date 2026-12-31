@@ -20,6 +20,14 @@ export function weatherLook(w: Weather): WeatherLook {
   const near = (r: [number, number]) => {
     if (r[1] < out.fogRange[1]) out.fogRange = r;
   };
+  const light = w.sky ? L.skies[w.sky] : undefined;
+  if (light) Object.assign(out, light);
+  if (w.rain) {
+    out.sky = L.rain.sky;
+    out.sunIntensity = L.rain.sunIntensity;
+    out.hemiIntensity = L.rain.hemiIntensity;
+    near(L.rain.fogRange);
+  }
   if (w.snowfall !== 'none') {
     const s = w.snowfall === 'blizzard' ? L.blizzard : L.snowing;
     out.sky = s.sky;

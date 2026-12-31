@@ -8,8 +8,9 @@ import { GEN, type ThemeConfig } from './genConfig.ts';
 import { mountainName } from '../track/names.ts';
 import { CAUTION_LEVELS, planLine, runBot, runBotClean } from './bot.ts';
 import { medalTimes } from './medals.ts';
-import type { Feature, GradeProfile, SetPiece, ThemeId, PowderPatch, Weather, CornerKind, EdgeSection, Gate, IceZone, Jump, Line, Obstacle, Polyline, Section, Shortcut, ShortcutKind, TerrainZone, Track, Twist, ZoneKind } from '../track/types.ts';
+import type { SkyId, WindZone, Feature, GradeProfile, SetPiece, ThemeId, PowderPatch, Weather, CornerKind, EdgeSection, Gate, IceZone, Jump, Line, Obstacle, Polyline, Section, Shortcut, ShortcutKind, TerrainZone, Track, Twist, ZoneKind } from '../track/types.ts';
 import { atan2, cos, hashString, mulberry32, sin } from '../sim/math.ts';
+import { isClear } from '../track/weather.ts';
 import { ZONE_BLEND, createWorld, newHit, polyAt, polyLength } from '../sim/world.ts';
 
 /** Weekday (0 = Sunday) of a YYYY-MM-DD date, independent of time zone. */
@@ -279,6 +280,7 @@ const themeCache = new Map<string, ThemeId>();
 export function pickTheme(date: string): ThemeId {
   const T = GEN.themes;
   if (date < T.epoch) return 'classic';
+  if (date >= T.from18 && isChaos(date)) return 'chaos';
   const cached = themeCache.get(date);
   if (cached) return cached;
   const ids = Object.keys(T.list) as ThemeId[];
@@ -286,11 +288,15 @@ export function pickTheme(date: string): ThemeId {
   let d = T.epoch;
   let pick: ThemeId = 'classic';
   for (let guard = 0; guard < 5000; guard++) {
+    if (d >= T.from18 && isChaos(d)) { // Sundays aren't part of the chain
+      d = nextDate(d);
+      continue;
+    }
     const known = themeCache.get(d);
     if (known) pick = known;
     else {
       const r = mulberry32(hashString(`${d}:theme`))();
-      const ok = ids.filter((id) => !recent.includes(id));
+      const ok = ids.filter((id) => T.list[id].weight > 0 && !recent.includes(id) && d >= (T.list[id].from ?? ''));
       const tot = ok.reduce((a, id) => a + T.list[id].weight, 0);
       let x = r * tot;
       pick = ok[ok.length - 1];
@@ -304,6 +310,7 @@ export function pickTheme(date: string): ThemeId {
   }
   return pick;
 }
+const isChaos = (date: string) => GEN.weekdays[weekdayOf(date)].twist === 'chaos';
 function nextDate(date: string): string {
   const [y, m, dd] = date.split('-').map(Number);
   const t = new Date(Date.UTC(y, m - 1, dd + 1));
@@ -320,10 +327,25 @@ function lineAt(path: Polyline, s: number, half: number): Line {
 function pickWeather(date: string, diff: number, chaos: boolean): Weather {
   const W = GEN.weather;
   const r = mulberry32(hashString(`${date}:weather`));
+  if (chaos && date >= GEN.themes.from18) {
+    const [y, m, d] = date.split('-').map(Number);
+    const week = Math.floor(Date.UTC(y, m - 1, d) / (7 * 86400000));
+    return { ...GEN.storms[week % GEN.storms.length] };
+  }
   if (chaos) return { ...W.chaos[Math.floor(r() * W.chaos.length) % W.chaos.length] };
   const snow = r() < W.snowChance;
   const blizzard = snow && r() < W.blizzardChance[0] + (W.blizzardChance[1] - W.blizzardChance[0]) * diff;
-  return { snowfall: blizzard ? 'blizzard' : snow ? 'snow' : 'none', fog: r() < W.fogChance, night: r() < W.nightChance };
+  const w: Weather = { snowfall: blizzard ? 'blizzard' : snow ? 'snow' : 'none', fog: r() < W.fogChance, night: r() < W.nightChance };
+  if (date >= GEN.themes.from18 && r() < GEN.wind.chance) w.wind = true;
+  return w;
+}
+
+/** The light on a clear day: from the date and the day's theme. */
+function pickSky(date: string, theme: ThemeConfig): SkyId {
+  const list = Object.entries(theme.skies ?? GEN.skies) as [SkyId, number][];
+  let x = mulberry32(hashString(`${date}:sky`))() * list.reduce((a, [, w]) => a + w, 0);
+  for (const [id, w] of list) if ((x -= w) <= 0) return id;
+  return 'blue';
 }
 
 export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track {
@@ -342,6 +364,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
   const courseLength = targetSeconds * GEN.expectedSpeed * lengthScale;
   const themeId = pickTheme(date);
   const theme = GEN.themes.list[themeId];
+  if (date >= GEN.themes.from18 && isClear(weather)) weather.sky = pickSky(date, theme);
   const pickIn = (pair: [number, number]) => Math.round(pair[0] + (pair[1] - pair[0]) * rand());
   const drift = between(-1, 1) * GEN.route.drift * theme.drift;
   const T = GEN.terrain;
@@ -388,7 +411,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
         break;
       }
     }
-    if (attempt > 0 && attempt < 25 && kind !== 'grove' && zones.some((z) => z.kind === kind)) continue; // prefer variety (Redwood days want several groves)
+    if (attempt > 0 && (attempt < 25 || themeId === 'chaos') && kind !== 'grove' && !(kind === 'pipe' && themeId === 'halfpipe') && zones.some((z) => z.kind === kind)) continue; // prefer variety (Redwood days want several groves)
     const half = r2(HW * Z.kinds[kind].width);
     // Try a few spots for this kind before picking another.
     for (let spot = 0; spot < 15; spot++) {
@@ -506,6 +529,35 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
   // --- Jumps: kickers where the route runs fairly straight downhill, plus the cliffs.
   const J = GEN.jumps;
   const jumps: Jump[] = [];
+  // Staircases first: they need the long straight stretches.
+  const ST = GEN.steps;
+  const stepS: number[] = []; // arc positions of their edges
+  const stairs = theme.steps ? pickIn(theme.steps) : 0;
+  for (let attempt = 0, made = 0; attempt < (theme.steps?.[0] ? 600 : 120) && made < stairs; attempt++) {
+    const n = Math.round(between(ST.count[0], ST.count[1]));
+    const gapM = between(ST.spacing[0], ST.spacing[1]);
+    const s0 = between(startS + 90, finishS - 110 - n * gapM);
+    const s1 = s0 + (n - 1) * gapM;
+    if (s1 + gapM > finishS - 60 || inFork(s0 - 20, s1 + gapM, 20)) continue;
+    if (stepS.some((k) => k > s0 - 90 && k < s1 + 90)) continue;
+    if (zones.some((z) => z.kind !== 'forest' && z.kind !== 'bowl' && s0 - 20 < z.s1 && s1 + gapM > z.s0)) continue;
+    if (shortcuts.some((sc) => [sc.s0, sc.s1].some((q) => q > s0 - ST.clear && q < s1 + ST.clear))) continue;
+    let ok = true;
+    const a = idx(s0 - 12);
+    for (let i = a; i <= idx(s1 + 30) && ok; i++) if (Math.abs(heading[i]) > ST.maxHeading || Math.abs(heading[i] - heading[a]) > ST.maxTurn) ok = false;
+    if (!ok) continue;
+    for (let k = 0; k < n; k++) {
+      const p = at(s0 + k * gapM);
+      jumps.push({
+        x: r2(p.x), z: r2(p.z), dx: r4(p.dx), dz: r4(p.dz),
+        width: r2(2 * HW), length: r2(gapM - 4), height: r2(between(ST.height[0], ST.height[1])), kind: 'drop',
+      });
+      stepS.push(s0 + k * gapM);
+    }
+    made++;
+  }
+  if (theme.steps && theme.steps[0] > 0 && stepS.length < ST.minDrops) throw new Error('no room for the staircases');
+  const steps = jumps.splice(0); // (the kickers below count on being first in the list)
   const kickerS: number[] = []; // arc positions of the kickers' lips
   const jumpCount = Math.max(1, Math.round(byDiff(J.count) + theme.jumps + between(-1, 1)));
   const jumpHeight = r2(byDiff(J.height));
@@ -513,8 +565,8 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
   for (let s = startS + 90; s < finishS - 80; s += 10) {
     if (shortcuts.some((sc) => Math.abs(s - sc.s0) < J.shortcutClear || Math.abs(s - sc.s1) < J.shortcutClear)) continue;
     const zk = zoneAt(s, 40);
-    if (zk === 'moguls' || zk === 'ridge' || zk === 'chute') continue;
-    if (inFork(s, s, 30)) continue;
+    if (zk === 'moguls' || zk === 'ridge' || zk === 'chute' || zk === 'pipe') continue;
+    if (inFork(s, s, 30) || stepS.some((k) => Math.abs(k - s) < ST.clear + 15)) continue;
     const a = idx(s - jumpHeight * J.lengthPerHeight - 4);
     const b = idx(s + J.straightAfter);
     let ok = true;
@@ -567,6 +619,8 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
       kickerS.push(ls);
     }
   }
+  jumps.push(...steps);
+  const lips = [...kickerS, ...stepS]; // everything that sends you flying off the main route
   for (const sc of shortcuts) {
     if (sc.kind !== 'cliff') continue;
     const len = polyLength(sc.path);
@@ -594,7 +648,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     spotsG.push({ s: Math.round(gs), shortcut: -1 });
   };
   for (let s = startS + G.startClear; s < lastEnd; ) {
-    const js = kickerS.find((k) => s > k - G.clearBeforeJump && s < k + clearAfter + (gapAfter.get(k) ?? 0));
+    const js = lips.find((k) => s > k - G.clearBeforeJump && s < k + clearAfter + (gapAfter.get(k) ?? 0));
     if (js !== undefined) {
       s = js + clearAfter + (gapAfter.get(js) ?? 0);
       continue;
@@ -654,10 +708,10 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     let ok = true;
     for (let i = idx(s0); i <= idx(s1) && ok; i++) if (Math.abs(heading[i] - heading[idx(s0)]) > RL.maxTurn) ok = false;
     if (!ok) continue;
-    if (kickerS.some((k) => k > s0 - 45 && k < s1 + 50 + (gapAfter.get(k) ?? 0))) continue;
+    if (lips.some((k) => k > s0 - 45 && k < s1 + 50 + (gapAfter.get(k) ?? 0))) continue;
     if (inFork(s0, s1, 30) || shortcuts.some((c) => s0 < c.s0 + 30 && s1 > c.s0 - 30)) continue;
     const zk = zoneAt(s0, 20) ?? zoneAt(s1, 20);
-    if (zk === 'moguls' || zk === 'ridge') continue;
+    if (zk === 'moguls' || zk === 'ridge' || zk === 'pipe') continue;
     if (features.some((f) => s0 < f.s1 + 40 && s1 > f.s0 - 40)) continue;
     const wave = r2(between(RL.wave[0], RL.wave[1]));
     // Whole waves, so the run ends on flat snow.
@@ -667,6 +721,39 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
   for (const b of berms) features.push({ kind: 'berm', s0: Math.round(b.s0), s1: Math.round(b.s1), outside: b.outside, tilt: r2(between(GEN.route.berm.tilt[0], GEN.route.berm.tilt[1])) });
   features.sort((p, q) => p.s0 - q.s0);
 
+  // --- Windy stretches (and on Sundays lightning, which finds you in the air: Track.lightning).
+  const winds: WindZone[] = [];
+  if (weather.wind) {
+    const W = GEN.wind;
+    const count = (chaos ? W.count : W.countWeek) as [number, number];
+    const n = pickIn(count);
+    let dir: 1 | -1 = rand() < 0.5 ? -1 : 1;
+    // Across, from behind and in your face, in any order: a Sunday has all three. Any more are drawn.
+    const kinds = ['across', 'tail', 'head'];
+    for (let i = 2; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
+    }
+    for (let attempt = 0; attempt < 80 && winds.length < n; attempt++) {
+      const len = Math.round(between(W.length[0], W.length[1]));
+      // The first ones catch you on a jump, the rest are anywhere.
+      const lip = attempt < 12 && lips.length > 0 ? lips[Math.floor(rand() * lips.length)] : null;
+      const s0 = Math.round(lip !== null ? lip - between(25, 45) : between(startS + 70, finishS - 50 - len));
+      const s1 = s0 + len;
+      if (s0 < startS + 60 || s1 > finishS - 40) continue;
+      if (winds.some((w) => s0 < w.s1 + W.apart && s1 > w.s0 - W.apart)) continue;
+      if (zones.some((z) => (z.kind === 'ridge' || z.kind === 'grove') && s0 < z.s1 && s1 > z.s0)) continue;
+      const kind = kinds[winds.length] ?? (rand() < 0.5 ? 'across' : rand() < 0.5 ? 'tail' : 'head');
+      // No headwind before a gap jump: it would drop you in the pit.
+      if (kind === 'head' && [...gapAfter.keys()].some((k) => k > s0 - 10 && k < s1 + 60)) continue;
+      if (kind === 'across') {
+        winds.push({ s0, s1, dir, speed: r2(between(W.speed[0], W.speed[1])) });
+        dir = -dir as 1 | -1;
+      } else winds.push({ s0, s1, dir: 0, speed: 0, along: kind === 'tail' ? r2(between(W.tail[0], W.tail[1])) : -r2(between(W.head[0], W.head[1])) });
+    }
+    winds.sort((p, q) => p.s0 - q.s0);
+    if (winds.length < count[0]) throw new Error(`only ${winds.length} windy stretch(es)`);
+  }
   // --- Steepness along the run: pitches of steep and flat snow (by z, the fall line).
   const P = GEN.profile;
   const baseGrade = r2(byDiff(T.grade) * 1000) / 1000;
@@ -765,7 +852,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
         if (inFork(q, q, 40)) return 'wall';
         if (finishStyle === 'lake' && q > finishS - F.lake.before - 20) return 'wall';
         const zk = zoneAt(q);
-        return zk === 'ridge' ? 'drop' : zk === 'forest' || zk === 'bowl' || zk === 'chute' || zk === 'grove' ? 'wall' : null;
+        return zk === 'ridge' ? 'drop' : zk === 'pipe' || zk === 'forest' || zk === 'bowl' || zk === 'chute' || zk === 'grove' ? 'wall' : null;
       };
       const f = forced(s);
       let s1 = s + 2;
@@ -778,6 +865,14 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
       else walled.push({ s0: s, s1, left, right });
       s = s1;
     }
+  }
+
+  if (themeId === 'chaos') {
+    const has = [
+      ...(['pipe', 'moguls', 'ridge', 'chute', 'grove'] as ZoneKind[]).map((k) => zones.some((z) => z.kind === k)),
+      gapAfter.size > 0, stepS.length > 0, features.some((f) => f.kind === 'rollers'), berms.length > 0, forks.length > 0,
+    ].filter(Boolean).length;
+    if (has < GEN.chaosKinds) throw new Error(`not chaotic enough (${has} kinds of thing)`);
   }
 
   const track: Track = {
@@ -808,6 +903,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
       mogulShape: 'bumps',
       ridgeShoulder: T.ridgeShoulder,
       chuteWall: T.chuteWall,
+      pipeHeight: T.pipeHeight,
     },
     route,
     sections,
@@ -829,6 +925,8 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
     profile,
     features,
     setPieces: [],
+    ...(winds.length ? { wind: winds } : {}),
+    ...(weather.thunder ? { lightning: { air: Math.round(GEN.lightning.air * 60) } } : {}),
     finishStyle,
     bot: { time: 0, gates: gates.length },
   };
@@ -928,7 +1026,8 @@ function placeObstacles(track: Track, rand: () => number): Obstacle[] {
       if (dRoute > reach) continue;
       const half = world.zones.halfWidth(hit.s);
       const onPiste = dRoute < half;
-      let density = onPiste ? pisteDensity : O.offPisteDensity;
+      const offDensity = O.offPisteDensity;
+      let density = onPiste ? pisteDensity : offDensity;
       // Terrain zones: ridges are bare, chutes have only rocks on the walls, forests are dense
       // trees right up to a clear trail, bowls are open, mogul fields have nothing on the piste.
       const zone = world.zones.at(hit.s);
@@ -943,6 +1042,7 @@ function placeObstacles(track: Track, rand: () => number): Obstacle[] {
         zoneTrees = true;
         redwood = true;
       } else if (!onPiste && (zone === 'grove' || redwoodDay) && kindRoll > O.rockShare && sizeRoll < Z17.redwoodShare) redwood = true;
+      if (zone === 'pipe' && dRoute < half + 5) continue; // nothing on the walls or the lip
       if (zone === 'chute' || zone === 'forest' || zone === 'moguls') {
         if (onPiste && !redwood) continue;
         if (zone === 'chute') zoneRocks = true;
@@ -953,7 +1053,7 @@ function placeObstacles(track: Track, rand: () => number): Obstacle[] {
       }
       if (zone === 'bowl') density *= GEN.zones.bowlDensity;
       // Sparse on the shoulder before a drop, so the edge stays open (and dangerous).
-      if (density === O.offPisteDensity && world.beyondEdge(x, z) > -1e8) density *= O.shoulderShare;
+      if (density === offDensity && world.beyondEdge(x, z) > -1e8) density *= O.shoulderShare;
       let treesOnly = false;
       let blocked = false;
       let outcrop = false;
@@ -1190,7 +1290,10 @@ function repairAndRun(track: Track): { res: ReturnType<typeof runBotClean>; repa
   const B = GEN.bot;
   let repaired = 0;
   for (let round = 0; ; round++) {
+    const lightning = track.lightning;
+    delete track.lightning; // the trees are cleared for the lines without the storm in the way
     clearBotLines(track, B.maxSeconds * 2);
+    if (lightning) track.lightning = lightning; // (a line that flies too long counts as a crash: reroll)
     const res = runBotClean(createWorld(track), B.maxSeconds * 2);
     const s = res.state;
     if (res.clean || round >= B.repairRounds || !res.finished || s.falls > 0 || s.missed === 0) return { res, repaired };

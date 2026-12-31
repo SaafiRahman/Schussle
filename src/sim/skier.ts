@@ -1,7 +1,7 @@
 // Skier simulation: one fixed tick at a time, deterministic, no Three.js.
 // Coordinates: x across the slope, z downhill, y up; heading 0 = straight downhill,
 // direction = (sin h, cos h). Positive steer means "right on screen" (towards -x).
-import { AIR, CRASH, FINISH_STOP, GATES, SIM, SKI, SNOW } from '../config.ts';
+import { AIR, CRASH, FINISH_STOP, GATES, SIM, SKI, SNOW, STORM } from '../config.ts';
 import { atan2, clamp, cos, sin, wrapAngle } from './math.ts';
 import { crossLine, newHit, type World } from './world.ts';
 import type { Line } from '../track/types.ts';
@@ -41,6 +41,8 @@ export interface SkierState {
   crashX: number; // which way you were thrown (world, unit length)
   crashZ: number;
   crashDrop: number; // how high above the snow you were (m)
+  zaps: number; // times struck by lightning (each one also counts as a crash)
+  charge: number; // ticks of lightning built up in the air (Track.lightning)
   falling: number; // ticks of falling off a cliff left before the respawn (0 = not falling)
   falls: number;
   pits: number; // hard landings in a gap jump's pit (generator 16 tracks)
@@ -91,6 +93,8 @@ export function createState(world: World): SkierState {
     crashX: 0,
     crashZ: -1,
     crashDrop: 0,
+    zaps: 0,
+    charge: 0,
     falling: 0,
     falls: 0,
     pits: 0,
@@ -194,6 +198,20 @@ export function step(s: SkierState, input: number, world: World): void {
   const prevZ = s.z;
   s.x += s.vx * DT;
   s.z += s.vz * DT;
+  // Sunday storms: wind carries you sideways, or speeds you up or slows you down along the course.
+  // A tuck cuts through it (stand up to catch one from behind), a jump hands you over to it.
+  if (!s.finished && s.falling === 0 && world.windAt(s.x, s.z, wind)) {
+    const k = (s.airborne ? STORM.windAir : 1) * (s.tuck ? STORM.windTuck : 1) * DT;
+    s.x += wind.x * k;
+    s.z += wind.z * k;
+    if (s.tumble === 0) {
+      // In your face: weaker the slower you go, so it never stops you or blows you back up the hill.
+      const helped = s.vx * wind.ax + s.vz * wind.az;
+      const f = helped >= 0 ? k : k * Math.min(1, speedOf(s) / STORM.headwindFull);
+      s.vx += wind.ax * f;
+      s.vz += wind.az * f;
+    }
+  }
   verticalStep(s, world, speedOf(s), prevX, prevZ);
 
   if (s.falling > 0) {
@@ -224,6 +242,7 @@ export function step(s: SkierState, input: number, world: World): void {
     if (s.tumble === 0) getUp(s, world);
   } else if (s.immune > 0) s.immune--;
   else checkCollisions(s, world);
+  if (world.track.lightning) stormCharge(s, world.track.lightning.air, world);
 
   // Invisible fence just past the valley walls: pull back towards the route, and drop the
   // part of the velocity heading further away.
@@ -242,6 +261,32 @@ export function step(s: SkierState, input: number, world: World): void {
   }
 
   judgeLines(s, world, prevX, prevZ);
+}
+
+const wind = { x: 0, z: 0, ax: 0, az: 0 };
+
+/** Lightning finds whoever stays in the air: the charge builds up while you fly and drains fast on the snow
+ * (a quick touch-down between two flights isn't enough). Full: struck, and down you go like any other crash. */
+function stormCharge(s: SkierState, limit: number, world: World): void {
+  if (s.finished || s.tumble > 0) s.charge = 0;
+  else if (s.airborne) s.charge++;
+  else s.charge = Math.max(0, s.charge - STORM.chargeDrain);
+  if (s.charge < limit) return;
+  const speed = speedOf(s);
+  s.charge = 0;
+  s.zaps++;
+  s.crashes++;
+  s.crashTick = s.tick;
+  s.crashHeading = s.heading;
+  s.crashX = speed > 0 ? s.vx / speed : 0;
+  s.crashZ = speed > 0 ? s.vz / speed : 1;
+  s.vx *= STORM.strikeKeep;
+  s.vz *= STORM.strikeKeep;
+  s.tumble = Math.round(CRASH.tumbleTime * SIM.tickRate);
+  s.airborne = false;
+  const ground = world.height(s.x, s.z);
+  s.crashDrop = Math.max(0, s.y - ground);
+  s.y = ground;
 }
 
 const pisteHit = newHit();
@@ -599,6 +644,7 @@ function placeAt(s: SkierState, world: World, x: number, z: number, dx: number, 
   s.vy = 0;
   s.airborne = false;
   s.airTicks = 0;
+  s.charge = 0;
   s.tumble = 0;
   s.crashTick = -1;
   s.steer = 0;

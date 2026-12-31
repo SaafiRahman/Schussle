@@ -11,4 +11,7 @@ export const THEME_LABELS: Record<ThemeId, string> = {
   forest: 'Forest Trail',
   bobsled: 'Bobsled',
   redwood: 'Redwood Forest',
+  halfpipe: 'Halfpipe',
+  terraces: 'Terraces',
+  chaos: 'Chaos',
 };

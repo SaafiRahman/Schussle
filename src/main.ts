@@ -4,11 +4,11 @@
 import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
-import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, CLOSE_CALL, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, EMOTE, FINISH_STOP, GHOST, LIVE, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
+import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, CLOSE_CALL, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, EMOTE, FINISH_STOP, GHOST, LIVE, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, STORM_LOOK, UI, VERSION } from './config.ts';
 import { DT, GATE_PASSED, INPUT, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
-import type { Track, Weather } from './track/types.ts';
+import type { SkyId, Track, Weather } from './track/types.ts';
 import { PROP_SHADOW_LAYER, buildWorld } from './render/world.ts';
 import { SkierView, crashFall, crashOf } from './render/skierView.ts';
 import { CAMERA_DEFAULTS, ChaseCamera, cleanCameraPrefs, type CameraPrefs } from './render/chaseCamera.ts';
@@ -18,6 +18,8 @@ import { adminEnabled, setupAdmin } from './admin.ts';
 import { nameCounter, setupLeaderboard, typing } from './leaderboard.ts';
 import { closeReport } from './reportName.ts';
 import { Snowfall, weatherLook } from './render/weather.ts';
+import { Sky } from './render/sky.ts';
+import { Charge, Rain } from './render/storm.ts';
 import { weatherOf } from './track/weather.ts';
 import { gameDate, msToReset, type NextRun } from './net/online.ts';
 import { mountainName, shortDate } from './track/names.ts';
@@ -87,6 +89,8 @@ const hud = {
   voidNote: $('void-note'),
   voidBack: $('void-back'),
   flash: $('flash'),
+  charge: $('charge'),
+  chargeFill: $('charge').querySelector<HTMLElement>('i')!,
   countdown: $('countdown'),
   cdName: $('cd-name'),
   cdNum: $('cd-num'),
@@ -147,7 +151,7 @@ function previewWeather(): Weather | null {
   const q = adminEnabled() ? new URLSearchParams(location.search).get('weather') : null;
   if (q === null) return null;
   const p = q.split(',');
-  return { snowfall: p.includes('blizzard') ? 'blizzard' : p.includes('snow') ? 'snow' : 'none', fog: p.includes('fog'), night: p.includes('night') };
+  return { snowfall: p.includes('blizzard') ? 'blizzard' : p.includes('snow') ? 'snow' : 'none', fog: p.includes('fog'), night: p.includes('night'), rain: p.includes('rain'), sky: p.find((x): x is SkyId => x in LOOK.skies) };
 }
 
 
@@ -307,10 +311,14 @@ function start(world: World): void {
   scene.add(lamp, lamp.target);
 
   const snowfall = weather.snowfall === 'none' ? null : new Snowfall(scene, weather.snowfall, night, matchMedia('(pointer: coarse)').matches);
+  const charge = track.lightning ? new Charge(scene) : null;
+  const rain = weather.rain ? new Rain(scene, night, matchMedia('(pointer: coarse)').matches, !!weather.wind) : null;
   const worldView = buildWorld(scene, world);
+  const sky = new Sky(scene, weather, track.seed);
   const quality = new Quality((q) => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.sharpness));
     worldView.setTrees(q.treeShadows, q.treeOutlines);
+    worldView.setSurface(q.surface);
   });
   const skierView = new SkierView(scene, { height: (x, z) => world.height(x, z) });
   const cam = new ChaseCamera(window.innerWidth / window.innerHeight, world);
@@ -348,7 +356,7 @@ function start(world: World): void {
   // Profiles: yours, or another skier's (their outfit goes on the preview skier while it's open).
   const profileUI = setupProfile({ addFriend: (n) => friends.add(n), openRecord: (stat) => openRecord(stat), myLoadout: () => customizer.loadout(), wear: (l) => dressUp(l ?? customizer.loadout()) });
   let profileFrom: Mode = 'menu';
-  sound.setWeatherWind(weather.snowfall === 'blizzard' ? AUDIO.blizzardWind : weather.snowfall === 'snow' ? AUDIO.snowWind : 0);
+  sound.setWeatherWind(weather.snowfall === 'blizzard' ? AUDIO.blizzardWind : weather.snowfall === 'snow' ? AUDIO.snowWind : weather.rain ? AUDIO.rain : 0);
   let best: Best | null = loadBest(track);
   const medals = medalsOf(track);
   const reveal = setupMedalReveal(hud.root, (k) => sound.medal(k));
@@ -721,6 +729,10 @@ function start(world: World): void {
   let seenFalls = 0;
   let wasFalling = false;
   let seenCrashes = 0;
+  let seenZaps = 0; // lightning strikes already shown
+  let stormTold = false; // the storm's rule has been explained (once a visit)
+  let crackleAt = 0;
+  const gust = { x: 0, z: 0, ax: 0, az: 0 };
   let wasDown = false; // lying in the snow after a crash
   let seenPassed = 0;
   let wasStarted = false;
@@ -1918,8 +1930,9 @@ function start(world: World): void {
   }
 
   const lockedNote = (name: string, secret = false) => (secret ? `${name}'s replays are private. This run opens when the day is over.` : `${name}'s run opens when the day is over. Friends can watch it now: tap their name to add them.`);
-  function flashMessage(text: string): void {
+  function flashMessage(text: string, storm = false): void {
     hud.flash.textContent = text;
+    hud.flash.classList.toggle('storm', storm);
     hud.flash.hidden = false;
     flashUntil = performance.now() + 1800;
     if (mode !== 'race') {
@@ -2989,7 +3002,35 @@ function start(world: World): void {
       if (liveAt && now > liveAt && mode === 'race') restart();
     }
 
+    sky.update(cam.camera, now);
     snowfall?.update(cam.camera, frameDt);
+    rain?.update(cam.camera, frameDt);
+    worldView.updateHazards(now);
+    if (track.wind) sound.setGust(state.started && !state.finished && world.windAt(state.x, state.z, gust) ? Math.min(1, (Math.hypot(gust.x, gust.z) + Math.hypot(gust.ax, gust.az)) / 3) : 0);
+    if (charge && track.lightning) {
+      const k = frozen ? 0 : state.charge / track.lightning.air;
+      if (state.zaps > seenZaps) {
+        charge.strike(x, ground, z, now);
+        sound.thunder();
+        flashMessage('Struck by lightning! Too long in the air', true);
+      } else if (!stormTold && state.started && mode === 'race' && !replay) {
+        stormTold = true;
+        flashMessage('Stay in the air too long and lightning strikes!', true);
+        flashUntil = now + 3500;
+      }
+      seenZaps = state.zaps;
+      charge.update(x, y, z, k, now);
+      const from = STORM_LOOK.lightning.showFrom;
+      hide(hud.charge, k < from);
+      if (k >= from) {
+        hud.chargeFill.style.width = `${Math.min(1, k) * 100}%`;
+        hud.charge.classList.toggle('hot', k > 0.75);
+        if (now > crackleAt) {
+          crackleAt = now + 90;
+          sound.crackle(k);
+        }
+      }
+    }
     worldView.cullProps(cam.camera, scene.fog instanceof THREE.Fog ? scene.fog.far : cam.camera.far, sun.shadow.camera);
     if (!podium.draw(renderer, frameDt)) renderer.render(scene, cam.camera); // (yesterday's podium has a stage of its own)
     requestAnimationFrame(frame);

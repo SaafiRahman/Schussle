@@ -20,6 +20,14 @@ export interface PathHit {
   dz: number;
 }
 
+/** Wind on a skier: x, z = carried sideways (m/s); ax, az = pushed along the course (m/s²). */
+export interface Wind {
+  x: number;
+  z: number;
+  ax: number;
+  az: number;
+}
+
 export interface World {
   track: Track;
   routeLength: number;
@@ -50,6 +58,8 @@ export interface World {
   rollers(x: number, z: number): number;
   /** Banked corner weight (0…1) at (x, z): more grip and a tighter turn (generator 16+). */
   bank(x: number, z: number): number;
+  /** Wind at (x, z): how fast it carries you sideways (m/s, world x and z written into `out`). False: none here. */
+  windAt(x: number, z: number, out: Wind): boolean;
   /** True over the pit of a gap jump (landing there is a hard landing). */
   inPit(x: number, z: number): boolean;
   /** The mountain's height along its fall line at z (the centreline height the course is benched to). */
@@ -63,6 +73,8 @@ const EDGE_BLEND = 30; // metres over which one edge section blends into the nex
 const DROP_SCALE = 6; // horizontal size (m) of the cliff's rounded lip and steep face
 const CELL = 8; // obstacle grid cell size (m)
 const PATH_CELL = 8; // polyline lookup grid cell size (m)
+const PIPE_FLOOR = 0.4; // share of a halfpipe's half-width that is flat
+const WIND_FADE = 18; // metres over which a windy stretch builds up and dies down
 const FAR = 1e6; // distance reported when nothing is within the search radius
 const DROP_SIDE = 10; // drops fade out over this many metres to the side
 
@@ -135,7 +147,7 @@ export function mogulShape(shape: 'bumps' | undefined, spacing: number, x: numbe
   return p > 0 ? p * p : 0;
 }
 
-const ZONE_KINDS: ZoneKind[] = ['forest', 'moguls', 'bowl', 'chute', 'ridge', 'grove'];
+const ZONE_KINDS: ZoneKind[] = ['forest', 'moguls', 'bowl', 'chute', 'ridge', 'grove', 'pipe'];
 
 /** Piste half-width and terrain-type weights (0…1) at any arc position on the route. */
 export interface ZoneProfile {
@@ -343,6 +355,7 @@ export function createWorld(track: Track): World {
   const R = HW + T.bank; // corridor reach: the bench blends out by here
   const zones = zoneProfile(track);
   const hasZones = (track.zones ?? []).length > 0;
+  const pipeH = T.pipeHeight ?? 0;
   const SEARCH = T.valleyHalfWidth + 80; // beyond this from the route, everything is "far"
 
   // Centreline heights the corridor is benched to: the mountain's grade (or grade profile) along the route.
@@ -474,6 +487,14 @@ export function createWorld(track: Track): World {
         h += mw * T.mogulHeight * mogulShape(T.mogulShape, T.mogulSpacing, x, z);
       }
     }
+    // Halfpipe: flat in the middle, curving up to a lip at both edges of the piste.
+    if (pipeH > 0) {
+      const pw = zones.weight('pipe', c.s);
+      if (pw > 0 && c.sc < 0) {
+        const q = clamp((d - HW * PIPE_FLOOR) / (HW * (1 - PIPE_FLOOR)), 0, 1);
+        h += pw * pipeH * q * q;
+      }
+    }
     // Off-piste: rising valley walls, or a shoulder and then a drop.
     const out = d - HW;
     if (out > 0) {
@@ -499,24 +520,27 @@ export function createWorld(track: Track): World {
 
   // --- Jumps, in their own frame: u along the direction of travel, v across.
   const drops = track.jumps.filter((j) => j.kind === 'drop');
-  const gaps = track.jumps.filter((j) => j.kind === 'gap');
-  /** Pits after gap jumps (part of the ground, drawn by the terrain mesh). Across: the whole piste. */
+  // Pits after the lip of a gap jump, right across the piste.
+  const pits = [
+    ...track.jumps.filter((j) => j.kind === 'gap').map((j) => ({ x: j.x, z: j.z, dx: j.dx, dz: j.dz, half: (j.width / 2) * 2.6, gap: j.gap ?? 0, depth: j.depth ?? 0 })),
+  ];
+  /** Pits are part of the ground, drawn by the terrain mesh. */
   const pitHeight = (x: number, z: number, g?: { x: number; z: number }): number => {
     let h = 0;
-    for (const j of gaps) {
+    for (const j of pits) {
       const ox = x - j.x;
       const oz = z - j.z;
       const u = ox * j.dx + oz * j.dz;
-      const gap = j.gap ?? 0;
+      const gap = j.gap;
       if (u <= 0 || u >= gap) continue;
       const v = Math.abs(ox * j.dz - oz * j.dx);
-      const half = (j.width / 2) * 2.6;
+      const half = j.half;
       if (v >= half + 4) continue;
       const side = 1 - smoothstep(half, half + 4, v);
-      h -= (j.depth ?? 0) * pitShape(u, gap) * side;
+      h -= j.depth * pitShape(u, gap) * side;
       if (g) {
         // d/du of sin²(πu/gap) = (π/gap) sin(2πu/gap)
-        const du = -(j.depth ?? 0) * (3.14159265 / gap) * sin((6.2831853 * u) / gap) * side;
+        const du = -j.depth * (3.14159265 / gap) * sin((6.2831853 * u) / gap) * side;
         g.x += du * j.dx;
         g.z += du * j.dz;
       }
@@ -558,7 +582,7 @@ export function createWorld(track: Track): World {
     return h;
   };
 
-  const hasPits = gaps.length > 0;
+  const hasPits = pits.length > 0;
   const height = hasPits
     ? (x: number, z: number) => terrain(x, z) + jumpHeight(track.jumps, x, z) + pitHeight(x, z)
     : (x: number, z: number) => terrain(x, z) + jumpHeight(track.jumps, x, z);
@@ -573,6 +597,8 @@ export function createWorld(track: Track): World {
     if (hasPits) pitHeight(x, z, out);
   };
 
+  const winds = track.wind ?? [];
+  const hitW = newHit();
   const powder = track.powder ?? [];
   const snowAt = (x: number, z: number): SnowKind => {
     const c = corridor(x, z);
@@ -649,13 +675,29 @@ export function createWorld(track: Track): World {
       return Math.min(1, Math.abs(bermAt(c.s)) / 0.25) * (1 - smoothstep(HW, HW + 4, c.d));
     },
     inPit(x, z) {
-      for (const j of gaps) {
+      for (const j of pits) {
         const u = (x - j.x) * j.dx + (z - j.z) * j.dz;
         const v = (x - j.x) * j.dz - (z - j.z) * j.dx;
-        const gap = j.gap ?? 0;
-        if (u > gap * 0.12 && u < gap * 0.88 && Math.abs(v) < (j.width / 2) * 2.6) return true;
+        if (u > j.gap * 0.12 && u < j.gap * 0.88 && Math.abs(v) < j.half) return true;
       }
       return false;
+    },
+    windAt(x, z, out) {
+      if (winds.length === 0) return false;
+      const n = routeIdx.near(x, z, SEARCH, hitW);
+      let w = 0;
+      let along = 0;
+      for (const g of winds) {
+        if (n.s <= g.s0 || n.s >= g.s1) continue;
+        const k = smoothstep(g.s0, g.s0 + WIND_FADE, n.s) * (1 - smoothstep(g.s1 - WIND_FADE, g.s1, n.s));
+        w += g.dir * g.speed * k;
+        along += (g.along ?? 0) * k;
+      }
+      out.x = n.dz * w;
+      out.z = -n.dx * w;
+      out.ax = n.dx * along;
+      out.az = n.dz * along;
+      return w !== 0 || along !== 0;
     },
     baseH: centreH,
     onKicker(x, z) {

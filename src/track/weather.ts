@@ -9,9 +9,12 @@ export function weatherOf(track: Track): Weather {
 export function weatherLabel(w: Weather): string {
   const parts: string[] = [];
   if (w.snowfall !== 'none') parts.push(w.snowfall);
+  if (w.thunder) parts.push('thunderstorm');
+  else if (w.rain) parts.push('rain');
+  if (w.wind) parts.push('wind');
   if (w.fog) parts.push('fog');
   if (w.night) parts.push('night');
   return parts.join(' + ');
 }
 
-export const isClear = (w: Weather): boolean => w.snowfall === 'none' && !w.fog && !w.night;
+export const isClear = (w: Weather): boolean => w.snowfall === 'none' && !w.fog && !w.night && !w.rain;

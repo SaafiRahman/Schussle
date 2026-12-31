@@ -1,6 +1,6 @@
 ---
 tags: [design, generator]
-updated: 2026-12-16
+updated: 2026-12-30
 ---
 # Track Generation
 
@@ -80,3 +80,15 @@ See [[Decisions]]. Knobs: `weekdays`, `route` radii, `terrain.pisteHalfWidth`, `
 - Zone `grove` (settings in `GEN.zones.grove`). Caves were tried and removed on 2026-12-16 (see [[Decisions]]).
 - Theme `redwood` (label "Redwood Forest") favours groves (several a day).
 - Rendering: redwood model `'redwood'` in `src/render/props.ts`.
+
+## Generator 18 (2026-12-30, for 1.5): new types and Sunday storms
+**Local, uncommitted, waiting for the user's test.** Starts at `GEN.themes.from18` (2027-02-01 for now, the first day without a mountain; also each new theme's `from`). Why days looked alike: nine themes only re-weighted the same corners, zones and ramps under the same sky, and Sunday was only heavier weather plus two ice patches.
+- **Halfpipe:** zone `pipe`, walls curving up to a lip (`terrain.pipeHeight` 4.2 m), blue dye lines. Popping off the lip gives the normal landing boost. Also turns up on Bobsled days.
+- **Terraces:** staircases of 2–4 drops right across the piste (`GEN.steps`; ordinary `drop` jumps, orange line on the edge). Sometimes on Downhill and Freeride.
+- **Chaos:** every Sunday, outside the no-repeat chain. At least `GEN.chaosKinds` (4) different big features, and one of ten storms in turn, week by week (`GEN.storms`): wind with rain, snow, a blizzard, fog or night, and **thunder only one Sunday in five**, never together with wind. Also compared with last Sunday.
+- **Not random:** wind (`track.wind`) always blows the same way and strength in the same places, and lightning only answers to what you do.
+- **Wind** isn't only for Sundays: 35% of other days have 1–3 windy stretches (`GEN.wind.chance`, `countWeek`); a windy Sunday has 3–5, with all three kinds: **across** (blue) carries you 2.4–3.8 m/s sideways; **from behind** (green) and **in your face** (orange) speed you up or slow you down by 2.6–3.8 m/s² (`WindZone.along`), about 10–15 km/h by the end of a stretch. All ×1.9 in the air, ×0.55 in a tuck (`STORM`): tuck through a headwind, stand up to catch a tailwind. A headwind fades below 15 m/s so it can't stop you, and is never put before a gap jump.
+- **Lightning** (`track.lightning.air`, from `GEN.lightning.air`, 1.4 s): stay in the air that long and it strikes you: a normal crash with 45% of your speed kept. The charge fills in the air and drains twice as fast on the snow (`STORM.chargeDrain`), so a quick touch-down between two flights doesn't clear it. A ring closing in, sparks, crackling and a meter warn you. Every ramp on the thunder test days taken flat out stays under 1.2 s; the bot's lines must get through or the day is rerolled. The point: find a way to ski the course, not to fly over it.
+- **Skies** on clear days: dawn, golden, dusk (`LOOK.skies`, `GEN.skies`, `weather.sky`).
+- Test days: Feb 1 Terraces, Feb 13 Halfpipe, Feb 7 / 14 / 21 / 28 Sundays (lightning on 14 only), Feb 23 Bobsled with blizzard and wind, Feb 27 Terraces with wind.
+- **Dropped the same day:** a Glacier type with crevasses, and lightning on fixed spots ([[Decisions]]).

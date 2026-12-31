@@ -1,6 +1,6 @@
 ---
 tags: [log]
-updated: 2026-12-23
+updated: 2026-12-30
 ---
 # Open Questions
 
@@ -17,3 +17,4 @@ When answered, move to [[Decisions]].
 - **Discord server (user, 2026-12-21; being set up 2026-12-24, players were told the link will be in the game):** wanted eventually, not tied to a patch. To decide: channels (announcements/patch notes, daily mountain talk, bugs/feedback, clips), a bot posting the daily winner and video?, a link from the game (menu or patch notes) and the socials. Invite the players who saved an email first: they're the core ([[Accounts]]).
 - **Weekly quests (user, 2026-12-21):** more to work towards than times. To decide: how many (3?), what kind (finish 20 runs, ski 5 different mountains, 3 gold medals, beat a past record), reward (coins + a globe?), reset on Monday ET; past mountains count. See [[Past Mountains]].
 - **Friends and replays (2026-12-23, after 1.2; mentioned to the user, not asked for):** a setting to hide that you're online; a "Race me" link that keeps that ghost for the whole day; name tags overlapping when skiers are close (mostly in the Mountain view); compared skiers don't show the fall animation; the bell and streak slightly cover "Past mountains" on sideways phones with many coins.
+- **When do generator 18's mountains start? (2026-12-30):** set for Feb 1. January is already generated with the old types; from the day after 1.5 ships it could be made again with the new ones (change `from18` and the `from` dates, regenerate only days that haven't started).

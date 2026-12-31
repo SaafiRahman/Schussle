@@ -12,16 +12,30 @@ export type SnowKind = 'groomed' | 'corduroy' | 'powder' | 'ice';
 export type Twist = 'none' | 'fog' | 'night'; // old single twist (generator ≤ 11); see Weather
 
 // The day's weather (generator 12+). Snowfall and fog change what you can see; snowy days also
-// get powder patches on the piste (`Track.powder`). Handling is never changed by weather.
+// get powder patches on the piste (`Track.powder`). They never change handling. The Sunday storms
+// (generator 18) do, but only where the track file says so: `Track.wind` and `Track.lightning`.
 export type Snowfall = 'none' | 'snow' | 'blizzard';
 export interface Weather {
   snowfall: Snowfall;
   fog: boolean;
   night: boolean;
+  rain?: boolean; // generator 18+ (Sunday storms), looks only
+  thunder?: boolean; // lightning strikes whoever stays in the air too long (Track.lightning)
+  wind?: boolean; // gusts across the piste (Track.wind)
+  sky?: SkyId; // the light on a clear day (generator 18+); missing = the usual blue
+}
+/** Light on clear days (LOOK.skies). */
+export type SkyId = 'blue' | 'dawn' | 'golden' | 'dusk';
+
+/** Wind between arc positions s0 and s1, across the piste or along it: always the same way and strength, so it can be learnt. */
+export interface WindZone {
+  s0: number;
+  s1: number;
+  dir: 1 | -1 | 0; // which side it blows you towards (sign of the across offset); 0 = along the course
+  speed: number; // m/s it carries you sideways on the snow (more in the air, less in a tuck: STORM in config.ts)
+  along?: number; // wind along the course (dir 0): m/s² it speeds you up (+, from behind) or slows you down (−, in your face)
 }
 
-/** Fresh snow on the piste: powder on one side from `from` (fraction of the half width, signed
- * towards `side`) out to the edge, between arc positions s0 and s1. A groomed lane stays open. */
 export interface PowderPatch {
   s0: number;
   s1: number;
@@ -31,7 +45,7 @@ export interface PowderPatch {
 export type ShortcutKind = 'trees' | 'gully' | 'cliff' | 'fork'; // fork (generator 16): a second real way round a rock outcrop
 export type CornerKind = 'straight' | 'sweeper' | 'scurve' | 'hairpin' | 'switchbacks' | 'tightener' | 'wiggle' | 'berm' | 'fork';
 /** The day's character (generator 16+): sets the corner mix, steepness, width, zones and features. */
-export type ThemeId = 'classic' | 'speed' | 'switchbacks' | 'giantslalom' | 'technical' | 'freeride' | 'forest' | 'bobsled' | 'redwood';
+export type ThemeId = 'classic' | 'speed' | 'switchbacks' | 'giantslalom' | 'technical' | 'freeride' | 'forest' | 'bobsled' | 'redwood' | 'halfpipe' | 'terraces' | 'chaos'; // from halfpipe on: generator 18
 
 /**
  * Steepness along the mountain (generator 16+): the grade (drop per metre) at knots every `step`
@@ -54,7 +68,7 @@ export type SetPiece =
   | { kind: 'lift'; towers: { x: number; z: number }[] } // a chairlift: towers in order down the hill
   | { kind: 'forkSign'; x: number; z: number; dx: number; dz: number }; // a signpost where the course splits
 /** Terrain types for stretches of the course (everything else is the normal groomed piste). */
-export type ZoneKind = 'forest' | 'moguls' | 'bowl' | 'chute' | 'ridge' | 'grove'; // grove: generator 17
+export type ZoneKind = 'forest' | 'moguls' | 'bowl' | 'chute' | 'ridge' | 'grove' | 'pipe'; // grove: generator 17, pipe: 18
 
 /** A path sampled every `step` metres of arc length: point i is (x[i], z[i]) at s = i × step. */
 export interface Polyline {
@@ -92,6 +106,7 @@ export interface TerrainParams {
   mogulShape?: 'bumps'; // 'bumps' (generator 10+): separate bumps with flat lanes between. Missing = old egg-crate (bumps and dips everywhere)
   ridgeShoulder: number; // off-piste width before the edge on a ridge (m)
   chuteWall: number; // extra wall rise per metre beyond the piste in a chute
+  pipeHeight?: number; // how high a halfpipe's walls are at the edge of the piste (m, generator 18+)
 }
 
 /** A stretch of the route with its own terrain type and piste half-width. */
@@ -205,6 +220,8 @@ export interface Track {
   theme?: ThemeId; // the day's character (generator 16+)
   profile?: GradeProfile; // steepness along the mountain (generator 16+); missing = terrain.grade everywhere
   features?: Feature[]; // rollers and banked corners (generator 16+)
+  wind?: WindZone[]; // generator 18+ (Sunday storms)
+  lightning?: { air: number }; // generator 18+ (Sunday storms): stay in the air this many ticks and it strikes you
   setPieces?: SetPiece[]; // ice arches, chairlift, fork signpost (generator 16+)
   finishStyle?: 'plain' | 'jump' | 'lake'; // generator 16+: a kicker into the finish, or a frozen lake run-out
   bot: { time: number; gates: number }; // validation result, for reference

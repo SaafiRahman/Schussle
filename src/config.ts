@@ -90,6 +90,44 @@ export const FINISH_STOP = {
   camFill: 0.62, // share of the free space's height the skier fills
 };
 
+// Sunday storms (generator 18). Where the wind blows, and how long you can stay in the air before lightning
+// strikes you, is in the track file: the same for everyone on every attempt. These are how hard they hit.
+export const STORM = {
+  windAir: 1.9, // × the wind's push while you're in the air
+  windTuck: 0.55, // × in a tuck: you're small, it has less to grab
+  headwindFull: 15, // m/s: below this speed a headwind gets weaker, so it never stops you
+  chargeDrain: 2, // lightning: ticks of charge lost per tick on the snow (gained 1 per tick in the air)
+  strikeKeep: 0.45, // share of your speed left when it gets you
+};
+export const STORM_LOOK = {
+  rain: { count: 1500, phoneShare: 0.5, box: [36, 20] as [number, number], fall: 26, length: 0.75, lean: 0.12, leanWindy: 0.5, opacity: 0.55 },
+  wind: {
+    perMetre: 0.9, // streaks per metre of windy piste
+    speed: 24, // m/s they race across, or at you
+    tailSpeed: 52, // m/s from behind (faster than you, so you see them overtake)
+    colours: { across: 0x4f7fd0, tail: 0x12a86b, head: 0xe0592a }, // sideways, from behind (faster), in your face (slower)
+    nightColours: { across: 0xdfe8ff, tail: 0x7dffc4, head: 0xffa982 },
+    length: 4.5, // m
+    thick: 0.11, // m at the front
+    height: 3.4, // up to this high above the snow (m)
+    opacity: 0.6,
+    lookups: 12, // streaks per frame whose snow height is looked up again
+    poleHeight: 4.6, // windsocks (m)
+  },
+  lightning: {
+    showFrom: 0.35, // share of the charge from which you see and hear it
+    ring: [3.2, 0.7] as [number, number], // m: the ring closes in on you, from … to
+    colours: [0xffd21f, 0xff3b1f] as [number, number], // building up … about to strike
+    sparks: 14, // jagged little arcs round you at full charge
+    boltTime: 0.4, // seconds the bolt is seen
+    bolt: 0xffffff,
+    halo: 0x7fc4ff,
+    height: 60, // m
+    joints: 11,
+    jag: 6, // m it wanders sideways
+    width: 0.28, // m
+  },
+};
 export const CRASH = {
   skierRadius: 0.45, // collision radius of the skier (m)
   tumbleTime: 0.8, // seconds of tumbling with no control
@@ -243,6 +281,7 @@ export const FRIENDS = {
 
 /** The daily overlay video (/replay/): everyone's best run of a day at once, 1080 × 1920. */
 export const OVERLAY = {
+  bolts: 24, // lightning bolts in the picture at once, at most (thunder days)
   brandStyle: 'header' as 'header' | 'card', // schussle.com, always on screen: white lettering above the header, or a white card low down
   brandTop: 140, // header: its height (px from the top of 1920)
   brandY: 1270, // card: schussle.com tag, always on screen: its height (px from the top of 1920), just above the captions …
@@ -509,10 +548,15 @@ export const VISUAL = {
   finishHeight: 9, // height of the finish arch (m)
   startHeight: 10, // height of the start arch (m): high enough to stay out of the starting view
   archChaseSpeed: 0.9, // runs per second of the light chase under the finish banner
-  beamHeight: 260, // metres the hologram shaft over the next gate reaches up out of its banner
-  beamRadius: 0.25, // radius (m) of that shaft up close
-  beamWiden: 0.005, // how much wider it gets per metre away from the camera (keeps it visible far off)
-  beamBase: 0.3, // how solid the shaft's middle looks (its edges always glow)
+  beamHeight: 260, // metres the beams over the next gate's two posts reach up
+  postRadius: 0.28, // radius (m) of a gate's posts at the foot
+  postBase: 0.4, // how solid the posts look (0…1)
+  postArrows: 0.5, // how white the arrows climbing them are (0…1)
+  beamRadius: 0.14, // radius (m) of those beams up close
+  beamArrows: 9, // metres between the arrows climbing them
+  beamArrowWhite: 0.3, // how white those are (0…1)
+  beamWiden: 0.004, // how much wider it gets per metre away from the camera (keeps it visible far off)
+  beamBase: 0.24, // how solid the beams look (0…1)
   beamFogScale: 3, // the shaft fades into fog this many times further away than the rest of the gate
 };
 
@@ -541,13 +585,48 @@ export const SCENERY = {
   forest: 0x2d6e58, // valley-floor forest seen from above
 };
 
+/** The look of the mountain's surface (render/surface.ts), looks only. */
+export const SURFACE = {
+  rock: [0x737996, 0x565b78, 0x9096ae] as [number, number, number], // layers of rock
+  ledge: 0xf2f6ff, // snow lying on the rock's ledges
+  ice: 0xb9dcff, // icicles hanging off them
+  cell: 9, // m: size of a block of rock near the course …
+  farCell: 22, // … and in the mountains behind it
+  tilt: 1.5, // how much the blocks lean every way (0 = smooth)
+  farTilt: 0.8,
+  farHaze: 0.9, // clear days: the most the haze hides of the far mountains (1 = flat shapes)
+  ripple: 0xa3baf0, // the shaded side of wind ripples
+  bankLit: 0xffffff, // the bank of snow along the piste
+  bankShade: 0x93adec,
+  hollow: 0xa8c0f5, // hollows in the snow lean this way …
+  hollowPerMetre: 2.2, // … by this share per metre they're deep
+  hollowMost: 0.4,
+  warm: 0xfff0d2, // slopes facing the sun
+  warmth: 0.3,
+  sparkle: 0.9, // glints of sun in the snow (0 = none)
+};
+
+/** Clouds, far ranges, sun, moon and stars (render/sky.ts), looks only. Distances in metres from the camera (it draws up to 1500). */
+export const SKY = {
+  drift: 0.0022, // radians/s the clouds move
+  clouds: { count: 13, rainy: 20, puffs: [3, 6] as [number, number], size: [26, 58] as [number, number], far: [700, 1050] as [number, number], up: [130, 420] as [number, number] },
+  ranges: [ // farthest first. peaks: how many all the way round; shade: how much of the sky's blue they take (the rest is haze)
+    { far: 1400, up: -160, height: 430, skirt: 900, peaks: 26, shade: 0.3 },
+    { far: 1240, up: -220, height: 330, skirt: 900, peaks: 34, shade: 0.55 },
+  ],
+  plumes: { count: 9, length: 190, height: 34 }, // windy days: snow blowing off the peaks (m)
+  // Where the sun is drawn: ahead and low, so you see it on the way down (the light itself comes from behind you, LOOK.sunDir).
+  sun: { far: 1330, size: 420, dir: [-0.42, 0.3, 1] as [number, number, number] },
+  stars: 420,
+};
+
 export const GRAPHICS = {
-  // Graphics quality, best first (render/quality.ts). sharpness: most pixels drawn per screen pixel, each way.
+  // Graphics quality, best first (render/quality.ts). sharpness: most pixels drawn per screen pixel, each way. surface: rock blocks, ripples, glints.
   levels: [
-    { sharpness: 2, treeShadows: true, treeOutlines: true },
-    { sharpness: 1.5, treeShadows: false, treeOutlines: true },
-    { sharpness: 1, treeShadows: false, treeOutlines: false },
-    { sharpness: 0.75, treeShadows: false, treeOutlines: false }, // last resort: fewer pixels than the screen (a little soft)
+    { sharpness: 2, treeShadows: true, treeOutlines: true, surface: true },
+    { sharpness: 1.5, treeShadows: false, treeOutlines: true, surface: true },
+    { sharpness: 1, treeShadows: false, treeOutlines: false, surface: true },
+    { sharpness: 0.75, treeShadows: false, treeOutlines: false, surface: false }, // last resort: fewer pixels than the screen (a little soft)
   ],
   minFps: 45, // auto goes down a level when the frame rate stays below this
   stretch: 2, // seconds of skiing per measurement
@@ -834,6 +913,10 @@ export const AUDIO = {
       },
     } as Record<string, TrailSounds>,
   },
+  stormWind: 0.3, // wind while a Sunday gust has you
+  rain: 0.05, // steady background on rainy days
+  thunder: 0.7, // lightning strikes you
+  crackle: 0.12, // … and the air crackling before it does
   gate: 0.12, // gate and split blip volume
   missed: 0.08, // missed gate buzz volume
   beep: 0.16, // countdown and finish beeps
