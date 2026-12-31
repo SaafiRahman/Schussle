@@ -486,6 +486,9 @@ export const CLOSE_CALL = {
   again: 0.35, // seconds before the next one
 };
 
+/** Going back to the last gate at speed (F, and the pause screen; CRASH.flyHold): waits for the next patch notes (user, 2026-12-31). */
+export const FLY_ON: boolean = false;
+
 export const VISUAL = {
   watchOpacity: 0.4, // how solid you look on the way back to a gate, until you steer (0 … 1)
   leanFullSpeed: 26, // speed (m/s) at which steering leans the skier fully into the carve pose
@@ -959,7 +962,7 @@ export const LOADING = {
 /** The game's version, shown in Settings, on the patch notes and sent with feedback. A batch with patch
  * notes bumps the middle number (1.2, 1.3 …); a quiet fix in between the last (1.1.1); 2.0 for something
  * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
-export const VERSION = '1.4.12';
+export const VERSION = '1.4.13';
 
 /** Emotes: what your skier does after your run and on the podium (render/emotes.ts). */
 export const EMOTE = {

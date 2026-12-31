@@ -4,7 +4,7 @@
 import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
-import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, CLOCK_GUARD, CLOSE_CALL, COMPARE, COSMETICS, COUNTDOWN, CRASH, CRASH_LOOK, EMOTE, FINISH_STOP, GHOST, LIVE, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
+import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, CLOCK_GUARD, CLOSE_CALL, COMPARE, COSMETICS, COUNTDOWN, CRASH, CRASH_LOOK, EMOTE, FINISH_STOP, FLY_ON, GHOST, LIVE, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
 import { DT, GATE_PASSED, INPUT, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -2309,6 +2309,7 @@ function start(world: World): void {
     resume();
     input.requestRespawn();
   });
+  $('pause-fly').hidden = $('pause-fly-sep').hidden = !FLY_ON;
   $('pause-fly').addEventListener('click', () => {
     resume();
     input.requestFly();
