@@ -178,6 +178,7 @@ export class SkierView {
   private readonly tq5 = new THREE.Quaternion();
 
   private readonly ghost: boolean;
+  private solid = true;
   private readonly lite: boolean; // solid, but no outline and casts no shadow (a big crowd in the overlay video)
   private readonly height: ((x: number, z: number) => number) | null;
   private pitch = 0; // tilt to the slope under the skis (radians, eased)
@@ -265,8 +266,13 @@ export class SkierView {
       const line = new THREE.SkinnedMesh(outlineOf(m.geometry), outlineMaterial(LOOK.outlineThin, LOOK.outline, true));
       line.bind(m.skeleton, m.bindMatrix);
       line.frustumCulled = false;
+      line.userData.outline = true;
       m.add(line);
-    } else m.add(new THREE.Mesh(outlineOf(m.geometry), outlineMaterial(LOOK.outlineThin)));
+    } else {
+      const line = new THREE.Mesh(outlineOf(m.geometry), outlineMaterial(LOOK.outlineThin));
+      line.userData.outline = true;
+      m.add(line);
+    }
   }
 
   /** Put on an outfit: swaps part models (loaded on demand) and paints the colours. */
@@ -379,6 +385,18 @@ export class SkierView {
   hide(): void {
     this.root.visible = this.shadow.visible = false;
     this.flames.hide();
+  }
+
+  /** You: see-through while you only watch (the way back to a gate), solid when you steer. */
+  setSolid(solid: boolean): void {
+    if (this.ghost || solid === this.solid || !this.ready) return;
+    this.solid = solid;
+    for (const mat of this.materials.values()) {
+      mat.transparent = !solid;
+      mat.opacity = solid ? 1 : VISUAL.watchOpacity;
+      mat.needsUpdate = true;
+    }
+    this.root.traverse((o) => { if (o.userData.outline) o.visible = solid; }); // (it would show right through)
   }
 
   /** Ghost only: 0 hides it. */

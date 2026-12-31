@@ -24,7 +24,7 @@ const MAX_BYTES = 400_000; // one request (a run is about 600 bytes)
 const MAX_RUNS = 20;
 const MAX_STEPS = 20_000; // pieces of run-length encoded input in one run
 const MAX_TICKS = 220_000; // all runs of a request together: about an hour of skiing
-const ALL_INPUTS = 31; // every key at once (INPUT in src/sim/skier.ts)
+const ALL_INPUTS = 63; // every key at once (INPUT in src/sim/skier.ts)
 
 function reply(body: unknown, status = 200, origin: string | null = null): Response {
   const headers: Record<string, string> = { 'content-type': 'application/json' };

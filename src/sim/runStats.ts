@@ -43,6 +43,8 @@ export class RunTracker {
    * checker passes it; the game's own live tracker doesn't need those). */
   observe(s: SkierState, input: number, world?: World): void {
     const r = this.stats;
+    r.respawns = s.respawns;
+    if (s.hold > 0) return; // watching the way to the gate again: none of it counts twice
     if (input & INPUT.CARVE && s.started) r.braked = true;
     if (s.airborne) {
       r.totalAir += DT;
@@ -62,7 +64,6 @@ export class RunTracker {
     r.shortcuts = s.shortcutsTaken;
     r.crashes = s.crashes;
     r.falls = s.falls;
-    r.respawns = s.respawns;
     if (s.finished && !r.finished) r.backwards = !s.voided && this.forward <= FORWARD_SLACK;
     r.finished = s.finished && !s.voided;
   }

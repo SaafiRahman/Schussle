@@ -7,11 +7,17 @@ import { crossLine, newHit, type World } from './world.ts';
 import type { Line } from '../track/types.ts';
 
 // RESPAWN is sent for one tick when you press 'back to last gate' (recorded like any input).
-export const INPUT = { LEFT: 1, RIGHT: 2, TUCK: 4, CARVE: 8, RESPAWN: 16 } as const;
+// FLY the same, for going back at the speed you had there (a player's idea, 2026-12-31): never in a run from before it.
+export const INPUT = { LEFT: 1, RIGHT: 2, TUCK: 4, CARVE: 8, RESPAWN: 16, FLY: 32 } as const;
 
 export const DT = 1 / SIM.tickRate;
 
 export const GATE_PASSED = 1;
+
+/** One moment of your run. Never changed once made (states share them). */
+type Moment = Readonly<Pick<SkierState, 'x' | 'y' | 'z' | 'vx' | 'vz' | 'vy' | 'heading' | 'steer' | 'carveAmount' | 'slide' | 'airborne' | 'airTicks' | 'boostTicks' | 'landGain' | 'immune' | 'tuck' | 'carve' | 'skidding'>>;
+/** Your last moments, newest first. A list, so that copies of a state can each go on from the same past. */
+type Trail = { at: Moment; before: Trail | null; n: number };
 
 export interface SkierState {
   x: number;
@@ -54,6 +60,9 @@ export interface SkierState {
   missed: number; // gates missed this run (each one voided the run until you went back)
   voided: boolean; // missed a gate and haven't gone back yet: the run won't count
   respawns: number; // times you went back to the last gate
+  trail: Trail | null;
+  runUp: readonly Moment[] | null; // the last second up to the last gate, ending as you went through it
+  hold: number; // ticks of that still to watch after flying back, before you steer (the clock runs: that's the penalty)
   nextCheckpoint: number;
   splits: number[]; // time (s) at each checkpoint
 }
@@ -104,6 +113,9 @@ export function createState(world: World): SkierState {
     missed: 0,
     voided: false,
     respawns: 0,
+    trail: null,
+    runUp: null,
+    hold: 0,
     nextCheckpoint: 0,
     splits: [],
   };
@@ -154,16 +166,27 @@ const GATE_LOOKAHEAD = 8; // later gates whose lines count: crossing one before 
 
 export function step(s: SkierState, input: number, world: World): void {
   if (!s.started) {
-    if ((input & ~INPUT.RESPAWN) === 0) return; // frozen at the start until the first real input
+    if ((input & ~(INPUT.RESPAWN | INPUT.FLY)) === 0) return; // frozen at the start until the first real input
     s.started = true;
   }
   s.tick++;
-  if (input & INPUT.RESPAWN && !s.finished) {
+  if (s.hold > 0 && !(input & INPUT.RESPAWN)) {
+    s.hold--;
+    showRunUp(s);
+    return;
+  }
+  if (input & (INPUT.RESPAWN | INPUT.FLY) && !s.finished) {
     // Back to the last gate passed (clock keeps running); a missed gate is ahead of you again.
     s.falling = 0;
+    s.hold = 0;
     s.respawns++;
     s.voided = false;
     respawn(s, world);
+    if (!(input & INPUT.RESPAWN) && s.runUp) { // … as you went through it, after watching how you got there
+      s.hold = Math.round(CRASH.flyHold * SIM.tickRate);
+      for (const m of s.runUp) note(s, m); // (the next gate may be less than a second away)
+      showRunUp(s);
+    }
     return;
   }
   if (s.finished) input = speedOf(s) > 0.5 ? INPUT.CARVE : 0; // pulling up (finishStep)
@@ -576,8 +599,22 @@ function getUp(s: SkierState, world: World): void {
   s.immune = Math.round(0.6 * SIM.tickRate);
 }
 
+function note(s: SkierState, at: Moment): void {
+  s.trail = { at, before: s.trail, n: (s.trail?.n ?? 0) + 1 };
+  if (s.trail.n % 64) return;
+  let t: Trail | null = s.trail; // now and then: forget what's long gone
+  for (let i = 0; i < 300 && t; i++) t = t.before;
+  if (t) t.before = null;
+}
+/** Flying back: where you were, `hold` ticks before the gate. The last one is the gate itself, and from there you ski. */
+function showRunUp(s: SkierState): void {
+  const r = s.runUp!;
+  Object.assign(s, r[Math.max(0, r.length - 1 - s.hold)]);
+}
+
 /** Back on the course after falling off: just past the last gate passed, pointing along the course. */
 function respawn(s: SkierState, world: World): void {
+  s.trail = null; // (you jump: what was before doesn't lead here)
   const t = world.track;
   const i = s.nextGate - 1;
   if (i < 0) {
@@ -611,6 +648,8 @@ function placeAt(s: SkierState, world: World, x: number, z: number, dx: number, 
 /** Gates, shortcuts, split checkpoints and the finish line, judged where the move crosses each line. */
 function judgeLines(s: SkierState, world: World, prevX: number, prevZ: number): void {
   const t = world.track;
+  const { x, y, z, vx, vz, vy, heading, steer, carveAmount, slide, airborne, airTicks, boostTicks, landGain, immune, tuck, carve, skidding } = s;
+  note(s, { x, y, z, vx, vz, vy, heading, steer, carveAmount, slide, airborne, airTicks, boostTicks, landGain, immune, tuck, carve, skidding });
 
   // Gates, in order: the next gate's line crossed between its poles = passed. Crossing it outside
   // the poles, or crossing a later gate's line first, = missed: the run is void until you go back
@@ -627,6 +666,12 @@ function judgeLines(s: SkierState, world: World, prevX: number, prevZ: number): 
     if (k === s.nextGate && Math.abs(cross.a) <= g.width / 2 + GATES.grace) {
       s.gateResults[k] = GATE_PASSED;
       s.nextGate++;
+      s.runUp = null;
+      if (s.tumble === 0) { // (not into a crash again)
+        const run: Moment[] = [];
+        for (let m = s.trail; m && run.length <= CRASH.flyHold * SIM.tickRate; m = m.before) run.push(m.at);
+        s.runUp = run.reverse();
+      }
     } else {
       s.missed++;
       s.voided = true;

@@ -9,7 +9,7 @@ export const ACTIONS: { id: Action; name: string }[] = [
   { id: 'carve', name: 'Carve' },
   { id: 'restart', name: 'Restart' },
   { id: 'respawn', name: 'Last gate' },
-  { id: 'fly', name: 'Practice last gate' },
+  { id: 'fly', name: 'Last gate, at speed' },
 ];
 
 /** Up to this many keys per action. */

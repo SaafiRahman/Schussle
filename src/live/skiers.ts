@@ -237,7 +237,7 @@ export class LiveSkiers {
     for (; l.index < to && !l.state.finished; l.index++) {
       const s = l.state;
       copyState(l.prev, s);
-      step(s, l.inputs[l.index] ?? (l.inputs[l.inputs.length - 1] ?? INPUT.TUCK) & ~INPUT.RESPAWN, this.world);
+      step(s, l.inputs[l.index] ?? (l.inputs[l.inputs.length - 1] ?? INPUT.TUCK) & ~(INPUT.RESPAWN | INPUT.FLY), this.world);
       if ((l.prev.falling > 0 && s.falling === 0) || s.respawns > l.prev.respawns) copyState(l.prev, s); // put back: no blend
     }
   }

@@ -9,12 +9,17 @@ export class Input {
   private readonly pads: HTMLElement | null;
   private respawn = false; // 'back to last gate' pressed: sent with the next tick only
 
+  private fly = false; // the same, at the speed you had there
+  requestFly(): void {
+    this.fly = true;
+  }
+
   /** 'Back to last gate' from a button (sent with the next tick). */
   requestRespawn(): void {
     this.respawn = true;
   }
 
-  constructor(onRestart: () => void, onFly: () => void) {
+  constructor(onRestart: () => void) {
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, #account')) return; // typing a name, or signing in
       if (document.body.classList.contains('binding')) return; // Settings is waiting for a key to bind
@@ -25,7 +30,8 @@ export class Input {
         return;
       }
       if (action === 'fly') {
-        if (!e.repeat) onFly();
+        if (!e.repeat) this.fly = true;
+        e.preventDefault();
         return;
       }
       if (action === 'respawn') {
@@ -106,6 +112,10 @@ export class Input {
     if (this.respawn) {
       m |= INPUT.RESPAWN;
       this.respawn = false;
+    }
+    if (this.fly) {
+      m |= INPUT.FLY;
+      this.fly = false;
     }
 
     if (m & 15) this.keyTicks++;

@@ -4,7 +4,7 @@
 import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
-import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, CLOCK_GUARD, CLOSE_CALL, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, EMOTE, FINISH_STOP, FLY, GHOST, LIVE, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
+import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, CLOCK_GUARD, CLOSE_CALL, COMPARE, COSMETICS, COUNTDOWN, CRASH, CRASH_LOOK, EMOTE, FINISH_STOP, GHOST, LIVE, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, UI, VERSION } from './config.ts';
 import { DT, GATE_PASSED, INPUT, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -30,7 +30,7 @@ import { Sound } from './audio.ts';
 import { setupSettings, type HudPops, type HudSize } from './settings.ts';
 import { setupAccount } from './account.ts';
 import { loadBest, saveBest, type Best } from './best.ts';
-import { Ghost, progressOf, simulate, type GhostMark } from './ghost.ts';
+import { Ghost, progressOf, simulate } from './ghost.ts';
 import { setupCustomize } from './customize.ts';
 import { setupShop } from './shop.ts';
 import { setupCases } from './cases.ts';
@@ -84,7 +84,6 @@ const hud = {
   gapRef: $('gap-ref'),
   split: $('split'),
   popup: $('popup'),
-  practice: $('practice-tag'),
   voidBanner: $('void-banner'),
   voidNote: $('void-note'),
   voidBack: $('void-back'),
@@ -730,10 +729,6 @@ function start(world: World): void {
   let airFrom = -1; // tick the current jump left the ground (-1 = on the ground)
   let lastAir = 0; // seconds in the air of the last jump
   const clock = new ClockGuard();
-  // Practice from the last gate: how everything was when you went through it.
-  let fly: { you: SkierState; ghost: GhostMark; rival: GhostMark; progress: number } | null = null;
-  let practising = false; // you went back that way: this run never counts
-  let holdUntil = 0;
   let youProgress = 0; // furthest you've got down the course this run (for the gap readout)
   let gapAt = 0;
   let crewAt = 0; // when the compare list is worked out again
@@ -1359,10 +1354,6 @@ function start(world: World): void {
     copyState(state, startState());
     copyState(prev, state);
     recorder.reset();
-    fly = null;
-    practising = false;
-    holdUntil = 0;
-    hud.practice.hidden = true;
     if (clock.slow) runTitles.drop();
     clock.reset();
     if (live) {
@@ -1391,35 +1382,6 @@ function start(world: World): void {
     worldView.updateGates(state.gateResults, state.nextGate, state.voided, performance.now());
     cam.snap(state.x, state.y, state.z, state.heading);
     hud.hint.hidden = false;
-  }
-
-  /** Practice: back to the last gate as you went through it, speed and all. From then on the run doesn't count. */
-  function flyBack(): void {
-    if ((mode !== 'race' && mode !== 'pause') || replay || live || coach || countdownEnd > 0 || state.finished) return;
-    const paused = mode === 'pause';
-    if (paused) resume();
-    if (!fly) {
-      hud.flash.textContent = 'Go through a gate first';
-      hud.flash.hidden = false;
-      flashUntil = performance.now() + 1600;
-      return;
-    }
-    practising = true;
-    hud.practice.hidden = false;
-    copyState(state, fly.you);
-    copyState(prev, state);
-    ghost.back(fly.ghost);
-    rival.back(fly.rival);
-    youProgress = fly.progress;
-    acc = 0;
-    airFrom = -1;
-    holdUntil = performance.now() + (paused ? FLY.holdPaused : FLY.hold) * 1000;
-    syncSeen();
-    sound.cancelCrash();
-    flashUntil = splitUntil = landingUntil = popupUntil = 0;
-    hud.landing.hidden = hud.flash.hidden = hud.split.hidden = hud.popup.hidden = true;
-    speedo.reset();
-    cam.snap(state.x, state.y, state.z, state.heading, speedOf(state));
   }
 
   /** A run set off: note the step (online.logStep), and how many runs today (2nd, 5th, 10th are steps too). */
@@ -2347,8 +2309,10 @@ function start(world: World): void {
     resume();
     input.requestRespawn();
   });
-  $('pause-fly').addEventListener('click', () => flyBack());
-  $('pause-fly').hidden = $('pause-fly-sep').hidden = !!live || !!coach;
+  $('pause-fly').addEventListener('click', () => {
+    resume();
+    input.requestFly();
+  });
   $('pause-menu').addEventListener('click', () => showMenu());
   $('pause-settings').addEventListener('click', () => openSettings());
   nameCounter(hud.nameInput, $('name-count'));
@@ -2489,7 +2453,7 @@ function start(world: World): void {
         break;
       case 'pause':
         if (k === 'Escape') resume();
-        else if (isKey('respawn', k)) resume(); // input.ts queued the respawn
+        else if (isKey('respawn', k) || isKey('fly', k)) resume(); // input.ts queued it
         else return;
         break;
       case 'finish':
@@ -2530,7 +2494,7 @@ function start(world: World): void {
     if (live && (live.locked || live.cardOpen)) return;
     if (mode === 'finish' && nameFirst(restart)) return;
     if (mode === 'race' || mode === 'finish' || mode === 'pause') restart();
-  }, () => flyBack());
+  });
 
   function resize(): void {
     renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -2657,8 +2621,7 @@ function start(world: World): void {
     const frozen = mode === 'pause' || ((mode === 'settings' || (mode === 'howto' && howtoFrom === 'settings')) && returnTo === 'pause') || (replay !== null && !replayPlaying);
     if (frozen) {
       if (countdownEnd > 0) countdownEnd += frameDt * 1000; // the 3-2-1 waits too
-      if (holdUntil > 0) holdUntil += frameDt * 1000;
-    } else if (now >= holdUntil) acc += frameDt * (replay ? replaySpeed : coach && mode === 'race' ? coach.pace(frameDt) : 1);
+    } else acc += frameDt * (replay ? replaySpeed : coach && mode === 'race' ? coach.pace(frameDt) : 1);
     let steps = 0;
     while (acc >= DT && steps < 8) {
       copyState(prev, state);
@@ -2671,19 +2634,15 @@ function start(world: World): void {
         else mask = INPUT.TUCK;
       }
       const racing = state.started || mask !== 0;
-      if (racing && !state.finished && !replay && !practising) {
+      if (racing && !state.finished && !replay) {
         recorder.push(mask);
         if (recorder.inputs.length === CLOCK_GUARD.markAt && !live && !coach && startAt === 0 && leaderboard.live() && leaderboard.knownName) void online.markRun(recorder.inputs.slice());
       }
       if (racing) rival.tick();
       if (racing) ghost.tick(); // the ghost moves one tick for each of yours, from your first input
-      const wasFinished = state.finished, gateWas = state.nextGate;
+      const wasFinished = state.finished;
       step(state, mask, world);
-      if (racing && !replay && !live && !coach && state.nextGate > gateWas && !state.finished) {
-        fly = { you: createState(world), ghost: ghost.mark(), rival: rival.mark(), progress: Math.max(youProgress, progressOf(world, state)) };
-        copyState(fly.you, state);
-      }
-      if (racing && !replay && !wasFinished && !practising) {
+      if (racing && !replay && !wasFinished) {
         runTitles.tick(state, mask);
         unnamed.tick(state.finished);
         if (state.finished && clock.slow) runTitles.drop();
@@ -2736,6 +2695,7 @@ function start(world: World): void {
     if (staged === skierView) skierView.emote = champEmote();
     // Down in the start crouch for the 3-2-1, and lower on every beat.
     skierView.ready01 = countdownEnd > 0 && countdownShown > 0 ? 0.45 + 0.55 * ((4 - countdownShown) / 3) : 0;
+    skierView.setSolid(state.hold === 0);
     skierView.update(x, y, z, world.height(x, z), heading, steer, speed, state.tuck, state.carve, state.airborne, crash, blink);
     const ghostsShown = shot !== 'menu' && shot !== 'custom' && shot !== 'profile';
     rival.render(a, now, x, z, ghostsShown);
@@ -2957,7 +2917,12 @@ function start(world: World): void {
     }
     if (state.respawns > seenRespawns) {
       seenRespawns = state.respawns;
-      cam.snap(state.x, state.y, state.z, state.heading);
+      cam.snap(state.x, state.y, state.z, state.heading, speedOf(state));
+      if (state.hold > 0) {
+        hud.flash.textContent = `Back to gate ${state.nextGate} · +${CRASH.flyHold} s`;
+        hud.flash.hidden = false;
+        flashUntil = now + CRASH.flyHold * 1000;
+      }
     }
     if (now > flashUntil) hide(hud.flash, true);
     const passed = state.gateResults.filter((r) => r === GATE_PASSED).length;
@@ -3280,7 +3245,7 @@ function start(world: World): void {
       online.logStep('bunny_done');
       return finishBunny();
     }
-    if (!state.voided && !practising) online.logStep('race_finish');
+    if (!state.voided) online.logStep('race_finish');
     const time = raceTime(state);
     const prevBest = best;
     hud.finishNote.textContent = '';
@@ -3306,10 +3271,10 @@ function start(world: World): void {
           hud.finishNote.textContent = `${would} ${prevBest ? `Your ${fmt(prevBest.time)} still stands.` : 'Go back with ⌫ after a miss.'}`;
         });
       } else hud.finishNote.textContent = prevBest ? `Your ${fmt(prevBest.time)} still stands.` : 'Every gate counts: go back with ⌫ after a miss.';
-    } else if (startAt > 0 || practising || clock.slow) {
+    } else if (startAt > 0 || clock.slow) {
       finishKind = 'practice';
-      badges = badge('glass', practising ? 'PRACTICE · NOT SAVED' : startAt > 0 ? 'PRACTICE START · NOT SAVED' : 'CLOCK RAN SLOW · NOT SAVED');
-      hud.finishNote.textContent = practising ? 'Ski it from the start to set a time.' : startAt > 0 ? '' : "Your game ran slower than real time, so this run doesn't count.";
+      badges = badge('glass', startAt > 0 ? 'PRACTICE START · NOT SAVED' : 'CLOCK RAN SLOW · NOT SAVED');
+      hud.finishNote.textContent = startAt > 0 ? '' : "Your game ran slower than real time, so this run doesn't count.";
       sound.finish(false);
     } else if (!prevBest || time < prevBest.time || bestInputs === null) {
       // Personal best (saved on this device), with the run's inputs so it can be replayed. The
@@ -3387,8 +3352,7 @@ function start(world: World): void {
     });
     lastRun.tag = ['You', fmt(time), tag].filter(Boolean).join(' · ');
     hud.finishWatchLabel.textContent = finishKind === 'void' ? 'See where you missed' : 'Watch replay';
-    hud.finishWatch.hidden = hud.finishWatchSep.hidden = practising;
-    if (practising) lastRun = null; // (nothing to watch: it isn't one run)
+    hud.finishWatch.hidden = hud.finishWatchSep.hidden = false;
 
     // First counted run without a name: the name card (10d) instead of the splits.
     showNameCard(false);

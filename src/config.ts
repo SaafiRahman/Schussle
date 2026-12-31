@@ -109,6 +109,7 @@ export const CRASH = {
   treeHitHeight: 1, // tree hitbox is a cone this × the tree height tall (1 = obstacle height, 6 m)
   treeTipShrink: 0.6, // how much of the skier's own radius is dropped near the tree top (0 = none, 1 = all)
   fallTime: 0.9, // seconds of falling before you respawn (the timer keeps running)
+  flyHold: 1, // going back at speed: you see this many seconds before the last gate again, then steer from the gate. The penalty (the clock runs)
   respawnSpeed: 6, // m/s you set off with after respawning at the last gate (falls, or 'back to last gate')
 };
 
@@ -486,6 +487,7 @@ export const CLOSE_CALL = {
 };
 
 export const VISUAL = {
+  watchOpacity: 0.4, // how solid you look on the way back to a gate, until you steer (0 … 1)
   leanFullSpeed: 26, // speed (m/s) at which steering leans the skier fully into the carve pose
   decorSpacing: 7, // metres between chances of edge decoration (saplings, buried pines, scree)
   decorChance: 0.45, // chance per side per step that a decoration is placed
@@ -610,12 +612,6 @@ export const TRACKS = {
   iceOpacity: 0.35, // how visible the ice scratches are (0 … 1)
   iceWidth: 0.04, // width (m) of each scratch
   iceSmearWidth: 0.35, // total width (m) when carving or skidding on ice
-};
-
-/** Practice from the last gate, at the speed you had there (a player's idea, 2026-12-31). Never counts. */
-export const FLY = {
-  hold: 0.6, // seconds you hang still before it goes on, to get ready …
-  holdPaused: 1.3, // … and from the pause screen, which has to slide away first
 };
 
 /** A game that runs in slow motion (a changed clock) is easier: those runs don't count (src/clockGuard.ts). */
@@ -963,7 +959,7 @@ export const LOADING = {
 /** The game's version, shown in Settings, on the patch notes and sent with feedback. A batch with patch
  * notes bumps the middle number (1.2, 1.3 …); a quiet fix in between the last (1.1.1); 2.0 for something
  * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
-export const VERSION = '1.4.11';
+export const VERSION = '1.4.12';
 
 /** Emotes: what your skier does after your run and on the podium (render/emotes.ts). */
 export const EMOTE = {
