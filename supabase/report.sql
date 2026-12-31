@@ -131,7 +131,7 @@ begin
   out := out || jsonb_build_object('coins', (
     select jsonb_build_object('earned', coalesce(sum(amount) filter (where amount > 0), 0), 'spent', coalesce(-sum(amount) filter (where amount < 0), 0),
       'by_kind', (select coalesce(jsonb_object_agg(k, s), '{}') from (
-        select case when reason like 'title%' then 'titles' when reason like 'quest%' then 'quests' when reason like 'case%' then 'duplicate refunds'
+        select case when reason like 'live %' or reason like 'livebots %' then 'live matches' when reason like 'title%' then 'titles' when reason like 'quest%' then 'quests' when reason like 'case%' then 'duplicate refunds'
                     when reason in ('first', 'bronze', 'silver', 'gold') then 'finishes and medals' when reason like 'podium%' or reason like 'top%' then 'podium and top 10%'
                     else reason end k, sum(amount) s
         from coin_log where day = p_day and amount > 0 group by 1) t),

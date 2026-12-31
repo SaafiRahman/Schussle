@@ -911,6 +911,11 @@ function start(world: World): void {
       matchSkiers.setSouls(n);
     },
     go: (url) => goTo(url),
+    ended: async () => {
+      const fresh = await titles.load();
+      if (fresh.length) claimTitleCoins();
+      return fresh;
+    },
   }) : null;
   /** Over the line in a match: how it went, and back to the start. */
   function liveFinish(): void {

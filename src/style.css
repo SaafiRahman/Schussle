@@ -1999,6 +1999,15 @@ a.set-go { text-decoration: none; }
 .card:has(.live-piece) .live-set ol { margin-bottom: 0; }
 .live-piece span { display: block; font: 800 13px var(--body); }
 .live-piece b { font: italic 900 30px/1 var(--display); }
+/* Titles a match gave you, on the results card. */
+.live-titles { width: 100%; box-sizing: border-box; padding: 8px 16px; border-radius: 16px; background: linear-gradient(90deg, #fff6d6, #fff); box-shadow: inset 0 0 0 2px #ffc21a; animation: live-in 0.55s cubic-bezier(0.2, 1.7, 0.4, 1) backwards; }
+.live-titles p { display: flex; align-items: center; gap: 12px; margin: 0; padding: 3px 0; }
+.live-titles span { font: 800 13px var(--body); color: #8a5a00; white-space: nowrap; }
+.live-titles .tt { font-size: 19px; }
+.live-titles b { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font: 800 18px var(--display); color: #8a5a00; }
+.live-titles .coin { width: 16px; height: 16px; }
+.card:has(.live-titles) .live-seats.final li { height: 30px; }
+@media (max-height: 800px) { .card:has(.live-titles) :is(.live-foot, .live-set) { display: none; } } /* (so New match stays in sight) */
 .live-foot-row { display: flex; justify-content: center; gap: 22px; }
 .live-in { font: 700 17px var(--body); color: var(--muted); min-height: 30px; }
 .live-in b { font: italic 900 30px/1 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }

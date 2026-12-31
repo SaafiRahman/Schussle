@@ -104,6 +104,13 @@
 .tt.t-obsessed { --p: linear-gradient(100deg, #2b0b3f, #b0186a 60%, #ff5a7a); --i: #fff; --e: rgba(255, 190, 215, 0.6); --g: rgba(176, 24, 106, 0.4); }
 .tt.t-snowed_in { --p: radial-gradient(ellipse at 30% 0, #fff 0 38%, transparent 40%) top / 1.4em 0.34em repeat-x, linear-gradient(180deg, #6fa3d8, #2f5f9e); --i: #fff; --e: #dceeff; --g: rgba(47, 95, 158, 0.4); }
 .tt.t-no_look { --p: linear-gradient(90deg, #0b0d14, #c4122c, #0b0d14, #c4122c, #0b0d14); --i: #fff; --e: #ff9aa6; --g: rgba(196, 18, 44, 0.6); }
+/* Added 2026-12-30: Live knockout */
+.tt.t-party_crasher { --p: linear-gradient(100deg, #ff4f9a, #ff8a2b); --i: #fff; --e: #ffd9a8; --g: rgba(255, 90, 130, 0.4); text-shadow: 0 0.06em 0.12em rgba(120, 20, 50, 0.6); }
+.tt.t-untouchable { --p: linear-gradient(180deg, #14213d, #1f56c4); --i: #ffd34d; --e: #7fb4ff; --g: rgba(31, 86, 196, 0.45); }
+.tt.t-gladiator { --p: linear-gradient(180deg, #c98a4a, #7a3f17); --i: #fff3dc; --e: #f0c48c; --g: rgba(122, 63, 23, 0.4); }
+/* Legendary */
+.tt.t-knockout_king { --p: linear-gradient(90deg, #a30d1c, #ec2f3c, #a30d1c, #ec2f3c, #a30d1c); --i: #ffe07a; --e: #ffc21a; --g: rgba(226, 40, 60, 0.6); text-shadow: 0 0.06em 0.12em rgba(80, 0, 10, 0.8); }
+.tt.t-grim_reaper { --p: linear-gradient(90deg, #0b0d12, #23331a, #0b0d12, #23331a, #0b0d12); --i: #b4ff4a; --e: #7ddb1f; --g: rgba(125, 219, 31, 0.5); text-shadow: 0 0 0.35em rgba(140, 240, 40, 0.6); }
 
 /* The card over a badge saying how the title is earned (titleTip.ts). White, like the game's cards. */
 #title-tip { position: fixed; z-index: 70; max-width: 260px; padding: 9px 13px 10px; border-radius: 12px; box-sizing: border-box;

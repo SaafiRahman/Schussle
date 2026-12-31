@@ -8,6 +8,8 @@ import { report, reported, setupChat } from './chat.ts';
 import { botMark, css, esc, friendBtn, who } from './people.ts';
 import { drawPieces, pieceCard, setRow } from './set.ts';
 import { colourOf, type LiveSkiers } from './skiers.ts';
+import { titleTag } from '../titleTag.ts';
+import { TITLES, type Title } from '../titles.ts';
 import { setupWatch } from './watch.ts';
 import { setupWire } from './wire.ts';
 
@@ -39,6 +41,8 @@ export interface MatchDeps {
   /** This many are out. */
   souls(n: number): void;
   go(url: string): void;
+  /** The match is over and you were in it: the titles it gave you. */
+  ended(): Promise<string[]>;
 }
 
 /** A run over the line. gate: the one you missed, if voided. last: your run before it; best: your best of this round. */
@@ -331,6 +335,7 @@ export function setupMatch(d: MatchDeps): Match {
       ${st!.quick ? `<button class="cta" data-a="again" type="button"><span>${st!.party ? 'BACK TO YOUR PARTY' : 'NEW MATCH'}</span></button>` : '<button class="cta" data-a="stay" type="button"><span>WATCH THE REST</span></button>'}
       <div class="live-foot-row">${st!.quick ? '<button class="popup-skip" data-a="stay" type="button">Watch the rest</button>' : ''}<button class="popup-skip" data-a="ski" type="button">Keep skiing</button><button class="popup-skip" data-a="menu" type="button">Leave</button></div>`);
   }
+  let earned: Title[] = []; // titles from this match
   function over(): void {
     if (!st) return;
     const first = shown !== 'over', mine = me();
@@ -343,10 +348,16 @@ export function setupMatch(d: MatchDeps): Match {
     if (first) d.restart(); // (everyone at the start again: the winner stands there, beside the card)
     const won = mine?.place === 1;
     if (first) won ? d.sound.medal('gold') : d.sound.finish(false);
+    if (first && mine) void d.ended().then((ids) => {
+      earned = TITLES.filter((t) => ids.includes(t.id));
+      if (!earned.length || shown !== 'over') return;
+      over(); // (again, with them on the card)
+      d.sound.medal('silver');
+    });
     const rows = [...st.players].sort((a, b) => (a.place ?? 99) - (b.place ?? 99))
       .map((p) => `<li class="${p.me ? 'me' : ''}${p.place === 1 ? ' first' : ''}"><u>${p.place ?? ''}</u>${who(p)}${p.talked ? `<button class="live-report${reported.has(p.name) ? ' done' : ''}" data-a="report" data-name="${esc(p.name)}" type="button" title="Report their messages" aria-label="Report what ${esc(p.name)} said in the chat"${reported.has(p.name) ? ' disabled>Reported' : '>!'}</button>` : ''}${friendBtn(p)}<em>${p.top !== undefined ? fmt(p.top) : '–'}</em></li>`).join('');
     show(`<header class="${won ? 'won' : ''}"><span class="eyebrow">${esc(d.mountain)}</span><h2>${won ? 'You win!' : `${esc(st.players.find((p) => p.place === 1)?.name ?? 'Nobody')} wins`}</h2></header>
-      ${mine ? prize(mine) : ''}${mine?.piece ? pieceCard(mine.piece) : ''}<ul class="live-seats final${st.players.length > 8 ? ' many' : ''}">${rows}</ul><p class="live-foot">Everyone's best time of the match</p>${st.set ? setRow(st.set, mine?.points ?? 0) : ''}
+      ${mine ? prize(mine) : ''}${mine?.piece ? pieceCard(mine.piece) : ''}${earned.length ? `<div class="live-titles">${earned.map((t) => `<p><span>New title</span>${titleTag(t)}${t.coins ? `<b>+${t.coins}<i class="coin" aria-hidden="true"></i></b>` : ''}</p>`).join('')}</div>` : ''}<ul class="live-seats final${st.players.length > 8 ? ' many' : ''}">${rows}</ul><p class="live-foot">Everyone's best time of the match</p>${st.set ? setRow(st.set, mine?.points ?? 0) : ''}
       <button class="cta" data-a="again" type="button"><span>${st.party ? 'BACK TO YOUR PARTY' : st.quick ? 'NEW MATCH' : st.next ? 'JOIN THE REMATCH' : 'REMATCH'}</span></button>
       <div class="live-err"></div><button class="popup-skip" data-a="menu" type="button">Menu</button>`);
   }

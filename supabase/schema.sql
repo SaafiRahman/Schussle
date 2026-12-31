@@ -1292,6 +1292,39 @@ begin
 end
 $$;
 
+-- What's kept of a match for the daily email and the titles (live_note writes it once it's over; the match itself goes after a day).
+create table if not exists public.live_log (
+  id bigint generated always as identity primary key,
+  room text not null,
+  day date not null,                -- the game day it started
+  at timestamptz not null,          -- when it started
+  quick boolean not null,
+  map text not null,
+  people int not null,
+  bots int not null,
+  rounds int not null,              -- played
+  seconds int,                      -- null: everyone was gone before it ended
+  messages int not null default 0   -- only how many
+);
+create index if not exists live_log_day on public.live_log (day);
+create table if not exists public.live_log_players (
+  match bigint not null references public.live_log(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  place int,
+  gone text,                        -- left: pressed Leave; lost: not heard from any more
+  tries int not null,
+  finished int not null,
+  top double precision,
+  coins int not null,
+  piece text,
+  party boolean not null,
+  primary key (match, user_id)
+);
+create index if not exists live_log_players_user on public.live_log_players (user_id);
+alter table public.live_log enable row level security;
+alter table public.live_log_players enable row level security;
+revoke all on public.live_log, public.live_log_players from anon, authenticated;
+
 -- What a player has done, for titles: days skied, longest daily streak, gold medals (days where the
 -- best run beat that day's gold), top 10% finishes and podiums and wins (closed days, from the coin
 -- rewards), epics from cases, and skins owned from cases.
@@ -1376,6 +1409,23 @@ language sql stable security definer set search_path = public as $$
     'pastrecord', (select count(*) from archive_runs a
       where a.user_id = uid and (a.achieved_at at time zone 'America/New_York')::date <= a.day + free_past_days()
         and a.time < (select min(r.time) from runs r where r.day = a.day and r.track = a.track)))
+  || (
+    -- Live matches (2026-12-30): public ones only, so friends can't take turns winning. Leaving before you're out isn't playing.
+    with m as (
+      select l.at, x.match, x.place, x.party, x.gone is null as stayed, x.gone is null and x.place = 1 as won,
+        -- everyone placed below you had left: you were the first one knocked out
+        x.gone is null and x.place > 1 and l.people + l.bots - x.place = (select count(*) from live_log_players o where o.match = x.match and o.gone is not null and o.place > x.place) as first_out
+      from live_log_players x join live_log l on l.id = x.match where x.user_id = uid and l.quick),
+    k as (select won, row_number() over (order by at, match) - row_number() over (partition by won order by at, match) as grp from m)
+    select jsonb_build_object(
+      'live', count(*) filter (where stayed),
+      'livewins', count(*) filter (where won),
+      'liveseconds', count(*) filter (where stayed and place = 2),
+      'livefirstout', count(*) filter (where first_out),
+      'livepartywins', count(*) filter (where won and party),
+      'livestreak', coalesce((select max(c) from (select count(*) as c from k where won group by grp) s), 0),
+      'liveset', (select count(*) from live_items join owned_items using (item) where user_id = uid))
+    from m)
   || coalesce((select jsonb_object_agg(g.title, 1) from title_gifts g where g.user_id = uid), '{}'::jsonb)
 $$;
 

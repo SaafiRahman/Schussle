@@ -51,6 +51,13 @@ const STAT_ICON: Record<TitleStat, string> = {
   dayruns: 'M7 5h8V1l7 6.500L15 14v-4H7a2 2 0 0 0-2 2H1a7 7 0 0 1 6-7zM17 19H9v4l-7-6.500L9 11v4h8a2 2 0 0 0 2-2h4a6 6 0 0 1-6 6z',
   hours: 'M5 1h14v3l-5 8 5 8v3H5v-3l5-8-5-8zM8 4l4 6 4-6zM12 14l-4 6h8z',
   tourist: 'M8 4l1.500-2.500h5L16 4h5a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 18h16l-5-8-4 5-2-2z',
+  live: 'M2 1l4 1 6 6 6-6 4-1-1 4-6 6 4 4 2-1 1 2-3 2-2 3-2-1 1-2-4-4-4 4 1 2-2 1-2-3-3-2 1-2 2 1 4-4-6-6z', // crossed swords
+  livewins: 'M12 22C4 16 1 12 1 7.500a5.700 5.700 0 0 1 11-2 5.700 5.700 0 0 1 11 2C23 12 20 16 12 22z', // a life left
+  liveseconds: 'M5 8a7 7 0 1 1 12.700 4.100L13 18h6v4H5v-3.500l9-9A3 3 0 1 0 9 8z',
+  livefirstout: 'M2 2h12v5h-3V5H5v14h6v-2h3v5H2zM15 6l8 6-8 6v-4H8v-4h7z', // the way out
+  livepartywins: 'M1 23 7 8l9 9zM12 1h2.500v5H12zM18 9.500h5V12h-5zM15.300 6.900l4.200-4.200 1.800 1.800-4.200 4.200zM6 2h2.500v2.500H6zM19.500 15.500H22V18h-2.500z',
+  livestreak: 'M12 0l10 7v4.500l-10-7-10 7V7zM12 8l10 7v4.500l-10-7-10 7V15zM12 16l8 5.600V24h-3.500L12 20.800 7.500 24H4v-2.400z', // three in a row
+  liveset: 'M18.500 4.500l2.200 1L11 23.500l-2.200-1zM21.500 4.500C15-.5 5 .5 1 10c5.500-4 12-4 18.500-1.500z', // a scythe
   last: 'M9 1a3 3 0 0 1 3 3c0 2-3 5-3 5S6 6 6 4a3 3 0 0 1 3-3zM9 3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM11 8h6a4 4 0 0 1 0 8H7a1.500 1.500 0 0 0 0 3h14v3H7a4.500 4.500 0 0 1 0-9h10a1 1 0 0 0 0-2h-6z', // a pin and a winding road
   dead_heat: 'M1 8l2.7 2.3L6 6.5l2.3 3.8L11 8l-1 9H2zM13 8l2.7 2.3L18 6.5l2.3 3.8L23 8l-1 9h-8z', // two crowns: a shared win
   silver_lining: 'M7 22a5 5 0 0 1-.6-9.960A6.500 6.500 0 0 1 18.900 13 4.550 4.550 0 0 1 18.500 22zM11 0h2v4h-2zM3.200 4.600l1.400-1.400 2.900 2.900-1.400 1.400zM19.400 3.200l1.400 1.400-2.900 2.900-1.400-1.400z', // light from behind a cloud
@@ -61,6 +68,8 @@ const ICON: Record<string, string> = {
   moon_landing: 'M21 14.5A9.5 9.5 0 1 1 9.5 3a7.5 7.5 0 0 0 11.5 11.5z',
   astronaut: 'M12 0c4 3 5 7 5 11l4 4v5l-6-2H9l-6 2v-5l4-4c0-4 1-8 5-11zM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
   flawless: STAT_ICON.skins,
+  gladiator: 'M12 1c6 0 9 4 9 9v11l-6 2v-9l3-3H6l3 3v9l-6-2V10c0-5 3-9 9-9zM11 13h2v9h-2z', // a helmet
+  knockout_king: 'M2 4l5.500 5L12 1l4.500 8L22 4l-2 12H4zM4 18h16v4H4z',
 };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

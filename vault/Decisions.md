@@ -6,6 +6,10 @@ updated: 2026-12-30
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2026-12-30: Titles for Live knockout
+- **User:** "we need to add titles for the multiplayer". Nine: Challenger, Survivor (was Last One Standing: too long), Runner-up, First Out, Party Crasher, Untouchable, Gladiator, Knockout King, Grim Reaper. Goals and coins: `src/titles.ts`.
+- **Claude's choices:** only public matches count (friends could take turns winning in private ones); leaving before you're out isn't playing and breaks a win streak; matches already played count.
+
 ## 2026-12-30: At least 3 real players, then bots
 - **Decision (user):** a public match never starts with fewer than 3 real players; from 3 on, bots fill the rest. Replaces "bots after 45 s alone" below, which had been built the wrong way round.
 - **Claude's choices:** filled to 8; if people leave before the start it waits for a third; full prizes, with bots counting as places.

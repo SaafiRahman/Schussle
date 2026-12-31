@@ -1,7 +1,7 @@
 // Titles: earned by achievements (never in cases), shown next to your name. This list is the source:
 // npm run shop:sql writes it into supabase/shop.sql, and the server decides who has earned what
 // (title_stats / my_titles in schema.sql). Add or tune titles here, then re-run that and paste it.
-import { CASE_POOL, type Rarity } from './cosmetics.ts';
+import { CASE_POOL, LIVE_ITEMS, type Rarity } from './cosmetics.ts';
 import * as online from './net/online.ts';
 import type { RunStats } from './sim/runStats.ts';
 
@@ -12,6 +12,7 @@ export type TitleStat = 'bunny' | 'days' | 'streak' | 'golds' | 'top10' | 'podiu
   | 'chaosgold' | 'expertgold' | 'goldenweek' | 'early' | 'firsttry' | 'snowangel' | 'restarts' | 'ice' | 'powder'
   | 'backwards' | 'backgold' | 'crashgold' | 'mostcrashes' | 'soclose' | 'dayruns' | 'hours' | 'tourist'
   | 'pastrecord' // past mountains whose winning time you beat later (within the free days)
+  | 'live' | 'livewins' | 'liveseconds' | 'livefirstout' | 'livepartywins' | 'livestreak' | 'liveset' // public live matches, and the skins won in them
   | 'last' // last of the day, 10+ players
   | 'dead_heat' | 'silver_lining' | 'contributor'; // given by hand (title_gifts in schema.sql)
 /** A title's tier: the case rarities, and 'secret' above legendary (given by hand for one moment, or a surprise). */
@@ -66,6 +67,13 @@ const STAT_UNIT: Record<TitleStat, [string, string]> = {
   dayruns: ['try in a day', 'tries in a day'],
   hours: ['hour skied', 'hours skied'],
   tourist: ['past mountain', 'past mountains'],
+  live: ['live match', 'live matches'],
+  livewins: ['live win', 'live wins'],
+  liveseconds: ['2nd place live', '2nd places live'],
+  livefirstout: ['time out first', 'times out first'],
+  livepartywins: ['live win with friends', 'live wins with friends'],
+  livestreak: ['live win in a row', 'live wins in a row'],
+  liveset: ['piece', 'pieces'],
   last: ['last place', 'last places'],
   dead_heat: ['shared win', 'shared wins'],
   silver_lining: ['shared 2nd place', 'shared 2nd places'],
@@ -147,6 +155,16 @@ export const TITLES: Title[] = [
   { id: 'snowed_in', name: 'Snowed In', rarity: 'epic', coins: 150, stat: 'hours', goal: 5, how: 'Spend 5 hours skiing' },
   { id: 'tourist', name: 'Tourist', rarity: 'rare', coins: 75, stat: 'tourist', goal: 5, how: 'Finish 5 different past mountains' },
   { id: 'ski_bum', name: 'Ski Bum', rarity: 'legendary', coins: 300, stat: 'runs', goal: 500, how: 'Finish 500 runs' },
+  // Live knockout (2026-12-30): public matches only, counted once a match is over.
+  { id: 'challenger', name: 'Challenger', rarity: 'common', coins: 25, stat: 'live', goal: 1, how: 'Play a public live match' },
+  { id: 'survivor', name: 'Survivor', rarity: 'rare', coins: 75, stat: 'livewins', goal: 1, how: 'Win a public live match' },
+  { id: 'runner_up', name: 'Runner-up', rarity: 'rare', coins: 50, stat: 'liveseconds', goal: 3, how: 'Finish 2nd in 3 public live matches' },
+  { id: 'first_out', name: 'First Out', rarity: 'rare', coins: 50, stat: 'livefirstout', goal: 5, how: 'Get knocked out first in 5 public live matches' },
+  { id: 'party_crasher', name: 'Party Crasher', rarity: 'epic', coins: 100, stat: 'livepartywins', goal: 1, how: 'Win a public live match you queued for with friends' },
+  { id: 'untouchable', name: 'Untouchable', rarity: 'epic', coins: 150, stat: 'livestreak', goal: 3, how: 'Win 3 public live matches in a row' },
+  { id: 'gladiator', name: 'Gladiator', rarity: 'epic', coins: 150, stat: 'live', goal: 50, how: 'Play 50 public live matches' },
+  { id: 'knockout_king', name: 'Knockout King', rarity: 'legendary', coins: 300, stat: 'livewins', goal: 25, how: 'Win 25 public live matches' },
+  { id: 'grim_reaper', name: 'Grim Reaper', rarity: 'legendary', coins: 300, stat: 'liveset', goal: LIVE_ITEMS.length, how: 'Collect the whole Grim set from live matches' },
   { id: 'collector', name: 'Collector', rarity: 'legendary', coins: 300, stat: 'skins', goal: CASE_POOL.length, how: 'Own every skin from the snow globes' },
 ];
 

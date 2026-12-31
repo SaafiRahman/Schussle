@@ -67,6 +67,11 @@ const PLATE: Record<string, [string[], string, string]> = {
   golden_touch: [['#f0a800', '#fff0a6', '#f5b90a', '#d88d00'], '#5a3200', '#a86a00'],
   champion: [['#0a2fa8', '#2a6bff', '#0a2fa8'], '#ffdf70', '#ffc21a'],
   dynasty: [['#16091f', '#5d1391', '#16091f'], '#ffd766', '#ffc21a'],
+  party_crasher: [['#ff4f9a', '#ff8a2b'], '#ffffff', '#ffd9a8'],
+  untouchable: [['#14213d', '#1f56c4'], '#ffd34d', '#7fb4ff'],
+  gladiator: [['#c98a4a', '#7a3f17'], '#fff3dc', '#f0c48c'],
+  knockout_king: [['#a30d1c', '#ec2f3c', '#a30d1c'], '#ffe07a', '#ffc21a'],
+  grim_reaper: [['#0b0d12', '#23331a', '#0b0d12'], '#b4ff4a', '#7ddb1f'],
   collector: [['#e0307a', '#b24bf0', '#2f6df0', '#0f93a8', '#2a9a4a', '#c47400'], '#ffffff', '#ffffff'],
 };
 

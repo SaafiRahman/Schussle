@@ -95,35 +95,7 @@ alter table public.profiles add column if not exists chat_ban timestamptz; -- ca
 alter table public.live_chat enable row level security;
 alter table public.chat_reports enable row level security;
 revoke all on public.live_chat, public.chat_reports from anon, authenticated;
--- What's kept of a match for the daily email (live_note writes it once it's over; the match itself goes after a day).
-create table if not exists public.live_log (
-  id bigint generated always as identity primary key,
-  room text not null,
-  day date not null,                -- the game day it started
-  at timestamptz not null,          -- when it started
-  quick boolean not null,
-  map text not null,
-  people int not null,
-  bots int not null,
-  rounds int not null,              -- played
-  seconds int,                      -- null: everyone was gone before it ended
-  messages int not null default 0   -- only how many
-);
-create index if not exists live_log_day on public.live_log (day);
-create table if not exists public.live_log_players (
-  match bigint not null references public.live_log(id) on delete cascade,
-  user_id uuid not null references public.profiles(id) on delete cascade,
-  place int,
-  gone text,                        -- left: pressed Leave; lost: not heard from any more
-  tries int not null,
-  finished int not null,
-  top double precision,
-  coins int not null,
-  piece text,
-  party boolean not null,
-  primary key (match, user_id)
-);
-create index if not exists live_log_players_user on public.live_log_players (user_id);
+-- (live_log and live_log_players, what's kept of each match, are in schema.sql: the titles read them.)
 create table if not exists public.live_waits ( -- each time someone looked for a public match
   day date not null,
   seconds int not null,
@@ -131,10 +103,8 @@ create table if not exists public.live_waits ( -- each time someone looked for a
   party boolean not null
 );
 create index if not exists live_waits_day on public.live_waits (day);
-alter table public.live_log enable row level security;
-alter table public.live_log_players enable row level security;
 alter table public.live_waits enable row level security;
-revoke all on public.live_log, public.live_log_players, public.live_waits from anon, authenticated;
+revoke all on public.live_waits from anon, authenticated;
 alter table public.live_rooms add column if not exists log bigint; -- its row in live_log
 -- Counting never gets in the way of playing: if it fails, it's left out.
 create or replace function public.live_note(p_room text) returns void
