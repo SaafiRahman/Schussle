@@ -65,6 +65,7 @@ import { Cinema } from './render/cinema.ts';
 import { FreeCam } from './render/freeCam.ts';
 import { setupCalendar } from './calendar.ts';
 import { dayState } from './pastDays.ts';
+import { dropMatch, joinedMatch } from './live/back.ts';
 import { setupMatch, type Match } from './live/match.ts';
 import { LiveSkiers } from './live/skiers.ts';
 
@@ -178,6 +179,7 @@ async function loadTrack(): Promise<Track> {
     const code = liveAsk.slice(0, 5).toUpperCase(), j = await keepAsking(() => online.liveJoin(code));
     if (j?.room && j.lobby) liveLobby = j.room;
     else if (j?.room && j.map) {
+      if (!j.watch) joinedMatch(j.room); // (if the rest doesn't load, the menu has a way back)
       const file = `/${j.map.startsWith('live-') ? 'live' : 'tracks'}/${j.map}.json`;
       const map = await keepAsking(async () => {
         const r = await fetch(file);
@@ -189,6 +191,7 @@ async function loadTrack(): Promise<Track> {
         return { ...map, date: 'live' };
       }
     }
+    if (j?.error) dropMatch(code);
     if (!liveLobby) liveError = j?.error ?? "Couldn't reach the server.";
   }
   if (BUNNY) {

@@ -700,6 +700,9 @@ export const LIVE = {
   joinTries: 6, // times a match's page asks to get in when nothing comes back, before it gives up and shows the menu …
   joinWait: 0.7, // … seconds between them …
   joinSlow: 5, // … and how long one may take
+  keepPlace: 60, // seconds the server keeps your place after you drop out ('drop' in live.sql): how long you can reconnect
+  lostAfter: 7, // seconds without an answer before you're told the connection is gone
+  syncSlow: 6, // … and how long one question may take before it's asked again
   lobbyEvery: 1.5, // seconds between check-ins in a lobby
   listOpen: 20, // seconds the lobby holds still for the list of mountains at most
   palsEvery: 6, // seconds between looks at which friends are online, in a lobby
@@ -962,7 +965,7 @@ export const LOADING = {
 /** The game's version, shown in Settings, on the patch notes and sent with feedback. A batch with patch
  * notes bumps the middle number (1.2, 1.3 …); a quiet fix in between the last (1.1.1); 2.0 for something
  * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
-export const VERSION = '1.4.13';
+export const VERSION = '1.4.14';
 
 /** Emotes: what your skier does after your run and on the podium (render/emotes.ts). */
 export const EMOTE = {

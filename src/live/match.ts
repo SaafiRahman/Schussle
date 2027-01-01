@@ -3,6 +3,7 @@
 import { COUNTDOWN, LIVE, UI } from '../config.ts';
 import type { Sound } from '../audio.ts';
 import * as online from '../net/online.ts';
+import { closeMatch, dropMatch, keepMatch } from './back.ts';
 import type { LivePlayer, LiveState } from '../net/online.ts';
 import { report, reported, setupChat } from './chat.ts';
 import { botMark, css, esc, friendBtn, who } from './people.ts';
@@ -102,6 +103,13 @@ export function setupMatch(d: MatchDeps): Match {
   done.setAttribute('role', 'status');
   done.hidden = true;
   race.append(board, clock, news, done, last, reset, sweep);
+  const lost = document.createElement('div'); // no connection: how long your place is kept, and a button to try now
+  lost.id = 'live-lost';
+  lost.className = 'live-back';
+  lost.setAttribute('role', 'alert');
+  lost.hidden = true;
+  lost.innerHTML = '<div><b>Connection lost</b><span></span></div><button data-a="join" type="button">Reconnect</button>';
+  d.hud.append(lost);
   const pop = document.createElement('div');
   pop.id = 'live-card';
   pop.className = 'live-pop';
@@ -120,6 +128,8 @@ export function setupMatch(d: MatchDeps): Match {
   let run = 0;
   let setOff: number | null = null; // when this try did, ms after the start of the match
   let busy = false;
+  let asked = 0; // questions to the server so far
+  let heardAt = performance.now(), misses = 0; // its last answer, and the questions since that got none
   let again = false;
   let told = -1; // the round whose 3-2-1 is set …
   let toldAt = 0; // … for a match starting then (put off if too few people are left)
@@ -158,12 +168,20 @@ export function setupMatch(d: MatchDeps): Match {
   async function sync(): Promise<void> {
     if (busy) return void (again = true);
     busy = true;
+    const mine = ++asked;
     const inputs = d.inputs(), t0 = performance.now();
     whenOff();
-    const r = await online.liveSync(d.room, run, inputs, d.gates(), d.skiers.have(), st ? null : d.loadout(), setOff, chat.since);
+    const r = await Promise.race([online.liveSync(d.room, run, inputs, d.gates(), d.skiers.have(), st ? null : d.loadout(), setOff, chat.since),
+      new Promise<null>((ok) => setTimeout(() => ok(null), LIVE.syncSlow * 1000))]); // (one that hangs mustn't hold up the rest)
+    if (mine !== asked || stopped) return; // (you pressed Reconnect meanwhile, or left)
     const trip = performance.now() - t0;
     busy = false;
+    if (r) {
+      heardAt = performance.now();
+      misses = 0;
+    } else misses++;
     if (r && 'error' in r) {
+      dropMatch(d.room);
       st = null;
       shown = 'gone';
       show(`<header><span class="eyebrow">Live</span><h2>This match is over</h2></header><p>It ended, or you left it.</p><button class="cta" data-a="menu" type="button"><span>MENU</span></button>`);
@@ -175,6 +193,9 @@ export function setupMatch(d: MatchDeps): Match {
         bestTrip = Math.min(bestTrip, trip);
         offset = r.now + trip / 2000 - performance.now() / 1000;
       }
+      const inIt = r.ended === null && r.players.some((p) => p.me && p.place === undefined);
+      if (inIt) keepMatch(d.room);
+      else dropMatch(d.room);
       chat.take(r.chat);
       take(r);
     }
@@ -182,6 +203,35 @@ export function setupMatch(d: MatchDeps): Match {
       again = false;
       void sync();
     }
+  }
+  /** Ask right now, whatever is still on its way. */
+  function reconnect(): void {
+    if (stopped) return;
+    asked++;
+    busy = again = false;
+    clearTimeout(timer);
+    beat();
+  }
+  lost.querySelector('button')!.addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.blur(); // (space is for skiing)
+    b.disabled = true;
+    b.textContent = 'Trying…';
+    const n = misses;
+    reconnect();
+    for (let i = 0; i < LIVE.syncSlow * 10 + 5 && misses === n; i++) await new Promise((ok) => setTimeout(ok, 100)); // until it's answered, or failed
+    b.disabled = false;
+    b.textContent = 'Reconnect';
+  });
+  window.addEventListener('online', reconnect);
+  window.addEventListener('pagehide', () => closeMatch(d.room));
+  /** No answers for a while: say so, and how long your place is kept. */
+  function showLost(): void {
+    const quiet = (performance.now() - heardAt) / 1000, off = !stopped && misses > 0 && quiet > LIVE.lostAfter && st !== null && st.ended === null;
+    if (lost.hidden === off) lost.hidden = !off;
+    if (!off) return;
+    const left = Math.ceil(LIVE.keepPlace - quiet), playing = me() !== undefined && me()!.place === undefined;
+    put(lost.querySelector('span')!, !playing ? 'Trying to get back' : left > 0 ? `Your place is kept for ${left} s` : 'You may be out by now');
   }
   let timer = 0, stopped = false;
   function beat(): void {
@@ -193,6 +243,8 @@ export function setupMatch(d: MatchDeps): Match {
   }
   function stop(): void {
     stopped = true;
+    lost.hidden = true;
+    window.removeEventListener('online', reconnect);
     clearTimeout(timer);
     wire.close();
   }
@@ -429,6 +481,7 @@ export function setupMatch(d: MatchDeps): Match {
   function leave(): void {
     if (leaving) return;
     leaving = true;
+    dropMatch(d.room);
     stop();
     void Promise.race([online.liveLeave(d.room), new Promise((ok) => setTimeout(ok, 800))]).then(() => d.go('/'));
   }
@@ -439,6 +492,7 @@ export function setupMatch(d: MatchDeps): Match {
     if (el.textContent !== t) el.textContent = t;
   };
   function frame(): void {
+    showLost();
     if (!st) return;
     const now = clockNow(), you = me();
     if (you && you.place === undefined && st.ended === null && started()) wire.you(you.i, run, d.ticks(), d.mask(), whenOff, d.inputs);

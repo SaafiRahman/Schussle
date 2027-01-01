@@ -1940,13 +1940,16 @@ a.set-go { text-decoration: none; }
 .live-prize { font: italic 900 34px var(--display); }
 .live-prize span { font: 700 16px var(--body); }
 .live-friends { display: flex; gap: 8px; width: 100%; padding-top: 12px; border-top: 1px solid rgba(20, 33, 61, 0.1); }
-#live-invite { position: absolute; z-index: 41; left: 50%; top: calc(18px + var(--safe-t)); translate: -50% 0; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 10px 10px 10px 20px; box-sizing: border-box; border-radius: 18px; border-left: 8px solid var(--yellow); background: #fff; color: var(--ink); box-shadow: 0 12px 34px rgba(15, 45, 110, 0.3); pointer-events: auto; animation: live-drop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1); }
+:is(#live-invite, .live-back) { position: absolute; z-index: 41; left: 50%; top: calc(18px + var(--safe-t)); translate: -50% 0; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 10px 10px 10px 20px; box-sizing: border-box; border-radius: 18px; border-left: 8px solid var(--yellow); background: #fff; color: var(--ink); box-shadow: 0 12px 34px rgba(15, 45, 110, 0.3); pointer-events: auto; animation: live-drop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1); }
+#live-lost { top: auto; bottom: calc(24px + var(--safe-b)); border-left-color: var(--red); animation-name: fade-in; } /* (not over your time, or restart) */
+#live-back { z-index: 42; }
+.live-back span { font-variant-numeric: tabular-nums; }
 @keyframes live-drop { from { transform: translateY(-90px); opacity: 0; } }
-#live-invite div { min-width: 0; margin-right: 10px; }
-#live-invite b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 900 25px/1.05 var(--display); }
-#live-invite span { font: 600 14px/1.25 var(--body); color: var(--muted); }
-#hud #live-invite button { flex: none; height: 44px; padding: 0 16px; border-radius: 12px; background: rgba(20, 33, 61, 0.08); font: 700 15px var(--body); white-space: nowrap; }
-#hud #live-invite button[data-a='join'] { background: var(--yellow); font: italic 900 22px var(--display); padding: 0 22px; }
+:is(#live-invite, .live-back) div { min-width: 0; margin-right: 10px; }
+:is(#live-invite, .live-back) b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 900 25px/1.05 var(--display); }
+:is(#live-invite, .live-back) span { font: 600 14px/1.25 var(--body); color: var(--muted); }
+#hud :is(#live-invite, .live-back) button { flex: none; height: 44px; padding: 0 16px; border-radius: 12px; background: rgba(20, 33, 61, 0.08); font: 700 15px var(--body); white-space: nowrap; }
+#hud :is(#live-invite, .live-back) button[data-a='join'] { background: var(--yellow); font: italic 900 22px var(--display); padding: 0 22px; }
 .live-pals { width: 100%; text-align: left; }
 .live-pals h3 { margin: 0 0 5px; font: 800 13px var(--body); color: var(--muted); }
 .live-pals ul { max-height: 132px; margin: 0; padding: 0; overflow-y: auto; list-style: none; display: flex; flex-direction: column; gap: 4px; }
@@ -2178,7 +2181,8 @@ a.set-go { text-decoration: none; }
   #hud[data-live] #race-center :is(#split, #landing, #void-banner) { margin-top: 210px; }
   .live-pop .card { padding: 22px 18px 12px; }
   #hud .live-friends button { padding: 0 11px; font-size: 14px; }
-  #live-invite { flex-wrap: wrap; width: calc(100vw - 24px); padding: 12px; } #live-invite div { flex: 1 0 100%; margin: 0 0 2px; } #hud #live-invite button { flex: 1; }
+  :is(#live-invite, .live-back) { flex-wrap: wrap; width: calc(100vw - 24px); padding: 12px; } :is(#live-invite, .live-back) div { flex: 1 0 100%; margin: 0 0 2px; } #hud :is(#live-invite, .live-back) button { flex: 1; }
+  #live-lost { flex-wrap: nowrap; bottom: calc(216px + var(--safe-b)); } #live-lost div { flex: 1 1 auto; margin: 0; } #hud #live-lost button { flex: none; } /* (above the pads) */
   .live-pop header { margin: -22px -18px 4px; padding: 18px 18px 16px; } .live-pop header.won h2 { font-size: 54px; }
   #live-board { --row: 24px; top: calc(104px + var(--safe-t)); left: 12px; width: 150px; gap: 3px; }
   #live-board li { font-size: 12px; gap: 6px; padding-right: 8px; border-radius: 5px; }
