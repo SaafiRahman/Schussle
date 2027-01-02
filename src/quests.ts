@@ -36,7 +36,9 @@ export function setupQuests(box: HTMLElement, h: QuestHooks): Quests {
   let asking = false;
   let again = false;
   let visible = false;
-  let open = h.opened() ?? !matchMedia('(max-width: 600px), (max-height: 700px)').matches; // starts folded on small screens
+  // Small screens always start folded: open, the card takes the place of other things there (end of style.css).
+  const small = matchMedia('(max-height: 500px), (max-aspect-ratio: 1/1) and (max-height: 700px)').matches;
+  let open = !small && (h.opened() ?? !matchMedia('(max-width: 600px), (max-height: 700px)').matches);
   const epicGlobe = h.globe.replace('mini-globe', 'mini-globe epic');
   let weekly = false; // which of the two lists shows
 
@@ -53,6 +55,14 @@ export function setupQuests(box: HTMLElement, h: QuestHooks): Quests {
     h.setOpened(open);
     draw();
   });
+
+  // The open card ends above the bar at the bottom and scrolls if it must, whatever the window.
+  const column = box.parentElement!, bar = column.parentElement!.querySelector<HTMLElement>('.dock')!;
+  const fit = () => {
+    if (box.offsetParent) box.style.setProperty('--q-room', `${Math.max(80, bar.offsetTop - column.offsetTop - box.offsetTop - 8)}px`); // (offsets: they ignore the slide-in)
+  };
+  const sizes = new ResizeObserver(fit);
+  for (const el of [column, bar, document.documentElement]) sizes.observe(el);
 
   type Row = online.DailyQuests['quests'][number];
   const tab = (title: string, mine: boolean) => `<button type="button" class="q-head${mine ? ' on' : ''}" data-week="${title.startsWith('Week') ? 1 : 0}" aria-expanded="${mine && open}"><b>${title}</b></button>`;

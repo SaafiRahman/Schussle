@@ -533,7 +533,7 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #pause-gap.behind { background: var(--red); }
 
 /* ---- Settings (10j) ---- */
-#settings .mountain { font-size: 112px; }
+#settings .mountain { font-size: clamp(48px, calc(35vw - 283px), 112px); } /* clear of the cards */
 /* How to play: Settings' layout with one wide card */
 #howto { --card: min(780px, 60vw); }
 #howto .mountain { font-size: min(112px, 9vw); }
@@ -1026,7 +1026,7 @@ a.set-go { text-decoration: none; }
 :root { --r-common: #8f9bb3; --r-rare: #1e8fff; --r-epic: #9b4fe0; --r-legendary: #e8a400; }
 .common { --rc: var(--r-common); } .rare { --rc: var(--r-rare); } .epic { --rc: var(--r-epic); } .legendary { --rc: var(--r-legendary); }
 .cases-title .info { max-width: 420px; }
-.cases-title .mountain { font-size: 104px; }
+.cases-title .mountain { font-size: clamp(60px, calc(25.5vw - 159px), 104px); } /* clear of the card */
 /* The globe sits centred in the open space between the title and the card (above the dock); opening, it glides
    to the middle of the screen and its canvas covers it all so the shards have room. */
 .globe { position: absolute; left: calc(var(--pad-x) + 380px); right: 580px; top: 0; bottom: 110px; pointer-events: none;
@@ -1189,6 +1189,7 @@ a.set-go { text-decoration: none; }
 /* Daily quests (menu) and the dot on Customize */
 #quests { align-self: flex-start; width: 360px; max-width: 100%; margin-top: 6px; padding: 12px 14px; background: rgba(255, 255, 255, 0.88); color: var(--ink); }
 #quests[hidden] { display: none; }
+#quests.open { box-sizing: border-box; max-height: var(--q-room, none); overflow-y: auto; touch-action: pan-y; } /* never down onto the bar (quests.ts measures the room) */
 .q-tabs { display: flex; align-items: center; gap: 14px; }
 .q-tabs .q-pips { margin-left: auto; }
 #hud .q-head { padding: 0 !important; color: var(--muted); opacity: 0.75; cursor: pointer; }
@@ -1222,8 +1223,9 @@ a.set-go { text-decoration: none; }
 #customize .dot, #custom-cases .dot { position: absolute; top: 5px; right: 5px; }
 @keyframes dot-in { from { transform: scale(0); } }
 @media (max-width: 600px), (max-height: 700px) {
-  #quests { width: auto; padding: 9px 13px; }
-  #quests.open { align-self: stretch; background: #fff; }
+  #quests { padding: 9px 13px; }
+  #quests:not(.open) { width: auto; }
+  #quests.open { background: #fff; }
   .q-head b { font-size: 19px; }
 }
 @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
@@ -1569,7 +1571,6 @@ a.set-go { text-decoration: none; }
   #menu-stage { left: 48%; right: 4%; top: 4%; bottom: 72px; }
   #hud #menu-bunny { margin-top: 2px; padding: 7px 12px !important; font-size: 13px; }
   #menu-bunny b { font-size: 18px; }
-  #quests { max-height: calc(100vh - 250px); overflow-y: auto; }
   :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about, #friends, #reply, #flag-ask) { padding: 8px; }
   :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about, #friends, #reply, #flag-ask) .card { max-height: 100%; overflow-y: auto; padding: 14px 22px 8px; gap: 6px; }
   :is(#welcome, #challenge, #account, #streak, #name-ask, #news, #secret-title, #new-day, #feedback, #calendar, #about, #friends, #reply, #flag-ask) h2 { font-size: 30px; }
@@ -2404,3 +2405,58 @@ mark.bot { flex: none; padding: 1px 5px 0; border-radius: 4px; background: rgba(
 #board-surfdle img { flex: none; }
 #board-surfdle b { font-weight: 800; text-decoration: underline; text-underline-offset: 2px; }
 @media (max-aspect-ratio: 1/1), (max-width: 979px), (max-height: 500px), (hover: none), (pointer: coarse) { #board-surfdle { display: none; } }
+
+/* The menu in short windows (small laptops, wide and ultrawide windows, phones): nothing may cover anything else. */
+@media (min-aspect-ratio: 1/1) and (max-height: 800px) and (min-height: 501px) {
+  /* Follow us: a row of icons, so the quests keep their room. */
+  #menu-socials { width: auto; flex-direction: row; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 18px; }
+  #menu-socials > span { display: none; }
+  #menu-socials .social-links { margin: 0; }
+  #menu-socials .social-discord { width: 38px; gap: 0; font-size: 0; }
+  #menu-socials .social-discord svg { width: 20px; height: 20px; }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 700px) and (min-height: 501px) {
+  #menu .logo { width: 170px; }
+  #menu .top-row { top: 16px; }
+  #menu .title-block { top: 82px; gap: 7px; }
+  #menu .mountain { font-size: min(140px, 15vh); }
+  #menu .dock { bottom: calc(18px + var(--safe-b)); }
+  #menu-socials { bottom: calc(25px + var(--safe-b)); }
+  #menu-listdle { bottom: calc(36px + var(--safe-b)); }
+  #quests { margin-top: 2px; }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 620px) and (min-height: 501px) {
+  .q-row { padding: 2px 0; }
+  #menu .title-block:has(#quests.open) > #menu-info { display: none; }
+}
+/* Customize: every tab in sight, down to 501 px. --under: kept free below them (the bar, when it's that wide). */
+@media (min-aspect-ratio: 1/1) and (max-height: 720px) and (min-height: 501px) {
+  .custom-cats { --under: 14px; top: 92px; max-height: calc(100vh - 92px - var(--under)); gap: 4px; overflow-y: auto; scrollbar-width: none; touch-action: pan-y; }
+  .custom-cats button { flex: none; height: clamp(26px, calc((100vh - 92px - var(--under) - 48px) / 13), 40px); }
+  .controls-card { overflow-y: auto; touch-action: pan-y; }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 800px) and (min-height: 501px) and (max-width: 1060px) { .custom-cats { --under: 124px; } }
+@media (min-aspect-ratio: 1/1) and (max-height: 720px) and (min-height: 501px) { #custom .logo { width: 170px; } #custom .top-row { top: 16px; } }
+@media (min-aspect-ratio: 1/1) and (max-width: 1060px) and (min-height: 501px) {
+  #settings .logo { width: 150px; }
+  .cases-title .info { max-width: calc(100vw - 630px); }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 620px) and (min-height: 501px) {
+  #finish .title-block { top: 56px; }
+  #cases-card { overflow-y: auto; touch-action: pan-y; }
+}
+/* Live knockout to the right when the quests would reach the middle. */
+@media (min-aspect-ratio: 1/1) and (max-width: 1080px) and (max-height: 800px) {
+  #hud #menu-live, #hud:is([data-mode='menu']:not(:has(> section.leaving)), :has(> #menu.leaving)) #live-chip { left: auto; right: var(--pad-r, 40px); translate: none; --off: 0 calc(100% + 240px); }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  #quests { width: 300px; }
+  #menu .title-block:has(#quests.open) > :is(#menu-info, #menu-medals) { display: none; } /* (small screens always start with them folded) */
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) and (max-width: 840px) { #menu .title-block { top: 58px; } } /* under the buttons at the top */
+@media (max-aspect-ratio: 1/1) and (max-height: 700px) {
+  #menu .title-block:has(#quests.open) > :is(#menu-info, #menu-medals), #hud:has(#menu #quests.open) #menu-live { display: none; }
+}
+@media (max-aspect-ratio: 1/1) and (max-height: 820px) { #hud:has(#menu #quests.open):has(#menu-rewards:not(:empty)) #menu-live { display: none; } }
+@media (max-aspect-ratio: 1/1) and (max-height: 600px) { #menu-info { display: none; } }
+@media (max-width: 350px) { #menu .logo { width: 88px; } }
