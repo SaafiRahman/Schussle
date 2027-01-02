@@ -436,7 +436,7 @@ function start(world: World): void {
       if (mode === 'cases') cases.refresh();
     });
     quests.refresh(); // a medal may have finished one
-  }, () => shop.supporter);
+  }, () => shop.supporter, () => visiting);
   let toastTimer = 0;
   const questsUI = setupQuests($('quests'), {
     coins,
@@ -1254,6 +1254,7 @@ function start(world: World): void {
   $('board-ski').addEventListener('click', () => {
     const d = leaderboard.shownDay;
     if (d === gameDate()) return goTo('/');
+    if (visiting && d === track.date) return goTo(`/?date=${d}`); // here to watch a run: now to ski it (locked: the calendar says why)
     if (dayState(d, gameDate(), shop.supporter) === 'locked') {
       showMenu();
       return calendar.open(d);
@@ -2190,7 +2191,9 @@ function start(world: World): void {
   }
   /** Watch a run on the leaderboard (name null = yours). Past days are other mountains: the page reloads with that one. */
   let watching = false;
-  const watchUrl = (name: string) => `/?date=${leaderboard.shownDay}&watch=${encodeURIComponent(name)}&scope=${leaderboard.scope}${track.date !== gameDate() ? `&from=${track.date}` : ''}`;
+  const watchUrl = (name: string) => `/?date=${leaderboard.shownDay}&watch=${encodeURIComponent(name)}&scope=${leaderboard.scope}${backTo() ? `&from=${backTo()}` : ''}`;
+  /** The past mountain you're skiing (null = today's), also while here only to watch a run. */
+  const backTo = () => (visiting ? visitFrom : track.date !== gameDate() ? track.date : null);
   async function watchFromBoard(name: string | null, btn?: HTMLElement, code: string | null = null): Promise<void> {
     if (watching) return;
     // (from: the mountain you were on, to go back to it after; user, 2026-12-22: it went to today's)
@@ -2220,7 +2223,7 @@ function start(world: World): void {
   const visitFrom = (() => { const f = new URLSearchParams(location.search).get('from'); return f && /^\d{4}-\d{2}-\d{2}$/.test(f) && f < gameDate() ? f : null; })();
   let visit: Promise<void> | null = null; // fetched behind the loading screen
   if (watchName !== null) {
-    visiting = track.date !== gameDate();
+    visiting = track.date !== gameDate() || visitFrom !== null;
     let withNames: string[] = []; // … compared with these (&with=[names])
     try {
       const w: unknown = JSON.parse(new URLSearchParams(location.search).get('with') ?? '[]');
@@ -2601,7 +2604,7 @@ function start(world: World): void {
     // saying why (?calendar=that day).
     if (!visiting && dayState(track.date, gameDate(), false) === 'locked') {
       void shop.load().then(() => {
-        if (!shop.supporter) goTo(`/?calendar=${track.date}`);
+        if (!shop.supporter) whenShown(() => goTo(`/?calendar=${track.date}`)); // (while it's loading, goTo does nothing)
       });
     }
     const calendarAsk = new URLSearchParams(location.search).get('calendar');

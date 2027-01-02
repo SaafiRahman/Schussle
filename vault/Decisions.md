@@ -6,6 +6,11 @@ updated: 2026-12-30
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2027-01-02: Time Traveler and History Maker without a time limit
+
+- **User:** "Yes remove it and give it". They only counted within 7 days of the mountain's day, so supporters had no head start, but the game never said so and the only player who did it (tugger nuts) got nothing.
+- **Cost:** supporters have more past mountains to try it on. It pays a title and coins only.
+
 ## 2027-01-02: Replays show speed, boosts and keys
 
 - **User** ("Can we add this"), from clumsy and PistePunk on Discord. Released as 1.5.4, announced on Discord only.

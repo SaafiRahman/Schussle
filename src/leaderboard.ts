@@ -98,7 +98,8 @@ export function nameCounter(input: HTMLInputElement, count: HTMLElement): void {
 /** head: fill the screen's heading (day, difficulty) for a mountain. onCoins: the server paid rewards and/or told us the balance (after posting a run, or when the game opens). */
 export function setupLeaderboard(track: Track, getBest: () => Best | null, head: (t: Track) => void,
   onCoins: (rewards: online.Reward[], coins: number | null | undefined) => void = () => {},
-  supporter: () => boolean = () => false): LeaderboardUI {
+  supporter: () => boolean = () => false,
+  visiting: () => boolean = () => false): LeaderboardUI { // only here to watch a run: this isn't the mountain you're skiing
   const day = track.date;
   const keyOf = (t: Track) => `${t.seed}.${t.reroll}.${t.generatorVersion}`;
   const trackKey = keyOf(track);
@@ -271,7 +272,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     const all = allTime(here.date);
     el.scope.hidden = !isPast(here.date);
     // Another day's board: ski that mountain (the calendar says if it's for supporters).
-    $('board-ski').hidden = here.date === track.date || (here.date !== online.gameDate() && !isPast(here.date));
+    $('board-ski').hidden = (here.date === track.date && !visiting()) || (here.date !== online.gameDate() && !isPast(here.date));
     el.scope.setAttribute('aria-pressed', String(all));
     closesText();
     $('board-foot').classList.remove('note');

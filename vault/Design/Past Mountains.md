@@ -25,7 +25,7 @@ Ski any earlier day's mountain again. Decided 2026-12-20 ([[Decisions]]); on `ne
 ## Rewards (user, 2026-12-21: "no rewards at all is too harsh")
 - **Coins, every past mountain:** the first finish and each medal pay **half** (25 / 10 / 15 / 25), once per day and reason (`past_rewards`; `coin_log` is shared with the day's own rewards, so a day you already finished or medalled on pays nothing again). Older days (supporters only) pay too: the user, 2026-12-21: "it's fine if supporters get coins. Literally all you can buy with it are cosmetics anyways." No streak, podium or top-10 bonus.
 - **Stats count:** past runs go in `run_stats` with `past = true` and `played_on` = the day they were skied. They count for titles (runs, air, speed, crashes, shortcuts …) and for **today's** quests (`day_stats` counts past runs played today; the quest medal is still today's mountain only). They never count in that day's own totals (`day_totals`, the recap).
-- **Record titles:** Time Traveler (epic, 150 coins: beat a past mountain's winning time) and History Maker (legendary, 300: on 5 mountains). Stat `pastrecord` in `title_stats`: archive runs faster than that day's winner, set within 7 days of the day, so everyone has the same chance.
+- **Record titles:** Time Traveler (epic, 150 coins: beat a past mountain's winning time) and History Maker (legendary, 300: on 5 mountains). Stat `pastrecord` in `title_stats`: archive runs faster than that day's winner, however much later (only within 7 days until 2027-01-02, which the title never said).
 - Idea (user): **weekly quests**, more to work towards. Not built: see [[Open Questions]].
 
 ## Boards (one board, user 2026-12-22)

@@ -11,7 +11,7 @@ export type TitleStat = 'bunny' | 'days' | 'streak' | 'golds' | 'top10' | 'podiu
   | 'top50' | 'top25' | 'seconds' | 'photo' | 'runaway' | 'backtoback' | 'phonepodium' | 'buzzer'
   | 'chaosgold' | 'expertgold' | 'goldenweek' | 'early' | 'firsttry' | 'snowangel' | 'restarts' | 'ice' | 'powder'
   | 'backwards' | 'backgold' | 'crashgold' | 'mostcrashes' | 'soclose' | 'dayruns' | 'hours' | 'tourist'
-  | 'pastrecord' // past mountains whose winning time you beat later (within the free days)
+  | 'pastrecord' // past mountains whose winning time you beat later
   | 'live' | 'livewins' | 'liveseconds' | 'livefirstout' | 'livepartywins' | 'livestreak' | 'liveset' // public live matches, and the skins won in them
   | 'last' // last of the day, 10+ players
   | 'middle' | 'sametime' | 'sevens' | 'sameskin' // more secret ones (2027-01-01)

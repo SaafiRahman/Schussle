@@ -1477,10 +1477,10 @@ language sql stable security definer set search_path = public as $$
     select distinct r.track, b.i from run_stats r cross join generate_series(0, 15) b(i)
     where r.user_id = uid and r.shortcuts & (1 << b.i) <> 0) f))
   || jsonb_build_object(
-    -- Past mountains whose winning time you beat afterwards (on its All time board), within the free days
-    -- (so everyone has the same chance, supporter or not; 2026-12-21).
+    -- Past mountains whose winning time you beat afterwards (on its All time board), however much later. (Only within
+    -- the 7 free days until 2027-01-02: the title never said so, and the only player to do it missed out.)
     'pastrecord', (select count(*) from archive_runs a
-      where a.user_id = uid and (a.achieved_at at time zone 'America/New_York')::date <= a.day + free_past_days()
+      where a.user_id = uid
         and a.time < (select min(r.time) from runs r where r.day = a.day and r.track = a.track)))
   || (
     -- Live matches (2026-12-30): public ones only, so friends can't take turns winning. Leaving before you're out isn't playing.

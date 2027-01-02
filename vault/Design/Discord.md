@@ -10,7 +10,7 @@ updated: 2026-12-24
 - Information: `#welcome-and-rules`, `#announcements`. The mountain: `#daily-results`, `#records`. All four read-only.
 - Text Channels: `#general`, `#off-topic`, `#replays`. Help make the game: `#ideas`, `#bugs`. Voice: Lounge.
 - `scripts/discord-setup.ts` makes what's missing and never changes or deletes what's there. It needs `DISCORD_BOT_TOKEN` in `.env.local`. Webhook addresses are saved there as `DISCORD_HOOK_…`; anyone who has one can post, so they stay secret.
-- `#announcements` and `#records` have webhooks, but nothing posts to them yet.
+- `#announcements` and `#records` have webhooks, but nothing posts to them by itself. Updates go to `#announcements` by hand (last: 1.5 and 1.5.4, 2027-01-02, no @everyone).
 
 ## Roles (2026-12-25)
 - **Supporter** (flame orange): bought the supporter pack. **Schussler** (light blue): plays the game. Both get their own group in the member list and no extra permissions: looks only, like the pack itself.

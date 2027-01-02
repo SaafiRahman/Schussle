@@ -4,7 +4,7 @@ updated: 2027-01-01
 ---
 # Schussle
 
-**Status (2027-01-02):** **1.5.4 is live**: speed, boosts and keys in replays, a dial speedometer. 1.5 (released 19:50 Phoenix time, commit 9265851): new mountains from Jan 2 to Feb 28 (Jan 2: Terraces at dawn), scenery and animals, weekly quests (2,000 coins + an Epic globe), Epic globes (1,500 coins; regular ones no longer guarantee an epic), a free Epic globe in the patch note, flying back to the last gate at speed. Next: finish camera so the crowd shows, the secret shortcut, more mountains before Feb 28.
+**Status (2027-01-02):** **1.5.5 is live** (fixes): speed, boosts and keys in replays, a dial speedometer. 1.5 (released 19:50 Phoenix time, commit 9265851): new mountains from Jan 2 to Feb 28 (Jan 2: Terraces at dawn), scenery and animals, weekly quests (2,000 coins + an Epic globe), Epic globes (1,500 coins; regular ones no longer guarantee an epic), a free Epic globe in the patch note, flying back to the last gate at speed. Next: finish camera so the crowd shows, the secret shortcut, more mountains before Feb 28.
 
 A daily downhill ski speedrun game in the browser. One new mountain per day, the same for everyone, with a global leaderboard and a daily TikTok overlay video of the top runs.
 
