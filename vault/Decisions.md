@@ -6,6 +6,12 @@ updated: 2026-12-30
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2027-01-02: Replays show speed, boosts and keys
+
+- **User** ("Can we add this"), from clumsy and PistePunk on Discord. Released as 1.5.4, announced on Discord only.
+- **Claude's choice, after PistePunk's idea:** other players' keys show only once the day is over, so a winning run can't be copied key by key while it counts; your own always. Speed and boosts always show.
+- **Reset time:** the user puts it to a vote on Discord; midnight Eastern until then.
+
 ## 2027-01-01: Four more secret titles, without a patch note
 - Average Joe (exact middle of a day, 11+ players), Deja Vu (same time twice on a mountain), Jackpot (time ending in .777), Not Again (same skin 5 times from globes); 100 coins each. They count from release on: with past runs 60 players would have got one at once, and the user wants it quiet. Dropped by the user: Sunday Driver, Boomerang. Each has its own dark plate (user: "they all have the same design, they dont need to be").
 - No more twinkling dots on legendary and secret titles (uneven since Dec 12; the user: "no dots, they are animated anyways").

@@ -13,6 +13,7 @@ import { PROP_SHADOW_LAYER, buildWorld } from './render/world.ts';
 import { SkierView, crashFall, crashOf } from './render/skierView.ts';
 import { CAMERA_DEFAULTS, ChaseCamera, cleanCameraPrefs, type CameraPrefs } from './render/chaseCamera.ts';
 import { Input } from './input.ts';
+import { ReplayReadout } from './replayReadout.ts';
 import { Speedometer, type SpeedoMode } from './speedometer.ts';
 import { adminEnabled, setupAdmin } from './admin.ts';
 import { nameCounter, setupLeaderboard, typing } from './leaderboard.ts';
@@ -331,6 +332,8 @@ function start(world: World): void {
   const skierView = new SkierView(scene, { snowy: true, height: (x, z) => world.height(x, z) });
   const cam = new ChaseCamera(window.innerWidth / window.innerHeight, world);
   const speedo = new Speedometer($('speedo'));
+  const readout = new ReplayReadout($('replay-read'));
+  new ResizeObserver(() => $('hud').style.setProperty('--replay-h', `${$('replay-bar').offsetHeight}px`)).observe($('replay-bar')); // (the readout sits on it)
   const spray = new SnowSpray(scene, world);
   const boostFx = new BoostFx(scene, world);
   const skiTracks = new SkiTracks(scene, world);
@@ -550,8 +553,9 @@ function start(world: World): void {
   if (best) useBestInputs(best.inputs, best.time);
   let speedoMode: SpeedoMode = 'compact';
   const sv = stored('skidle.speedo');
-  if (sv === 'off' || sv === 'compact' || sv === 'detailed') speedoMode = sv;
+  if (sv === 'off' || sv === 'compact' || sv === 'dial' || sv === 'detailed') speedoMode = sv;
   speedo.setMode(speedoMode);
+  readout.setMode(speedoMode);
   let cameraPrefs = CAMERA_DEFAULTS;
   try {
     cameraPrefs = cleanCameraPrefs(JSON.parse(stored('skidle.camera') ?? '{}'));
@@ -640,6 +644,7 @@ function start(world: World): void {
     speedo: speedoMode,
     onSpeedo: (m) => {
       speedo.setMode(m);
+      readout.setMode(m);
       store('skidle.speedo', m);
     },
   });
@@ -836,7 +841,9 @@ function start(world: World): void {
     return ghostTrailPaint(slot) ?? ghostTrailPaint({ item: 'tint', colour: OVERVIEW.classicColour })!;
   }
   /** Replay a run once, keeping where it was every tick, and build its ribbon. */
-  function buildOverview(inputs: number[]): void {
+  /** The line for the mountain view. Gives the run's top speed (m/s). */
+  function buildOverview(inputs: number[]): number {
+    let peak = 0;
     const path = newRunPath(inputs.length + 1);
     const s = startState();
     const put = (i: number) => {
@@ -847,6 +854,7 @@ function start(world: World): void {
     put(0);
     for (let i = 0; i < inputs.length; i++) {
       step(s, inputs[i], world);
+      peak = Math.max(peak, speedOf(s));
       put(i + 1);
     }
     path.length = inputs.length + 1;
@@ -855,6 +863,7 @@ function start(world: World): void {
     const c = [0, 0, 0];
     paint(0, c);
     overMarker.setColour(c[0], c[1], c[2]);
+    return peak;
   }
   /** How long the replay plays: to the line, or a little longer to see everyone in. */
   function fitReplay(): void {
@@ -2024,6 +2033,8 @@ function start(world: World): void {
     hud.replayWho.innerHTML = `<b>${esc(who)}</b>${rest.length ? `<i> · </i><span>${esc(rest.join(' · '))}</span>` : ''}`;
     showReplaySpeed();
   }
+  const BEST = 'Your best'; // your own best next to the run you just did
+  const LAST = 'You'; // … and that run
   function watchRun(inputs: number[], who: string, name: string, title: string | null, outfit: Loadout | null = null, supporter = false, time: number | null = null, rank?: number, along: CrewRun[] = []): void {
     const end = simulate(world, inputs);
     restart();
@@ -2032,7 +2043,7 @@ function start(world: World): void {
     ghost.hidden = rival.hidden = true;
     hud.hint.hidden = true;
     nametag.set(name, title, supporter);
-    buildOverview(inputs);
+    readout.open(buildOverview(inputs), track.date < gameDate() || [LAST, BEST, leaderboard.knownName].includes(name)); // someone else's keys: not before the day is over
     setReplay({ inputs, who, splitTicks: end.splits.map((t) => Math.round(t * SIM.tickRate)), length: inputs.length });
     compareWith(along);
     showDiscord();
@@ -2096,7 +2107,6 @@ function start(world: World): void {
   let pickRows: online.BoardRow[] = [];
   let pickFriends = false; // the list's Friends side: only you and your friends
   const pickName = (r: online.BoardRow) => (r.me ? leaderboard.knownName || r.name : r.name);
-  const BEST = 'Your best'; // your own best next to the run you just did
   const crewName = (r: { name: string; me: boolean }) => (r.me && watched?.name === r.name ? BEST : r.name);
   function drawPick(): void {
     const find = $<HTMLInputElement>('crew-find').value.trim().toLowerCase();
@@ -2258,9 +2268,11 @@ function start(world: World): void {
     iceTracks.clear();
     trailFx.clear();
     hud.split.hidden = hud.popup.hidden = hud.landing.hidden = true;
+    readout.clear();
     cam.snap(state.x, state.y, state.z, state.heading);
     overCam.ok = false; // the mountain view jumps to the new spot too
   }
+  const tallPhone = matchMedia('(max-aspect-ratio: 1/1)');
   function showReplaySpeed(): void {
     hud.replaySpeed.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === replaySpeed));
   }
@@ -2271,6 +2283,20 @@ function start(world: World): void {
     $('hud').classList.toggle('bare', on);
     (document.activeElement as HTMLElement | null)?.blur?.();
   }
+  /** The speed and keys in replays, on or off (N, or the button): kept for next time. */
+  function showReadout(on: boolean): void {
+    $('hud').classList.toggle('no-read', !on);
+    const b = $('replay-info');
+    b.setAttribute('aria-pressed', String(on));
+    b.title = `${on ? 'Hide' : 'Show'} the speed and keys (N)`;
+    store('skidle.replayInfo', on ? '1' : '0');
+  }
+  showReadout(stored('skidle.replayInfo') !== '0');
+  const flipReadout = () => showReadout($('hud').classList.contains('no-read'));
+  $('replay-info').addEventListener('click', () => {
+    flipReadout();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  });
   $('replay-hide').addEventListener('click', () => hideControls(true));
   $('replay-show').addEventListener('click', () => hideControls(false));
   function toggleReplay(): void {
@@ -2281,7 +2307,9 @@ function start(world: World): void {
   hud.replaySpeed.addEventListener('click', (e) => {
     const b = (e.target as Element).closest('button');
     if (!b) return;
-    replaySpeed = Number(b.dataset.v);
+    const all = [...hud.replaySpeed.querySelectorAll('button')];
+    const pick = b.classList.contains('on') && tallPhone.matches ? all[(all.indexOf(b) + 1) % all.length] : b; // (upright phones show one button: a tap goes to the next speed)
+    replaySpeed = Number(pick.dataset.v);
     showReplaySpeed();
     b.blur();
   });
@@ -2502,6 +2530,7 @@ function start(world: World): void {
           else if (k === 'Escape') exitReplay();
           else if (k === 'Space' || k === 'KeyK') toggleReplay();
           else if (k === 'ArrowLeft' || k === 'ArrowRight') seekReplay(replayIndex + (k === 'ArrowLeft' ? -2 : 2) * SIM.tickRate);
+          else if (k === 'KeyN') flipReadout();
           else if (k === 'KeyB') hideControls(!$('hud').classList.contains('bare'));
           else if (shot === 'free' && k === 'KeyF') freeFollow();
           else if (shot === 'free' && !e.ctrlKey && !e.metaKey && !e.altKey && freeCam.press(k)) { /* flying */ }
@@ -3053,6 +3082,7 @@ function start(world: World): void {
         void hud.landing.offsetWidth;
         hud.landing.hidden = false;
         landingUntil = now + UI.popupTime * 1000;
+        if (replay) readout.boost(kmh);
       }
     }
     if (state.shortcutsTaken !== seenShortcuts) {
@@ -3069,6 +3099,7 @@ function start(world: World): void {
       }
     }
     if (now > landingUntil) hide(hud.landing, true);
+    if (replay && now > landingUntil) readout.clear();
     if (now > popupUntil) hide(hud.popup, true);
 
     speedo.update(speed, state.tuck);
@@ -3083,6 +3114,7 @@ function start(world: World): void {
       hud.replayFill.style.width = `${f * 100}%`;
       hud.replayKnob.style.left = `${f * 100}%`;
       hud.replayTime.innerHTML = `<b>${state.finished ? fmt(raceTime(state)) : fmt(replayIndex / SIM.tickRate)}</b> / ${fmt(replay.inputs.length / SIM.tickRate)}`;
+      readout.update(speed, state.finished ? 0 : (replay.inputs[replayIndex - 1] ?? 0));
       if (replayIndex >= replay.length) replayPlaying = false;
       if (now >= crewAt) {
         crewAt = now + GHOST.gapEvery * 1000;
@@ -3460,7 +3492,7 @@ function start(world: World): void {
 
     // The run you just did, for Watch replay / See where you missed.
     const tag = finishKind === 'void' ? 'void' : finishKind === 'first' ? 'first run' : finishKind === 'best' ? 'new best' : finishKind === 'slower' && prevBest ? `${signed(time - prevBest.time)} vs best` : '';
-    lastRun = { inputs: recorder.inputs.slice(), time, tag: '', name: 'You' };
+    lastRun = { inputs: recorder.inputs.slice(), time, tag: '', name: LAST };
     void leaderboard.name().then((n) => {
       if (lastRun) lastRun.name = n || 'You';
       if (lastRun) lastRun.tag = [n || 'You', fmt(time), tag].filter(Boolean).join(' · ');

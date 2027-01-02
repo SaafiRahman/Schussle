@@ -211,3 +211,5 @@ _No playtest feedback yet._
 
 ## Crevasses (2026-12-30)
 - **User, on the first version (Feb 27):** "completely straight and uniform. it looks weird and unnatural". Redrawn jagged and diagonal; still not good, and not fun: removed ([[Decisions]]).
+
+- **2027-01-02, look of new displays (user):** a round speed dial with a gradient, tick marks and a glow was "too cool looking, it doesnt match the aesthetic of the game". Keep to flat, chunky, white and yellow, like the buttons.

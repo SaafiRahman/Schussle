@@ -315,6 +315,23 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 .speedo-mark.tuck { background: var(--orange); opacity: 1; }
 .speedo-more { display: none; gap: 14px; font: 700 13px var(--body); color: var(--muted); }
 #speedo.detailed .speedo-more { display: flex; }
+/* Dial: the thin bar bent round the number, as flat as the bar. */
+.speedo-dial { display: none; }
+:is(#speedo, .rr-speed).dial { --dial: 116px; }
+:is(#speedo, .rr-speed).dial .speedo-dial { display: block; width: var(--dial); height: var(--dial); margin-bottom: calc(var(--dial) * -0.16); fill: none; stroke: rgba(125, 138, 165, 0.45); stroke-width: 6; stroke-linecap: round; }
+:is(#speedo, .rr-speed).dial .speedo-arc { stroke: var(--ink); }
+:is(#speedo, .rr-speed).dial .speedo-arc.tuck { stroke: var(--orange); }
+:is(#speedo, .rr-speed).dial .speedo-row { position: absolute; left: 0; top: calc(var(--dial) * 0.31); width: var(--dial); flex-direction: column; align-items: center; gap: 1px; }
+:is(#speedo, .rr-speed).dial .speedo-value { font-size: calc(var(--dial) * 0.36); padding-right: 0.06em; }
+:is(#speedo, .rr-speed).dial .speedo-unit { font-size: max(11px, calc(var(--dial) * 0.115)); }
+:is(#speedo, .rr-speed).dial .speedo-bar { display: none; }
+#hud:not(.night) :is(#speedo, .rr-speed).dial .speedo-row { text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 0 10px rgba(255, 255, 255, 0.9); } /* reads over dark rock too */
+#hud:not(.night) :is(#speedo, .rr-speed).dial .speedo-arc:not(.tuck) { filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.9)); }
+#hud.night .speedo-dial { stroke: rgba(255, 255, 255, 0.25); }
+#hud.night .speedo-arc:not(.tuck) { stroke: #fff; }
+@media (max-aspect-ratio: 1/1), (max-height: 500px) { :is(#speedo, .rr-speed).dial { --dial: 84px; } }
+#hud #speedo-mode button { min-width: 0; padding: 0 11px !important; } /* (four of them in the row) */
+@media (max-width: 500px) { #hud #speedo-mode button { padding: 0 6px !important; font-size: 12px; } }
 .speedo-accel.up { color: var(--green); }
 .speedo-accel.down { color: var(--red); }
 #hud.night #speedo { color: #fff; text-shadow: 0 1px 3px rgba(8, 22, 66, 0.95), 0 0 12px rgba(8, 22, 66, 0.8); } /* also over lit snow */
@@ -345,9 +362,50 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
 #replay-who :is(b, i) { font: inherit; }
 #hud #replay-exit { position: absolute; top: 34px; right: 40px; background: #fff; color: var(--ink); } /* solid: see-through, it couldn't be read on night mountains (user, 2026-12-26) */
 #replay-bar { position: absolute; left: 50%; bottom: calc(32px + var(--safe-b)); transform: translateX(-50%); width: min(780px, calc(100% - 80px)); box-sizing: border-box; align-items: center; gap: 16px; padding: 10px 18px 10px 10px; border-radius: 24px; box-shadow: 0 18px 44px rgba(15, 45, 110, 0.22); pointer-events: auto; }
+/* Speed, jump boosts and keys, on top of the bar (src/replayReadout.ts). It stays when the controls are hidden. */
+#replay-read { display: none; }
+#hud[data-replay]:not(.clean) #replay-read { position: absolute; left: 50%; bottom: calc(var(--replay-gap, 32px) + var(--replay-h, 74px) + 10px + var(--safe-b)); transform: translateX(-50%); display: flex; align-items: flex-end; gap: 12px; color: var(--ink); white-space: nowrap; pointer-events: none; transition: bottom 0.32s var(--glide); }
+#hud[data-replay].bare #replay-read { bottom: calc(66px + var(--safe-b)); }
+/* The speed: a white block like the keys beside it, flat and as tall as they are. */
+.rr-speed { position: relative; }
+.rr-speed:not(.dial) { box-sizing: border-box; width: 124px; height: 63px; margin-bottom: 4px; padding: 9px 13px 0; border-radius: 14px; background: #fff; box-shadow: 0 4px 0 #b9c3d6, 0 6px 10px rgba(15, 45, 110, 0.3); }
+.rr-speed:not(.dial) b { min-width: 1.72em; font: italic 900 34px/29px var(--display); color: var(--ink); }
+.rr-speed:not(.dial) small { font: 700 13px var(--body); color: var(--muted); }
+.rr-speed b { font-variant-numeric: tabular-nums; }
+.rr-speed > i { display: block; height: 9px; margin-top: 6px; border-radius: 5px; background: rgba(20, 33, 61, 0.1); overflow: hidden; }
+.rr-speed u { display: block; width: 0; height: 100%; border-radius: 5px; background: var(--yellow); }
+.rr-speed.boost u { background: var(--orange); }
+#hud .rr-speed.boost .speedo-arc { stroke: var(--orange) !important; }
+#replay-read .rr-speed.dial { --dial: 92px; text-align: center; }
+.rr-speed.dial > i { display: none; }
+#hud.night .rr-speed.dial { color: #fff; text-shadow: 0 1px 3px rgba(8, 22, 66, 0.95), 0 0 12px rgba(8, 22, 66, 0.8); }
+.rr-speed em { position: absolute; left: 50%; bottom: calc(100% + 9px); translate: -50% 0; font: italic 900 34px/1 var(--display); color: var(--yellow); text-shadow: 0 3px 0 #d63a00, 2px 2px 0 #d63a00, -2px 2px 0 #d63a00, 2px -2px 0 #d63a00, -2px -2px 0 #d63a00; animation: boost-in 0.25s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.rr-keys { display: grid; grid: '. up .' 'left down right' / 34px 54px 34px; gap: 1px 4px; }
+.rr-keys[hidden], #replay-read .rr-speed[hidden], .rr-speed em[hidden] { display: none; }
+.rr-keys i { display: grid; place-items: center; height: 29px; margin-bottom: 4px; border-radius: 8px; background: #fff; box-shadow: 0 4px 0 #b9c3d6, 0 6px 10px rgba(15, 45, 110, 0.3); color: rgba(20, 33, 61, 0.6); font: 800 13px var(--body); }
+.rr-keys i.up { grid-area: up; }
+.rr-keys i.left { grid-area: left; }
+.rr-keys i.down { grid-area: down; }
+.rr-keys i.right { grid-area: right; }
+.rr-keys i.on { background: var(--yellow); color: var(--ink); translate: 0 3px; box-shadow: 0 1px 0 #c98a00, 0 2px 5px rgba(15, 45, 110, 0.3); } /* pressed down */
+.rr-keys svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-aspect-ratio: 1/1), (max-height: 500px) { /* phones: small, and out at the sides */
+  #hud { --replay-gap: 10px; }
+  #hud[data-replay]:not(.clean) #replay-read { left: max(14px, env(safe-area-inset-left, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); transform: none; }
+  #hud[data-replay].bare #replay-read { bottom: calc(16px + var(--safe-b)); }
+  #replay-read .rr-speed, #replay-read .rr-keys { zoom: 0.74; }
+  #replay-read .rr-keys { margin-left: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .rr-speed em { animation: none; } #replay-read { transition: none !important; } }
 /* Hide and show the controls (.bare, hideControls in main.ts): they slide off to their sides. */
-#hud #replay-hide { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-left: -6px; padding: 0 !important; border-radius: 50%; }
-#hud #replay-hide:hover { background: rgba(20, 33, 61, 0.08) !important; }
+#hud :is(#replay-hide, #replay-info) { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-left: -6px; padding: 0 !important; border-radius: 50%; }
+#hud :is(#replay-hide, #replay-info):hover { background: rgba(20, 33, 61, 0.08) !important; }
+/* Speed and keys on or off: see-through with a line across when they're off. */
+#replay-info { position: relative; }
+#replay-info svg { width: 21px; height: 21px; fill: currentColor; }
+#replay-info[aria-pressed='false'] svg { opacity: 0.4; }
+#replay-info[aria-pressed='false']::after { content: ''; position: absolute; left: 6px; right: 6px; top: 17px; height: 2.5px; border-radius: 2px; background: currentColor; rotate: -40deg; }
+#hud[data-replay].no-read:not(.clean) #replay-read { display: none; }
 :is(#replay-hide, #replay-show) svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 #hud #replay-show { position: absolute; left: 50%; bottom: calc(18px + var(--safe-b)); transform: translateX(-50%); display: none; align-items: center; gap: 5px; height: 38px; padding: 0 16px 0 10px !important; border-radius: 999px; font: 700 13px var(--body); color: var(--ink); opacity: 0.75; pointer-events: auto; animation: fade-in 0.4s ease 0.25s backwards; }
 #hud #replay-show:hover { opacity: 1; }
@@ -381,7 +439,22 @@ kbd { font: 700 12px var(--body); padding: 4px 8px; border-radius: 7px; backgrou
   body:has(#hud[data-replay][data-free][data-looking]) { cursor: grabbing; user-select: none; }
   #hud[data-replay][data-free]:not(.bare, .clean) #free-hint { display: flex; }
 }
-#free-hint { position: absolute; left: 50%; bottom: calc(118px + var(--safe-b)); transform: translateX(-50%); align-items: center; gap: 16px; height: 36px; padding: 0 16px; border-radius: 999px; background: rgba(20, 33, 61, 0.72); color: rgba(255, 255, 255, 0.85); font: 600 13px var(--body); white-space: nowrap; animation: fade-in 0.3s ease; }
+#free-hint { position: absolute; left: 50%; bottom: calc(var(--replay-h, 74px) + 138px + var(--safe-b)); transform: translateX(-50%); align-items: center; gap: 16px; height: 36px; padding: 0 16px; border-radius: 999px; background: rgba(20, 33, 61, 0.72); color: rgba(255, 255, 255, 0.85); font: 600 13px var(--body); white-space: nowrap; animation: fade-in 0.3s ease; }
+/* Computers: the speed at the left and the keys at the right (user), beside the bar; in a narrow window just above it. */
+@media (hover: hover) and (pointer: fine) and (min-aspect-ratio: 1/1) and (min-height: 501px) {
+  #hud[data-replay]:not(.clean) #replay-read { left: var(--pad-x); right: var(--pad-x); transform: none; }
+  #replay-read .rr-keys { margin-left: auto; }
+  #replay-read .rr-speed.dial { --dial: 112px; }
+}
+@media (hover: hover) and (pointer: fine) and (min-aspect-ratio: 1/1) and (min-height: 501px) and (min-width: 1240px) {
+  #hud[data-replay]:not(.clean) #replay-read, #hud[data-replay].bare #replay-read { bottom: calc(36px + var(--safe-b)); }
+  #replay-bar { width: min(960px, calc(100% - 2 * var(--pad-x) - 300px)); }
+  #free-hint { bottom: calc(var(--replay-h, 74px) + 44px + var(--safe-b)); }
+}
+@media (hover: hover) and (pointer: fine) and (min-aspect-ratio: 1/1) and (min-width: 1001px) and (max-width: 1439px) { /* tighter buttons, so the slider keeps its room */
+  #replay-bar { gap: 10px; }
+  #hud #replay-bar .seg button { min-width: 0; padding: 0 9px !important; }
+}
 #free-hint :is(b, i) { font: inherit; }
 #free-hint b { font-weight: 800; color: #fff; }
 #hud[data-flying] #free-hint .near, #hud:not([data-flying]) #free-hint :is(.fly, #free-back) { display: none; }
@@ -929,10 +1002,17 @@ a.set-go { text-decoration: none; }
   #replay-who :is(b, span) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #replay-who i { display: none; }
   #hud #replay-exit { top: calc(16px + var(--safe-t)); right: 16px; }
-  #replay-bar { left: 10px; right: 10px; width: auto; transform: none; bottom: calc(10px + var(--safe-b)); flex-wrap: wrap; gap: 10px; }
-  #replay-track { flex: 1 1 calc(100% - 80px); }
-  #hud #replay-hide { margin-left: auto; }
-  #replay-play { width: 46px; height: 46px; }
+  #replay-bar { left: 10px; right: 10px; width: auto; transform: none; bottom: calc(10px + var(--safe-b)); flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-radius: 20px; }
+  /* Two rows (user: "takes up so much space on mobile"): play, slider, time; then one speed button, the cameras, and what to hide. */
+  #replay-track { flex: 1 1 calc(100% - 170px); }
+  #replay-time { font-size: 16px; }
+  #replay-play { width: 40px; height: 40px; border-radius: 13px; }
+  #hud #replay-speed button:not(.on) { display: none; }
+  #hud #replay-speed button { min-width: 40px; padding: 0 !important; }
+  #hud #replay-view button { min-width: 0; padding: 0 8px !important; font-size: 12px !important; }
+  #hud :is(#replay-info, #replay-hide) { order: 4; width: 34px; margin: 0; }
+  #hud #replay-info { margin-left: auto; }
+  @media (max-width: 385px) { #hud #replay-view button { padding: 0 5px !important; } }
 
   /* Finish */
   #finish .title-block { top: calc(64px + var(--safe-t)); right: 20px; }
