@@ -5,14 +5,17 @@ import * as THREE from 'three';
 import { SURFACE, VISUAL } from '../config.ts';
 import type { Jump, Obstacle } from '../track/types.ts';
 import { smoothstep, valueNoise } from '../sim/math.ts';
-import { newHit, polyAt, polyLength, type World } from '../sim/world.ts';
+import { DROP_SIDE, newHit, polyAt, polyLength, type World } from '../sim/world.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
 import { bakeProp, buildRock, buildTree, type BakedProp, type RockKind, type TreeKind } from './props.ts';
 import { buildMountains, scenery, snowSettles } from './mountains.ts';
-import { setSurfaceDetail, shadeSnow, surfaceMaterial } from './surface.ts';
+import { airOf, cloudShade, moveAir, setAir, setSurfaceDetail, shadeSnow, surfaceMaterial } from './surface.ts';
 import { buildFinish, buildGate, buildSplit, buildStart, updateHolograms } from './gates.ts';
 import { buildSetPieces } from './setPieces.ts';
+import { buildScenic } from './scenic.ts';
 import { Hazards, buildPipeLips } from './storm.ts';
+import { FinishCrowd } from './finishCrowd.ts';
+import { Springy, type Swing } from './springy.ts';
 
 const STEP = 2.5; // terrain mesh resolution (m)
 const SUB = 3; // mogul-field cells are split SUB × SUB (2.5 m → 0.83 m)
@@ -42,9 +45,28 @@ export interface WorldView {
   /** Only draw the trees and rocks in view (call before each frame; the sun's shadow camera needs
    * PROP_SHADOW_LAYER enabled). Without it everything is drawn. */
   cullProps(camera: THREE.Camera, far: number, shadowCamera: THREE.Camera | null): void;
-  /** Sunday storms: the wind at this moment (ms). */
+  /** Whatever moves by itself at this moment (ms): waterfalls, balloons, smoke, Sunday storms' wind. */
   updateHazards(now: number): void;
+  /** How much small life there is (GRAPHICS.levels: 1 = all, 0 = none): the crowd, cloud shadows, drifting snow. */
+  setLife(share: number): void;
+  /** The crowd at the finish. */
+  crowd: FinishCrowd;
+  /** Things that rock when touched (render/life.ts). */
+  trees: Trees;
+  poles: Poles;
+  /** Where you are, for the gates (how near each post you pass), and where the camera is, for the crowd and the lift. */
+  at(x: number, z: number, camera: THREE.Vector3): void;
 }
+
+/** A tree as drawn: where, how tall (m), how wide its crown is, and how much snow is on it (0 … 1). */
+export interface TreeSpot { x: number; y: number; z: number; h: number; r: number; snow: number; small: boolean; set: number; i: number; shaken: number }
+export interface Trees {
+  /** Every tree within r metres (the flat distance, give or take a few metres). */
+  near(x: number, z: number, r: number, fn: (t: TreeSpot) => void): void;
+  push(t: TreeSpot, lean: number, dx: number, dz: number, how: Swing): void;
+  update(dt: number): void;
+}
+export interface Poles { near(x: number, z: number, r: number, fn: (i: number, x: number, z: number) => void): void; push(i: number, lean: number, dx: number, dz: number, how: Swing): void; update(dt: number): void }
 
 /** overlay: the many-runs video, seen from far above: shorter redwoods. */
 export interface WorldOptions {
@@ -58,12 +80,18 @@ export function buildWorld(scene: THREE.Scene, world: World, opts: WorldOptions 
   scene.add(buildMountains(world, HALF_EXTENT));
   const props = buildObstacles(world, opts);
   scene.add(props.group);
-  scene.add(buildPistePoles(world));
+  const poles = buildPistePoles(world);
+  scene.add(poles.mesh);
   const signs = buildTurnSigns(world);
   if (signs) scene.add(signs);
   for (const j of t.jumps) scene.add(j.kind === 'drop' ? buildCliffFace(world, j) : buildKicker(world, j));
   scene.add(buildShortcutSigns(world));
-  scene.add(buildSetPieces(world));
+  const pieces = buildSetPieces(world);
+  scene.add(pieces.group);
+  const crowd = new FinishCrowd(world);
+  scene.add(crowd.group);
+  const scenic = buildScenic(world, opts.overlay);
+  scene.add(scenic.group);
   const lips = buildPipeLips(world);
   if (lips) scene.add(lips);
   const hazards = t.wind ? new Hazards(world) : null;
@@ -75,20 +103,45 @@ export function buildWorld(scene: THREE.Scene, world: World, opts: WorldOptions 
   for (const g of gates) scene.add(g.group);
   let last: number[] = [];
   let lastNext = -1;
+  let atX = NaN, atZ = NaN, far = 0; // far: how much further the camera is from you than usual
+  const air = airOf(t);
+  setAir(air, 1);
   return {
+    crowd,
+    trees: props.trees,
+    poles,
+    setLife(share) {
+      crowd.share = share;
+      pieces.setRiders(share);
+      setAir(air, share);
+    },
+    at(x, z, camera) {
+      atX = x;
+      atZ = z;
+      far = Math.hypot(camera.x - x, camera.z - z) > 60 ? 1 : 0;
+      crowd.camX = camera.x;
+      crowd.camZ = camera.z;
+    },
     setTrees(shadows, outlines) {
       props.setTrees(shadows, outlines);
     },
-    setSurface: setSurfaceDetail,
+    setSurface(on) {
+      setSurfaceDetail(on);
+      scenic.setDetail(on);
+    },
     cullProps(camera, far, shadowCamera) {
       props.cull(camera, far, shadowCamera);
     },
     updateHazards(now) {
       hazards?.update(now);
+      scenic.update(now);
+      pieces.update(now, atX, atZ, far > 0);
+      crowd.update(now);
+      moveAir(now);
     },
     updateGates(results, next, _voided, now) {
       for (let i = 0; i < gates.length; i++) {
-        if (results[i] !== last[i] || (i === next) !== (i === lastNext)) gates[i].setState(results[i], i === next);
+        if (results[i] !== last[i] || (i === next) !== (i === lastNext)) gates[i].setState(results[i], i === next, atX, atZ);
       }
       last = results.slice();
       lastNext = next;
@@ -241,16 +294,18 @@ function buildTerrain(world: World): THREE.Mesh {
     const k = fz * fw + fx;
     const known = vid.get(k);
     if (known !== undefined) return known;
-    const x = x0 + fx * f;
-    const z = z0 + fz * f;
-    const id = pos.length / 3;
+    const id = point(x0 + fx * f, g.heightAt(fx, fz), z0 + fz * f);
     vid.set(k, id);
+    return id;
+  };
+  const point = (x: number, y: number, z: number): number => {
+    const id = pos.length / 3;
     const wild = sc.wild(x, z);
     wildOf.push(wild); // scenery share: coloured by slope once the normals are known
     pisteOf.push(sc.last.piste);
     distOf.push(sc.last.d);
     offPiste.push(smoothstep(world.track.terrain.pisteHalfWidth + 4, world.track.terrain.pisteHalfWidth + 12, sc.last.d));
-    pos.push(x, g.heightAt(fx, fz), z);
+    pos.push(x, y, z);
     const past = world.beyondEdge(x, z);
     const snow = world.snowAt(x, z);
     world.nearRoute(x, z, near);
@@ -282,7 +337,33 @@ function buildTerrain(world: World): THREE.Mesh {
     const b = vertex(fx + n, fz);
     const d = vertex(fx, fz + n);
     const e = vertex(fx + n, fz + n);
-    idx.push(a, d, b, b, d, e);
+    tri(a, d, b);
+    tri(b, d, e);
+  };
+  // A staircase's steps don't run along the grid: triangles over an edge are cut along it, the upper part
+  // ending at the top and the lower one starting at the foot (buildCliffFace fills in the front).
+  const steps = world.track.jumps.filter((j) => isStep(world, j));
+  const cuts = new Map<string, number>();
+  const tri = (...t: [number, number, number]) => {
+    for (const j of steps) {
+      const u = t.map((i) => (pos[i * 3] - j.x) * j.dx + (pos[i * 3 + 2] - j.z) * j.dz);
+      const below = u.map((q) => q > 0), n = below.filter(Boolean).length;
+      if (!n || n === 3 || t.every((i) => Math.abs((pos[i * 3] - j.x) * j.dz - (pos[i * 3 + 2] - j.z) * j.dx) > j.width / 2 + DROP_SIDE)) continue;
+      const k = below.findIndex((q) => q === (n === 1)); // the corner on its own side
+      const [l, p, q] = [t[k], t[(k + 1) % 3], t[(k + 2) % 3]], [ul, up, uq] = [u[k], u[(k + 1) % 3], u[(k + 2) % 3]];
+      const cut = (b: number, ub: number, low: boolean): number => {
+        const key = `${Math.min(l, b)},${Math.max(l, b)},${low}`, known = cuts.get(key);
+        if (known !== undefined) return known;
+        const m = ul / (ul - ub), x = pos[l * 3] + (pos[b * 3] - pos[l * 3]) * m, z = pos[l * 3 + 2] + (pos[b * 3 + 2] - pos[l * 3 + 2]) * m, off = low ? 0.01 : -0.01;
+        const id = point(x, world.height(x + j.dx * off, z + j.dz * off), z);
+        cuts.set(key, id);
+        return id;
+      };
+      const mine = below[k];
+      idx.push(l, cut(p, up, mine), cut(q, uq, mine), p, q, cut(q, uq, !mine), p, cut(q, uq, !mine), cut(p, up, !mine));
+      return;
+    }
+    idx.push(...t);
   };
   for (let iz = 0; iz < nz; iz++) {
     for (let ix = 0; ix < nx; ix++) {
@@ -433,8 +514,10 @@ class PropBatch {
     const g = new THREE.Group();
     // Faceted like the kit: the normals stored are hull normals (for the outline), so the fill
     // shades flat from its faces instead. MeshToonMaterial honours flatShading at runtime.
-    const mat = Object.assign(toon(0xffffff, { vertexColors: true }), { flatShading: true });
+    const mat = cloudShade(Object.assign(toon(0xffffff, { vertexColors: true }), { flatShading: true }));
     const out = outlineMaterial(LOOK.propOutline);
+    const spots = new Map<number, TreeSpot[]>(); // trees by where they stand
+    const cell = (x: number, z: number) => Math.floor(x / CELL) * 100_003 + Math.floor(z / CELL);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
@@ -456,6 +539,12 @@ class PropBatch {
         body.setMatrixAt(i, m);
         shadow.setMatrixAt(i, m);
         const half = (proto.height * pl.sy) / 2;
+        const [type, kind] = key.split(':');
+        if (type === 'tree') {
+          const c = cell(pl.x, pl.z), h = proto.height * pl.sy;
+          if (!spots.has(c)) spots.set(c, []);
+          spots.get(c)!.push({ x: pl.x, y: pl.y, z: pl.z, h, r: proto.radius * pl.sx, snow: TREE_SNOW[kind as TreeKind] ?? 0, small: kind === 'sapling' || kind === 'buried', set: sets.length, i, shaken: -1e9 });
+        }
         spheres.set([pl.x, pl.y + half, pl.z, Math.hypot(proto.radius * Math.max(pl.sx, pl.sz), half)], i * 4);
       });
       body.castShadow = true;
@@ -465,7 +554,7 @@ class PropBatch {
       shadow.layers.set(PROP_SHADOW_LAYER);
       for (const x of [body, edge, shadow]) x.frustumCulled = false; // culled tree by tree below
       g.add(body, edge, shadow);
-      sets.push({ body, edge, shadow, all, spheres, n, seen: new Int32Array(n), cast: new Int32Array(n), nSeen: -1, nCast: -1 });
+      sets.push({ body, edge, shadow, all, spheres, n, seen: new Int32Array(n), cast: new Int32Array(n), nSeen: -1, nCast: -1, springy: new Springy(all) });
     }
 
     let culling = false;
@@ -494,8 +583,21 @@ class PropBatch {
       }
     };
 
+    const trees: Trees = {
+      near(x, z, r, fn) {
+        for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) {
+          for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) spots.get(i * 100_003 + j)?.forEach(fn);
+        }
+      },
+      push: (t, lean, dx, dz, how) => sets[t.set].springy.push(t.i, lean, dx, dz, how),
+      update(dt) {
+        for (const x of sets) if (x.springy.update(dt)) x.nSeen = x.nCast = -1; // sent again by the next cull
+      },
+    };
+
     return {
       group: g,
+      trees,
       setTrees(sh, ol) {
         shadows = sh;
         outlines = ol;
@@ -562,6 +664,10 @@ class PropBatch {
   }
 }
 
+const CELL = 12; // m: how trees are sorted by place
+/** How much snow there is to come off each kind of tree. */
+const TREE_SNOW: Partial<Record<TreeKind, number>> = { frosted: 1, frostedspruce: 1, buried: 1, snowpine: 0.9, redwood: 0.7, sapling: 0.4, pine: 0.35, spruce: 0.35, leaning: 0.3, larch: 0.2, bare: 0.1 };
+
 /** The layer of the trees' shadow-only copies: the sun's shadow camera sees it, the view doesn't. */
 export const PROP_SHADOW_LAYER = 1;
 
@@ -576,10 +682,12 @@ interface PropSet {
   cast: Int32Array; // … and which cast shadows
   nSeen: number;
   nCast: number;
+  springy: Springy;
 }
 
 interface Props {
   group: THREE.Group;
+  trees: Trees;
   setTrees(shadows: boolean, outlines: boolean): void;
   /** Draw only the trees and rocks in view and nearer than far (m), and give shadows only to the ones
    * in the sun's shadow box. Called before each frame; until it is, everything is drawn as before. */
@@ -709,7 +817,7 @@ function addEdgeDecor(world: World, batch: PropBatch): void {
 }
 
 /** Small orange/blue poles marking the piste edges. */
-function buildPistePoles(world: World): THREE.InstancedMesh {
+function buildPistePoles(world: World): Poles & { mesh: THREE.InstancedMesh } {
   const t = world.track;
   const ss: number[] = [];
   for (let s = t.startS; s <= t.finishS; s += VISUAL.poleSpacing) ss.push(s);
@@ -721,6 +829,7 @@ function buildPistePoles(world: World): THREE.InstancedMesh {
   const m = new THREE.Matrix4();
   const c = new THREE.Color();
   const p = newHit();
+  const spots: number[] = [];
   let k = 0;
   for (const s of ss) {
     polyAt(t.route, s, p);
@@ -731,9 +840,20 @@ function buildPistePoles(world: World): THREE.InstancedMesh {
       m.makeTranslation(x, world.height(x, z), z);
       mesh.setMatrixAt(k, m);
       mesh.setColorAt(k++, c.set(side < 0 ? LOOK.markers[0] : LOOK.markers[1]));
+      spots.push(x, z);
     }
   }
-  return mesh;
+  const springy = new Springy(mesh.instanceMatrix.array as Float32Array);
+  return {
+    mesh,
+    near(x, z, r, fn) {
+      for (let i = 0; i < spots.length; i += 2) if (Math.abs(spots[i] - x) < r && Math.abs(spots[i + 1] - z) < r) fn(i / 2, spots[i], spots[i + 1]);
+    },
+    push: (i, lean, dx, dz, how) => springy.push(i, lean, dx, dz, how),
+    update(dt) {
+      if (springy.update(dt)) mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
 }
 
 /**
@@ -948,7 +1068,7 @@ const isStep = (world: World, j: Jump) => j.kind === 'drop' && j.width >= world.
 
 function buildCliffFace(world: World, j: Jump): THREE.Object3D {
   if (isStep(world, j)) {
-    const face = buildFace(j, LOOK.stepFace, (p) => world.height(p.x - j.dx * 0.01, p.z - j.dz * 0.01), (p) => world.height(p.x + j.dx * 0.05, p.z + j.dz * 0.05) - 0.3, true);
+    const face = buildFace({ ...j, width: j.width + DROP_SIDE * 2 }, LOOK.stepFace, (p) => world.height(p.x - j.dx * 0.01, p.z - j.dz * 0.01), (p) => world.height(p.x + j.dx * 0.05, p.z + j.dz * 0.05) - 0.3, true);
     // A dye line along the edge, so you see the step coming.
     const pos: number[] = [];
     const idx: number[] = [];
@@ -971,7 +1091,7 @@ function buildCliffFace(world: World, j: Jump): THREE.Object3D {
 function buildFace(
   j: Jump, color: number, top: (p: { x: number; z: number }) => number, bottom: (p: { x: number; z: number }) => number, toonShaded = false,
 ): THREE.Mesh {
-  const segs = 12;
+  const segs = toonShaded ? 48 : 12;
   const pos: number[] = [];
   const idx: number[] = [];
   for (let i = 0; i <= segs; i++) {
@@ -997,6 +1117,7 @@ function buildShortcutSigns(world: World): THREE.Group {
   const stakeMat = new THREE.MeshLambertMaterial({ color: 0x8a6a48, flatShading: true });
   const p = newHit();
   world.track.shortcuts.forEach((sc, n) => {
+    if (sc.secret) return; // nothing gives it away
     const len = polyLength(sc.path);
     const reach = Math.min(45, len * 0.45);
     // Two skiers' tracks, each a pair of grooves, wandering a little.

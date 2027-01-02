@@ -49,8 +49,7 @@ Views to players was never measured for Swervle, only seen moving together. Its 
 - **269 (31%) start the mountain and never finish it that day**; 163 of them start only one run. Why isn't known: only 8 have a skied time saved (about 27 s, the middle one).
 - Proposed, not built: after the bunny hill, SKI TODAY'S MOUNTAIN as the big button and the rewards second; and record how far down the first run gets, to see where they stop (database and privacy page change: ask first).
 
-## First planned mountain: Jan 4, 2027 (Nebelwand)
-- Built on branch `secret-mountain`, in `C:\Homework\schussle-secret` (not committed, not live). `scripts/secret.ts` hides a line through the trees at the first big bend, 165 to 325 m; saves the bot 2.9 s. The gate beside it is taken away (7 gates left), medals unchanged.
-- Not counted on the menu; "SECRET FOUND!" on the screen, "Secret found" on the finish card. `run_stats.shortcuts` bit 2 (value 4) says who took it.
-- Must be live before Jan 4 starts (midnight Eastern), with `npm run db`. The track file can be read by anyone, so somebody could find it there early.
-- `node_modules` in that folder is a link to the main project's: remove the link first (`cmd /c rmdir`), before deleting the folder.
+## First planned mountain: parked (2027-01-01)
+- The secret shortcut waits ([[Decisions]]): the one over a halfpipe's wall was too easy to find, fake trees too hidden. The next idea has to sit in between. Jan 4 is an ordinary mountain.
+- To make the halfpipe one again: `GEN.planned: { '2027-01-04': 'halfpipe' }`, then `scripts/secret.ts --date 2027-01-04 --first 21262 --tries 1 --out FILE`. It needs the 1.5 simulation live.
+- The first version (branch `secret-mountain`, `C:\Homework\schussle-secret`) isn't used. `node_modules` in that folder is a link to the main project's: remove the link first (`cmd /c rmdir`), before deleting the folder.

@@ -15,7 +15,7 @@ function clean(m: unknown): WireRun | null {
   if (!w || !whole(w.i, 99) || !whole(w.r, 1e6) || !(w.a === null || (typeof w.a === 'number' && Math.abs(w.a) < 1e8)) || !Array.isArray(w.k) || w.k.length > LIVE.wireKeys * 2 || w.k.length % 2) return null;
   let ticks = 0;
   for (let i = 0; i < w.k.length; i += 2) {
-    if (!whole(w.k[i], 31) || !whole(w.k[i + 1], LIVE.wireTicks)) return null;
+    if (!whole(w.k[i], 63) || !whole(w.k[i + 1], LIVE.wireTicks)) return null;
     ticks += w.k[i + 1];
   }
   return ticks <= LIVE.wireTicks ? { i: w.i, r: w.r, a: w.a, k: w.k } : null;

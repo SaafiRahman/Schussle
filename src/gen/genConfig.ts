@@ -76,12 +76,35 @@ export const GEN = {
     maxForks: 1,
   },
 
+  // Days planned by hand (for the daily video, scripts/secret.ts): this type of mountain, made with
+  // everything generator 18 has, whatever the date says.
+  planned: { '2027-01-02': 'terraces' } as Record<string, string>,
+  plannedSky: { '2027-01-02': 'dawn' } as Record<string, SkyId>, // … and this light, if it's a clear day
+
+  // A secret way, added by hand to a planned day (scripts/secret.ts): over a halfpipe's wall and down a line
+  // through the trees behind it, which can't be seen from inside.
+  secret: {
+    halfWidth: 4, // m either side of its middle that count as the trail
+    clear: 2.8, // m either side of the middle without trees
+    rows: 3, // rows of trees on each side…
+    rowGap: 2.6, // …this far apart (m)
+    spacing: 3, // m between trees along it
+    pisteGap: 1, // m kept free beside the piste…
+    lipGap: 5, // …and beside a halfpipe's lip
+    back: [2, 16] as [number, number], // past the lip the wall falls away again over these metres
+    branch: [0.3, 1.1], // it crosses the wall at this angle to the piste (rad)
+    minMetres: 30, // metres of piste saved at least…
+    goodMetres: 55, // …and a mountain is only tried if it has one that saves this many
+    length: [60, 220], // m long
+    save: [1.2, 5], // seconds the bot must save with it
+  },
+
   // The day's character. Picked from the date (never one of the last `avoidDays` days' themes);
   // each scales the corner mix, piste width, steepness, zones and features. Multipliers default to 1.
   themes: {
     // First day of generator 18's mountain types and Sunday storms. Days before it keep the themes they
     // were made with, so the no-repeat rule still knows them. Move it to the day 1.5 goes out.
-    from18: '2027-02-01',
+    from18: '2027-01-02',
     epoch: '2026-12-17', // first day with themes; the no-repeat chain starts here
     avoidDays: 3,
     list: {
@@ -139,7 +162,7 @@ export const GEN = {
         finish: { plain: 0.6, jump: 0.3, lake: 0.1 }, gateOffset: 1, minCorners: 1, minJumps: 1, jumpHeading: 1.2,
       },
       halfpipe: { // long U-shaped channels: swing up the walls, pop off the lip, land with a boost
-        from: '2027-02-01',
+        from: '2027-01-02',
         weight: 1, corners: { sweeper: 2, straight: 2, scurve: 0.8, hairpin: 0.5, switchbacks: 0, tightener: 0.4, wiggle: 0.3, berm: 1.2, fork: 0.4 },
         width: 1, pitches: { steep: 0.3, flat: 0.1 }, zones: { pipe: 60, moguls: 0.3, ridge: 0.2, bowl: 0.2, forest: 0.4 }, zoneCount: 1,
         jumps: 0, gaps: [0, 1], rollers: [0, 1], bermHairpins: 0.7, shortcuts: 0, lift: 0.5, drift: 0.6,
@@ -147,7 +170,7 @@ export const GEN = {
         skies: { blue: 3, dusk: 2, golden: 1 },
       },
       terraces: { // the mountain drops away in giant steps: launch, land, launch again
-        from: '2027-02-01',
+        from: '2027-01-02',
         weight: 1, corners: { sweeper: 1.8, straight: 2, scurve: 1.4, hairpin: 1.1, switchbacks: 0.3, tightener: 0.7, wiggle: 0.2, berm: 0.4, fork: 0.6 },
         width: 1.05, pitches: { steep: 0.35, flat: 0.1 }, zones: { bowl: 0.8, ridge: 0.8, moguls: 0.3, forest: 0.6 }, zoneCount: -1,
         jumps: -2, gaps: [0, 0], rollers: [0, 0], bermHairpins: 0.1, shortcuts: 0, lift: 0.3, drift: 0.8, steps: [1, 3],
@@ -155,7 +178,7 @@ export const GEN = {
         skies: { golden: 3, dawn: 2, blue: 1 },
       },
       chaos: { // every Sunday, and only then: a bit of everything, in a storm
-        from: '2027-02-01',
+        from: '2027-01-02',
         weight: 0, corners: { straight: 1.6, sweeper: 1.6, scurve: 0.8, hairpin: 0.8, switchbacks: 0.7, tightener: 1, wiggle: 1, berm: 1.4, fork: 2 },
         width: 1.1, pitches: { steep: 0.5, flat: 0.25 }, zones: { pipe: 6, moguls: 1.5, chute: 1.5, ridge: 1.2, bowl: 0.8, forest: 0.4, grove: 3 }, zoneCount: 1,
         jumps: 0, gaps: [1, 2], rollers: [1, 1], bermHairpins: 0.6, shortcuts: 0, lift: 0, drift: 1.2, steps: [0, 1],

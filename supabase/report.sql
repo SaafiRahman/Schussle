@@ -131,7 +131,7 @@ begin
   out := out || jsonb_build_object('coins', (
     select jsonb_build_object('earned', coalesce(sum(amount) filter (where amount > 0), 0), 'spent', coalesce(-sum(amount) filter (where amount < 0), 0),
       'by_kind', (select coalesce(jsonb_object_agg(k, s), '{}') from (
-        select case when reason like 'live %' or reason like 'livebots %' then 'live matches' when reason like 'title%' then 'titles' when reason like 'quest%' then 'quests' when reason like 'case%' then 'duplicate refunds'
+        select case when reason like 'live %' or reason like 'livebots %' then 'live matches' when reason like 'title%' then 'titles' when reason like 'quest%' or reason like 'weekly%' then 'quests' when reason like 'case%' then 'duplicate refunds'
                     when reason in ('first', 'bronze', 'silver', 'gold') then 'finishes and medals' when reason like 'podium%' or reason like 'top%' then 'podium and top 10%'
                     else reason end k, sum(amount) s
         from coin_log where day = p_day and amount > 0 group by 1) t),
@@ -216,6 +216,10 @@ begin
       'days', (select coalesce(jsonb_agg(jsonb_build_object('day', day, 'matches', m, 'players', n) order by day desc), '[]')
         from (select l.day, count(distinct l.id) m, count(distinct x.user_id) n from live_log l join live_log_players x on x.match = l.id where l.day between p_day - 6 and p_day group by 1) t))));
 
+  -- The day's top 10, to look for slow motion and programs (runs.extra, and what was pressed).
+  out := out || jsonb_build_object('checks', (select coalesce(jsonb_agg(jsonb_build_object('rank', k, 'name', name, 'time', time, 'extra', extra, 'ticks', ticks, 'inputs', inputs) order by k), '[]')
+    from (select row_number() over (order by r.time, r.achieved_at) k, p.name, r.time, r.extra, r.ticks, r.inputs from runs r join profiles p on p.id = r.user_id
+      where r.day = p_day and r.track = (select track from day_medals where day = p_day limit 1) order by r.time, r.achieved_at limit 10) t));
   return jsonb_build_object('day', p_day) || out;
 end $$;
 

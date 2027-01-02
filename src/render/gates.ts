@@ -1,7 +1,7 @@
 // Course furniture: slalom gate arches, split totems, the start gate and the finish arch, plus
 // the markings on the snow. Render-only, no gameplay effect.
 import * as THREE from 'three';
-import { VISUAL } from '../config.ts';
+import { LIFE, VISUAL } from '../config.ts';
 import type { Gate, Line } from '../track/types.ts';
 import { newHit, type World } from '../sim/world.ts';
 import { GATE_PASSED } from '../sim/skier.ts';
@@ -131,7 +131,8 @@ function halfWidthAt(world: World, l: Line): number {
 
 export interface GateView {
   group: THREE.Group;
-  setState(result: number, next: boolean): void;
+  /** x, z: where you are, for which post you went nearest to. */
+  setState(result: number, next: boolean, x?: number, z?: number): void;
   /** Per frame: the next gate pulses, a gate just passed flashes. */
   tick(now: number): void;
 }
@@ -260,6 +261,8 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
   const ringMat = holoMaterial(0xffffff, null, 0.7);
   const padMat = new THREE.MeshBasicMaterial({ color: base });
   const pucks = toon(LOOK.outline);
+  const runMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
+  const posts: { sway: THREE.Group; run: THREE.Mesh; h: number; x: number; z: number; lean: number }[] = [];
   const holo: THREE.Mesh[] = [];
   for (const p of [a, b]) {
     const h = top + 0.25 - p.y;
@@ -270,15 +273,22 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
     post.add(outlined(new THREE.CylinderGeometry(0.55, 0.7, 0.22, 8).translate(0, 0.11, 0), pucks));
     const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 8).translate(0, 0.24, 0), padMat);
     post.add(lens);
+    const sway = new THREE.Group(); // rocks when you go through, on a foot that stays put
+    post.add(sway);
     const column = new THREE.Mesh(tube(VISUAL.postRadius * 0.85, VISUAL.postRadius, h, h / 2 + 0.24), postMat);
-    post.add(column);
+    sway.add(column);
     holo.push(column);
     // A chunky collar at the foot and one under the banner.
     for (const y of [0.55, h - bannerH - 0.35]) {
       const ring = new THREE.Mesh(tube(VISUAL.postRadius * 1.3, VISUAL.postRadius * 1.3, 0.22, y), ringMat);
-      post.add(ring);
+      sway.add(ring);
       holo.push(ring);
     }
+    const run = new THREE.Mesh(tube(VISUAL.postRadius * 1.6, VISUAL.postRadius * 1.6, 0.34, 0), runMat); // a light that shoots up it
+    run.visible = false;
+    sway.add(run);
+    holo.push(run);
+    posts.push({ sway, run, h, x: p.x, z: p.z, lean: 0 });
     group.add(post);
   }
 
@@ -383,6 +393,26 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
   let passed = false;
   let isNext = false;
   let passedAt = -1;
+  let rockedAt = -1; // (−2: starts on the next tick)
+  const bannerY = panel.position.y;
+  /** The posts and the banner between them, t seconds after you went through. */
+  const rock = (t: number) => {
+    const G = LIFE.gates, k = t < 0 ? 0 : Math.exp(-G.settle * t) * Math.sin(G.swing * t), up = t < 0 ? 1 : t / G.rings;
+    let mid = 0;
+    for (const p of posts) {
+      const angle = p.lean * k;
+      p.sway.rotation.x = angle;
+      mid += angle / 2;
+      p.run.visible = up < 1;
+      p.run.position.y = p.h * (1 - (1 - Math.min(1, up)) ** 2);
+    }
+    runMat.opacity = 1 - Math.min(1, up) ** 3;
+    const high = bannerY - Math.min(a.y, b.y), fwd = Math.sin(mid) * high;
+    panel.position.set(gate.x + gate.dx * fwd, bannerY, gate.z + gate.dz * fwd);
+    panel.rotation.set(-mid * 1.6, heading + Math.PI, ((posts[0].lean - posts[1].lean) * k) / 3, 'YXZ');
+    const pop = t < 0 ? 1 : 1 + 0.16 * Math.exp(-7 * t) * Math.sin(Math.min(Math.PI, t * 16));
+    panel.scale.set(1, pop, 1);
+  };
   const setColor = (c: number) => {
     for (const m of mats) m.uniforms.uColor.value.set(c);
     padMat.color.set(c);
@@ -390,12 +420,21 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
   };
   return {
     group,
-    setState(r, next) {
+    setState(r, next, x = NaN, z = NaN) {
       const wasPassed = passed;
       passed = r === GATE_PASSED;
       isNext = next;
       shaft.visible = next && !passed;
-      if (passed && !wasPassed) passedAt = -2; // start the flash on the next tick
+      if (passed && !wasPassed) {
+        passedAt = rockedAt = -2; // start the flash on the next tick
+        for (const p of posts) {
+          const far = Math.hypot(p.x - x, p.z - z) / gate.width; // 0 = brushing it … 1 = at the other post
+          p.lean = LIFE.gates.lean * (Number.isFinite(far) ? 0.55 + LIFE.gates.near * Math.max(0, 1 - far) ** 2 : 1);
+        }
+      } else if (!passed && rockedAt !== -1) {
+        rockedAt = -1;
+        rock(-1);
+      }
       setColor(passed ? LOOK.passed : base);
       panelMat.uniforms.uMap.value = passed ? texPassed : texNum;
       ringMat.uniforms.uColor.value.set(next ? LOOK.gateMarker : 0xffffff);
@@ -407,6 +446,12 @@ export function buildGate(world: World, gate: Gate, number: number, total: numbe
       }
     },
     tick(now) {
+      if (rockedAt === -2) rockedAt = now;
+      if (rockedAt >= 0) {
+        const t = (now - rockedAt) / 1000, over = t > 1.6 || t < 0;
+        rock(over ? -1 : t);
+        if (over) rockedAt = -1;
+      }
       if (passedAt === -2) passedAt = now;
       if (passed && passedAt >= 0) {
         // Flash bright as you go through, then settle to a faint green ghost.

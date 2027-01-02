@@ -10,9 +10,10 @@ export interface Shop {
   /** Case items you own (item keys, e.g. helmet.viking) and their finishes (helmet.viking:gold). Starter items aren't in here. */
   readonly owned: ReadonlySet<string>;
   /** Cases opened since the last epic or better. */
-  readonly pity: number;
   /** Globes you can open without paying. */
   free: number;
+  /** … and Epic globes. */
+  epic: number;
   /** You bought the supporter pack. */
   readonly supporter: boolean;
   /** The emote you do after a run and on the podium: an id, 'none', or null (never picked: the free one). */
@@ -25,13 +26,13 @@ export interface Shop {
   /** Ask the server what you own. True if it answered. */
   load(): Promise<boolean>;
   /** Open a case: null = couldn't reach the server. */
-  openCase(): Promise<online.CaseResult | null>;
+  openCase(epic?: boolean): Promise<online.CaseResult | null>;
 }
 
 export function setupShop(): Shop {
   const owned = new Set<string>();
-  let pity = 0;
   let free = 0;
+  let epic = 0;
   let supporter = false;
   const emotes = new Set<string>();
   let emote: string | null = null;
@@ -71,14 +72,17 @@ export function setupShop(): Shop {
   };
   return {
     owned,
-    get pity() {
-      return pity;
-    },
     get free() {
       return free;
     },
     set free(n) {
       free = n;
+    },
+    get epic() {
+      return epic;
+    },
+    set epic(n) {
+      epic = n;
     },
     get supporter() {
       return supporter;
@@ -117,8 +121,8 @@ export function setupShop(): Shop {
       if (!r || !Array.isArray(r.items)) return false;
       owned.clear();
       for (const k of [...r.items, ...(r.finishes ?? [])]) if (typeof k === 'string') owned.add(k);
-      pity = r.pity ?? 0;
       free = r.free ?? 0;
+      epic = r.epic ?? 0;
       supporter = r.supporter === true;
       if (Array.isArray(r.emotes)) { // (missing: a database from before emotes)
         emotes.clear();
@@ -130,13 +134,13 @@ export function setupShop(): Shop {
       tryPack();
       return true;
     },
-    async openCase() {
-      const r = await online.openCase();
+    async openCase(big = false) {
+      const r = await online.openCase(big);
       if (r?.ok) {
         owned.add(r.item);
         if (r.finish) owned.add(`${r.item}:${r.finish}`);
-        pity = r.pity;
         free = r.free ?? 0;
+        epic = r.epic ?? 0;
         save();
       }
       return r;

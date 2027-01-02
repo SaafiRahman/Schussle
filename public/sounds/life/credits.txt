@@ -1,0 +1,8 @@
+The mountain's small sounds. All public domain (CC0), cut and shaped for the game.
+cowbell-1, cowbell-2, cowbell-3: Freesound 159763, 159764, 159768
+deer: Freesound 696776
+hare: Freesound 445958
+marmot: Freesound 449642
+pole-1, pole-2: "75 CC0 breaking / falling / hit sfx", OpenGameArt (hit_08, wood_hit_01)
+snow: built from "42 Snow and Gravel Footsteps" (Corsica_S), OpenGameArt
+wings: built from "Large Wings Flap", OpenGameArt

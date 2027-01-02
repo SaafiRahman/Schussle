@@ -92,3 +92,9 @@ See [[Decisions]]. Knobs: `weekdays`, `route` radii, `terrain.pisteHalfWidth`, `
 - **Skies** on clear days: dawn, golden, dusk (`LOOK.skies`, `GEN.skies`, `weather.sky`).
 - Test days: Feb 1 Terraces, Feb 13 Halfpipe, Feb 7 / 14 / 21 / 28 Sundays (lightning on 14 only), Feb 23 Bobsled with blizzard and wind, Feb 27 Terraces with wind.
 - **Dropped the same day:** a Glacier type with crevasses, and lightning on fixed spots ([[Decisions]]).
+
+## Planned days with a secret (2027-01-01)
+- `GEN.planned` gives a date a type of mountain by hand, with generator 18's features, before `from18`. Empty now: the secret is parked ([[Decisions]]).
+- `scripts/secret.ts --date D --first N --out FILE` looks through mountains for one with room for a secret: a straight line over a halfpipe's wall, through the trees behind it and back onto the piste. Run several `--first` ranges side by side; it stops after 50 s. Then copy the file into `public/tracks/`, and run `scripts/generate.ts --date D` for the index (not `npm run gen`: that pushes to the live database).
+- In the simulation: `terrain.pipeBack`, how the snow falls away behind the wall. Mountains without it are unchanged.
+- Kept quiet: not counted on the menu, no ski tracks, stake or quest. "SECRET FOUND!" when you take it, "Secret found" on the finish card.

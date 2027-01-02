@@ -4,6 +4,7 @@
 // still looks drawn. Plain materials don't change at all. Render-only.
 import * as THREE from 'three';
 import { phoenixColours, soulColours, type FinishId } from '../cosmetics.ts';
+import { LIFE } from '../config.ts';
 import { animNow } from './clock.ts';
 import { LOOK } from './look.ts';
 
@@ -175,4 +176,38 @@ export function setFinish(mat: THREE.MeshToonMaterial, finish: LookId | null, ba
 #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => key;
+}
+
+/** Snow lying on a part of the skier, as much as `amount` says: patches on whatever faces up, on top of its colour and finish. */
+export function snowCover(mat: THREE.MeshToonMaterial, amount: { value: number }): void {
+  if (mat.userData.snowed === mat.onBeforeCompile) return; // on already (setFinish puts a new one there when it changes)
+  const under = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  const own = Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') ? key : '';
+  mat.onBeforeCompile = (sh, renderer) => {
+    under.call(mat, sh, renderer);
+    sh.uniforms.uSnowOn = amount;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSnowAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSnowAt = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+varying vec3 vSnowAt;
+uniform float uSnowOn;
+float soHash(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float soNoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(mix(soHash(i), soHash(i + vec3(1, 0, 0)), f.x), mix(soHash(i + vec3(0, 1, 0)), soHash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(soHash(i + vec3(0, 0, 1)), soHash(i + vec3(1, 0, 1)), f.x), mix(soHash(i + vec3(0, 1, 1)), soHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}`)
+      .replace('#include <opaque_fragment>', /* glsl */ `if (uSnowOn > .01) {
+  float up = inverseTransformDirection(normal, viewMatrix).y;
+  float lumps = soNoise(vSnowAt * 13.) * .65 + soNoise(vSnowAt * 31.) * .35;
+  float on = step(.87 - .27 * uSnowOn, lumps * .72 + (.5 + .5 * up) * .34);
+  float lit = clamp(max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) / max(.02, max(diffuse.r, max(diffuse.g, diffuse.b))), .55, 1.);
+  outgoingLight = mix(outgoingLight, vec3(${new THREE.Color(LIFE.snowOn.colour).toArray().map((v) => v.toFixed(3)).join(', ')}) * lit, on);
+}
+#include <opaque_fragment>`);
+  };
+  mat.userData.snowed = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => `${own}+snow`;
+  mat.needsUpdate = true;
 }

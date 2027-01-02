@@ -107,6 +107,9 @@ export interface TerrainParams {
   ridgeShoulder: number; // off-piste width before the edge on a ridge (m)
   chuteWall: number; // extra wall rise per metre beyond the piste in a chute
   pipeHeight?: number; // how high a halfpipe's walls are at the edge of the piste (m, generator 18+)
+  // Past the lip the snow falls away again, over these metres (from, to): a hidden line can lie behind the wall
+  // (scripts/secret.ts). Missing = it stays as high as the lip.
+  pipeBack?: [number, number];
 }
 
 /** A stretch of the route with its own terrain type and piste half-width. */
@@ -179,6 +182,7 @@ export interface Shortcut {
   halfWidth: number;
   depth: number; // how deep the channel is cut (gully), 0 otherwise
   decide: Line; // crossing this line (inside the shortcut) counts as taking it
+  secret?: true; // hidden on purpose (scripts/secret.ts): not counted on the menu, nothing marks the way in
 }
 
 export interface IceZone {

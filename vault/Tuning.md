@@ -1,10 +1,16 @@
 ---
 tags: [log, feel]
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 # Tuning
 
 Config values tried (`src/config.ts`) and how they felt, from the user's feedback. Newest first. Targets are in [[Skiing Feel]].
+
+## Living mountain: trees, clouds, snow dust (2027-01-01, for 1.5)
+- **Trees** (`LIFE.trees`). User: barely noticeable; then: they rustle well before you reach them, and it should depend on speed; then: "way too much where im going slow. reduce that way more". Now nothing below 7 m/s (25 km/h) and a late build-up (`curve` 1.8). Share of the full shake: 54 km/h 38 -> 7%, 72 km/h 49 -> 17%, 108 km/h 72 -> 47%, 151 km/h still 100%. Falling snow and small trees you ski over follow it. User: "still too strong, and can happen from too far away". Now `gap` 9 -> 4 m and fading to nothing at the edge, `lean` 0.25 -> 0.13, `brushLean` 0.55 -> 0.35, `snowGap` 3.4 -> 2.2, and trees far ahead no longer shake by themselves (they still drop a little snow). Not confirmed yet.
+- **Deer and hares**. User: they "phase into the ground" when they despawn (they shrank to nothing on the snow). Now they run at least 3.2 s, stop where there's room, look back, and run again if you follow. They also go round cliffs (a hare could drop 46 m). Not confirmed yet.
+- **Cloud shadows** (`LIFE.clouds`). User: too weak; then darkness good, but sharp edges and holes "like a piece of cheese", and too fast. Now rounded clouds, slower. "These effects look good."
+- **Blowing snow** (`LIFE.drift`). User: a flat texture on the ground, not dust. Now real drifting wisps (`render/dust.ts`). "These all look good."
 
 ## Graphics detail and gates (2026-12-31, untested by the user yet)
 - `SURFACE` in config: `cell` 9 m rock blocks (5.5 with random snow looked like camouflage), `tilt`, `ripple`, bank and hollow colours, `sparkle`. `SKY`: clouds, ranges, plumes, sun direction. Lowest graphics level turns the surface detail off (`GRAPHICS.levels.surface`).

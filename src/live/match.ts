@@ -3,6 +3,7 @@
 import { COUNTDOWN, LIVE, UI } from '../config.ts';
 import type { Sound } from '../audio.ts';
 import * as online from '../net/online.ts';
+import { closeMatch, dropMatch, keepMatch } from './back.ts';
 import type { LivePlayer, LiveState } from '../net/online.ts';
 import { report, reported, setupChat } from './chat.ts';
 import { botMark, css, esc, friendBtn, who } from './people.ts';
@@ -49,6 +50,7 @@ export interface MatchDeps {
 export interface Finished {
   time: number;
   voided: boolean;
+  slow: boolean; // the game ran in slow motion (clockGuard.ts): it doesn't count
   gate: number;
   splits: number[];
   last: { time: number; splits: number[] } | null;
@@ -101,6 +103,13 @@ export function setupMatch(d: MatchDeps): Match {
   done.setAttribute('role', 'status');
   done.hidden = true;
   race.append(board, clock, news, done, last, reset, sweep);
+  const lost = document.createElement('div'); // no connection: how long your place is kept, and a button to try now
+  lost.id = 'live-lost';
+  lost.className = 'live-back';
+  lost.setAttribute('role', 'alert');
+  lost.hidden = true;
+  lost.innerHTML = '<div><b>Connection lost</b><span></span></div><button data-a="join" type="button">Reconnect</button>';
+  d.hud.append(lost);
   const pop = document.createElement('div');
   pop.id = 'live-card';
   pop.className = 'live-pop';
@@ -119,6 +128,8 @@ export function setupMatch(d: MatchDeps): Match {
   let run = 0;
   let setOff: number | null = null; // when this try did, ms after the start of the match
   let busy = false;
+  let asked = 0; // questions to the server so far
+  let heardAt = performance.now(), misses = 0; // its last answer, and the questions since that got none
   let again = false;
   let told = -1; // the round whose 3-2-1 is set …
   let toldAt = 0; // … for a match starting then (put off if too few people are left)
@@ -157,12 +168,20 @@ export function setupMatch(d: MatchDeps): Match {
   async function sync(): Promise<void> {
     if (busy) return void (again = true);
     busy = true;
+    const mine = ++asked;
     const inputs = d.inputs(), t0 = performance.now();
     whenOff();
-    const r = await online.liveSync(d.room, run, inputs, d.gates(), d.skiers.have(), st ? null : d.loadout(), setOff, chat.since);
+    const r = await Promise.race([online.liveSync(d.room, run, inputs, d.gates(), d.skiers.have(), st ? null : d.loadout(), setOff, chat.since),
+      new Promise<null>((ok) => setTimeout(() => ok(null), LIVE.syncSlow * 1000))]); // (one that hangs mustn't hold up the rest)
+    if (mine !== asked || stopped) return; // (you pressed Reconnect meanwhile, or left)
     const trip = performance.now() - t0;
     busy = false;
+    if (r) {
+      heardAt = performance.now();
+      misses = 0;
+    } else misses++;
     if (r && 'error' in r) {
+      dropMatch(d.room);
       st = null;
       shown = 'gone';
       show(`<header><span class="eyebrow">Live</span><h2>This match is over</h2></header><p>It ended, or you left it.</p><button class="cta" data-a="menu" type="button"><span>MENU</span></button>`);
@@ -174,6 +193,9 @@ export function setupMatch(d: MatchDeps): Match {
         bestTrip = Math.min(bestTrip, trip);
         offset = r.now + trip / 2000 - performance.now() / 1000;
       }
+      const inIt = r.ended === null && r.players.some((p) => p.me && p.place === undefined);
+      if (inIt) keepMatch(d.room);
+      else dropMatch(d.room);
       chat.take(r.chat);
       take(r);
     }
@@ -181,6 +203,35 @@ export function setupMatch(d: MatchDeps): Match {
       again = false;
       void sync();
     }
+  }
+  /** Ask right now, whatever is still on its way. */
+  function reconnect(): void {
+    if (stopped) return;
+    asked++;
+    busy = again = false;
+    clearTimeout(timer);
+    beat();
+  }
+  lost.querySelector('button')!.addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.blur(); // (space is for skiing)
+    b.disabled = true;
+    b.textContent = 'Trying…';
+    const n = misses;
+    reconnect();
+    for (let i = 0; i < LIVE.syncSlow * 10 + 5 && misses === n; i++) await new Promise((ok) => setTimeout(ok, 100)); // until it's answered, or failed
+    b.disabled = false;
+    b.textContent = 'Reconnect';
+  });
+  window.addEventListener('online', reconnect);
+  window.addEventListener('pagehide', () => closeMatch(d.room));
+  /** No answers for a while: say so, and how long your place is kept. */
+  function showLost(): void {
+    const quiet = (performance.now() - heardAt) / 1000, off = !stopped && misses > 0 && quiet > LIVE.lostAfter && st !== null && st.ended === null;
+    if (lost.hidden === off) lost.hidden = !off;
+    if (!off) return;
+    const left = Math.ceil(LIVE.keepPlace - quiet), playing = me() !== undefined && me()!.place === undefined;
+    put(lost.querySelector('span')!, !playing ? 'Trying to get back' : left > 0 ? `Your place is kept for ${left} s` : 'You may be out by now');
   }
   let timer = 0, stopped = false;
   function beat(): void {
@@ -192,6 +243,8 @@ export function setupMatch(d: MatchDeps): Match {
   }
   function stop(): void {
     stopped = true;
+    lost.hidden = true;
+    window.removeEventListener('online', reconnect);
     clearTimeout(timer);
     wire.close();
   }
@@ -285,13 +338,13 @@ export function setupMatch(d: MatchDeps): Match {
   const diff = (by: number) => `<b class="${by <= 0 ? 'good' : 'bad'}">${by <= 0 ? '−' : '+'}${fmt(Math.abs(by))}</b>`;
   /** How the run went. was, is: your place before and after it (0: it doesn't count for one). */
   function showDone(f: Finished, was: number, is: number, of: number): void {
-    const better = !f.voided && (!f.best || f.time < f.best.time);
-    const head = f.voided ? `Missed gate ${f.gate}` : !f.last ? 'First run' : better ? (f.best ? 'New best' : 'First time this round') : 'Finish';
-    const rows = f.voided ? [] : [...f.splits.map((t, i) => ({ name: `Split ${i + 1}`, t, ref: f.last?.splits[i] })), { name: 'Finish', t: f.time, ref: f.last?.time }];
+    const off = f.voided || f.slow, better = !off && (!f.best || f.time < f.best.time);
+    const head = f.slow ? 'Your clock ran slow' : f.voided ? `Missed gate ${f.gate}` : !f.last ? 'First run' : better ? (f.best ? 'New best' : 'First time this round') : 'Finish';
+    const rows = off ? [] : [...f.splits.map((t, i) => ({ name: `Split ${i + 1}`, t, ref: f.last?.splits[i] })), { name: 'Finish', t: f.time, ref: f.last?.time }];
     const by = f.last ? f.time - f.last.time : 0;
-    done.className = f.voided ? 'void' : better ? 'best' : '';
+    done.className = off ? 'void' : better ? 'best' : '';
     done.innerHTML = `<h3>${head}</h3>`
-      + (f.voided ? "<p>This run doesn't count</p>"
+      + (off ? "<p>This run doesn't count</p>"
         : (f.last ? `<p class="ld-last"><b class="${by <= 0 ? 'good' : 'bad'}">${fmt(Math.abs(by))}</b> ${by <= 0 ? 'faster' : 'slower'} than your last run</p>` : '')
           + (f.best && f.best.time !== f.last?.time ? `<p>${diff(f.time - f.best.time)} on your best this round</p>` : '')
           + `<ul${f.last ? '' : ' class="first"'}>${rows.map((r) => `<li><span>${r.name}</span><em>${fmt(r.t)}</em>${r.ref !== undefined ? diff(r.t - r.ref) : ''}</li>`).join('')}</ul>`
@@ -329,7 +382,7 @@ export function setupMatch(d: MatchDeps): Match {
     shown = 'lobby';
     const seats = st.players.map((p) => `<li>${who(p)}${p.me ? '<em>you</em>' : friendBtn(p)}</li>`).join('');
     show(`<header><span class="eyebrow">${st.quick ? 'Match found' : 'Private match'}</span><h2>${esc(d.mountain)}</h2></header>
-      <p>Retry as often as you like. When a round ends ${st.players.length > LIVE.max ? 'the slowest two are out (one at a time from the last 6)' : 'the slowest is out'}, <b>all times reset</b> and everyone starts again. Last one left wins.</p>
+      <p>Retry as often as you like. When a round ends ${st.players.length > LIVE.max ? 'the slowest two are out (one at a time from the last 6)' : 'the slowest is out'}, and so is anyone without a time. <b>All times reset</b> and everyone starts again. Last one left wins.</p>
       <ul class="live-seats${st.players.length > LIVE.max ? ' many' : ''}">${seats}</ul><div class="live-in">${st.need ? `Waiting for ${st.need} more player${st.need > 1 ? 's' : ''}` : 'Starts in <b></b>'}</div><button class="popup-skip" data-a="menu" type="button">Leave</button>`);
   }
 
@@ -343,6 +396,16 @@ export function setupMatch(d: MatchDeps): Match {
       ${st!.quick ? `<button class="cta" data-a="again" type="button"><span>${st!.party ? 'BACK TO YOUR PARTY' : 'NEW MATCH'}</span></button>` : '<button class="cta" data-a="stay" type="button"><span>WATCH THE REST</span></button>'}
       <div class="live-foot-row">${st!.quick ? '<button class="popup-skip" data-a="stay" type="button">Watch the rest</button>' : ''}<button class="popup-skip" data-a="ski" type="button">Keep skiing</button><button class="popup-skip" data-a="menu" type="button">Leave</button></div>`);
   }
+  /** Why the prizes were smaller, or none at all. */
+  const WHY = {
+    half: `Half prizes: less than ${LIVE.min} real players finished a run (brand new ones don't count yet)`,
+    party: 'Half prizes: only your party was playing',
+    new: `Matches with less than ${LIVE.min} real players give prizes from your second day`,
+  };
+  const whyPrize = (p: LivePlayer) => {
+    const text = !st!.quick ? "Private matches don't give prizes" : p.top === undefined ? 'Finish a run to get prizes' : p.prize ? WHY[p.prize] : '';
+    return text ? `<p class="live-foot live-why">${text}</p>` : '';
+  };
   let earned: Title[] = []; // titles from this match
   function over(): void {
     if (!st) return;
@@ -365,7 +428,7 @@ export function setupMatch(d: MatchDeps): Match {
     const rows = [...st.players].sort((a, b) => (a.place ?? 99) - (b.place ?? 99))
       .map((p) => `<li class="${p.me ? 'me' : ''}${p.place === 1 ? ' first' : ''}"><u>${p.place ?? ''}</u>${who(p)}${p.talked ? `<button class="live-report${reported.has(p.name) ? ' done' : ''}" data-a="report" data-name="${esc(p.name)}" type="button" title="Report their messages" aria-label="Report what ${esc(p.name)} said in the chat"${reported.has(p.name) ? ' disabled>Reported' : '>!'}</button>` : ''}${friendBtn(p)}<em>${p.top !== undefined ? fmt(p.top) : '–'}</em></li>`).join('');
     show(`<header class="${won ? 'won' : ''}"><span class="eyebrow">${esc(d.mountain)}</span><h2>${won ? 'You win!' : `${esc(st.players.find((p) => p.place === 1)?.name ?? 'Nobody')} wins`}</h2></header>
-      ${mine ? prize(mine) : ''}${mine?.share && mine.coins ? `<p class="live-foot">You joined late, so prizes are for ${mine.share[0]} of ${mine.share[1]} rounds</p>` : ''}${mine?.piece ? pieceCard(mine.piece) : ''}${earned.length ? `<div class="live-titles">${earned.map((t) => `<p><span>New title</span>${titleTag(t)}${t.coins ? `<b>+${t.coins}<i class="coin" aria-hidden="true"></i></b>` : ''}</p>`).join('')}</div>` : ''}<ul class="live-seats final${st.players.length > 8 ? ' many' : ''}">${rows}</ul><p class="live-foot">Everyone's best time of the match</p>${st.set ? setRow(st.set, mine?.points ?? 0) : ''}
+      ${mine ? prize(mine) + whyPrize(mine) : ''}${mine?.share && mine.coins ? `<p class="live-foot">You joined late, so prizes are for ${mine.share[0]} of ${mine.share[1]} rounds</p>` : ''}${mine?.piece ? pieceCard(mine.piece) : ''}${earned.length ? `<div class="live-titles">${earned.map((t) => `<p><span>New title</span>${titleTag(t)}${t.coins ? `<b>+${t.coins}<i class="coin" aria-hidden="true"></i></b>` : ''}</p>`).join('')}</div>` : ''}<ul class="live-seats final${st.players.length > 8 ? ' many' : ''}">${rows}</ul><p class="live-foot">Everyone's best time of the match</p>${st.set ? setRow(st.set, mine?.points ?? 0) : ''}
       <button class="cta" data-a="again" type="button"><span>${st.party ? 'BACK TO YOUR PARTY' : st.quick ? 'NEW MATCH' : st.next ? 'JOIN THE REMATCH' : 'REMATCH'}</span></button>
       <div class="live-err"></div><button class="popup-skip" data-a="menu" type="button">Menu</button>`);
   }
@@ -418,6 +481,7 @@ export function setupMatch(d: MatchDeps): Match {
   function leave(): void {
     if (leaving) return;
     leaving = true;
+    dropMatch(d.room);
     stop();
     void Promise.race([online.liveLeave(d.room), new Promise((ok) => setTimeout(ok, 800))]).then(() => d.go('/'));
   }
@@ -428,6 +492,7 @@ export function setupMatch(d: MatchDeps): Match {
     if (el.textContent !== t) el.textContent = t;
   };
   function frame(): void {
+    showLost();
     if (!st) return;
     const now = clockNow(), you = me();
     if (you && you.place === undefined && st.ended === null && started()) wire.you(you.i, run, d.ticks(), d.mask(), whenOff, d.inputs);
@@ -491,11 +556,11 @@ export function setupMatch(d: MatchDeps): Match {
     if (racing && resting()) text = '';
     else if (racing && mine && list.length > 1) {
       const mineT = bestOf(mine);
-      const atRisk = danger !== null && (danger === mine || (two && list[list.length - 2] === mine));
+      const atRisk = danger !== null && (danger === mine || (two && list[list.length - 2] === mine) || bestOf(mine) === null);
       if (atRisk) {
         const beat = bestOf(list[list.length - (two ? 3 : 2)]);
         cls = 'bad';
-        text = beat !== null ? `You'd be out: beat ${fmt(beat)}` : "You'd be out: set a time";
+        text = beat !== null && mineT !== null ? `You'd be out: beat ${fmt(beat)}` : "You'd be out: set a time";
       } else if (mineT === null) {
         cls = 'bad';
         text = 'Set a time';
@@ -512,7 +577,7 @@ export function setupMatch(d: MatchDeps): Match {
     if (old && performance.now() > old.until) old = null;
     const wipedTime = (p: LivePlayer) => (old?.times.get(p.i) ? `<s>${fmt(old.times.get(p.i)!)}</s>` : '–');
     board.classList.toggle('many', st.players.length > 8);
-    drawBoard(list.map((p, i) => ({ p, n: i + 1, cls: `${p.me ? 'me' : ''}${p === danger || (danger && two && i === list.length - 2) ? ' last' : ''}`, time: bestOf(p) !== null ? fmt(bestOf(p)!) : wipedTime(p) }))
+    drawBoard(list.map((p, i) => ({ p, n: i + 1, cls: `${p.me ? 'me' : ''}${p === danger || (danger && ((two && i === list.length - 2) || bestOf(p) === null)) ? ' last' : ''}`, time: bestOf(p) !== null ? fmt(bestOf(p)!) : wipedTime(p) }))
       .concat(st.players.filter((p) => p.place !== undefined).sort((a, b) => a.place! - b.place!)
         .map((p) => ({ p, n: p.place!, cls: `${p.place === 1 ? '' : 'gone'}${p.me ? ' me' : ''}`, time: p.best !== undefined ? fmt(p.best) : '–' }))));
   }
@@ -559,7 +624,7 @@ export function setupMatch(d: MatchDeps): Match {
     finished(inputs, f) {
       void sync(); // the others see you cross the line
       const mine = me(), { time, voided } = f;
-      if (voided || !st || st.ended !== null || mine?.place !== undefined || clockNow() > cutAt(st.done) + st.grace) return showDone(f, 0, 0, 0); // (or the last chance was over)
+      if (voided || f.slow || !st || st.ended !== null || mine?.place !== undefined || clockNow() > cutAt(st.done) + st.grace) return showDone(f, 0, 0, 0); // (or the last chance was over)
       const round = st.done, before = myBest, place = () => alive().findIndex((p) => p.me) + 1, was = bestOf(mine!) === null ? 0 : place();
       myBest = Math.min(myBest ?? Infinity, time);
       showDone(f, was, place(), alive().length);

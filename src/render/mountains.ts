@@ -19,6 +19,7 @@ interface Near {
   s: number; // arc position of the nearest route point
   right: boolean; // which side of the route
   piste: number; // height of the piste centre there
+  drop: number; // 0 = mountainside, 1 = cliff drop
 }
 
 export interface Scenery {
@@ -72,7 +73,8 @@ export function scenery(world: World): Scenery {
     sdz[i] = hit.dz;
     sh[i] = world.heightBase(hit.x, hit.z);
   }
-  const near: Near = { d: 0, s: 0, right: false, piste: 0, dRoute: 0 };
+  const shoulderAt = T.shoulder;
+  const near: Near = { d: 0, s: 0, right: false, piste: 0, dRoute: 0, drop: 0 };
   const simHit = newHit();
   const scHit = newHit();
   const hasZones = (t.zones?.length ?? 0) > 0;
@@ -135,7 +137,25 @@ export function scenery(world: World): Scenery {
     }
     // The mountain keeps falling away along its grade past the ends of the course (and between
     // far-apart bends), so the land beyond the finish lies below you instead of walling you in.
-    near.piste = sh[best] + world.baseH(z) - world.baseH(sz[best]);
+    const base = world.baseH(z);
+    near.piste = sh[best] + base - world.baseH(sz[best]);
+    near.drop = near.d > HW ? dropWeight(near.s, near.right) : 0;
+    // Out of reach, all the bends nearby count, the nearest most. With only the nearest one, the ground would
+    // jump where another bend becomes the nearest: sheer cutouts and thin spikes of rock.
+    // (Ground you can reach never uses this: height() gives the sim's own there.)
+    if (near.d > HW + shoulderAt) {
+      let sum = 0, piste = 0, drop = 0;
+      for (let k = 0; k < n; k += 4) {
+        const dd = (x - sx[k]) ** 2 + (z - sz[k]) ** 2;
+        if (dd > bd * 5) continue;
+        const w = (bd / dd) ** SCENERY.bendMix;
+        sum += w;
+        piste += w * (sh[k] + base - world.baseH(sz[k]));
+        drop += w * dropWeight(k * SAMPLE, (x - sx[k]) * sdz[k] - (z - sz[k]) * sdx[k] > 0);
+      }
+      near.piste = piste / sum;
+      near.drop = smoothstep(SCENERY.openFrom, 1, drop / sum);
+    }
     return near;
   };
 
@@ -181,16 +201,15 @@ export function scenery(world: World): Scenery {
     return h;
   };
 
-  const shoulderAt = T.shoulder;
   const simFence = T.valleyHalfWidth + CRASH.fenceMargin;
   const reachable = (x: number, z: number, dRoute: number) => dRoute <= simFence && world.beyondEdge(x, z) <= CRASH.fallMargin;
   const blendInfo = (x: number, z: number) => {
     const nr = nearest(x, z);
     const out = nr.d - HW;
-    const kw = smoothstep(fence, fence + SCENERY.blend, nr.d);
+    const kw = smoothstep(fence, fence + SCENERY.blend, nr.dRoute); // from the run itself: beside a shortcut the sim's wall, never meant to be seen out there, towered up
     const past = out - shoulderAt;
     const kd = smoothstep(commit, commit + 6, past);
-    const dw = out > 0 ? dropWeight(nr.s, nr.right) : 0;
+    const dw = out > 0 ? nr.drop : 0;
     return { nr, kw, kd, past, dw };
   };
 

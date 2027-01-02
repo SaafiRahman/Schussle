@@ -102,8 +102,8 @@ delete from public.finishes where id not in ('gold', 'chrome', 'midnight', 'fros
 insert into public.finishes (id) values ('gold'), ('chrome'), ('midnight'), ('frost'), ('neon') on conflict (id) do nothing;
 create or replace function public.finish_chance() returns double precision language sql immutable as $$ select 0.1::double precision $$;
 create or replace function public.case_price() returns int language sql immutable as $$ select 150 $$;
-create or replace function public.case_pity() returns int language sql immutable as $$ select 10 $$;
-revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;
+create or replace function public.epic_price() returns int language sql immutable as $$ select 1500 $$;
+revoke execute on function public.case_price(), public.epic_price(), public.finish_chance() from public, anon, authenticated;
 -- Streak rewards (STREAK in src/config.ts).
 delete from public.streak_gifts where day not in (3, 7, 10, 14);
 insert into public.streak_gifts (day, item, globes) values
@@ -127,8 +127,8 @@ delete from public.emotes where id not in ('hop', 'wave', 'fist-pump', 'bow', 'h
 insert into public.emotes (id, price) values ('hop', 0), ('wave', 300), ('fist-pump', 300), ('bow', 600), ('hype', 600), ('flex', 1000), ('air-guitar', 1000), ('backflip', 1500), ('six-seven', 1000), ('robot', 1000), ('giddy-up', 1000)
 on conflict (id) do update set price = excluded.price;
 -- Titles (src/titles.ts). A removed title disappears from anyone showing it.
-delete from public.titles where id not in ('snow_bunny', 'rookie', 'regular', 'veteran', 'on_a_roll', 'iron_legs', 'unstoppable', 'shiny', 'gold_digger', 'golden_touch', 'sharp', 'podium_regular', 'champion', 'dynasty', 'lucky', 'pathfinder', 'trailblazer', 'cartographer', 'hang_time', 'moon_landing', 'frequent_flyer', 'astronaut', 'speed_demon', 'bullet', 'clean_sheet', 'flawless', 'no_brakes', 'grinder', 'yard_sale', 'cliff_diver', 'upper_half', 'contender', 'photo_finish', 'bridesmaid', 'thumbs_of_steel', 'runaway', 'time_traveler', 'history_maker', 'scenic_route', 'dead_heat', 'silver_lining', 'contributor', 'back_to_back', 'early_bird', 'buzzer_beater', 'chaos_tamer', 'expert', 'golden_week', 'snow_angel', 'rewind', 'ice_skater', 'powder_hound', 'first_try', 'wrong_way', 'no_look', 'walk_it_off', 'rag_doll', 'so_close', 'one_more_run', 'obsessed', 'snowed_in', 'tourist', 'ski_bum', 'challenger', 'survivor', 'runner_up', 'first_out', 'party_crasher', 'untouchable', 'gladiator', 'knockout_king', 'grim_reaper', 'collector');
-update public.profiles set title = null where title is not null and title not in ('snow_bunny', 'rookie', 'regular', 'veteran', 'on_a_roll', 'iron_legs', 'unstoppable', 'shiny', 'gold_digger', 'golden_touch', 'sharp', 'podium_regular', 'champion', 'dynasty', 'lucky', 'pathfinder', 'trailblazer', 'cartographer', 'hang_time', 'moon_landing', 'frequent_flyer', 'astronaut', 'speed_demon', 'bullet', 'clean_sheet', 'flawless', 'no_brakes', 'grinder', 'yard_sale', 'cliff_diver', 'upper_half', 'contender', 'photo_finish', 'bridesmaid', 'thumbs_of_steel', 'runaway', 'time_traveler', 'history_maker', 'scenic_route', 'dead_heat', 'silver_lining', 'contributor', 'back_to_back', 'early_bird', 'buzzer_beater', 'chaos_tamer', 'expert', 'golden_week', 'snow_angel', 'rewind', 'ice_skater', 'powder_hound', 'first_try', 'wrong_way', 'no_look', 'walk_it_off', 'rag_doll', 'so_close', 'one_more_run', 'obsessed', 'snowed_in', 'tourist', 'ski_bum', 'challenger', 'survivor', 'runner_up', 'first_out', 'party_crasher', 'untouchable', 'gladiator', 'knockout_king', 'grim_reaper', 'collector');
+delete from public.titles where id not in ('snow_bunny', 'rookie', 'regular', 'veteran', 'on_a_roll', 'iron_legs', 'unstoppable', 'shiny', 'gold_digger', 'golden_touch', 'sharp', 'podium_regular', 'champion', 'dynasty', 'lucky', 'pathfinder', 'trailblazer', 'cartographer', 'hang_time', 'moon_landing', 'frequent_flyer', 'astronaut', 'speed_demon', 'bullet', 'clean_sheet', 'flawless', 'no_brakes', 'grinder', 'yard_sale', 'cliff_diver', 'upper_half', 'contender', 'photo_finish', 'bridesmaid', 'thumbs_of_steel', 'runaway', 'time_traveler', 'history_maker', 'scenic_route', 'wildlife_menace', 'dead_heat', 'silver_lining', 'contributor', 'back_to_back', 'early_bird', 'buzzer_beater', 'chaos_tamer', 'expert', 'golden_week', 'snow_angel', 'rewind', 'ice_skater', 'powder_hound', 'first_try', 'wrong_way', 'no_look', 'walk_it_off', 'rag_doll', 'so_close', 'one_more_run', 'obsessed', 'snowed_in', 'tourist', 'ski_bum', 'challenger', 'survivor', 'runner_up', 'first_out', 'party_crasher', 'untouchable', 'gladiator', 'knockout_king', 'grim_reaper', 'collector');
+update public.profiles set title = null where title is not null and title not in ('snow_bunny', 'rookie', 'regular', 'veteran', 'on_a_roll', 'iron_legs', 'unstoppable', 'shiny', 'gold_digger', 'golden_touch', 'sharp', 'podium_regular', 'champion', 'dynasty', 'lucky', 'pathfinder', 'trailblazer', 'cartographer', 'hang_time', 'moon_landing', 'frequent_flyer', 'astronaut', 'speed_demon', 'bullet', 'clean_sheet', 'flawless', 'no_brakes', 'grinder', 'yard_sale', 'cliff_diver', 'upper_half', 'contender', 'photo_finish', 'bridesmaid', 'thumbs_of_steel', 'runaway', 'time_traveler', 'history_maker', 'scenic_route', 'wildlife_menace', 'dead_heat', 'silver_lining', 'contributor', 'back_to_back', 'early_bird', 'buzzer_beater', 'chaos_tamer', 'expert', 'golden_week', 'snow_angel', 'rewind', 'ice_skater', 'powder_hound', 'first_try', 'wrong_way', 'no_look', 'walk_it_off', 'rag_doll', 'so_close', 'one_more_run', 'obsessed', 'snowed_in', 'tourist', 'ski_bum', 'challenger', 'survivor', 'runner_up', 'first_out', 'party_crasher', 'untouchable', 'gladiator', 'knockout_king', 'grim_reaper', 'collector');
 insert into public.titles (id, stat, goal, coins, ord) values
   ('snow_bunny', 'bunny', 1, 0, 0),
   ('rookie', 'days', 1, 25, 1),
@@ -169,38 +169,39 @@ insert into public.titles (id, stat, goal, coins, ord) values
   ('time_traveler', 'pastrecord', 1, 150, 36),
   ('history_maker', 'pastrecord', 5, 300, 37),
   ('scenic_route', 'last', 1, 150, 38),
-  ('dead_heat', 'dead_heat', 1, 150, 39),
-  ('silver_lining', 'silver_lining', 1, 150, 40),
-  ('contributor', 'contributor', 1, 150, 41),
-  ('back_to_back', 'backtoback', 2, 300, 42),
-  ('early_bird', 'early', 1, 25, 43),
-  ('buzzer_beater', 'buzzer', 1, 50, 44),
-  ('chaos_tamer', 'chaosgold', 1, 100, 45),
-  ('expert', 'expertgold', 1, 100, 46),
-  ('golden_week', 'goldenweek', 1, 300, 47),
-  ('snow_angel', 'snowangel', 1, 25, 48),
-  ('rewind', 'restarts', 50, 50, 49),
-  ('ice_skater', 'ice', 2000, 50, 50),
-  ('powder_hound', 'powder', 1000, 50, 51),
-  ('first_try', 'firsttry', 1, 100, 52),
-  ('wrong_way', 'backwards', 1, 150, 53),
-  ('no_look', 'backgold', 1, 300, 54),
-  ('walk_it_off', 'crashgold', 1, 50, 55),
-  ('rag_doll', 'mostcrashes', 8, 50, 56),
-  ('so_close', 'soclose', 1, 50, 57),
-  ('one_more_run', 'dayruns', 100, 75, 58),
-  ('obsessed', 'dayruns', 500, 150, 59),
-  ('snowed_in', 'hours', 5, 150, 60),
-  ('tourist', 'tourist', 5, 75, 61),
-  ('ski_bum', 'runs', 500, 300, 62),
-  ('challenger', 'live', 1, 25, 63),
-  ('survivor', 'livewins', 1, 75, 64),
-  ('runner_up', 'liveseconds', 3, 50, 65),
-  ('first_out', 'livefirstout', 5, 50, 66),
-  ('party_crasher', 'livepartywins', 1, 100, 67),
-  ('untouchable', 'livestreak', 3, 150, 68),
-  ('gladiator', 'live', 50, 150, 69),
-  ('knockout_king', 'livewins', 25, 300, 70),
-  ('grim_reaper', 'liveset', 8, 300, 71),
-  ('collector', 'skins', 88, 300, 72)
+  ('wildlife_menace', 'wildlife_menace', 1, 50, 39),
+  ('dead_heat', 'dead_heat', 1, 150, 40),
+  ('silver_lining', 'silver_lining', 1, 150, 41),
+  ('contributor', 'contributor', 1, 150, 42),
+  ('back_to_back', 'backtoback', 2, 300, 43),
+  ('early_bird', 'early', 1, 25, 44),
+  ('buzzer_beater', 'buzzer', 1, 50, 45),
+  ('chaos_tamer', 'chaosgold', 1, 100, 46),
+  ('expert', 'expertgold', 1, 100, 47),
+  ('golden_week', 'goldenweek', 1, 300, 48),
+  ('snow_angel', 'snowangel', 1, 25, 49),
+  ('rewind', 'restarts', 50, 50, 50),
+  ('ice_skater', 'ice', 2000, 50, 51),
+  ('powder_hound', 'powder', 1000, 50, 52),
+  ('first_try', 'firsttry', 1, 100, 53),
+  ('wrong_way', 'backwards', 1, 150, 54),
+  ('no_look', 'backgold', 1, 300, 55),
+  ('walk_it_off', 'crashgold', 1, 50, 56),
+  ('rag_doll', 'mostcrashes', 8, 50, 57),
+  ('so_close', 'soclose', 1, 50, 58),
+  ('one_more_run', 'dayruns', 100, 75, 59),
+  ('obsessed', 'dayruns', 500, 150, 60),
+  ('snowed_in', 'hours', 5, 150, 61),
+  ('tourist', 'tourist', 5, 75, 62),
+  ('ski_bum', 'runs', 500, 300, 63),
+  ('challenger', 'live', 1, 25, 64),
+  ('survivor', 'livewins', 1, 75, 65),
+  ('runner_up', 'liveseconds', 3, 50, 66),
+  ('first_out', 'livefirstout', 5, 50, 67),
+  ('party_crasher', 'livepartywins', 1, 100, 68),
+  ('untouchable', 'livestreak', 3, 150, 69),
+  ('gladiator', 'live', 50, 150, 70),
+  ('knockout_king', 'livewins', 25, 300, 71),
+  ('grim_reaper', 'liveset', 8, 300, 72),
+  ('collector', 'skins', 88, 300, 73)
 on conflict (id) do update set stat = excluded.stat, goal = excluded.goal, coins = excluded.coins, ord = excluded.ord;

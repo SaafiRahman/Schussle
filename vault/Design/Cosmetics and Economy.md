@@ -26,13 +26,13 @@ Six legendary pieces in the snow globes, with finishes like the rest (user: "jus
 
 ## Coins and cases
 - **Shown to players as Snow Globes** (2026-12-11; code and DB still say case).
-- **Cases built 2026-12-11:** the shop = cases only (no direct buying yet). Pool = every item except the starter outfit; 150 coins; odds 60/30/9/1 (common/rare/epic/legendary), refunds 30/60/120/300, pity 10. Tune `CASES` in config.ts, then `npm run shop:sql` and paste `supabase/shop.sql`. Needs many more skins.
+- **Cases built 2026-12-11:** the shop = cases only (no direct buying yet). Pool = every item except the starter outfit; 150 coins; odds 60/30/9/1 (common/rare/epic/legendary), refunds 30/60/120/300 (pity of 10 until 2027-01-01; now none, but there are Epic globes, see [[Decisions]]). Tune `CASES` in config.ts, then `npm run shop:sql` and paste `supabase/shop.sql`. Needs many more skins.
 - **Built 2026-12-11 (server-paid):** first run of the day 50, bronze/silver/gold 20/30/50, streak 10 × days (2–7), podium 200/120/80 (5+ skiers; 500/300/150 plus 5/3/1 snow globes built 2026-12-24, not live yet: `coin_amount()` and `podium_globes()`), top 10% 30 (10+). Podium and top 10% are paid to everyone when the day closes (see [[Decisions]] 2026-12-15); the popup tells them when they next play. Tune in `coin_amount()` in `supabase/schema.sql`. Coins need a display name.
 - **Daily quests (2026-12-12):** 10 / 20 / 30 coins, all three = a free snow globe. The bunny hill gives one free globe, once. Free globes are earned only.
 - Coins are **earned only, never bought**: biggest chunk for the first run of the day, small amount per run, streak bonuses, top 10% and podium bonuses.
 - Cases cost earned coins only. **Real money never buys a spin, coins or anything random.** Real money only buys specific known items (premium outfits, trail packs, supporter bundle). Reason: paid loot boxes are restricted in many places and can force a 16+ rating. Exception (user, 2026-12-21): supporters can earn coins on the older past mountains the pack opens (half pay, by skiing; see [[Past Mountains]]). Coins are still never sold.
 - No cash trading or marketplace.
-- Rarity tiers with odds shown in the case UI. Duplicates → coins. Pity counter (guaranteed rare+ every N cases). CS-style reel opening animation.
+- Rarity tiers with odds shown in the case UI. Duplicates → coins. No pity counter (removed 2027-01-01). CS-style reel opening animation.
 - Some items never appear in cases: podium and streak rewards are earned only. **Streak rewards (live 2026-12-13):** the list is `STREAK` in `src/config.ts`; `npm run shop:sql` writes it to the server's list, `claim_streak()` gives each once. Streak skins take no finishes and don't count for Collector.
 
 See [[Concept]].

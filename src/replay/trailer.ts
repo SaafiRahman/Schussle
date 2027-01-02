@@ -43,7 +43,7 @@ const START_SPOT = 200; // the winner and the skin stand on the piste here
 // --- The shots. at/len in bars; from: race tick at its start; rate: speed of time.
 type Cam = (p: Ctx) => void;
 interface Ctx { t: number; k: number; tick: number }
-interface Shot { at: number; len: number; from: number; rate: number; who: number[]; ghost?: number[]; cam: Cam; out?: { who: number; t: number }; words?: (g: CanvasRenderingContext2D, t: number, len: number) => void; stage?: { who: number; tick: number; emote: string; from: number } }
+interface Shot { at: number; len: number; from: number; rate: number; who: number[]; ghost?: number[]; cam: Cam; out?: { who: number; t: number }; gap?: (tick: number) => number; words?: (g: CanvasRenderingContext2D, t: number, len: number) => void; stage?: { who: number; tick: number; emote: string; from: number } }
 
 const track = await (await fetch('/live/live-12.json')).json();
 const world = createWorld(track);
@@ -85,14 +85,16 @@ const ease = (v: number) => { const k = clamp(v); return k * k * (3 - 2 * k); };
 const pop = (v: number) => { const k = clamp(v) - 1; return 1 + 2.4 * k ** 3 + 1.4 * k ** 2; };
 
 interface At { x: number; y: number; z: number; heading: number; steer: number; speed: number; flags: number }
+let gapNow = 0; // the finale: how many ticks Juno is moved up on Milo
 function place(a: Who, tick: number): At {
-  const f = a.r.frames, t = Math.max(0, Math.min(f.length - 2, tick - a.late * clamp((tick - 5) / 60))), i = Math.floor(t), k = t - i;
+  const f = a.r.frames, want = tick - a.late * clamp((tick - 5) / 60) + (a.name === 'Juno' ? gapNow : 0), t = Math.max(0, Math.min(f.length - 2, want)), past = Math.max(0, want - t), i = Math.floor(t), k = t - i;
   const m = (v: Float32Array) => v[i] + (v[i + 1] - v[i]) * k;
   let dh = f.heading[i + 1] - f.heading[i];
   if (dh > Math.PI) dh -= 2 * Math.PI;
   if (dh < -Math.PI) dh += 2 * Math.PI;
   const heading = f.heading[i] + dh * k, x = m(f.x), z = m(f.z), side = a.side * ease(tick / 40);
-  const nx = x - Math.cos(heading) * side, nz = z + Math.sin(heading) * side;
+  const on = (past / RATE) * m(f.speed); // over the line and on
+  const nx = x - Math.cos(heading) * side + Math.sin(heading) * on, nz = z + Math.sin(heading) * side + Math.cos(heading) * on;
   return { x: nx, z: nz, y: m(f.y) + height(nx, nz) - height(x, z), heading, steer: m(f.steer), speed: m(f.speed), flags: f.flags[i] };
 }
 /** Where they are and which way they go, without the wobble (for the camera). */
@@ -168,11 +170,20 @@ function plate(text: string, y: number, size: number, t: number, o: { bg?: strin
 }
 const white = { bg: '#fff' };
 
-function clock(t: number, left: number): void { // the match's clock: white with a red last second
-  const s = Math.max(0, left), text = `0:0${Math.ceil(s)}`, beat = 1 + 0.14 * Math.exp(-((Math.ceil(s) - s) * 9));
+/** The match's clock, `left` seconds before zero (a second is half a bar, so each one lands on the beat). big: its size. */
+function clock(t: number, left: number, big = 1): void {
+  const s = Math.max(0, left - 1e-4), text = `0:0${Math.ceil(s)}`, since = s > 0 ? Math.ceil(s) - s : -left;
+  const beat = 1 + (s > 0 ? 0.16 : 0.3) * Math.exp(-since * 7), size = beat * big * pop(t / 0.2);
+  if (left < 3) { // the edges of the picture go red with every second
+    const e = g.createRadialGradient(W / 2, H / 2, H * 0.32, W / 2, H / 2, H * 0.62);
+    e.addColorStop(0, 'rgba(229,40,59,0)');
+    e.addColorStop(1, `rgba(229,40,59,${(s > 0 ? 0.65 : 0.85) * Math.exp(-since * 2.2)})`);
+    g.fillStyle = e;
+    g.fillRect(0, 0, W, H);
+  }
   g.save();
   g.translate(W / 2, 330);
-  g.scale(beat * pop(t / 0.2), beat * pop(t / 0.2));
+  g.scale(size, size);
   g.fillStyle = s <= 0 ? RED : '#fff';
   g.shadowColor = 'rgba(10,25,60,.35)';
   g.shadowBlur = 26;
@@ -250,30 +261,83 @@ await logo.decode();
 await Promise.all([document.fonts.load(`italic 900 100px ${DISPLAY}`), document.fonts.load(`800 40px ${BODY}`)]);
 
 const ALL = [0, 1, 2, 3, 4, 5, 6, 7];
-/** A knockout: the clock runs out on the first beats, then the name and the stamp. */
-const cut = (who: number, words: string, bg = '#fff') => (_g: CanvasRenderingContext2D, t: number) => {
-  clock(t, BAR / 2 - t);
-  plate(words, 560, 180, t, { bg });
-  outPlate(CAST[who].name, CAST[who].colour, t - BAR / 2);
+const SEC = BAR / 2; // the clock's seconds, on the beat
+const LINE = 1406; // the tick Milo's run crosses the finish
+/** The last two: Juno leads, Milo comes back at them, and only gets past in the last metre. In ticks on the way there … */
+function duel(tick: number): number {
+  if (tick < LINE - 94) return 9.6 - 2 * ease((tick - (LINE - 200)) / 90);
+  // … and on the way to the line in metres: + is Juno in front.
+  const u = tick - LINE, lead = 1.3 - 0.9 * ease((u + 94) / 45) + 0.35 * ease((u + 45) / 25) - 1.2 * ease((u + 9) / 9.5) - 0.5 * ease(u / 9);
+  const f = track.finish, along = (a: At) => (a.x - f.x) * f.dx + (a.z - f.z) * f.dz, keep = gapNow, to = along(place(actors[0], tick)) + lead;
+  let lo = -20, hi = 30;
+  for (let i = 0; i < 22; i++) {
+    gapNow = (lo + hi) / 2;
+    if (along(place(actors[1], tick)) < to) lo = gapNow;
+    else hi = gapNow;
+  }
+  gapNow = keep;
+  return (lo + hi) / 2;
+}
+/** Standing at the finish line, `side` metres off the course's middle, watching them come. */
+const atLine = (side: number, ahead: number, up: number, fov: [number, number]): Cam => ({ k, tick }) => {
+  const f = track.finish, a = place(actors[0], tick), b = place(actors[1], tick), z = Math.min(1.2, ((a.x + b.x) / 2 - f.x) * f.dx + ((a.z + b.z) / 2 - f.z) * f.dz);
+  const lx = f.x + f.dx * z, lz = f.z + f.dz * z, at = new THREE.Vector3(f.x + f.dz * side + f.dx * ahead, 0, f.z - f.dx * side + f.dz * ahead);
+  at.y = height(at.x, at.z) + up;
+  put(at, new THREE.Vector3(lx, height(lx, lz) + 1.5, lz), fov[0] + (fov[1] - fov[0]) * ease(k), 0.4);
 };
-const END = 924; // where the last two race
-const KO = (BAR / 2) * 0.9 * RATE; // ticks into a knockout shot at which they're out
+/** Air rushing past the edges of the picture. */
+function rush(t: number, k: number): void {
+  const n = Math.floor(t * 24);
+  g.save();
+  g.translate(W / 2, H * 0.56);
+  for (let i = 0; i < 34; i++) {
+    const a = ((i * 137.5 + n * 53) % 360) * (Math.PI / 180), from = 640 + ((i * 71 + n * 97) % 300), w = 0.006 + ((i * 31 + n) % 5) * 0.002;
+    g.fillStyle = `rgba(255,255,255,${k * (0.35 + ((i * 17 + n * 7) % 5) * 0.1)})`;
+    g.beginPath();
+    g.moveTo(Math.cos(a) * from, Math.sin(a) * from);
+    g.lineTo(Math.cos(a - w) * 1500, Math.sin(a - w) * 1500);
+    g.lineTo(Math.cos(a + w) * 1500, Math.sin(a + w) * 1500);
+    g.fill();
+  }
+  g.restore();
+}
+const final = (left: number, big = 1.45) => clock(9, left, big); // (its seconds: 4 to 0, zero at the line)
+type Side = [number, number, number];
+/** A quick knockout: the clock runs out, they're gone, and there's one fewer left. zero: when, in bars. */
+function ko(at: number, len: number, zero: number, from: number, who: number, rest: number[], left: number, a: Side, b: Side): Shot {
+  const T = zero * BAR, rate = 0.9;
+  return {
+    at, len, from, rate, who: [who, ...rest], out: { who, t: T }, cam: ride([who], a, b, [54, 50], 1.6, from + T * rate * RATE),
+    words: (_g, t) => {
+      clock(9, (T - t) / SEC, 1.25);
+      plate(t < T ? `${left} left` : `${left - 1} left`, 590, 210, t < T ? 9 : t - T, { bg: t < T ? '#fff' : YELLOW });
+      outPlate(CAST[who].name, CAST[who].colour, t - T);
+    },
+  };
+}
 const SHOTS: Shot[] = [
   // Multiplayer / is / here: see slam().
   { at: 0, len: 0.5, from: 1000, rate: 0.7, who: [2], cam: ride([2], [5.6, 1.8, 1.1], [4.8, 1, 1.1], [56, 54], 2.2, Infinity, true) },
   { at: 0.5, len: 0.5, from: 380, rate: 0.7, who: [1], cam: ride([1], [5.4, -1.6, 1.1], [4.6, -0.8, 1.1], [56, 54], 2.5, Infinity, true) },
   { at: 1, len: 1, from: 60, rate: 1, who: ALL, cam: ride([0, 3], [7.5, 2.6, 2], [9.5, 1, 2.8], [58, 62], 3) },
   { at: 2, len: 1, from: 722, rate: 0.62, who: ALL, cam: ride([0, 1, 2, 3], [9.5, -3.5, 0.6], [8, -4.5, 0.4], [62, 58], 2), words: (_g, t) => { plate('8 players', 390, 230, t, { rot: -4 }); plate('one mountain', 620, 210, t - BAR / 4, { rot: -4, bg: '#fff' }); } },
-  { at: 3, len: 1, from: 330, rate: 0.9, who: ALL, cam: ride([0, 1, 2], [9, 1.4, 1.7], [7, -0.6, 1.8], [60, 56], 2.3), words: (_g, t) => { plate('Everyone races', 390, 190, t, white); plate('at once', 610, 240, t - BAR / 4); } },
-  { at: 4, len: 1, from: 256, rate: 0.9, who: [0, 1, 2, 4, 6, 7], out: { who: 7, t: BAR / 2 }, cam: ride([7], [4.6, 2.6, 1.6], [4.2, 1.4, 1.5], [54, 50], 1.6, 256 + KO), words: cut(7, 'Every round') },
-  { at: 5, len: 1, from: 600, rate: 0.9, who: [0, 1, 2, 5], out: { who: 5, t: BAR / 2 }, cam: ride([5], [4.2, -3.4, 1.7], [4.2, -2, 1.5], [54, 50], 1.6, 600 + KO), words: cut(5, 'the slowest') },
-  { at: 6, len: 1, from: 860, rate: 0.9, who: [0, 3], out: { who: 3, t: BAR / 2 }, cam: ride([3], [4, 3.6, 1.6], [4, 2.2, 1.5], [54, 50], 1.6, 860 + KO), words: cut(3, 'is out', YELLOW) },
-  { at: 7, len: 1, from: 50, rate: 1, who: [0, 1], cam: ride([0, 1], [5.5, 1.6, 1.3], [6.5, -0.4, 1.8], [56, 58], 2.3), words: (_g, t) => { plate('Down to', 390, 200, t, white); plate('the last two', 610, 240, t - BAR / 4); } },
-  { at: 8, len: 1, from: END, rate: 0.55, who: [0, 1], cam: ride([0, 1], [-10, 0.4, 3], [-7.5, -0.6, 2.2], [58, 56], 2), words: (_g, t) => plate('Last one left', 390, 210, t, white) },
-  { at: 9, len: 1, from: END + 152, rate: 0.75, who: [0, 1], cam: ride([0, 1], [8, -1.2, 1.4], [6.6, 0.6, 1.4], [54, 50], 2), words: (_g, t) => { plate('Last one left', 390, 210, 9, white); plate('wins', 650, 290, t); } },
-  { at: 10, len: 1, from: 0, rate: 0, who: [0], stage: { who: 0, tick: 0, emote: 'fist-pump', from: 0.3 }, cam: round(0, 0, 0.45, 0.1, 4.6, 1.2, 44, 1.45), words: (_g, t) => plate('Winner', 390, 290, t) },
-  { at: 11, len: 1, from: 480, rate: 0.9, who: ALL, cam: ride([0, 1, 2, 3], [4, 8.5, 2.6], [1, 7.5, 2.2], [60, 56], 2.2), words: (_g, t) => { plate('With friends', 390, 210, t, white); plate('or strangers', 610, 230, t - BAR / 4); } },
-  { at: 12, len: 2, from: 150, rate: 1, who: ALL, cam: ride([0, 1, 2, 3], [-13, 5, 7.5], [-16, -3, 9], [56, 60], 1), words: (_g, t, len) => endCard(t, len) },
+  // The clock: 5 4 / 3 2 / 1 0.
+  { at: 3, len: 1, from: 330, rate: 0.9, who: ALL, cam: ride([0, 1, 2], [9, 1.4, 1.7], [7, -0.6, 1.8], [60, 56], 3), words: (_g, t) => { clock(t, 5 - t / SEC, 1.6); plate('When the timer', 640, 190, t, white); plate('runs out', 850, 230, t - SEC); } },
+  { at: 4, len: 1, from: 395, rate: 0.9, who: [7, 0, 1, 4], cam: ride([7], [2.6, 4.4, 1.5], [3.6, 2.8, 1.4], [56, 50], 2.2, Infinity, true), words: (_g, t) => { clock(9, 3 - t / SEC, 1.75); plate('the slowest', 660, 230, t, white); } },
+  { at: 5, len: 1, from: 256, rate: 0.9, who: [7, 0, 1, 2, 4], out: { who: 7, t: SEC }, cam: ride([7], [4.6, 2.6, 1.6], [4, 1.2, 1.5], [54, 48], 2.1, 256 + SEC * 0.9 * RATE), words: (_g, t) => { clock(9, 1 - t / SEC, 1.9); plate('the slowest', 660, 230, 9, white); plate('is out', 890, 300, t - SEC); outPlate(CAST[7].name, CAST[7].colour, t - SEC - 0.12); } },
+  ko(6, 1, 0.5, 600, 5, [0, 1, 2, 3], 7, [4.2, -3.4, 1.7], [4.2, -2, 1.5]),
+  ko(7, 0.5, 0.25, 480, 6, [0, 1, 2], 6, [4.2, 2.4, 1.6], [4, 1.6, 1.5]),
+  ko(7.5, 0.5, 0.25, 130, 4, [0, 1, 3], 5, [4.2, -2.4, 1.6], [4, -1.6, 1.5]),
+  ko(8, 0.5, 0.25, 875, 3, [0, 2], 4, [4, 3.4, 1.6], [4, 2.2, 1.5]),
+  ko(8.5, 0.5, 0.25, 1015, 2, [0, 1], 3, [4.6, -2, 1.5], [4.4, -1.2, 1.4]),
+  // The last two, a race to the finish: 4 / 3 2 / 1 and over the line on the beat (bar 12.5).
+  { at: 9, len: 1, from: LINE - 300, rate: 0.95, who: [1, 0], gap: duel, cam: ride([0, 1], [-8.5, 1.6, 2.4], [-6, -1.2, 1.7], [60, 66], 2.2), words: (_g, t) => { rush(t, 0.5); plate('Last two', 420, 260, t, { rot: -4 }); } },
+  { at: 10, len: 0.5, from: LINE - 190, rate: 0.85, who: [1, 0], gap: duel, cam: ride([1], [4.4, 2.2, 1], [3.6, 1.4, 0.9], [58, 54], 1.7, Infinity, true), words: (_g, t) => { rush(t, 0.45); } },
+  { at: 10.5, len: 0.5, from: LINE - 142, rate: 0.85, who: [0, 1], gap: duel, cam: ride([0], [3.8, -2.4, 0.9], [3.2, -1.5, 0.9], [58, 54], 1.7, Infinity, true), words: (_g, t) => { rush(t, 0.45); final(4 - t / SEC); } },
+  { at: 11, len: 1, from: LINE - 94, rate: 0.76, who: [0, 1], gap: duel, cam: ride([0, 1], [-6.5, 0.5, 2], [-4.6, -0.3, 1.5], [62, 72], 1.9), words: (_g, t) => { rush(t, 0.7); final(3 - t / SEC); } },
+  { at: 12, len: 1, from: LINE - 10, rate: 10 / (SEC * RATE), who: [0, 1], gap: duel, out: { who: 1, t: SEC + 0.3 }, cam: atLine(8.5, 0.8, 2.5, [44, 38]), words: (_g, t) => { final(1 - t / SEC, 1.6); if (t >= SEC) plate('by 0.01 s', 620, 230, t - SEC, { rot: -3 }); outPlate(CAST[1].name, CAST[1].colour, t - SEC - 0.3); } },
+  { at: 13, len: 1, from: 0, rate: 0, who: [0], stage: { who: 0, tick: 0, emote: 'fist-pump', from: 0.3 }, cam: round(0, 0, 0.45, 0.1, 4.9, 1.2, 44, 1.8), words: (_g, t) => { plate('Last one left', 360, 210, t, white); plate('wins', 620, 300, t - BAR / 4); } },
+  { at: 14, len: 2, from: 150, rate: 1, who: ALL, cam: ride([0, 1, 2, 3], [-13, 5, 7.5], [-16, -3, 9], [56, 60], 1), words: (_g, t, len) => endCard(t, len) },
 ];
 /** The opening: a word on each hit, each one crashing down onto the pile. */
 const SLAMS: [string, number, number, number, string][] = [['Multiplayer', 0, 330, 250, '#fff'], ['is', BAR / 2, 545, 230, '#fff'], ['here', BAR, 835, 380, YELLOW]];
@@ -296,7 +360,8 @@ function slam(time: number): void {
 }
 /** The picture jumps when a word lands. */
 function shake(time: number): void {
-  for (const [, hit] of SLAMS) {
+  const zeros = SHOTS.filter((s) => s.out).map((s) => s.at * BAR + s.out!.t); // … and when the clock hits zero
+  for (const hit of [...SLAMS.map((s) => s[1]), ...zeros, 12.5 * BAR]) { // (… and on the finish line)
     const t = time - hit;
     if (t < 0 || t > 0.45) continue;
     const k = Math.exp(-t * 11) * (hit === BAR ? 0.05 : 0.032);
@@ -317,7 +382,7 @@ function endCard(t: number, _len: number): void {
   plate('Play free at', 960, 190, t - BAR / 4, white);
   plate('schussle.com', 1190, 250, t - BAR / 2);
 }
-const LENGTH = 14 * BAR;
+const LENGTH = 16 * BAR;
 
 // --- Knocked out: they go up in a puff of snow.
 const puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#e6eeff', emissiveIntensity: 0.6 }), 60);
@@ -342,6 +407,7 @@ const away = (v: SkierView) => v.update(0, -9999, 0, -9999, 0, 0, 0, false, fals
 /** Everyone in this shot at its local time t. */
 function people(s: Shot, t: number, dt: number): void {
   const tick = s.from + t * s.rate * RATE;
+  gapNow = s.gap?.(tick) ?? 0;
   for (const [i, a] of actors.entries()) {
     const here = s.who.includes(i), gh = s.ghost?.includes(i) ?? false, gone = s.out?.who === i && t >= s.out.t;
     const v = gh ? a.ghost : a.solid;
@@ -397,6 +463,7 @@ function draw(time: number, step = 1 / 60): void {
   last = time;
   videoStep(step);
   const tick = s.stage ? s.stage.tick + START_SPOT : s.from + t * s.rate * RATE;
+  gapNow = s.gap?.(tick) ?? 0;
   s.cam({ t, k: clamp(t / len), tick });
   people(s, t, step);
   s.cam({ t, k: clamp(t / len), tick });
@@ -409,10 +476,11 @@ function draw(time: number, step = 1 / 60): void {
   renderer.render(scene, camera);
   g.globalAlpha = 1;
   g.drawImage(renderer.domElement, 0, 0);
-  if (s.at === 3 || s.at === 8) for (const j of s.who) label(actors[j], tick, 1);
+  if (s.gap && s.at !== 9 && s.at < 11) for (const j of s.who) label(actors[j], tick, 1);
   s.words?.(g, t, len);
   slam(time);
-  const flash = i === 2 ? 0.8 - t / 0.3 : 0.35 - t / 0.2; // a white blink on the cuts, a big one when the ghosts turn real
+  const over = time - 12.5 * BAR; // over the line: a flash like a finish photo
+  const flash = over >= 0 && over < 0.3 ? 0.85 - over / 0.35 : i === 2 ? 0.8 - t / 0.3 : 0.35 - t / 0.2; // a white blink on the cuts, a big one when the ghosts turn real
   if (i > 0 && flash > 0) {
     g.fillStyle = `rgba(255,255,255,${flash})`;
     g.fillRect(0, 0, W, H);
@@ -430,13 +498,13 @@ async function sound(): Promise<{ wav: Uint8Array; }> {
   out.connect(master).connect(ctx.destination);
   const at = (bar: number) => bar * BAR;
   // [bar, level] steps of each part.
-  const parts: Record<string, [number, number][]> = {
-    pad: [[0, 0.9], [1, 0.5], [8, 1.5], [9, 0.8], [10, 0.5]],
-    arp: [[0, 0], [1, 0.6], [8, 1.4], [9, 0.75], [10, 0.6]],
-    bass: [[0, 0], [1, 0.75], [8, 0], [9, 0.5], [10, 0.75]],
-    kick: [[0, 0], [1, 0.85], [8, 0], [9, 0.7], [10, 0.85]],
-    drums: [[0, 0], [1, 0.7], [8, 0], [10, 0.7]],
-    lead: [[0, 0], [1, 0.75], [4, 0.45], [8, 0.45], [10, 0.75]],
+  const parts: Record<string, [number, number][]> = { // (the beat drops out for the last second before a big zero)
+    pad: [[0, 0.9], [1, 0.5], [3, 0.8], [5.5, 0.5], [9, 1.3], [10.5, 0.6]],
+    arp: [[0, 0], [1, 0.6], [3, 0.9], [5, 0.5], [5.5, 0.6], [9, 1.2], [10, 0.6], [11, 0.6]],
+    bass: [[0, 0], [1, 0.75], [3, 0.45], [5, 0], [5.5, 0.75], [9, 0], [10.5, 0.75]],
+    kick: [[0, 0], [1, 0.85], [3, 0.6], [5, 0], [5.5, 0.85], [9, 0.5], [10, 0], [11, 0.85]],
+    drums: [[0, 0], [1, 0.7], [3, 0.3], [5, 0], [5.5, 0.7], [9, 0], [11, 0.7]],
+    lead: [[0, 0], [1, 0.75], [3, 0], [5.5, 0.55], [9, 0], [11, 0.75]],
   };
   for (const [name, steps] of Object.entries(parts)) {
     const src = ctx.createBufferSource(), vol = ctx.createGain();
@@ -448,7 +516,7 @@ async function sound(): Promise<{ wav: Uint8Array; }> {
     src.start(0);
   }
   const load = async (f: string) => ctx.decodeAudioData(await (await fetch(`/sounds/${f}`)).arrayBuffer());
-  const [thud, boost, land] = await Promise.all(['boost-thud-fast.wav', 'boost-rocket.wav', 'crash-flop.wav'].map(load));
+  const boost = await load('boost-rocket.wav');
   const play = (b: AudioBuffer, t: number, v: number, speed = 1) => {
     const s = ctx.createBufferSource(), k = ctx.createGain();
     s.buffer = b;
@@ -474,57 +542,91 @@ async function sound(): Promise<{ wav: Uint8Array; }> {
     s.start(t0);
     s.stop(end + 0.3);
   };
-  const tick = (t: number, hz: number) => {
+  const tick = (t: number, hz: number, v: number) => {
     const o = ctx.createOscillator(), k = ctx.createGain();
     o.type = 'triangle';
     o.frequency.value = hz;
-    k.gain.setValueAtTime(0.35, t);
+    k.gain.setValueAtTime(v, t);
     k.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
     o.connect(k).connect(out);
     o.start(t);
     o.stop(t + 0.15);
   };
-  const boom = (t: number, v: number) => { // the hit under each word
-    const o = ctx.createOscillator(), k = ctx.createGain(), s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), q = ctx.createGain();
-    o.frequency.setValueAtTime(170, t);
-    o.frequency.exponentialRampToValueAtTime(42, t + 0.22);
-    k.gain.setValueAtTime(v, t);
-    k.gain.exponentialRampToValueAtTime(0.001, t + 0.75);
+  // The game's own effects (audio.ts), no explosions (user, 2026-12-30).
+  const note = (t: number, hz: number, to: number, len: number, v: number, type: OscillatorType = 'triangle') => {
+    const o = ctx.createOscillator(), k = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(hz, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + len);
+    k.gain.setValueAtTime(0, t);
+    k.gain.linearRampToValueAtTime(v, t + 0.008);
+    k.gain.exponentialRampToValueAtTime(0.0001, t + len);
     o.connect(k).connect(out);
     o.start(t);
-    o.stop(t + 0.8);
-    s.buffer = noise;
-    f.type = 'lowpass';
-    f.frequency.setValueAtTime(7000, t);
-    f.frequency.exponentialRampToValueAtTime(300, t + 0.35);
-    q.gain.setValueAtTime(v * 0.6, t);
-    q.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
-    s.connect(f).connect(q).connect(out);
-    s.start(t);
-    s.stop(t + 0.45);
+    o.stop(t + len + 0.02);
   };
-  boom(0, 1);
-  play(thud, 0, 0.9);
-  boom(at(0.5), 1);
-  play(thud, at(0.5), 0.9);
-  whoosh(at(1), 0.8, 0.45);
-  boom(at(1), 1.3);
-  play(thud, at(1), 1);
+  const hiss = (t: number, from: number, to: number, len: number, v: number, soft: number) => { // snow: soft = seconds to its loudest
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), k = ctx.createGain();
+    s.buffer = noise;
+    f.type = 'bandpass';
+    f.Q.value = 0.7;
+    f.frequency.setValueAtTime(from, t);
+    f.frequency.exponentialRampToValueAtTime(to, t + len);
+    k.gain.setValueAtTime(0, t);
+    k.gain.linearRampToValueAtTime(v, t + soft);
+    k.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    s.connect(f).connect(k).connect(out);
+    s.start(t, 0.3);
+    s.stop(t + len + 0.02);
+  };
+  const hit = (t: number, v: number) => { // a drum hit under a word
+    note(t, 150, 52, 0.2, v, 'sine');
+    hiss(t, 1900, 1500, 0.11, v * 0.55, 0.002);
+  };
+  // "Multiplayer", "is", "here": a drum and a chord each, higher every time.
+  const word = (t: number, k: number, len: number) => {
+    hit(t, 1);
+    for (const f of [262, 392, 523]) note(t, f * k, f * k, len, 0.2);
+    note(t, 131 * k, 131 * k, len, 0.3);
+  };
+  word(0.03, 1, 0.8);
+  word(at(0.5), 1.122, 0.8);
+  whoosh(at(1), 0.8, 0.3);
+  word(at(1), 1.335, 0.9);
   play(boost, at(2), 0.45);
-  for (const b of [3, 4, 5, 6]) whoosh(at(b), 0.3, 0.16);
-  for (const b of [4, 5, 6]) {
-    tick(at(b), 880);
-    tick(at(b) + BAR / 4, 880);
-    play(land, at(b) + BAR / 2, 0.8);
-    play(thud, at(b) + BAR / 2 + 0.33, 0.9, 1.2);
+  whoosh(at(3), 0.3, 0.16);
+  // The clock: a tick every second and, close to zero, on the half too; each one a little higher.
+  const count = (zero: number, from: number) => {
+    for (let s = from; s > 0; s--) {
+      tick(at(zero - s / 2), 1180 - s * 70, 0.75);
+      if (s <= 2) tick(at(zero - s / 2 + 0.25), 1180 - s * 70, 0.45);
+    }
+    whoosh(at(zero), 0.9, 0.18);
+  };
+  const out_ = (zero: number, v: number) => { // gone in a puff of snow, "missed", and the ice cracks under the stamp
+    const z = at(zero), s = z + 0.33;
+    hiss(z, 2400, 700, 0.5, 0.5 * v, 0.05);
+    note(z, 196, 175, 0.16, 0.13 * v, 'square');
+    note(z + 0.13, 147, 98, 0.34, 0.13 * v, 'square');
+    hiss(s, 5200, 2600, 0.07, 0.6 * v, 0.002);
+    note(s, 2900, 900, 0.07, 0.16 * v, 'square');
+    note(s + 0.02, 5400, 5400, 0.14, 0.07 * v, 'sine');
+  };
+  count(5.5, 5);
+  out_(5.5, 1.3);
+  tick(at(6), 1110, 0.7);
+  tick(at(6.25), 1110, 0.45);
+  out_(6.5, 0.9);
+  for (const b of [7, 7.5, 8, 8.5]) {
+    tick(at(b), 1110, 0.7);
+    out_(b + 0.25, 0.8);
   }
-  boom(at(7), 0.8);
-  whoosh(at(8), 0.5, 0.2);
-  whoosh(at(10), 1.6, 0.5);
-  boom(at(10), 1);
-  whoosh(at(11), 0.3, 0.16);
+  count(10.5, 3);
+  out_(10.5, 1.3);
+  hit(at(11), 0.8);
+  [784, 988, 1175, 1568, 1976].forEach((f, i) => note(at(11.25) + i * 0.09, f, f, i === 4 ? 0.7 : 0.2, 0.17)); // the gold medal
   whoosh(at(12), 0.6, 0.3);
-  boom(at(12), 1);
+  hit(at(12), 0.9);
   const b = await ctx.startRendering(), L = b.getChannelData(0), R = b.getChannelData(1);
   let peak = 0;
   for (let i = 0; i < L.length; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));

@@ -4,7 +4,7 @@
 import { isKey, resetKeys, setupKeybindUI, showKeys } from './keybinds.ts';
 import * as THREE from 'three';
 import { fontsReady, leaveFor, loadFailed, loadStep, nextPaint, revealGame, whenShown } from './loader.ts';
-import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, CLOSE_CALL, COMPARE, COSMETICS, COUNTDOWN, CRASH_LOOK, EMOTE, FINISH_STOP, GHOST, LIVE, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, STORM_LOOK, UI, VERSION } from './config.ts';
+import { ACCOUNT, AIR, AUDIO, CAMERA, CASES, CINEMA, CLOCK_GUARD, CLOSE_CALL, COMPARE, COSMETICS, COUNTDOWN, CRASH, CRASH_LOOK, EMOTE, FINISH_STOP, FLY_ON, GHOST, LIFE, LIVE, LOADING, MEDAL_REVEAL, NAMETAG, OVERVIEW, PODIUM, SIM, SOCIALS, SPRAY, STORM_LOOK, UI, VERSION } from './config.ts';
 import { DT, GATE_PASSED, INPUT, copyState, createState, raceTime, speedOf, step, type SkierState } from './sim/skier.ts';
 import { InputRecorder, decodeRLE, encodeRLE } from './sim/replay.ts';
 import { createWorld, newHit, type World } from './sim/world.ts';
@@ -28,6 +28,8 @@ import { SnowSpray } from './render/snowSpray.ts';
 import { BoostFx } from './render/boostFx.ts';
 import { ICE_TRACKS, SkiTracks } from './render/skiTracks.ts';
 import { TrailFx } from './render/trailFx.ts';
+import { Life } from './render/life.ts';
+import { Flight } from './render/flight.ts';
 import { Sound } from './audio.ts';
 import { setupSettings, type HudPops, type HudSize } from './settings.ts';
 import { setupAccount } from './account.ts';
@@ -42,6 +44,7 @@ import { NameTag } from './nametag.ts';
 import * as online from './net/online.ts';
 import { supporterMark, titleTag } from './titleTag.ts';
 import { setupTitles } from './titles.ts';
+import { ClockGuard } from './clockGuard.ts';
 import { setupRunTitles } from './runTitles.ts';
 import { setupUnnamedPlay } from './unnamedPlay.ts';
 import { Quality } from './render/quality.ts';
@@ -66,6 +69,7 @@ import { Cinema } from './render/cinema.ts';
 import { FreeCam } from './render/freeCam.ts';
 import { setupCalendar } from './calendar.ts';
 import { dayState } from './pastDays.ts';
+import { dropMatch, joinedMatch } from './live/back.ts';
 import { setupMatch, type Match } from './live/match.ts';
 import { LiveSkiers } from './live/skiers.ts';
 
@@ -181,6 +185,7 @@ async function loadTrack(): Promise<Track> {
     const code = liveAsk.slice(0, 5).toUpperCase(), j = await keepAsking(() => online.liveJoin(code));
     if (j?.room && j.lobby) liveLobby = j.room;
     else if (j?.room && j.map) {
+      if (!j.watch) joinedMatch(j.room); // (if the rest doesn't load, the menu has a way back)
       const file = `/${j.map.startsWith('live-') ? 'live' : 'tracks'}/${j.map}.json`;
       const map = await keepAsking(async () => {
         const r = await fetch(file);
@@ -192,6 +197,7 @@ async function loadTrack(): Promise<Track> {
         return { ...map, date: 'live' };
       }
     }
+    if (j?.error) dropMatch(code);
     if (!liveLobby) liveError = j?.error ?? "Couldn't reach the server.";
   }
   if (BUNNY) {
@@ -315,12 +321,14 @@ function start(world: World): void {
   const rain = weather.rain ? new Rain(scene, night, matchMedia('(pointer: coarse)').matches, !!weather.wind) : null;
   const worldView = buildWorld(scene, world);
   const sky = new Sky(scene, weather, track.seed);
+  let life: Life | null = null; // (made below: it needs the sound)
   const quality = new Quality((q) => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.sharpness));
     worldView.setTrees(q.treeShadows, q.treeOutlines);
     worldView.setSurface(q.surface);
+    life?.setShare(q.life);
   });
-  const skierView = new SkierView(scene, { height: (x, z) => world.height(x, z) });
+  const skierView = new SkierView(scene, { snowy: true, height: (x, z) => world.height(x, z) });
   const cam = new ChaseCamera(window.innerWidth / window.innerHeight, world);
   const speedo = new Speedometer($('speedo'));
   const spray = new SnowSpray(scene, world);
@@ -329,6 +337,8 @@ function start(world: World): void {
   const iceTracks = new SkiTracks(scene, world, ICE_TRACKS); // thin scratches on ice instead of grooves
   const trailFx = new TrailFx(scene, world); // sparkles and mist over the trail (Glitter, Frostbreath)
   const sound = new Sound(track.date);
+  life = new Life(scene, world, worldView, sound); // trees that shake, animals, the crowd …
+  life.setShare(quality.now.life);
   if (liveRoom) sound.prepare();
   document.addEventListener('click', (e) => { // (the race's own buttons are the controls: silent)
     if (mode !== 'race' && (e.target as Element | null)?.closest?.('button:not(:disabled), .set-row input')) sound.tap();
@@ -376,7 +386,7 @@ function start(world: World): void {
   coinsUI = coins;
   /** The little dot on Customize (and Snow globes): you can open a globe. */
   function globeDot(): void {
-    const can = shop.free > 0 || (coinsUI?.balance ?? 0) >= CASES.price;
+    const can = shop.free > 0 || shop.epic > 0 || (coinsUI?.balance ?? 0) >= CASES.price;
     document.querySelectorAll<HTMLElement>('.dot').forEach((d) => (d.hidden = !can));
   }
   // What you own from the shop (the server's answer replaces this device's copy).
@@ -443,7 +453,7 @@ function start(world: World): void {
       clearTimeout(toastTimer);
       toastTimer = window.setTimeout(() => (t.hidden = true), 2600);
     },
-    openGlobes: () => openCases(),
+    openGlobes: (epic) => openCases(epic),
     changed: () => globeDot(),
   });
   const quests = { refresh: () => !track.lessons && leaderboard.ranked() && questsUI.refresh(), render: (show: boolean) => questsUI.render(show && !track.lessons) };
@@ -739,6 +749,7 @@ function start(world: World): void {
   let goShown = false; // GO already shown for this run
   let airFrom = -1; // tick the current jump left the ground (-1 = on the ground)
   let lastAir = 0; // seconds in the air of the last jump
+  const clock = new ClockGuard();
   let youProgress = 0; // furthest you've got down the course this run (for the gap readout)
   let gapAt = 0;
   let crewAt = 0; // when the compare list is worked out again
@@ -934,10 +945,10 @@ function start(world: World): void {
     if (liveAt) return;
     liveAt = performance.now() + LIVE.again * 1000;
     flag('void', false);
-    const time = raceTime(state), inputs = encodeRLE(recorder.inputs), better = !state.voided && (!best || time < best.time);
-    live!.finished(inputs, { time, voided: state.voided, gate: state.nextGate + 1, splits: state.splits.slice(), last: liveLast, best });
+    const time = raceTime(state), inputs = encodeRLE(recorder.inputs), better = !state.voided && !clock.slow && (!best || time < best.time);
+    live!.finished(inputs, { time, voided: state.voided, slow: clock.slow, gate: state.nextGate + 1, splits: state.splits.slice(), last: liveLast, best });
     hud.split.hidden = true;
-    if (!state.voided) liveLast = { time, splits: state.splits.slice() };
+    if (!state.voided && !clock.slow) liveLast = { time, splits: state.splits.slice() };
     if (better) {
       best = { time, splits: state.splits.slice(), inputs };
       useBestInputs(inputs, time);
@@ -989,7 +1000,9 @@ function start(world: World): void {
       else bunnyNote("You're offline, so your rewards will be waiting on the menu.");
     });
   }
-  // The bunny hill's finish screen: pick a name (rewards live on it) → open the globe → ski.
+  // The bunny hill's finish screen. The big button is always the mountain (2026-12-31: 15% of new phone players stopped
+  // here, when it was the rewards); the small one picks a name (rewards live on it) or opens the globe. Left for
+  // later, they wait on the menu.
   let bunnyNext: 'name' | 'globe' | 'ski' = 'ski';
   const bunnyNote = (t: string) => (hud.finishNote.textContent = t);
   const bunnyPrizes = (got: boolean) => ($('finish-rewards').innerHTML =
@@ -998,13 +1011,14 @@ function start(world: World): void {
     bunnyNext = step;
     showNameCard(false); // the name is asked in a popup when they press the button (the corner card was easy to miss)
     hud.finishBoard.hidden = hud.finishBoardSep.hidden = true;
-    hud.finishCtaLabel.textContent = step === 'name' ? 'GET MY REWARDS' : step === 'globe' ? 'OPEN MY SNOW GLOBE' : "SKI TODAY'S MOUNTAIN";
+    hud.finishCtaLabel.textContent = "SKI TODAY'S MOUNTAIN";
     $('name-card-head').textContent = 'PICK A NAME TO GET YOUR REWARDS';
     hud.finishAnon.textContent = 'Not now';
-    hud.finishWatchLabel.textContent = step === 'globe' ? 'Ski first' : 'Again';
+    $('finish-watch-icon').hidden = true; // (nothing to play here)
+    hud.finishWatchLabel.textContent = step === 'name' ? 'Get my rewards' : step === 'globe' ? 'Open my snow globe' : 'Again';
     if (step !== 'name') return;
     bunnyPrizes(false);
-    bunnyNote('Your rewards and best times are kept under your name.');
+    bunnyNote('Yours once you pick a name, now or later.');
   }
   /** Ask the server for the bunny hill's reward. True once it's on the account. */
   let collecting = false;
@@ -1037,6 +1051,24 @@ function start(world: World): void {
     }
     return true;
   }
+  // Wildlife Menace: skiing at animals, counted over all your runs on this device. Its popup comes up on the menu.
+  let asking = false;
+  async function claimWildlifeMenace(): Promise<void> {
+    if (asking || stored('skidle.menace') === '1' || (Number(stored('skidle.animals')) || 0) < LIFE.animals.charge.goal) return;
+    asking = true;
+    const r = await online.claimWildlifeMenace();
+    asking = false;
+    if (!r?.ok) return; // offline or no name yet: asked again on the menu
+    store('skidle.menace', '1');
+    await titles.load();
+    claimTitleCoins();
+    secretTitle.maybeShow(titles.earned);
+  }
+  life.onCharge = () => {
+    if (replay || coach || mode !== 'race' || stored('skidle.menace') === '1') return;
+    store('skidle.animals', String((Number(stored('skidle.animals')) || 0) + 1));
+    void claimWildlifeMenace();
+  };
   function bunnyPrizesOnMenu(): void {
     $('menu-rewards').innerHTML = `<span class="reward">${titleTag('snow_bunny')}<span>New title</span></span><button type="button" class="reward" id="menu-free">${GLOBE}<span>Open your free snow globe</span></button>`;
     $('menu-free').addEventListener('click', () => {
@@ -1091,6 +1123,17 @@ function start(world: World): void {
   // Patch notes: the newest once on the menu for returning players (src/news.ts, src/patchNotes.ts).
   let replyBox: FeedbackUI | null = null; // (set up further down)
   const news = setupNews({
+    globe: GLOBE.replace('mini-globe', 'mini-globe epic'),
+    async claimGift() {
+      const r = await online.claimEpicGift();
+      if (!r) return null;
+      if (!r.ok) return 'name';
+      shop.epic = r.epic ?? shop.epic;
+      globeDot();
+      if (r.fresh) sound.medal('gold');
+      return 'ok';
+    },
+    openGift: () => openCases(true),
     replies: () => replyBox?.replies ?? [],
     openReply: (id) => replyBox?.openReply(id),
     stored,
@@ -1364,6 +1407,8 @@ function start(world: World): void {
     copyState(state, startState());
     copyState(prev, state);
     recorder.reset();
+    if (clock.slow) runTitles.drop();
+    clock.reset();
     if (live) {
       live.newTry();
       liveAt = pushUntil = 0;
@@ -1378,6 +1423,7 @@ function start(world: World): void {
     airFrom = -1;
     spray.clear();
     boostFx.clear();
+    life?.reset(state);
     sound.cancelCrash();
     skiTracks.clear();
     iceTracks.clear();
@@ -1602,7 +1648,8 @@ function start(world: World): void {
   let toldRemoved = false; // the "your name was removed" popup was shown this visit
   function refreshMenu(): void {
     const facts = [plural(totalGates, 'gate')];
-    if (track.shortcuts.length) facts.push(plural(track.shortcuts.length, 'shortcut'));
+    const marked = track.shortcuts.filter((sc) => !sc.secret).length; // a secret one isn't given away
+    if (marked) facts.push(plural(marked, 'shortcut'));
     if (track.date === gameDate()) {
       const m = Math.max(0, Math.round(msToReset() / 60000));
       facts.push(`new mountain in ${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`);
@@ -1621,6 +1668,7 @@ function start(world: World): void {
       if (st) hud.menuRank.innerHTML = `#${st.rank} <small>of ${st.total}</small>`;
     });
     void leaderboard.name().then((n) => {
+      if (n && !coach) void claimWildlifeMenace();
       if (n && !coach && stored('skidle.bunnyOwed') === '1') void collectBunny(); // finished the bunny hill before picking a name
       hud.menuName.hidden = !n;
       // No name yet (and online): a nudge to pick one, since otherwise it's only in the leaderboard. New
@@ -1690,11 +1738,11 @@ function start(world: World): void {
   }
   // Cases live inside Customize: opened from there, and Back returns there.
   let casesFrom: Mode = 'customize';
-  function openCases(): void {
+  function openCases(epic?: boolean): void {
     if (mode !== 'customize' && mode !== 'finish' && mode !== 'menu') return;
     casesFrom = mode;
     setMode('cases');
-    cases.open();
+    cases.open(epic);
   }
   function closeCases(): void {
     if (cases.busy) return;
@@ -2204,6 +2252,7 @@ function start(world: World): void {
     goShown = true;
     spray.clear();
     boostFx.clear();
+    life?.reset(state);
     sound.cancelCrash();
     skiTracks.clear();
     iceTracks.clear();
@@ -2288,7 +2337,7 @@ function start(world: World): void {
   $('pause-button').addEventListener('click', () => pause());
   hud.voidBack.addEventListener('click', () => input.requestRespawn());
   $('finish-cta').addEventListener('click', () => void finishCta());
-  hud.finishWatch.addEventListener('click', () => (!coach ? watchLast() : bunnyNext === 'globe' ? leaveBunny(true) : restart()));
+  hud.finishWatch.addEventListener('click', () => (!coach ? watchLast() : bunnyNext === 'globe' ? openCases() : bunnyNext === 'name' ? askName('bunny') : restart()));
   $('menu-bunny').addEventListener('click', () => goBunny());
   $('menu-pickname').addEventListener('click', () => askName(stored('skidle.bunnyOwed') === '1' ? 'bunny' : 'menu'));
   // Follow us for the daily recap (SOCIALS in config.ts).
@@ -2317,6 +2366,11 @@ function start(world: World): void {
   $('pause-respawn').addEventListener('click', () => {
     resume();
     input.requestRespawn();
+  });
+  $('pause-fly').hidden = $('pause-fly-sep').hidden = !FLY_ON;
+  $('pause-fly').addEventListener('click', () => {
+    resume();
+    input.requestFly();
   });
   $('pause-menu').addEventListener('click', () => showMenu());
   $('pause-settings').addEventListener('click', () => openSettings());
@@ -2458,7 +2512,7 @@ function start(world: World): void {
         break;
       case 'pause':
         if (k === 'Escape') resume();
-        else if (isKey('respawn', k)) resume(); // input.ts queued the respawn
+        else if (isKey('respawn', k) || isKey('fly', k)) resume(); // input.ts queued it
         else return;
         break;
       case 'finish':
@@ -2592,9 +2646,17 @@ function start(world: World): void {
   void revealGame([skierView.dressed(), fontsReady(), ...(visit ? [visit] : []), ...(challengeAsked ? [challengeAsked] : []),
     ...(podiumIn && justOpened ? [Promise.race([podiumIn, new Promise((r) => setTimeout(r, PODIUM.waitFor))])] : [])], () => {
     warmUp();
+    revealed = true;
     if (justOpened) openPodium();
   });
   setTimeout(warmUp, 5000);
+
+  // The flight over the mountain on your first visit of the day (render/flight.ts).
+  let flight: Flight | null = null;
+  let flightSkip = false;
+  let revealed = false; // the loading screen is gone
+  let flightDue = !coach && !live && !challengeAsked && track.date === gameDate() && !calm.matches && quality.now.life > 0 && stored('skidle.flight') !== gameDate();
+  for (const e of ['pointerdown', 'keydown'] as const) window.addEventListener(e, () => (flightSkip ||= !!flight?.on), { capture: true });
 
   let last = performance.now();
   let lastDrawn = 0;
@@ -2611,7 +2673,7 @@ function start(world: World): void {
     // Profile too): the menus, the finish and the boards draw at a lower rate, which roughly halves
     // what an idle tab costs (and more on a 120 Hz screen).
     const menuFps = skierView.lively && (mode === 'menu' || mode === 'customize' || mode === 'profile') ? UI.livelyFps : UI.calmFps;
-    if (!(mode === 'race' || mode === 'podium' || replay || countdownEnd > 0 || director.gliding(now) || dragX !== null || (skierView.emote !== null && (mode === 'customize' || skierView.emote.t < EMOTE.smooth))) && now - lastDrawn < 1000 / menuFps - 2) {
+    if (!(mode === 'race' || mode === 'podium' || replay || flight?.on || (mode === 'finish' && life?.busy) || countdownEnd > 0 || director.gliding(now) || dragX !== null || (skierView.emote !== null && (mode === 'customize' || skierView.emote.t < EMOTE.smooth))) && now - lastDrawn < 1000 / menuFps - 2) {
       requestAnimationFrame(frame);
       return;
     }
@@ -2622,6 +2684,7 @@ function start(world: World): void {
     else quality.rest();
     const frameDt = Math.max(0, Math.min((now - last) / 1000, 0.25));
     last = now;
+    clock.frame(now, mode === 'race' && !replay && state.started && !state.finished);
     const frozen = mode === 'pause' || ((mode === 'settings' || (mode === 'howto' && howtoFrom === 'settings')) && returnTo === 'pause') || (replay !== null && !replayPlaying);
     if (frozen) {
       if (countdownEnd > 0) countdownEnd += frameDt * 1000; // the 3-2-1 waits too
@@ -2638,7 +2701,10 @@ function start(world: World): void {
         else mask = INPUT.TUCK;
       }
       const racing = state.started || mask !== 0;
-      if (racing && !state.finished && !replay) recorder.push(mask);
+      if (racing && !state.finished && !replay) {
+        recorder.push(mask);
+        if (recorder.inputs.length === CLOCK_GUARD.markAt && !live && !coach && startAt === 0 && leaderboard.live() && leaderboard.knownName) void online.markRun(recorder.inputs.slice());
+      }
       if (racing) rival.tick();
       if (racing) ghost.tick(); // the ghost moves one tick for each of yours, from your first input
       const wasFinished = state.finished;
@@ -2646,7 +2712,8 @@ function start(world: World): void {
       if (racing && !replay && !wasFinished) {
         runTitles.tick(state, mask);
         unnamed.tick(state.finished);
-        if (state.finished) {
+        if (state.finished && clock.slow) runTitles.drop();
+        else if (state.finished) {
           runTitles.end();
           unnamed.send();
         }
@@ -2695,6 +2762,7 @@ function start(world: World): void {
     if (staged === skierView) skierView.emote = champEmote();
     // Down in the start crouch for the 3-2-1, and lower on every beat.
     skierView.ready01 = countdownEnd > 0 && countdownShown > 0 ? 0.45 + 0.55 * ((4 - countdownShown) / 3) : 0;
+    skierView.setSolid(state.hold === 0);
     skierView.update(x, y, z, world.height(x, z), heading, steer, speed, state.tuck, state.carve, state.airborne, crash, blink);
     const ghostsShown = shot !== 'menu' && shot !== 'custom' && shot !== 'profile';
     rival.render(a, now, x, z, ghostsShown);
@@ -2759,6 +2827,21 @@ function start(world: World): void {
     }
     else if (shot === 'menu') closeUp(shotPose, 'menu-stage', CAMERA.menuAngle, CAMERA.menuFill, x, y, z, heading);
     else closeUp(shotPose, shot === 'profile' ? 'profile-preview' : 'custom-preview', orbit, COSMETICS.previewFill, x, y, z, heading);
+    if (flightDue && revealed && mode === 'menu' && !document.querySelector('#hud [role="dialog"]:not([hidden])')) {
+      // First time today: over the whole mountain first, behind the menu.
+      flightDue = false;
+      store('skidle.flight', gameDate());
+      flight = new Flight(world);
+      flight.start(now);
+      director.cut();
+    }
+    if (flight?.on && (mode !== 'menu' || flightSkip)) { // a tap, or off to another screen
+      flight.stop();
+      director.cut();
+    } else if (flight?.on && !flight.pose(now, shotPose, fx, fy, fz)) {
+      flight.stop();
+      director.glide(LIFE.flight.settle, now);
+    }
     director.show(shotPose, fx, fy, fz, now, window.innerWidth, window.innerHeight);
     if (replay) {
       nametag.place(cam.camera, x, y, z, 1, shot === 'overview' ? NAMETAG.overviewLift : 0);
@@ -2777,6 +2860,8 @@ function start(world: World): void {
     const laying = !state.airborne && state.tumble === 0 && state.falling === 0 && state.started && snowHere !== 'ice';
     trailFx.update(frozen ? 0 : frameDt, { x, z, heading, laying }, cam.camera);
     sound.updateTrail(frozen ? 0 : frameDt, laying && !frozen, speed);
+    life?.update(frozen ? 0 : frameDt * (replay ? replaySpeed : 1), { x, y, z, heading, speed, powder: snowHere === 'powder', state, watched: shot !== 'menu' && shot !== 'custom' && shot !== 'profile', camera: cam.camera, covered: reveal.active });
+    skierView.snowOn.value = life?.snow ?? 0;
     spray.update(frozen ? 0 : frameDt, {
       x, y: ground, z, vx: state.vx, vz: state.vz, heading, steer,
       carve: state.carveAmount, slide: state.slide, speed,
@@ -2856,8 +2941,9 @@ function start(world: World): void {
     // The mountain view looks back up the slope (−z): its shadow box is centred uphill of the skier.
     const sz = sunWide ? z - OVERVIEW.shadowUphill : fz;
     const sd = sunWide ? 400 : 60;
-    sun.position.set(fx + LOOK.sunDir[0] * sd, fy + LOOK.sunDir[1] * sd, sz + LOOK.sunDir[2] * sd);
-    sun.target.position.set(fx, fy, sz);
+    const [sx, sy, sz2] = flight?.on ? flight.target : [fx, fy, sz]; // the shadows go where the camera looks
+    sun.position.set(sx + LOOK.sunDir[0] * sd, sy + LOOK.sunDir[1] * sd, sz2 + LOOK.sunDir[2] * sd);
+    sun.target.position.set(sx, sy, sz2);
     const look = on?.heading ?? heading;
     lamp.position.set(fx, fy + 2.2, fz);
     lamp.target.position.set(fx + Math.sin(look) * 20, fy - 3, fz + Math.cos(look) * 20);
@@ -2916,7 +3002,12 @@ function start(world: World): void {
     }
     if (state.respawns > seenRespawns) {
       seenRespawns = state.respawns;
-      cam.snap(state.x, state.y, state.z, state.heading);
+      cam.snap(state.x, state.y, state.z, state.heading, speedOf(state));
+      if (state.hold > 0) {
+        hud.flash.textContent = `Back to gate ${state.nextGate} · +${CRASH.flyHold} s`;
+        hud.flash.hidden = false;
+        flashUntil = now + CRASH.flyHold * 1000;
+      }
     }
     if (now > flashUntil) hide(hud.flash, true);
     const passed = state.gateResults.filter((r) => r === GATE_PASSED).length;
@@ -2968,8 +3059,10 @@ function start(world: World): void {
       const fresh = state.shortcutsTaken & ~seenShortcuts;
       seenShortcuts = state.shortcutsTaken;
       if (fresh !== 0) {
-        const taken = track.shortcuts.filter((_, i) => state.shortcutsTaken & (1 << i)).length;
-        hud.popup.innerHTML = `<span class="dot"></span>Shortcut found <span class="d good">${taken}/${track.shortcuts.length}</span>`;
+        const marked = track.shortcuts.filter((sc) => !sc.secret).length;
+        const taken = track.shortcuts.filter((sc, i) => !sc.secret && state.shortcutsTaken & (1 << i)).length;
+        hud.popup.innerHTML = track.shortcuts.some((sc, i) => sc.secret && fresh & (1 << i)) ? '<span class="dot"></span><span class="d good">SECRET FOUND!</span>'
+          : `<span class="dot"></span>Shortcut found <span class="d good">${taken}/${marked}</span>`;
         hud.popup.hidden = false;
         sound.shortcut();
         popupUntil = now + UI.popupTime * 1000 * 1.4;
@@ -3121,11 +3214,7 @@ function start(world: World): void {
 
   /** Ski again; with the name card up and a name typed, save it (and post your best) first. */
   async function finishCta(): Promise<void> {
-    if (coach) {
-      if (bunnyNext === 'ski') return leaveBunny(true);
-      if (bunnyNext === 'globe') return openCases();
-      return askName('bunny');
-    }
+    if (coach) return leaveBunny(true);
     if (!hud.nameCard.hidden && !hud.nameInput.value.trim()) return nameFirst(restart) ? undefined : askName('finish'); // no name typed: ask once more
     if (!hud.nameCard.hidden && hud.nameInput.value.trim()) {
       hud.nameErr.textContent = 'Saving…';
@@ -3293,9 +3382,10 @@ function start(world: World): void {
           hud.finishNote.textContent = `${would} ${prevBest ? `Your ${fmt(prevBest.time)} still stands.` : 'Go back with ⌫ after a miss.'}`;
         });
       } else hud.finishNote.textContent = prevBest ? `Your ${fmt(prevBest.time)} still stands.` : 'Every gate counts: go back with ⌫ after a miss.';
-    } else if (startAt > 0) {
+    } else if (startAt > 0 || clock.slow) {
       finishKind = 'practice';
-      badges = badge('glass', 'PRACTICE START · NOT SAVED');
+      badges = badge('glass', startAt > 0 ? 'PRACTICE START · NOT SAVED' : 'CLOCK RAN SLOW · NOT SAVED');
+      hud.finishNote.textContent = startAt > 0 ? '' : "Your game ran slower than real time, so this run doesn't count.";
       sound.finish(false);
     } else if (!prevBest || time < prevBest.time || bestInputs === null) {
       // Personal best (saved on this device), with the run's inputs so it can be replayed. The
@@ -3316,6 +3406,7 @@ function start(world: World): void {
         hud.finishNote.textContent = "Now it's your ghost to beat.";
       } else badges = badge('green', time < prevBest.time ? `NEW BEST ${signed(time - prevBest.time)}` : 'PERSONAL BEST');
       sound.finish(true);
+      if (finishKind === 'first' || time < prevBest!.time) life?.celebrate();
     } else {
       finishKind = 'slower';
       badges = (time === prevBest.time ? badge('glass', 'TIES YOUR BEST') : badge('red', `${signed(time - prevBest.time)} VS BEST`)) + badge('glass', `BEST ${fmt(prevBest.time)}`, 'best-badge');
@@ -3352,7 +3443,9 @@ function start(world: World): void {
       const d = r.ref !== undefined ? r.t - r.ref : null;
       return `<div class="split-row"><span class="lab">${r.label}</span><span class="t">${fmt(r.t)}</span><span class="d ${d === null ? '' : d <= 0 ? 'good' : 'bad'}">${d === null ? '' : signed(d)}</span></div>`;
     }).join('');
-    const shortcuts = track.shortcuts.filter((_, i) => state.shortcutsTaken & (1 << i)).length;
+    const marked = track.shortcuts.filter((sc) => !sc.secret).length;
+    const shortcuts = track.shortcuts.filter((sc, i) => !sc.secret && state.shortcutsTaken & (1 << i)).length;
+    const secret = track.shortcuts.some((sc, i) => sc.secret && state.shortcutsTaken & (1 << i));
     const passed = state.gateResults.filter((r) => r === GATE_PASSED).length;
     const foot: string[] = [];
     if (state.respawns > 0 || state.crashes > 0) {
@@ -3360,7 +3453,8 @@ function start(world: World): void {
       if (state.crashes > 0) foot.push(`Crashes <b>${state.crashes}</b>`);
     } else {
       foot.push(`Gates <b>${passed}/${totalGates}</b>`);
-      if (track.shortcuts.length) foot.push(`Shortcuts <b>${shortcuts}/${track.shortcuts.length}</b>`);
+      if (marked) foot.push(`Shortcuts <b>${shortcuts}/${marked}</b>`);
+      if (secret) foot.push('<b>Secret found</b>');
     }
     hud.finishFoot.innerHTML = foot.map((f) => `<span>${f}</span>`).join('') + '<span id="finish-top"></span>';
 
@@ -3412,7 +3506,7 @@ function start(world: World): void {
     }
     : {};
   // For poking at the game from the console; never on the live site (it would make cheating trivial).
-  if (import.meta.env.DEV) (window as unknown as { skidle: unknown }).skidle = { state, recorder, track, world, input, ghost, rival, watchRun, cam, scene, renderer, matchSkiers, match: live, ...dev };
+  if (import.meta.env.DEV) (window as unknown as { skidle: unknown }).skidle = { state, recorder, track, world, input, ghost, rival, watchRun, cam, scene, renderer, matchSkiers, match: live, life, skierView, ...dev };
 }
 
 main().catch((err: unknown) => {

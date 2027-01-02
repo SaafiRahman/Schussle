@@ -1,5 +1,5 @@
 // Write supabase/shop.sql: the titles (src/titles.ts), and the case pool (every item but the starters, from src/cosmetics.ts), the
-// odds, refunds, price and pity (CASES in config.ts), so the server rolls what the game shows. Run
+// odds, refunds, and prices (CASES in config.ts), so the server rolls what the game shows. Run
 // after adding items or changing CASES (npm run shop:sql), then paste the file into Supabase.
 import { writeFileSync } from 'node:fs';
 import { CASES, EMOTE, LIVE_SET, STREAK, SUPPORTER } from '../src/config.ts';
@@ -24,8 +24,8 @@ delete from public.finishes where id not in (${FINISHES.map((f) => `'${f.id}'`).
 insert into public.finishes (id) values ${FINISHES.map((f) => `('${f.id}')`).join(', ')} on conflict (id) do nothing;
 create or replace function public.finish_chance() returns double precision language sql immutable as $$ select ${CASES.finishChance}::double precision $$;
 create or replace function public.case_price() returns int language sql immutable as $$ select ${CASES.price} $$;
-create or replace function public.case_pity() returns int language sql immutable as $$ select ${CASES.pity} $$;
-revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;
+create or replace function public.epic_price() returns int language sql immutable as $$ select ${CASES.epicPrice} $$;
+revoke execute on function public.case_price(), public.epic_price(), public.finish_chance() from public, anon, authenticated;
 -- Streak rewards (STREAK in src/config.ts).
 delete from public.streak_gifts where day not in (${STREAK.gifts.map((g) => g.day).join(', ')});
 insert into public.streak_gifts (day, item, globes) values

@@ -6,6 +6,34 @@ updated: 2026-12-30
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2027-01-01: Epic globes, and better weekly quests
+- User: "50 is really low, and the reward should be better, maybe a random epic+ snowglobe … just make it way more expensive".
+- **Epic globe**: always epic (90%) or legendary (10%), 1,500 coins (`CASES.epicPrice`), no duplicates until you own every one of that rarity. Coins only, as the money rules say.
+- **No more guaranteed epic from regular globes** (was: at least one epic or better every 10). User: "Also remove the guaranteed epic+ from regular globes". Odds stay 60/30/9/1, so an epic or better takes 10 globes on average: the same 1,500 coins. Everyone gets one free Epic globe "in case someone loses progress", claimed inside the 1.5 patch note (user: "It should be attached to the patch note"). Closing the note claims it too; once per player (`claim_epic_gift`).
+- **Weekly quests**: 50/75/100 coins became 400/600/1,000 (2,000 a week), and all three give an Epic globe instead of a snow globe. User: "Even the 200 we have is too low", then more than 1,500, "but just make the quests harder, and add more types of quests".
+- New kinds: no braking, km on ice, km in powder, minutes skied, public live matches played and won (`WEEKLY` in config.ts, `week_stats` in schema.sql). Goals set from the week of Dec 21 (1,117 players with a finished run): easy ones reached by about 90 to 400 players, medium 59 to 198, hard 18 to 83, with 75 runs and 180 minutes instead of 100 and 120 (user agreed) (4 days, 5 mountains and the Live ones not measured for that week).
+- Server: `open_case(p_epic)`, `profiles.epic_globes`; older versions of the game still work.
+
+## 2027-01-01 · Small life on the mountain
+- **Decision (user):** all the polish ideas at once (reacting trees and gates, crowd and confetti at the finish, snow on the skier, cloud shadows, moving chairlift, birds, animals, blowing snow, a flight over the mountain on the first visit of the day), scaled by the graphics setting.
+- **Chosen while building:** animals and crowd can't be hit, they get out of the way; the flight plays behind the menu instead of before it, so nobody waits to play.
+
+## 2027-01-01: Scenery to look at, a different mix each day; the secret shortcut waits
+- **User, on the secret behind the halfpipe:** "extremely easy to spot and literally anyone could spot this within 5 attempts". On Claude's next idea (fake trees you can ski through): "thats too hidden". Parked: "we can come back to the hidden shortcut later". Jan 4 is the ordinary mountain again.
+- **User:** make the game look nicer "without losing our current aesthetic", waterfalls being one idea; "not every single mountain needs a waterfall. we can mix and match different decor".
+- **Claude's choices:** each mountain has one of waterfalls, frozen waterfalls, a castle on a crag or hot air balloons; about six in ten get a second (huts with smoking chimneys, or balloons). Northern lights on every clear night. All out of reach, looks only (`src/render/scenic.ts`, `SCENIC` in config).
+
+## 2027-01-01: New mountain types start Jan 2, with a dawn day
+- **User:** push 1.5 today "so tmr onwards has the new maps"; "make tomorrows level one at dawn ... I want to lead with that", and "extra nice in general".
+- **Claude's choices:** Terraces instead of the Giant slalom it would have been, with a castle, huts and balloons; February made too, because the mountains ran out on Jan 31.
+
+## 2027-01-01: Weekly quests, mountain first after the bunny hill, and a secret behind a halfpipe (1.5)
+- *(The secret was parked the same day, see above.)*
+- **Decision (user):** do all three for 1.5; the secret mountain is a new one, made with generator 18 (not the forest one built on `secret-mountain`).
+- **Claude's choices, weekly quests:** three a week, Monday to Sunday ET, the same for everyone; 50/75/100 coins and a free snow globe for all three (`WEEKLY` in config). Past mountains count. Progress counts from the Monday, also in the week it goes live. Two tabs on the quest card, because two lists ran under the bottom bar at 1280×800.
+- **Claude's choices, bunny hill:** SKI TODAY'S MOUNTAIN is always the big button, on computers too; rewards are the small one and wait on the menu.
+- **Claude's choices, secret:** over the wall of the first halfpipe and down a line through the trees behind it ([[Track Generation]]).
+
 ## 2026-12-31: More detail in the graphics, same low-poly style
 - **User:** keep the low-poly style, "make it more detailed": picked rock walls, snow, and sky and distance from Claude's list. "Make sure this isn't too overboard" (triangles).
 - Rock and snow detail is worked out on the graphics card (`src/render/surface.ts`), not with more triangles, so the drawn ground stays the sim's. Only the sky (`src/render/sky.ts`) adds triangles: about 2% of the scene.

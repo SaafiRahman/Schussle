@@ -280,6 +280,7 @@ const themeCache = new Map<string, ThemeId>();
 export function pickTheme(date: string): ThemeId {
   const T = GEN.themes;
   if (date < T.epoch) return 'classic';
+  if (GEN.planned[date]) return GEN.planned[date] as ThemeId;
   if (date >= T.from18 && isChaos(date)) return 'chaos';
   const cached = themeCache.get(date);
   if (cached) return cached;
@@ -364,7 +365,7 @@ export function generateTrack(date: string, reroll = 0, lengthScale = 1): Track 
   const courseLength = targetSeconds * GEN.expectedSpeed * lengthScale;
   const themeId = pickTheme(date);
   const theme = GEN.themes.list[themeId];
-  if (date >= GEN.themes.from18 && isClear(weather)) weather.sky = pickSky(date, theme);
+  if ((date >= GEN.themes.from18 || GEN.planned[date]) && isClear(weather)) weather.sky = GEN.plannedSky[date] ?? pickSky(date, theme);
   const pickIn = (pair: [number, number]) => Math.round(pair[0] + (pair[1] - pair[0]) * rand());
   const drift = between(-1, 1) * GEN.route.drift * theme.drift;
   const T = GEN.terrain;
@@ -1318,10 +1319,10 @@ export function cornerShare(track: Track): number {
 }
 
 /** Generate, run the bot, fix the length once, and reroll until the track passes. */
-export function generateValidated(date: string, firstReroll = 0, previous: Track[] = []): Validation {
+export function generateValidated(date: string, firstReroll = 0, previous: Track[] = [], most = GEN.bot.maxRerolls): Validation {
   const B = GEN.bot;
   const log: string[] = [];
-  for (let reroll = firstReroll; reroll < firstReroll + B.maxRerolls; reroll++) {
+  for (let reroll = firstReroll; reroll < firstReroll + most; reroll++) {
     let scale = 1;
     for (let pass = 0; pass < 2; pass++) {
       let track: Track;
@@ -1383,5 +1384,5 @@ export function generateValidated(date: string, firstReroll = 0, previous: Track
       scale *= target / res.time;
     }
   }
-  throw new Error(`No valid track for ${date} after ${B.maxRerolls} attempts:\n${log.join('\n')}`);
+  throw new Error(`No valid track for ${date} after ${most} attempts:\n${log.join('\n')}`);
 }

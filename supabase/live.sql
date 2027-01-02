@@ -59,6 +59,7 @@ alter table public.live_queue add column if not exists party text;          -- t
 alter table public.live_rooms add column if not exists seeking timestamptz; -- a lobby looking for a public match
 alter table public.live_rooms add column if not exists found text;          -- … and the match it got
 alter table public.live_players add column if not exists party text;        -- the lobby they came from (to go back to)
+alter table public.live_players add column if not exists prize text; -- why the prizes were small or none: half, party, new (null: whole ones)
 alter table public.live_players add column if not exists came int not null default 0; -- rounds that were over when they joined (live_late)
 alter table public.live_tracks add column if not exists name text;         -- (for choosing one)
 -- A private match belongs to the supporter who made it: they're its host whenever they're there. Friends need nothing.
@@ -196,13 +197,10 @@ create or replace function public.live_rule(p text) returns int language sql imm
     when 'gone' then 20        -- not heard from: out of the lobby, or no longer watching
     when 'chat' then 5         -- messages someone can send in 10 seconds
     when 'drop' then 60        -- … out of a match that's running: long enough to come back from a lost connection
-    when 'paid' then 5         -- matches a day that pay
-    when 'botpaid' then 3      -- … and matches mostly against bots, which pay half the coins and nothing else
     when 'late' then 8         -- into a match that's running: seconds to get there, on top of time for a run (live_late)
     when 'alone' then 45       -- too few for a normal match (two people, or one party): how long until they go with bots
     when 'fill' then 8         -- bots fill a public match up to this many. People who still come take a bot's place
     when 'hold' then 9         -- too few real people left this close to the start: it's put off (live_settle)
-    when 'globes' then 9       -- globes a day from matches
     when 'piece' then 100      -- points for a piece of the set, without winning (live_points)
   end
 $$;
@@ -298,6 +296,9 @@ declare
   part int[];
   share double precision; -- of the rounds: less than 1 for someone who joined late
   r live_rooms%rowtype;
+  half boolean; -- too few real people: mostly against bots …
+  solo boolean; -- … or only one party
+  note text;
   bots boolean := exists (select 1 from live_players where room = p_room and bot is not null);
   known int;
 begin
@@ -306,25 +307,30 @@ begin
   select count(*) into known from live_players l where room = p_room and top is not null
       and exists (select 1 from run_stats s where s.user_id = l.user_id and s.finished and s.day < today_et());
   -- (three friends in a party against bots aren't racing others either)
-  if bots and known >= live_rule('min') and (select count(distinct coalesce(party, user_id::text)) from live_players where room = p_room and person is not null and top is not null) < 2 then known := 0; end if;
-  if known < live_rule('min') and not bots then return; end if;
+  solo := bots and known >= live_rule('min') and (select count(distinct coalesce(party, user_id::text)) from live_players where room = p_room and person is not null and top is not null) < 2;
+  half := known < live_rule('min') or solo;
   select count(*) into n from live_players where room = p_room and top is not null;
   for p in select * from live_players where room = p_room and top is not null and person is not null order by user_id loop
     perform 1 from profiles where id = p.user_id for update;
     part := live_share(p.came, p.out_at, r.cuts, r.done);
     share := part[1]::float / part[2];
-    if known < live_rule('min') then -- mostly against bots: half the coins, a few times a day
-      continue when not exists (select 1 from run_stats s where s.user_id = p.user_id and s.finished and s.day < today_et())
-        or (select count(*) from coin_log where user_id = p.user_id and day = today_et() and reason like 'livebots %') >= live_rule('botpaid');
-      c := give_coins(p.user_id, today_et(), 'livebots ' || p_room, round(live_coins(p.place, n) / 2 * share)::int);
-      update live_players set coins = c where room = p_room and user_id = p.user_id;
-      continue;
+    c := 0;
+    g := 0;
+    note := null;
+    if half then -- few who count, with bots or without (user, 2026-12-31): half the coins and half the way to a piece, no globes. No limits a day (user, 2026-12-31)
+      if not exists (select 1 from run_stats s where s.user_id = p.user_id and s.finished and s.day < today_et()) then note := 'new';
+      else
+        c := give_coins(p.user_id, today_et(), 'livebots ' || p_room, round(live_coins(p.place, n) / 2 * share)::int);
+        note := case when solo then 'party' else 'half' end;
+      end if;
+    else
+      c := give_coins(p.user_id, today_et(), 'live ' || p_room, round(live_coins(p.place, n) * share)::int);
     end if;
-    continue when (select count(*) from coin_log where user_id = p.user_id and day = today_et() and reason like 'live %') >= live_rule('paid');
-    c := give_coins(p.user_id, today_et(), 'live ' || p_room, round(live_coins(p.place, n) * share)::int);
+    update live_players set prize = note where room = p_room and user_id = p.user_id;
     continue when c = 0;
-    g := greatest(0, least(floor(live_globes(p.place, n) * share)::int, live_rule('globes')
-      - (select coalesce(sum(globes), 0) from coin_log where user_id = p.user_id and day = today_et() and reason like 'live %')));
+    if not half then
+      g := floor(live_globes(p.place, n) * share)::int;
+    end if;
     if g > 0 then
       update profiles set free_globes = free_globes + g where id = p.user_id;
       update coin_log set globes = g where user_id = p.user_id and day = today_et() and reason = 'live ' || p_room;
@@ -332,8 +338,8 @@ begin
     -- The next piece of the set: for a win, or once there are enough points.
     pts := 0;
     select l.item into won from live_items l where not exists (select 1 from owned_items o where o.user_id = p.user_id and o.item = l.item) order by l.ord limit 1;
-    if won is not null and (p.place > 1 or share < 1) then -- (a win that wasn't the whole match: most of the way to a piece)
-      pts := greatest(1, round(case when p.place = 1 then live_rule('piece') else live_points(p.place, n) end * share)::int);
+    if won is not null and (p.place > 1 or share < 1 or half) then -- (a win that wasn't the whole match, or against bots: part of the way to a piece)
+      pts := greatest(1, round((case when p.place = 1 then live_rule('piece') else live_points(p.place, n) end * share * case when half then 0.5 else 1 end)::numeric)::int);
       insert into live_progress (user_id, points) values (p.user_id, pts) on conflict (user_id) do update set points = live_progress.points + pts;
       update live_progress set points = points - live_rule('piece') where user_id = p.user_id and points >= live_rule('piece');
       if not found then won := null; end if;
@@ -496,6 +502,10 @@ begin
     exit when r.done >= coalesce(array_length(r.cuts, 1), 0) or now() < r.cuts[r.done + 1] + (live_rule('grace') + live_rule('check')) * interval '1 second';
     -- The worst best is out; no time at all is worse than any. The same time: whoever set it later.
     outs := live_outs((select count(*) from live_players where room = p_room)::int, alive);
+    -- Everyone without a time is out, not just one of them (a player's idea, 2026-12-31). Nobody has one: only the worst, so there's still a match.
+    if exists (select 1 from live_players where room = p_room and out_at is null and best is not null) then
+      outs := greatest(outs, (select count(*) from live_players where room = p_room and out_at is null and best is null)::int);
+    end if;
     with o as (select user_id, row_number() over (order by best desc nulls first, case when best is null then gates end, best_at desc, joined_at desc, slot desc) as k
       from live_players where room = p_room and out_at is null)
     update live_players p set out_at = now(), why = 'cut', place = alive + 1 - o.k from o where p.room = p_room and p.user_id = o.user_id and o.k <= outs;
@@ -1052,7 +1062,7 @@ begin
         'came', nullif(p.came, 0), 'share', case when p.user_id = uid and p.came > 0 and r.ended_at is not null then to_json(live_share(p.came, p.out_at, r.cuts, r.done)) end,
         -- (for the lists before and after the match, where you can add them)
         'friend', case when p.user_id <> uid and p.bot is null and (r.ended_at is not null or now() < r.starts_at) then coalesce(friend_state(uid, p.user_id), 'none') end,
-        'piece', case when p.user_id = uid then p.piece end, 'points', case when p.user_id = uid then nullif(p.points, 0) end,
+        'prize', case when p.user_id = uid and r.ended_at is not null then p.prize end, 'piece', case when p.user_id = uid then p.piece end, 'points', case when p.user_id = uid then nullif(p.points, 0) end,
         'loadout', case when p.user_id <> uid and not (coalesce(p_have, '{}') ? p.slot::text) then p.loadout end,
         'run', case when p.user_id <> uid then p.run end,
         'at', case when p.user_id <> uid then p.set_off end,

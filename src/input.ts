@@ -9,6 +9,11 @@ export class Input {
   private readonly pads: HTMLElement | null;
   private respawn = false; // 'back to last gate' pressed: sent with the next tick only
 
+  private fly = false; // the same, at the speed you had there
+  requestFly(): void {
+    this.fly = true;
+  }
+
   /** 'Back to last gate' from a button (sent with the next tick). */
   requestRespawn(): void {
     this.respawn = true;
@@ -21,6 +26,11 @@ export class Input {
       const action = actionOf(e.code);
       if (action === 'restart') {
         if (!e.repeat) onRestart();
+        e.preventDefault();
+        return;
+      }
+      if (action === 'fly') {
+        if (!e.repeat) this.fly = true;
         e.preventDefault();
         return;
       }
@@ -102,6 +112,10 @@ export class Input {
     if (this.respawn) {
       m |= INPUT.RESPAWN;
       this.respawn = false;
+    }
+    if (this.fly) {
+      m |= INPUT.FLY;
+      this.fly = false;
     }
 
     if (m & 15) this.keyTicks++;

@@ -76,7 +76,7 @@ const PATH_CELL = 8; // polyline lookup grid cell size (m)
 const PIPE_FLOOR = 0.4; // share of a halfpipe's half-width that is flat
 const WIND_FADE = 18; // metres over which a windy stretch builds up and dies down
 const FAR = 1e6; // distance reported when nothing is within the search radius
-const DROP_SIDE = 10; // drops fade out over this many metres to the side
+export const DROP_SIDE = 10; // drops fade out over this many metres to the side
 
 export function polyLength(p: Polyline): number {
   return (p.x.length - 1) * p.step;
@@ -356,6 +356,7 @@ export function createWorld(track: Track): World {
   const zones = zoneProfile(track);
   const hasZones = (track.zones ?? []).length > 0;
   const pipeH = T.pipeHeight ?? 0;
+  const pipeBack = T.pipeBack;
   const SEARCH = T.valleyHalfWidth + 80; // beyond this from the route, everything is "far"
 
   // Centreline heights the corridor is benched to: the mountain's grade (or grade profile) along the route.
@@ -392,10 +393,11 @@ export function createWorld(track: Track): World {
   const hitS = newHit();
   // d is measured in "standard piste" terms: a wider or narrower piste (terrain zones,
   // shortcuts) shifts it, so every rule below can compare against HW.
-  const corr = { d: 0, e: 0, sc: -1, dRoute: 0, s: 0, cz: 0 };
+  const corr = { d: 0, dr: 0, e: 0, sc: -1, dRoute: 0, s: 0, cz: 0 }; // dr: d of the route alone
   const corridor = (x: number, z: number) => {
     routeIdx.near(x, z, SEARCH, hitR);
     corr.d = hitR.d >= FAR || !hasZones ? hitR.d : hitR.d + HW - zones.halfWidth(hitR.s);
+    corr.dr = corr.d;
     corr.cz = hitR.z;
     corr.e = hitR.e;
     corr.sc = -1;
@@ -490,9 +492,9 @@ export function createWorld(track: Track): World {
     // Halfpipe: flat in the middle, curving up to a lip at both edges of the piste.
     if (pipeH > 0) {
       const pw = zones.weight('pipe', c.s);
-      if (pw > 0 && c.sc < 0) {
-        const q = clamp((d - HW * PIPE_FLOOR) / (HW * (1 - PIPE_FLOOR)), 0, 1);
-        h += pw * pipeH * q * q;
+      if (pw > 0 && (c.sc < 0 || pipeBack)) { // (with a way hidden behind it the wall stays whole across that line too)
+        const q = clamp(((pipeBack ? c.dr : d) - HW * PIPE_FLOOR) / (HW * (1 - PIPE_FLOOR)), 0, 1);
+        h += pw * pipeH * q * q * (pipeBack ? 1 - smoothstep(HW + pipeBack[0], HW + pipeBack[1], c.dr) : 1);
       }
     }
     // Off-piste: rising valley walls, or a shoulder and then a drop.

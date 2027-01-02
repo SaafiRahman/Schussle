@@ -24,7 +24,7 @@ const MAX_BYTES = 400_000; // one request (a run is about 600 bytes)
 const MAX_RUNS = 20;
 const MAX_STEPS = 20_000; // pieces of run-length encoded input in one run
 const MAX_TICKS = 220_000; // all runs of a request together: about an hour of skiing
-const ALL_INPUTS = 31; // every key at once (INPUT in src/sim/skier.ts)
+const ALL_INPUTS = 63; // every key at once (INPUT in src/sim/skier.ts)
 
 function reply(body: unknown, status = 200, origin: string | null = null): Response {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -64,8 +64,13 @@ export interface Checked {
   ticks: number;
   inputs: number[];
   stats: ReturnType<typeof measureRun>;
+  extra?: number; // seconds it took beyond the skiing, by the server's clock (runs.extra in schema.sql)
   device?: 'pc' | 'mobile'; // what the game says it was played on: looks only (the leaderboard shows it)
 }
+const hashOf = async (inputs: number[]): Promise<string> => {
+  const digest = await crypto.subtle.digest('SHA-256', Uint8Array.from(inputs));
+  return [...new Uint8Array(digest).slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
+};
 /** Ski a run again. time: null if it never finishes or misses a gate. */
 export async function check(world: World, id: string, inputs: number[]): Promise<Checked> {
   const all = decodeRLE(inputs);
@@ -73,9 +78,7 @@ export async function check(world: World, id: string, inputs: number[]): Promise
   let ticks = 0;
   while (ticks < all.length && !s.finished) step(s, all[ticks++], world);
   const used = all.slice(0, ticks); // anything after the finish is cut off
-  const digest = await crypto.subtle.digest('SHA-256', Uint8Array.from(used));
-  const hash = [...new Uint8Array(digest).slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return { id, hash, time: s.finished && !s.voided ? raceTime(s) : null, ticks, inputs: encodeRLE(used), stats: measureRun(world, used) };
+  return { id, hash: await hashOf(used), time: s.finished && !s.voided ? raceTime(s) : null, ticks, inputs: encodeRLE(used), stats: measureRun(world, used) };
 }
 
 export async function handle(req: Request, env: Env): Promise<Response> {
@@ -107,6 +110,12 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     if (!auth.ok) return reply({ error: 'signin' }, 401, origin);
     const user = (await auth.json()) as { id: string };
 
+    // For the leaderboard: when the server heard this run start. Asked before anything slow, and never in the way of the run.
+    const service = env.SUPABASE_SERVICE_ROLE_KEY;
+    const mark = b.board !== true ? null : await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/run_mark`, {
+      method: 'POST', headers: { apikey: service, authorization: `Bearer ${service}`, 'content-type': 'application/json' }, body: JSON.stringify({ p_user: user.id }),
+    }).then((r) => (r.ok ? (r.json() as Promise<{ ticks: number; hash: string; ago: number } | null>) : null)).catch(() => null);
+
     const world = await mountain(b.day, b.track);
     if (!world) return reply({ error: 'track' }, 200, origin);
     const checked: Checked[] = [];
@@ -114,6 +123,10 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       const c = await check(world, r.id as string, r.inputs as number[]);
       const d = (r as { device?: unknown }).device;
       if (d === 'pc' || d === 'mobile') c.device = d;
+      if (mark && c.ticks > mark.ticks && (await hashOf(decodeRLE(r.inputs as number[]).slice(0, mark.ticks))) === mark.hash) {
+        const extra = mark.ago - (c.ticks - mark.ticks) / 60;
+        if (extra < 600) c.extra = Math.round(extra * 100) / 100; // (later than that: sent again after a lost connection)
+      }
       checked.push(c);
     }
 

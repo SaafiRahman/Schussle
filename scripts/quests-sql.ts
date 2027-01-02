@@ -3,7 +3,7 @@
 // Run after generating tracks (npm run quests:sql; npm run db does it for you). The words for each
 // quest are in src/quests.ts; what counts is day_stats() in schema.sql; coins are QUESTS in config.ts.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { QUESTS } from '../src/config.ts';
+import { QUESTS, WEEKLY } from '../src/config.ts';
 import { runBotClean } from '../src/gen/bot.ts';
 import { questText, type QuestStat } from '../src/questText.ts';
 import { mulberry32 } from '../src/sim/math.ts';
@@ -18,7 +18,7 @@ for (const f of readdirSync('public/tracks').filter((n) => /^\d{4}-\d{2}-\d{2}\.
   const t = JSON.parse(readFileSync(`public/tracks/${f}`, 'utf8')) as Track;
   const world = createWorld(t);
   const can = measureRun(world, runBotClean(world, 120).inputs);
-  const cuts = t.shortcuts.length;
+  const cuts = t.shortcuts.filter((c) => !c.secret).length; // (a quest mustn't give a secret one away)
   const easy: Quest[] = [['runs', 3], ['runs', 5]];
   const medium: Quest[] = [['clean', 1], ['speed', Math.floor((can.topSpeed * 3.6 * 0.95) / 5) * 5]];
   const hard: Quest[] = [['clean', 3], ['runs', 10]];
@@ -45,11 +45,32 @@ for (const f of readdirSync('public/tracks').filter((n) => /^\d{4}-\d{2}-\d{2}\.
   today.forEach(([k, n], i) => rows.push(`  ('${t.date}', ${i + 1}, '${k}', ${n}, ${QUESTS.coins[i]})`));
   if (process.argv.includes('--list')) console.log(t.date, today.map(([k, n]) => questText(k, n)).join(' · '));
 }
+// Weekly quests: one of each list, three different kinds, for every week that has a mountain.
+const weeks: string[] = [];
+const lastDay = readdirSync('public/tracks').filter((n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().at(-1)!.slice(0, 10);
+let lastWeek: string[] = [];
+for (let w = WEEKLY.from; w <= lastDay; w = new Date(Date.parse(`${w}T00:00:00Z`) + 7 * 86400000).toISOString().slice(0, 10)) {
+  const rand = mulberry32(Number(w.replace(/-/g, '')) ^ 0x3ee7);
+  const week: Quest[] = [];
+  for (const pool of [WEEKLY.easy, WEEKLY.medium, WEEKLY.hard] as Quest[][]) {
+    const free = pool.filter(([k]) => !week.some(([o]) => o === k));
+    const fresh = free.filter(([k, n]) => !lastWeek.includes(`${k}${n}`));
+    week.push((fresh.length ? fresh : free)[Math.floor(rand() * (fresh.length || free.length))]);
+  }
+  lastWeek = week.map(([k, n]) => `${k}${n}`);
+  week.forEach(([k, n], i) => weeks.push(`  ('${w}', ${i + 1}, '${k}', ${n}, ${WEEKLY.coins[i]})`));
+  if (process.argv.includes('--list')) console.log('week of', w, week.map(([k, n]) => questText(k, n)).join(' · '));
+}
 writeFileSync('supabase/quests.sql', `-- Daily quests per day. Made by npm run quests:sql; pushed by npm run db (or paste into Supabase → SQL Editor).
 -- Days that have started keep the quests they have, so nobody's change halfway through.
 insert into public.quests (day, slot, stat, goal, coins) values
 ${rows.join(',\n')}
 on conflict (day, slot) do update set stat = excluded.stat, goal = excluded.goal, coins = excluded.coins
   where quests.day > today_et();
+-- Weekly ones (week: its Monday), the same way.
+insert into public.weekly_quests (week, slot, stat, goal, coins) values
+${weeks.join(',\n')}
+on conflict (week, slot) do update set stat = excluded.stat, goal = excluded.goal, coins = excluded.coins
+  where weekly_quests.week > today_et();
 `);
-console.log(`supabase/quests.sql: ${rows.length / 3} days`);
+console.log(`supabase/quests.sql: ${rows.length / 3} days, ${weeks.length / 3} weeks`);

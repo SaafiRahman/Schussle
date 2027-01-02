@@ -380,7 +380,7 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     tabs.querySelectorAll<HTMLElement>('button').forEach((b) => {
       const on = b.dataset.v === stat;
       b.classList.toggle('on', on);
-      if (on) tabs.scrollTo({ left: b.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); // phones: one row to swipe
+      if (on) tabs.scrollTo({ left: b.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); // (one row; phones swipe it)
     });
     recordEdges();
     el.day.textContent = 'ALL-TIME RECORDS';
@@ -409,13 +409,18 @@ export function setupLeaderboard(track: Track, getBest: () => Best | null, head:
     el.count.textContent = `Top ${UI.recordsTop} of all time · counted every 10 minutes`;
     el.list.scrollTop = 0;
   }
-  /** Phones: which ends of the row of records fade out (there's more that way). */
+  /** Which ends of the row of records fade out (there's more that way). */
   function recordEdges(): void {
     const t = $('board-records');
     t.classList.toggle('left', t.scrollLeft > 4);
     t.classList.toggle('right', t.scrollLeft < t.scrollWidth - t.clientWidth - 4);
   }
   $('board-records').addEventListener('scroll', recordEdges, { passive: true });
+  addEventListener('resize', recordEdges);
+  $('board-records').addEventListener('wheel', (e) => { // (a mouse has no sideways)
+    const t = $('board-records');
+    if (t.scrollWidth > t.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.preventDefault(), (t.scrollLeft += e.deltaY);
+  }, { passive: false });
   $('board-records').innerHTML = RECORDS.map((r) => `<button type="button" data-v="${r.id}">${r.tab}</button>`).join('');
   $('board-records').addEventListener('click', (e) => {
     const v = (e.target as Element).closest<HTMLElement>('button')?.dataset.v as online.RecordStat | undefined;

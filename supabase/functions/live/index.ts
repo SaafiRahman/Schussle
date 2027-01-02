@@ -19,7 +19,7 @@ const ORIGINS = [SITE, 'https://www.schussle.com', 'http://localhost:5173'];
 const MAX_BYTES = 60_000;
 const MAX_STEPS = 4000; // numbers of run-length encoded input
 const MAX_TICKS = 60 * 330; // longer than a whole match
-const ALL_INPUTS = 31; // every key at once (INPUT in src/sim/skier.ts)
+const ALL_INPUTS = 63; // every key at once (INPUT in src/sim/skier.ts)
 
 function reply(body: unknown, status = 200, origin: string | null = null): Response {
   const headers: Record<string, string> = { 'content-type': 'application/json' };

@@ -5,13 +5,75 @@
 // Each vertex says what it is in `surf`: x = how rocky (0 … 1), y = metres past the edge of the piste
 // (negative: on it), z = how far off the piste (0 … 1), w = how well snow settles there (0 … 1: high up).
 import * as THREE from 'three';
-import { SURFACE } from '../config.ts';
+import { LIFE, SURFACE } from '../config.ts';
+import { isClear, weatherOf } from '../track/weather.ts';
+import type { Track } from '../track/types.ts';
 import { LOOK, toon } from './look.ts';
 
 const v3 = (hex: number) => new THREE.Color(hex);
 /** One switch for every surface: 0 on the lowest graphics levels (plain rock and snow). */
 const detail = { value: 1 };
 export const setSurfaceDetail = (on: boolean): void => void (detail.value = on ? 1 : 0);
+
+// --- The day's air: shadows of clouds drifting over the ground (here), and loose snow blowing over it (dust.ts).
+const air = { uShade: { value: 0 }, uWindX: { value: 1 }, uWindZ: { value: 0 }, uAir: { value: 0 } };
+/** drift: how much snow the wind picks up, 0 … 1. */
+export interface Air { shade: number; drift: number; angle: number }
+/** The day's own: the same for everyone. */
+export function airOf(t: Track): Air {
+  const w = weatherOf(t), r = ((Math.imul(t.seed | 0, 2654435761) >>> 0) % 1000) / 1000;
+  const windy = !!w.wind || w.snowfall === 'blizzard' || (!w.rain && !w.fog && r < LIFE.drift.calmDays);
+  return { shade: isClear(w) ? LIFE.clouds.shade : 0, drift: w.rain || !windy ? 0 : w.wind || w.snowfall === 'blizzard' ? 1 : 0.55, angle: r * 40 };
+}
+/** share: GRAPHICS.levels[].life. Only on the two best levels: it costs something for every pixel of snow. */
+export function setAir(a: Air, share: number): void {
+  air.uShade.value = share > 0.5 ? a.shade : 0;
+  air.uWindX.value = Math.sin(a.angle);
+  air.uWindZ.value = Math.cos(a.angle);
+}
+/** now: ms. */
+export const moveAir = (now: number): void => void (air.uAir.value = (now / 1000) % 7200);
+
+const CLOUDS = /* glsl */ `
+uniform float uShade, uWindX, uWindZ, uAir;
+float cHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float cMelt(float a, float b) { float h = max(.07 - abs(a - b), 0.) / .07; return min(a, b) - h * h * .0175; }
+// How much of the light a cloud takes at this place.
+vec3 cloudLight(vec2 p) {
+  if (uShade <= 0.) return vec3(1.);
+  // One cloud at most per square of a big grid, clear of its sides, so only this square is looked at.
+  vec2 q = (p - vec2(uWindX, uWindZ) * uAir * ${LIFE.clouds.wind.toFixed(2)}) / ${LIFE.clouds.size.toFixed(1)};
+  q.x += floor(q.y) * .37;
+  vec2 id = floor(q);
+  float a = cHash(id), b = cHash(id + 19.7), e = cHash(id + 53.1);
+  if (a > ${LIFE.clouds.cover.toFixed(2)}) return vec3(1.);
+  float turn = (b - .5) * 1.6, co = cos(turn), si = sin(turn);
+  vec2 f = fract(q) - .5 - (vec2(b, e) - .5) * .16;
+  f = vec2(co * f.x + si * f.y, co * f.y - si * f.x) / (.8 + .3 * e);
+  // Five round puffs melted into one shape: no holes, no corners.
+  float d = length(f * vec2(.85, 1.)) - .15;
+  d = cMelt(d, length(f - vec2(-.17, -.03)) - .1);
+  d = cMelt(d, length(f - vec2(.18, -.02 - .05 * b)) - .11);
+  d = cMelt(d, length(f - vec2(-.07 + .05 * e, .11)) - .1);
+  d = cMelt(d, length(f - vec2(.1, .08 + .04 * b)) - .09);
+  return 1. - vec3(1., .74, .3) * uShade * (1. - smoothstep(-.05, .02, d));
+}
+`;
+/** Lets cloud shadows pass over a toon material (drawn with instances or without). */
+export function cloudShade<M extends THREE.MeshToonMaterial>(m: M): M {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, air);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCloud;').replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  vCloud = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xz;
+#else
+  vCloud = (modelMatrix * vec4(transformed, 1.)).xz;
+#endif`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vCloud;\n${CLOUDS}`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= cloudLight(vCloud);');
+  };
+  m.customProgramCacheKey = () => 'cloud-shade';
+  return m;
+}
 
 const PARS = /* glsl */ `
 varying vec4 vSurf;
@@ -107,6 +169,7 @@ const MAIN = /* glsl */ `
       }
     }
   }
+  diffuseColor.rgb *= cloudLight(vWp.xz);
 }
 `;
 
@@ -119,12 +182,12 @@ export function surfaceMaterial(o: { map?: THREE.Texture; cell: number; tilt: nu
     uRipple: { value: v3(SURFACE.ripple) }, uBankLit: { value: v3(SURFACE.bankLit) }, uBankShade: { value: v3(SURFACE.bankShade) },
   };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms);
+    Object.assign(sh.uniforms, uniforms, air);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 surf;\nvarying vec4 vSurf;\nvarying vec3 vWp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = surf;\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${PARS}`)
+      .replace('#include <common>', `#include <common>\n${CLOUDS}\n${PARS}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${MAIN}`)
       .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, vFogDepth) * uHaze);

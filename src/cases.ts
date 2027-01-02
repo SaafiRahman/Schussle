@@ -21,9 +21,9 @@ const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
 /** Crack/flash colour per rarity (matches the rarity colours in style.css). */
 const RARITY_COLOUR: Record<Rarity, number> = { common: 0xdfe8f5, rare: 0x1e8fff, epic: 0x9b4fe0, legendary: 0xe0a000 };
 
-/** Chance of each rarity (only rarities that have items in the pool), 0…1. */
-export function caseOdds(): { rarity: Rarity; chance: number; count: number }[] {
-  const live = RARITIES.map((r) => ({ rarity: r, w: CASES.odds[r], count: CASE_POOL.filter((p) => p.item.rarity === r).length })).filter((x) => x.w > 0 && x.count > 0);
+/** Chance of each rarity (only rarities that have items in the pool), 0…1. epic: in an Epic globe. */
+export function caseOdds(epic = false): { rarity: Rarity; chance: number; count: number }[] {
+  const live = RARITIES.map((r) => ({ rarity: r, w: CASES.odds[r], count: CASE_POOL.filter((p) => p.item.rarity === r).length })).filter((x) => x.w > 0 && x.count > 0 && (!epic || x.rarity === 'epic' || x.rarity === 'legendary'));
   const total = live.reduce((n, x) => n + x.w, 0);
   return live.map((x) => ({ rarity: x.rarity, chance: x.w / total, count: x.count }));
 }
@@ -39,7 +39,8 @@ export interface CasesHooks {
 }
 
 export interface CasesUI {
-  open(): void;
+  /** epic: show the Epic globe (left out: that one if you have one waiting). */
+  open(epic?: boolean): void;
   /** True while a globe opens or the prize is up (keys go to it). */
   readonly busy: boolean;
   /** The balance changed elsewhere (redraw the button). */
@@ -67,6 +68,9 @@ export function setupCases(h: CasesHooks): CasesUI {
   let spinning = false;
   let prizeUp = false;
   let note = '';
+  let epic = false; // the Epic globe is picked
+  const price = () => (epic ? CASES.epicPrice : CASES.price);
+  const waiting = () => (epic ? shop.epic : shop.free); // free ones of this kind
   // Whether you can open cases: unknown until the server answers (the balance can arrive after the
   // screen opens), 'name' if you have no leaderboard name, 'offline' if the server can't be reached.
   let account: 'loading' | 'ok' | 'name' | 'offline' = 'loading';
@@ -94,8 +98,23 @@ export function setupCases(h: CasesHooks): CasesUI {
   const section = $('cases');
   const globeBox = $('globe');
 
+  const kinds = $('cases-kinds');
+  kinds.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('button[data-k]');
+    if (!b || spinning || prizeUp || epic === (b.dataset.k === 'epic')) return;
+    epic = !epic;
+    note = '';
+    $('cases-pool').scrollTop = 0;
+    render();
+  });
   function render(): void {
-    const odds = caseOdds();
+    section.classList.toggle('epic', epic);
+    globe3d?.setEpic(epic);
+    kinds.innerHTML = [false, true].map((k) => {
+      const n = k ? shop.epic : shop.free;
+      return `<button type="button" data-k="${k ? 'epic' : 'snow'}" class="${k === epic ? 'on' : ''}" aria-pressed="${k === epic}"><b>${k ? 'Epic globe' : 'Snow globe'}</b><small>${n > 0 ? `${n} free` : COIN + fmt(k ? CASES.epicPrice : CASES.price)}</small></button>`;
+    }).join('');
+    const odds = caseOdds(epic);
     const have = CASE_POOL.filter((p) => shop.owned.has(p.key)).length;
     $('cases-odds').innerHTML = odds.map((o) =>
       `<div class="odds-row ${o.rarity}"><i></i><b>${o.rarity}</b><span>${o.count} ${o.count === 1 ? 'item' : 'items'}</span><em>${(o.chance * 100).toFixed(o.chance < 0.1 ? 1 : 0)}%</em></div>`).join('') +
@@ -103,24 +122,24 @@ export function setupCases(h: CasesHooks): CasesUI {
     const fins = CASE_POOL.reduce((n, p) => n + FINISHES.filter((f) => shop.owned.has(finishKey(p.cat.id, p.item.id, f.id))).length, 0);
     $('cases-count').textContent = `${have} of ${CASE_POOL.length} collected${fins ? ` · ${fins} ${fins === 1 ? 'finish' : 'finishes'}` : ''}`;
     const order = (p: PoolItem) => RARITIES.indexOf(p.item.rarity);
-    const pool = [...CASE_POOL].sort((a, b) => order(b) - order(a));
+    const pool = CASE_POOL.filter((p) => odds.some((o) => o.rarity === p.item.rarity)).sort((a, b) => order(b) - order(a));
     $('cases-pool').innerHTML = pool.map((p) => {
       const own = shop.owned.has(p.key);
       return `<div class="pool-item ${p.item.rarity} ${own ? 'own' : ''}" title="${esc(p.item.name)} · ${p.item.rarity}">${tile(p)}${own ? '<i class="tick">✓</i>' : ''}<span class="fins">${FINISHES.filter((f) => shop.owned.has(finishKey(p.cat.id, p.item.id, f.id))).map((f) => `<u title="${f.name}" style="background:${f.css}"></u>`).join('')}</span></div>`;
     }).join('');
     fillThumbs($('cases-pool'));
-    const left = Math.max(1, CASES.pity - shop.pity);
-    $('cases-pity').innerHTML = `Epic or better within <b>${left}</b> ${left === 1 ? 'globe' : 'globes'}`;
+    const good = odds.reduce((n, o) => n + (o.rarity === 'epic' || o.rarity === 'legendary' ? o.chance : 0), 0);
+    $('cases-chance').textContent = epic ? 'Every time' : `${Math.round(good * 100)}% chance`;
     const bal = h.balance();
     if (bal !== null) account = 'ok';
     const cta = $('cases-open') as HTMLButtonElement;
-    const short = bal === null || shop.free > 0 ? 0 : CASES.price - bal;
+    const short = bal === null || waiting() > 0 ? 0 : price() - bal;
     cta.disabled = spinning || bal === null || short > 0;
     cta.innerHTML = bal !== null
-      ? short > 0 ? `<span>${fmt(short)} MORE COINS</span>` : `<span>SHAKE</span><kbd class="price">${shop.free > 0 ? 'FREE' : COIN + CASES.price}</kbd>`
+      ? short > 0 ? `<span>${fmt(short)} MORE COINS</span>` : `<span>SHAKE</span><kbd class="price">${waiting() > 0 ? 'FREE' : COIN + fmt(price())}</kbd>`
       : `<span>${account === 'name' ? 'PICK A NAME FIRST' : account === 'offline' ? 'OFFLINE' : 'LOADING…'}</span>`;
     $('cases-note').textContent = note || (account === 'name' ? 'Coins live on your leaderboard name: pick one on the leaderboard.'
-      : account === 'offline' ? "Can't reach the server right now." : 'Every skin comes from a snow globe. Duplicates turn back into coins.');
+      : account === 'offline' ? "Can't reach the server right now." : epic ? 'Always epic or legendary. No duplicates until you own every one of that rarity.' : 'Every skin comes from a snow globe. Duplicates turn back into coins.');
   }
 
   async function openCase(): Promise<void> {
@@ -129,7 +148,7 @@ export function setupCases(h: CasesHooks): CasesUI {
     note = '';
     render();
     section.dataset.opening = ''; // the globe glides to the centre while the server rolls
-    const r = await shop.openCase();
+    const r = await shop.openCase(epic);
     if (!r || !r.ok) {
       spinning = false;
       delete section.dataset.opening;
@@ -226,7 +245,7 @@ export function setupCases(h: CasesHooks): CasesUI {
     const level = Math.max(RARITIES.indexOf(r), fin ? 2 : 0);
     sound.globeWin(level);
     if (dup) h.setBalance(coins);
-    const again = shop.free > 0 || (h.balance() ?? 0) >= CASES.price;
+    const again = waiting() > 0 || (h.balance() ?? 0) >= price();
     prize.className = `case-prize ${r}${fin ? ' has-finish' : ''}`;
     if (fin) prize.style.setProperty('--rc', hex(fin.glow)); // the glow behind it
     else prize.style.removeProperty('--rc');
@@ -237,7 +256,7 @@ export function setupCases(h: CasesHooks): CasesUI {
       `<b class="prize-name">${esc(fin ? `${fin.name} ${won.item.name}` : won.item.name)}</b><div class="prize-rarity">${r} · ${esc(won.cat.name)}</div>` +
       (dup ? `<div class="prize-dup"><span>DUPLICATE</span><em>+<b data-refund="${refund}">0</b>${COIN} back</em></div>` : `<div class="prize-new">${fin ? (had ? 'NEW FINISH!' : 'NEW, WITH A FINISH!') : 'NEW!'}</div>`) +
       `<div class="prize-actions">${dup ? '' : '<button type="button" data-a="equip" class="cta-small">Equip</button>'}` +
-      `<button type="button" data-a="again" class="again" ${again ? '' : 'disabled'}>Shake another ${shop.free > 0 ? '· free' : COIN + CASES.price}</button>` +
+      `<button type="button" data-a="again" class="again" ${again ? '' : 'disabled'}>Shake another ${waiting() > 0 ? '· free' : COIN + fmt(price())}</button>` +
       `<button type="button" data-a="done">Done <small class="keys">Space</small></button></div>`;
     const box = prize.querySelector<HTMLElement>('.prize-pic')!;
     const showFlat = () => {
@@ -300,8 +319,9 @@ export function setupCases(h: CasesHooks): CasesUI {
   globeBox.addEventListener('pointerdown', () => spinning && globe3d?.skip());
 
   return {
-    open(): void {
+    open(which): void {
       note = '';
+      if (!spinning && !prizeUp) epic = which ?? (shop.epic > 0 && shop.free === 0);
       globe().start();
       if (h.balance() === null) account = 'loading';
       render();

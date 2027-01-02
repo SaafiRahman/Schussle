@@ -10,10 +10,33 @@ export interface PatchNote {
   message?: string[]; // paragraphs, a word from the developer (optional)
   notes: string[]; // what changed, one line each
   discord?: boolean; // a Join the Discord button under it
+  gift?: string; // a free Epic globe to claim in the note, with this line (claim_epic_gift in schema.sql: once per player, so for one note only)
   quiet?: boolean; // true: no popup when the game opens, only the red dot on the bell (an old note, or one not worth interrupting for)
 }
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    id: '2027-01-01',
+    version: '1.5',
+    date: 'Jan 1',
+    title: 'New mountains',
+    tldr: 'Happy new year everyone! The game is getting a small visual upgrade, you can now fly back to the last gate at speed, there are weekly quests with a new Epic globe, and new kinds of mountains start tomorrow.',
+    message: [
+      "A lot of the mountains were starting to feel the same, so there are now new types of mountains with their own tricks to learn. The first one is tomorrow.",
+      "I also spent a lot of time on the small things. Trees rustle as you fly past, a crowd cheers you over the line, and there's a lot more to look at on the way down.",
+    ],
+    gift: 'Regular globes no longer guarantee an epic, so this one is on me.',
+    notes: [
+      'New mountain variants, weather and decor, starting tomorrow.',
+      'If a mountain has something you have not seen before, How to play explains it (the ? on the menu).',
+      'Weekly quests: finish all three for a free Epic globe. It always has an epic or a legendary inside, and you can buy one with coins too.',
+      'Regular snow globes no longer guarantee an epic within 10 globes.',
+      'Fly back to the last gate: go back at speed instead of from a standstill. The key is in Settings, and the button is on the pause screen.',
+      'If your device struggles, lower the graphics in Settings. There is a new Medium setting too.',
+      'There is also a new secret title to find.',
+      "Today's mountain and your past times are unchanged.",
+    ],
+  },
   {
     id: '2026-12-30',
     version: '1.4',

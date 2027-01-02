@@ -1,15 +1,19 @@
 // Which keys do what (computer only): the racing keys can be changed in Settings. Saved on this
 // device. Every key hint on screen with data-key="<action>" shows the action's first key.
-export type Action = 'left' | 'right' | 'tuck' | 'carve' | 'restart' | 'respawn';
+import { FLY_ON } from './config.ts';
 
-export const ACTIONS: { id: Action; name: string }[] = [
+export type Action = 'left' | 'right' | 'tuck' | 'carve' | 'restart' | 'respawn' | 'fly';
+
+const EVERY: { id: Action; name: string }[] = [
   { id: 'left', name: 'Steer left' },
   { id: 'right', name: 'Steer right' },
   { id: 'tuck', name: 'Tuck' },
   { id: 'carve', name: 'Carve' },
   { id: 'restart', name: 'Restart' },
   { id: 'respawn', name: 'Last gate' },
+  { id: 'fly', name: 'Last gate, at speed' },
 ];
+export const ACTIONS = EVERY.filter((a) => a.id !== 'fly' || FLY_ON);
 
 /** Up to this many keys per action. */
 export const SLOTS = 3;
@@ -21,6 +25,7 @@ const DEFAULTS: Record<Action, string[]> = {
   carve: ['KeyS', 'ArrowDown', 'Space'],
   restart: ['KeyR'],
   respawn: ['Backspace'],
+  fly: ['KeyF'],
 };
 
 /** Keys kept for the menus and the game itself: they can't be bound. */
@@ -56,9 +61,9 @@ const save = () => {
 };
 
 /** The keys bound to an action. */
-export const keysFor = (a: Action): readonly string[] => binds[a];
+export const keysFor = (a: Action): readonly string[] => binds[a] ?? [];
 /** Whether this key does that action. */
-export const isKey = (a: Action, code: string): boolean => binds[a].includes(code);
+export const isKey = (a: Action, code: string): boolean => !!binds[a]?.includes(code);
 /** The action a key does, if any. */
 export const actionOf = (code: string): Action | null => ACTIONS.find((a) => binds[a.id].includes(code))?.id ?? null;
 /** Whether any key is changed from the defaults. */

@@ -6,6 +6,8 @@
 import { AUDIO, CRASH_LOOK } from './config.ts';
 import { Music } from './music.ts';
 
+const LIFE_SOUNDS = ['cowbell-1', 'cowbell-2', 'cowbell-3', 'deer', 'hare', 'marmot', 'pole-1', 'pole-2', 'snow', 'wings'] as const;
+type LifeSound = (typeof LIFE_SOUNDS)[number];
 const FILES = ['boost-thud-slow', 'boost-thud-fast', 'boost-rocket', 'crash-hit', 'crash-flop'] as const;
 type SoundFile = (typeof FILES)[number];
 
@@ -202,6 +204,7 @@ export class Sound {
     this.trailSoft.type = 'lowpass';
     this.trailBus.connect(this.effectsBus); // through trailSoft for the trails that need it (loadTrail)
     void this.loadSamples(ctx);
+    this.loadLife(ctx);
     this.loadTrail();
 
     // Two seconds of white noise, looped: the raw material for wind, hiss and thumps.
@@ -474,6 +477,98 @@ export class Sound {
   /** A split-second past a tree. side: −1 left … 1 right. */
   closeCall(side: number, k: number): void {
     this.swish(AUDIO.closeCall * k, 900, 260, 0.26, side * 0.8);
+  }
+
+  // --- Small life on the mountain (render/life.ts). k: 0 … 1, pan: −1 left … 1 right.
+  /** Snow sliding off a tree. */
+  snowFall(k: number): void {
+    this.lifeSound('snow', AUDIO.life.snow * k);
+  }
+  /** A marker pole you clipped. */
+  poleHit(k: number): void {
+    this.lifeSound(Math.random() < 0.5 ? 'pole-1' : 'pole-2', AUDIO.life.pole * k);
+  }
+  /** One shake of a cowbell. */
+  cowbell(k: number, pan: number): void {
+    this.lifeSound((['cowbell-1', 'cowbell-2', 'cowbell-3'] as const)[Math.floor(Math.random() * 3)], AUDIO.life.bell * k, pan);
+  }
+  /** A marmot's warning. */
+  whistle(k: number, pan: number): void {
+    this.lifeSound('marmot', AUDIO.life.whistle * k, pan);
+  }
+  /** A deer or hare you nearly ran over. */
+  startled(kind: 'deer' | 'hare', k: number, pan: number): void {
+    this.lifeSound(kind, AUDIO.life[kind] * k, pan);
+  }
+  /** Birds taking off. */
+  flutter(k: number, pan: number): void {
+    this.lifeSound('wings', AUDIO.life.flutter * k, pan);
+  }
+  private readonly lifeFiles = new Map<LifeSound, AudioBuffer>();
+  /** The mountain's small sounds: real recordings (public/sounds/life/credits.txt), fetched once the sound is on. */
+  private loadLife(ctx: AudioContext): void {
+    for (const n of LIFE_SOUNDS) {
+      void fetch(`${import.meta.env.BASE_URL}sounds/life/${n}.wav`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+        .then((b) => ctx.decodeAudioData(b))
+        .then((b) => this.lifeFiles.set(n, b))
+        .catch(() => {}); // not loaded: silence
+    }
+  }
+  private lifeSound(name: LifeSound, vol: number, pan = 0): void {
+    const ctx = this.ctx, buffer = this.lifeFiles.get(name);
+    if (!ctx || !buffer || vol <= 0) return;
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = buffer;
+    src.playbackRate.value = 0.93 + Math.random() * 0.14; // never twice the same
+    g.gain.value = vol;
+    let end: AudioNode = src.connect(g);
+    if (pan && ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      end = end.connect(p);
+    }
+    end.connect(this.effectsBus);
+    src.start();
+  }
+  /** The crowd at the finish. */
+  cheer(): void {
+    this.fans('cheer-third', AUDIO.life.cheer);
+  }
+  /** … and for a new best. */
+  roar(): void {
+    this.fans('roar', AUDIO.life.roar);
+  }
+  confetti(): void {
+    this.fans('cannons', AUDIO.life.confetti);
+  }
+  private readonly fanFiles = new Map<string, Promise<AudioBuffer | null>>();
+  /** The podium's crowd, fetched the first time you're near a finish. */
+  private fanFile(name: PodiumSound): Promise<AudioBuffer | null> {
+    const ctx = this.ctx;
+    if (!ctx) return Promise.resolve(null);
+    let file = this.fanFiles.get(name);
+    if (!file) {
+      file = fetch(`${import.meta.env.BASE_URL}sounds/podium/${name}.mp3`).then(async (r) => (r.ok ? await ctx.decodeAudioData(await r.arrayBuffer()) : null)).catch(() => null);
+      this.fanFiles.set(name, file);
+    }
+    return file;
+  }
+  prepareFans(): void {
+    void this.fanFile('cheer-third');
+    void this.fanFile('roar');
+    void this.fanFile('cannons');
+  }
+  private fans(name: PodiumSound, vol: number): void {
+    const ctx = this.ctx, from = performance.now();
+    void this.fanFile(name).then((buffer) => {
+      if (!ctx || !buffer || performance.now() - from > 600) return; // loaded too late: the moment's gone
+      const src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = buffer;
+      g.gain.value = vol;
+      src.connect(g).connect(this.effectsBus);
+      src.start();
+    });
   }
 
   /** Found a shortcut: a run of sparkles up the chord. */
@@ -773,9 +868,9 @@ export class Sound {
     src.stop(t + dur + 0.02);
   }
 
-  private tone(freq: number, dur: number, vol: number, type: OscillatorType, slideTo?: number, delay = 0): void {
+  private tone(freq: number, dur: number, vol: number, type: OscillatorType, slideTo?: number, delay = 0, pan = 0): void {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || freq > 18000) return; // the shimmer on very high bells: nobody hears it, and the browser complains
     const t = ctx.currentTime + delay;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
@@ -785,7 +880,13 @@ export class Sound {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(vol, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.effectsBus);
+    let end: AudioNode = o.connect(g);
+    if (pan && ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      end = end.connect(p);
+    }
+    end.connect(this.effectsBus);
     o.start(t);
     o.stop(t + dur + 0.02);
   }

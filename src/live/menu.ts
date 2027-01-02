@@ -6,6 +6,7 @@ import type { Sound } from '../audio.ts';
 import * as online from '../net/online.ts';
 import { keptLobby, setupLobby } from './lobby.ts';
 import { LIVE_ITEMS } from '../cosmetics.ts';
+import { dropMatch, lostMatch } from './back.ts';
 import { esc } from './people.ts';
 import { drawPieces, setRow } from './set.ts';
 
@@ -118,6 +119,39 @@ export function setupLiveMenu(d: {
     if (a === 'no') void online.liveDecline(code);
     showInvite();
     if (a === 'join') enter(code);
+  });
+
+  // Dropped out of a match that's still going: the way back in, as long as your place is kept.
+  const back = document.createElement('div');
+  back.id = 'live-back';
+  back.className = 'live-back';
+  back.setAttribute('role', 'alertdialog');
+  back.hidden = true;
+  back.innerHTML = '<div><b>Your match is still on</b><span></span></div><button data-a="join" type="button">Reconnect</button><button data-a="no" type="button">Leave</button>';
+  d.hud.append(back);
+  let going = false;
+  function showBack(): void {
+    const m = going || waiting || waiting0() || !d.free() ? null : lostMatch();
+    back.hidden = !m && !going;
+    if (m) back.querySelector('span')!.textContent = `Your place is kept for ${Math.ceil(m.left)} s`;
+    if (m) inv.hidden = true; // (the match first)
+    else if (invite) inv.hidden = false;
+  }
+  setInterval(showBack, 500);
+  back.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-a]'), m = lostMatch();
+    if (!b || going) return;
+    if (m && b.dataset.a === 'join') {
+      going = true;
+      b.disabled = true;
+      b.textContent = 'Joining…';
+      return d.go(`/?live=${m.room}`);
+    }
+    if (m) {
+      dropMatch(m.room);
+      void online.liveLeave(m.room);
+    }
+    showBack();
   });
 
   function open(note = ''): void {

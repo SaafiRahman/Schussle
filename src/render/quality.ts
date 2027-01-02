@@ -5,7 +5,8 @@
 // up and leaves it alone. Every change is one the graphics chip can take mid-run: no shader is rebuilt.
 import { GRAPHICS } from '../config.ts';
 
-export type QualityMode = 'auto' | 'high' | 'low';
+export type QualityMode = 'auto' | 'high' | 'medium' | 'low';
+const MEDIUM = 1; // the level 'medium' stays at
 type Level = (typeof GRAPHICS.levels)[number];
 const LOWEST = GRAPHICS.levels.length - 1;
 const KEY = 'skidle.graphics'; // the setting
@@ -42,8 +43,13 @@ export class Quality {
   constructor(apply: (level: Level) => void) {
     this.apply = apply;
     const m = read(KEY);
-    this.mode = m === 'high' || m === 'low' ? m : 'auto';
+    this.mode = m === 'high' || m === 'medium' || m === 'low' ? m : 'auto';
     this.go(this.startLevel());
+  }
+
+  /** What the level it's at comes with. */
+  get now(): Level {
+    return GRAPHICS.levels[this.level];
   }
 
   set(mode: QualityMode): void {
@@ -94,7 +100,7 @@ export class Quality {
   }
 
   private startLevel(): number {
-    if (this.mode !== 'auto') return this.mode === 'low' ? LOWEST : 0;
+    if (this.mode !== 'auto') return this.mode === 'low' ? LOWEST : this.mode === 'medium' ? MEDIUM : 0;
     const [level, day] = (read(FOUND) ?? '').split(' ').map(Number);
     // Looked at again after a while: the phone may just have been hot that day.
     return level > 0 && level <= LOWEST && today() - day < GRAPHICS.remember ? level : 0;

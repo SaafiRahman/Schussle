@@ -147,6 +147,7 @@ export const CRASH = {
   treeHitHeight: 1, // tree hitbox is a cone this × the tree height tall (1 = obstacle height, 6 m)
   treeTipShrink: 0.6, // how much of the skier's own radius is dropped near the tree top (0 = none, 1 = all)
   fallTime: 0.9, // seconds of falling before you respawn (the timer keeps running)
+  flyHold: 1, // going back at speed: you see this many seconds before the last gate again, then steer from the gate. The penalty (the clock runs)
   respawnSpeed: 6, // m/s you set off with after respawning at the last gate (falls, or 'back to last gate')
 };
 
@@ -524,7 +525,11 @@ export const CLOSE_CALL = {
   again: 0.35, // seconds before the next one
 };
 
+/** Going back to the last gate at speed (F, and the pause screen; CRASH.flyHold): on since 1.5. */
+export const FLY_ON: boolean = true;
+
 export const VISUAL = {
+  watchOpacity: 0.4, // how solid you look on the way back to a gate, until you steer (0 … 1)
   leanFullSpeed: 26, // speed (m/s) at which steering leans the skier fully into the carve pose
   decorSpacing: 7, // metres between chances of edge decoration (saplings, buried pines, scree)
   decorChance: 0.45, // chance per side per step that a decoration is placed
@@ -565,6 +570,8 @@ export const SCENERY = {
   reach: 650, // metres from the route the background mountains reach
   cell: 10, // metres per facet of the background mountains (smaller = finer, slower)
   blend: 22, // metres past the fence over which the valley wall turns into mountains
+  bendMix: 3, // how much the nearest bend decides the ground out of reach (lower = softer between two bends)
+  openFrom: 0.75, // out of reach the mountain only falls away where more than this share of the bends nearby are cliffs (else a wall would end as a thin spike)
   wallEase: 10, // metres over which the steep wall eases into the range's slope
   rangeRise: 0.12, // metres of rise per metre outward, under the peaks
   peakHeight: 170, // metres: height of the tallest ridges and peaks
@@ -618,15 +625,119 @@ export const SKY = {
   // Where the sun is drawn: ahead and low, so you see it on the way down (the light itself comes from behind you, LOOK.sunDir).
   sun: { far: 1330, size: 420, dir: [-0.42, 0.3, 1] as [number, number, number] },
   stars: 420,
+  // Clear nights: northern lights. Curtains of light; colours from the foot to the top.
+  aurora: { curtains: 3, far: 1180, up: 130, height: 420, colours: [0x3dffa8, 0x22c9ff, 0xa14dff] as [number, number, number], strength: 0.62 },
+};
+
+/** Waterfalls, castles, mountain huts and hot air balloons out of reach of the course (render/scenic.ts), looks only. Metres unless it says otherwise. */
+export const SCENIC = {
+  sites: { // where they can stand: places you look at on the way down
+    step: 15, stepOut: 9, eyeStep: 20, // how finely it looks (along the course, outward, along your way down)
+    grid: 9, // size of the coarse grid of heights it looks at (smaller = more exact, slower to load)
+    reach: 60, // how far past the fence
+    near: 45, far: 270, // seen from between these distances
+    ahead: 0.84, // how close to straight ahead (1 = dead ahead)
+    facing: 0.35, // how much it faces you
+    fallSlope: 0.5, hutSlope: 1.05, // waterfalls where it's steeper than this, huts where it's flatter than that
+    apart: 170, // between two waterfalls
+    highest: 0.6, // radians: the top of a waterfall is at most this far above where the camera looks, or it's out of the picture
+    minSeen: 2, // at least this well (1 = from one place 100 m away)
+    asked: 500, tries: 140, // the most places it checks for room, and then for a clear view (more = slower to load)
+  },
+  mix: { second: 0.6 }, // each mountain has one kind of scenery; this share of them has a second
+  planned: { '2027-01-02': ['castle', 'huts', 'balloons'] } as Record<string, string[]>, // days with scenery picked by hand (one of falls, frozen and castle at most)
+  falls: {
+    most: 2, minRise: 14, height: [38, 66] as [number, number], width: [44, 66] as [number, number],
+    water0: [9, 12.5] as [number, number], // how wide the water is at the top
+    water: [0x4fa9f5, 0xa9dcff, 0xffffff] as [number, number, number], // deep, lighter, foam
+    speed: 1.5, // how fast it runs
+    ice: [0xa5dcff, 0xe4f5ff, 0x6fbdf2] as [number, number, number], // icicles light and white; deep in a frozen fall
+    cell: 5.5, // size of a block of the cliff's rock
+    ledgeSnow: 0.75, // how much snow lies on it (0 … 1)
+    mist: 9, // puffs at the foot
+  },
+  castle: { size: 1.35, outline: 0.1, stone: 0xc9cede, trim: 0xa7aec6, snow: 0xf6faff, gate: 0x5b3a2a, slit: 0x2c3658, roofs: [0x2f62d8, 0xc93a4b, 0x1f9a8a] },
+  huts: {
+    most: 4, apart: 30, size: 1.9, outline: 0.07, smoke: 6, smokeColour: 0xe9eef8,
+    lit: 0xffd257, glass: 0x8fd3ff, // windows: in the dark or bad weather, by day
+    colours: { stone: 0x8d93a8, wood: 0xa8683a, roof: 0x5b3a2a, snow: 0xf6faff, trim: 0x6b4026 },
+  },
+  balloons: {
+    count: [2, 4] as [number, number], out: [120, 240] as [number, number], up: [55, 105] as [number, number], // to the side of the course, above it
+    size: 1.25, bob: 2.2, outline: 0.16, basket: 0x9a6535, rope: 0x4a3526, glow: 0xff7a1f,
+    colours: [[0xff4d3d, 0xfff4dc], [0xffc21a, 0xff7a1a], [0x2f8cff, 0xffffff], [0x22b573, 0xfff06a], [0x8a4dff, 0xff8ad1]],
+  },
+  light: { night: 0x9db4f5, dull: 0xc6d2e2 }, // what the dark and bad weather do to water and mist
+};
+
+/** Small things that make the mountain feel alive (render/life.ts and friends). Looks only. Metres and seconds unless it says otherwise. */
+export const LIFE = {
+  trees: {
+    gap: 4, // metres: pass closer than this and the tree rustles, from nothing at the edge to all of it right beside it (user, 2027-01-01: 9 was too far away)
+    early: 0.04, // it starts this many seconds before you're level with it (user, 2027-01-01: as you ski past, not before)
+    minSpeed: 7, fullSpeed: 42, // m/s: from nothing at all to a full shake
+    curve: 1.8, // how late it builds up: 1 = evenly with speed, higher = slow skiing barely moves them (user, 2027-01-01: far too much when slow)
+    lean: 0.13, crashLean: 0.28, // radians: passing by, and skiing into it
+    brushLean: 0.35, // small trees you ski right over
+    swing: 15, settle: 2.1, // how fast it rocks, and how quickly it stops
+    shiver: 0.4, shiverSpeed: 31, // the quick rustle on top: share of the lean, and how fast
+    snowGap: 2.2, // only this close does its snow come down
+    again: 1.1, // the same tree not more often than this
+    clumps: 14, crashClumps: 70, // lumps of snow that come down off a snowy one
+    idleEvery: [1.6, 4.5] as [number, number], idleClumps: 7, // now and then one near you drops some by itself
+  },
+  poles: { gap: 0.75, lean: 0.7, swing: 17, settle: 3.2 }, // marker poles you clip
+  clumps: { max: 420, size: [0.07, 0.24] as [number, number], gravity: 9, drag: 1.1, life: [0.9, 2] as [number, number], colour: 0xeaf2fd },
+  puffs: { max: 70, colour: 0xe2ecfb, night: 0x9fb2d8, opacity: 0.5 }, // soft clouds of fine snow
+  gates: { lean: 0.2, swing: 15, settle: 3.4, near: 0.9, rings: 0.55 }, // the posts as you go through: radians, speed, settling; near: extra on the one you're closest to; rings: seconds the light runs up them
+  snowOn: { // snow sticking to you
+    crash: 1, powder: 0.5, powderRate: 0.55, // all at once after a crash; building up in powder (per second)
+    fade: 0.16, fadeFast: 0.14, // gone per second, and more at speed
+    land: 0.3, // a landing knocks this much off
+    bits: 34, // lumps a second flying off you at most
+    colour: 0xf3f8ff,
+  },
+  breath: { every: 2.8, tired: 1.1, tiredFor: 12, maxSpeed: 5, size: 0.17, colour: 0xf2f7ff }, // steam from your mouth; quicker just after a run
+  confetti: { max: 420, count: 170, second: 170, secondAt: 0.9, up: [11, 19] as [number, number], in: [1.5, 11] as [number, number], size: 0.26, gravity: 7, drag: 1.25, life: [3.2, 5.4] as [number, number] }, // from both sides of the finish for a new best, and a second round around you (after the medal, if you won one)
+  crowd: {
+    most: 84, from: -17, to: 34, // people along this stretch of the finish (0 = the line)
+    step: 1.25, rows: 4, rowGap: 1.15, fill: 0.72, // spacing, and the share of places taken
+    hear: 150, draw: 300, // from how far you hear the bells and see them
+    calm: 0.16, // how wild with nobody near
+    dodge: 2.3, // they hop out of your way
+    bells: 0.16, // share of them with a cowbell
+    afterFinish: 7, // seconds they go wild
+  },
+  lift: { speed: 3.2, spacing: 11, riders: 0.72, wave: 42, sway: 0.05 }, // m/s, metres between chairs, share of chairs going up with someone on, how near you have to be for a wave
+  clouds: { shade: 0.62, size: 78, wind: 2, cover: 0.8 }, // shadows over the slope on clear days: strength, metres from one to the next (a cloud is about half that), m/s; cover: share of the places that have one
+  drift: { // loose snow blowing low over the ground: on stormy days, and a bit on calmDays of the others
+    calmDays: 0.3, strength: 1, speed: 9, // how thick; m/s
+    max: 260, every: [0.05, 0.13] as [number, number], wisps: [2, 5] as [number, number], // at once; seconds between gusts, and wisps in one
+    length: [4.5, 10] as [number, number], height: [0.9, 2.1] as [number, number], life: [1.5, 2.8] as [number, number], // metres, seconds
+    colour: 0xf4f9ff, night: 0x9fb2d8,
+  },
+  birds: { flocks: 4, each: [4, 7] as [number, number], scare: 27, speed: 11, away: 6.5, colour: 0x1c2233, beak: 0xffb21a },
+  animals: {
+    marmots: 4, hares: 3, deer: 2, // places on each mountain
+    apart: 70, show: 120, // metres between two places; not drawn from further off
+    marmotUp: 52, marmotDown: 8.5, // it pops up when you're this near, and ducks when you're this near
+    hareScare: 20, deerScare: 17, hareSpeed: 9, deerSpeed: 12, runFor: 3.2, // it runs at least this long, then stops and looks back (and runs again if you come after it)
+    charge: { deer: 3, hare: 2, marmot: 1.4, speed: 6, goal: 10 }, // the Wildlife Menace title: come this close (metres) at this speed (m/s) or more, this many times
+    leap: { early: 0.3, deer: [1, 3.2], hare: [0.75, 1.9] }, // about to be run over: this many seconds before you reach it, a deer leaps high and a hare somersaults (seconds, metres up)
+    fur: { marmot: 0x9a6a3f, marmotBelly: 0xd9a66b, hare: 0xf1f4fa, hareEar: 0x59617a, deer: 0xa9683a, deerBelly: 0xe6c49a, dark: 0x2b2230, antler: 0xd8c3a0 },
+  },
+  flight: { time: 6.2, height: 21, back: 30, ahead: 42, settle: 1.7 }, // the look over today's mountain the first time you open it: seconds, height above the slope, then how long it takes to come down to you
+  shootingStars: { every: [5, 14] as [number, number], time: 0.9, length: 150 },
 };
 
 export const GRAPHICS = {
   // Graphics quality, best first (render/quality.ts). sharpness: most pixels drawn per screen pixel, each way. surface: rock blocks, ripples, glints.
+  // life: how much of LIFE there is (crowd, animals, falling snow, cloud shadows …): 1 = all of it, 0 = none. Trees, poles and gates always react: that's free.
   levels: [
-    { sharpness: 2, treeShadows: true, treeOutlines: true, surface: true },
-    { sharpness: 1.5, treeShadows: false, treeOutlines: true, surface: true },
-    { sharpness: 1, treeShadows: false, treeOutlines: false, surface: true },
-    { sharpness: 0.75, treeShadows: false, treeOutlines: false, surface: false }, // last resort: fewer pixels than the screen (a little soft)
+    { sharpness: 2, treeShadows: true, treeOutlines: true, surface: true, life: 1 },
+    { sharpness: 1.5, treeShadows: false, treeOutlines: true, surface: true, life: 0.7 },
+    { sharpness: 1, treeShadows: false, treeOutlines: false, surface: true, life: 0.4 },
+    { sharpness: 0.75, treeShadows: false, treeOutlines: false, surface: false, life: 0 }, // last resort: fewer pixels than the screen (a little soft)
   ],
   minFps: 45, // auto goes down a level when the frame rate stays below this
   stretch: 2, // seconds of skiing per measurement
@@ -691,6 +802,14 @@ export const TRACKS = {
   iceSmearWidth: 0.35, // total width (m) when carving or skidding on ice
 };
 
+/** A game that runs in slow motion (a changed clock) is easier: those runs don't count (src/clockGuard.ts). */
+export const CLOCK_GUARD = {
+  slow: 0.9, // the game's seconds per real one below which a run doesn't count
+  markAt: 120, // ticks into a run at which the server is told it started (run_marks in schema.sql)
+  after: 4, // real seconds of skiing needed to tell
+  gap: 0.3, // frames further apart than this are left out (the tab was in the background, or the computer asleep)
+};
+
 export const GHOST = {
   color: 0x2f9dff, // tint of the see-through ghost skier and its line (strong blue: pale tints vanish against snow)
   opacity: 0.55, // how solid the ghost looks (0 … 1)
@@ -743,6 +862,8 @@ export const LIVE = {
   launchEvery: 0.35, // seconds between check-ins in the first seconds, so their start is really theirs (then slowly up to `every`)
   sure: 1.3, // seconds after GO without a sign of someone setting off: they're put back on the line
   namesAt: [4, 5.5], // seconds into a round when names come up (all of them on the start line is too much)
+  stillGone: 1.2, // seconds without a sign of life (their game is in the background, paused or closed) after which someone fades from the slope …
+  stillStood: 3, // … and seconds of standing still on it
   namesNear: 28, // metres from you up to which a name shows fully …
   namesFar: 42, // … and from where it's gone
   again: 2.6, // seconds from the finish line to standing at the start again, with how the run went (R is quicker)
@@ -764,6 +885,9 @@ export const LIVE = {
   joinTries: 6, // times a match's page asks to get in when nothing comes back, before it gives up and shows the menu …
   joinWait: 0.7, // … seconds between them …
   joinSlow: 5, // … and how long one may take
+  keepPlace: 60, // seconds the server keeps your place after you drop out ('drop' in live.sql): how long you can reconnect
+  lostAfter: 7, // seconds without an answer before you're told the connection is gone
+  syncSlow: 6, // … and how long one question may take before it's asked again
   lobbyEvery: 1.5, // seconds between check-ins in a lobby
   listOpen: 20, // seconds the lobby holds still for the list of mountains at most
   palsEvery: 6, // seconds between looks at which friends are online, in a lobby
@@ -785,6 +909,16 @@ export const LIVE_SET = {
 /** Daily quests (picked by scripts/quests-sql.ts; after changing this: npm run quests:sql). */
 export const QUESTS = {
   coins: [10, 20, 30], // for the easy, medium and hard quest; all three also give a free snow globe
+};
+
+/** Weekly quests, Monday to Sunday (same script). One from each list, [what, how much]; past mountains count too. */
+export const WEEKLY = {
+  from: '2026-12-28', // the first week (a Monday)
+  coins: [400, 600, 1000], // easy, medium, hard; all three also give a free Epic globe (user, 2027-01-01)
+  // (ice, powder: metres; minutes: on the slopes, unfinished runs too; live, livewins: public Live knockout matches played, won; leaving early doesn't count)
+  easy: [['days', 4], ['runs', 30], ['mountains', 5], ['airtotal', 300], ['powder', 3000], ['live', 3]],
+  medium: [['clean', 25], ['airtotal', 600], ['shortcuts', 10], ['mountains', 7], ['nobrake', 10], ['ice', 3000], ['minutes', 60], ['livewins', 1]],
+  hard: [['golds', 5], ['runs', 75], ['days', 7], ['shortcuts', 15], ['nobrake', 25], ['ice', 10000], ['minutes', 180], ['livewins', 5]],
 };
 
 /** The bunny hill's coach (the tutorial course itself is in scripts/bunny-hill.ts). */
@@ -849,6 +983,7 @@ export const AUDIO = {
   iceScrape: 0.085, // skis scraping over ice
   carveIn: 0.22, // the swish as you dig in a carve
   closeCall: 0.5, // whoosh of a tree you just missed
+  life: { snow: 0.3, bell: 0.13, cheer: 0.3, roar: 0.42, whistle: 0.1, flutter: 0.14, deer: 0.3, hare: 0.22, pole: 0.22, confetti: 0.4 }, // trees shedding snow, cowbells and the crowd at the finish, marmots, birds, clipped poles, the confetti cannons
   tap: 0.09, // buttons
   // Opening a snow globe: the rush that builds up, a crack that lights a rarity, the heartbeat, the prize, the blow as it bursts.
   globe: { rise: 0.32, step: 0.24, heart: 0.42, win: 0.36, boom: 0.8 },
@@ -1030,7 +1165,7 @@ export const LOADING = {
 /** The game's version, shown in Settings, on the patch notes and sent with feedback. A batch with patch
  * notes bumps the middle number (1.2, 1.3 …); a quiet fix in between the last (1.1.1); 2.0 for something
  * that changes the game. Everything up to 2026-12-21 was 1.0 (user, 2026-12-21). */
-export const VERSION = '1.4.6';
+export const VERSION = '1.5';
 
 /** Emotes: what your skier does after your run and on the podium (render/emotes.ts). */
 export const EMOTE = {
@@ -1148,7 +1283,7 @@ export const CASES = {
   odds: { common: 60, rare: 30, epic: 9, legendary: 1 }, // relative weights (a rarity with no items yet is skipped)
   refund: { common: 30, rare: 60, epic: 120, legendary: 300 }, // coins back for a duplicate
   finishChance: 0.1, // chance that a globe's item comes in a special finish (Gold, Chrome, Midnight, Frost, Neon; equally likely)
-  pity: 10, // epic or better guaranteed at least once every this many cases
+  epicPrice: 1500, // coins for an Epic globe: always epic or legendary (by their odds above), nothing you have already until you own every one of that rarity
   // Opening one: it shakes, cracks three times or more, goes dead still, bursts. Every crack can light it up a rarity
   // (white, blue, purple, gold), and the light only ever shows what you really got.
   shakeTime: 1050, // ms it shakes before it first cracks

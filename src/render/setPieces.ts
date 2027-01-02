@@ -4,19 +4,38 @@
 import * as THREE from 'three';
 import type { Jump } from '../track/types.ts';
 import type { World } from '../sim/world.ts';
+import { Lift } from './lift.ts';
 import { LOOK, outlineGeometry, outlineMaterial, toon } from './look.ts';
 
-const LIFT = { height: 10, steel: 0x6d7a8c, cable: 0x2a3140, chairs: [0xff5a3c, 0xffc21a, 0x2f8cff], chairSpacing: 16, sag: 1.2 };
+export interface SetPieces {
+  group: THREE.Group;
+  /** Run the lifts. now: ms; x, z: where you are (the people on them wave); all: seen from elsewhere, so run the far ones too. */
+  update(now: number, x: number, z: number, all: boolean): void;
+  /** People on the lifts or not (0 = none). */
+  setRiders(share: number): void;
+}
 
-export function buildSetPieces(world: World): THREE.Group {
+export function buildSetPieces(world: World): SetPieces {
   const g = new THREE.Group();
+  const lifts: Lift[] = [];
   const t = world.track;
   for (const p of t.setPieces ?? []) {
-    if (p.kind === 'lift') g.add(buildLift(world, p.towers));
-    else g.add(buildForkSign(world, p.x, p.z, p.dx, p.dz));
+    if (p.kind === 'lift') {
+      const l = new Lift(world, p.towers, lifts.length);
+      lifts.push(l);
+      g.add(l.group);
+    } else g.add(buildForkSign(world, p.x, p.z, p.dx, p.dz));
   }
   for (const j of t.jumps) if (j.kind === 'gap') g.add(buildGapMarkers(world, j));
-  return g;
+  return {
+    group: g,
+    update(now, x, z, all) {
+      for (const l of lifts) l.update(now, x, z, all);
+    },
+    setRiders(share) {
+      for (const l of lifts) l.riders = share > 0;
+    },
+  };
 }
 
 const withOutline = (mesh: THREE.Mesh, width: number = LOOK.outlineThin * 4): THREE.Mesh => {
@@ -24,69 +43,6 @@ const withOutline = (mesh: THREE.Mesh, width: number = LOOK.outlineThin * 4): TH
   mesh.castShadow = true;
   return mesh;
 };
-
-/** Chairlift towers with a cable each side and chairs hanging off it. */
-function buildLift(world: World, towers: { x: number; z: number }[]): THREE.Group {
-  const g = new THREE.Group();
-  const steel = toon(LIFT.steel);
-  const pole = new THREE.CylinderGeometry(0.22, 0.32, LIFT.height, 7).translate(0, LIFT.height / 2, 0);
-  const bar = new THREE.BoxGeometry(4.2, 0.35, 0.35);
-  const tops: THREE.Vector3[] = [];
-  const dirAt = (i: number) => {
-    const a = towers[Math.max(0, i - 1)];
-    const b = towers[Math.min(towers.length - 1, i + 1)];
-    return Math.atan2(b.x - a.x, b.z - a.z);
-  };
-  towers.forEach((tw, i) => {
-    const y = world.height(tw.x, tw.z) - 0.3;
-    const m = withOutline(new THREE.Mesh(pole, steel), 0.05);
-    m.position.set(tw.x, y, tw.z);
-    g.add(m);
-    const b = withOutline(new THREE.Mesh(bar, steel), 0.05);
-    b.position.set(tw.x, y + LIFT.height, tw.z);
-    b.rotation.y = dirAt(i);
-    g.add(b);
-    tops.push(new THREE.Vector3(tw.x, y + LIFT.height + 0.25, tw.z));
-  });
-  const cableMat = new THREE.MeshBasicMaterial({ color: LIFT.cable });
-  const seat = new THREE.BoxGeometry(1.3, 0.18, 0.6);
-  const back = new THREE.BoxGeometry(1.3, 0.7, 0.12).translate(0, 0.35, -0.25);
-  const hanger = new THREE.CylinderGeometry(0.04, 0.04, 1.6, 4).translate(0, 0.8, 0);
-  const chairMats = LIFT.chairs.map((c) => toon(c));
-  let chairN = 0;
-  for (let i = 0; i + 1 < tops.length; i++) {
-    const a = tops[i];
-    const b = tops[i + 1];
-    const yaw = Math.atan2(b.x - a.x, b.z - a.z);
-    for (const side of [-1, 1]) {
-      const sx = Math.cos(yaw) * 1.9 * side;
-      const sz = -Math.sin(yaw) * 1.9 * side;
-      const pts: THREE.Vector3[] = [];
-      for (let k = 0; k <= 8; k++) {
-        const u = k / 8;
-        pts.push(new THREE.Vector3(a.x + (b.x - a.x) * u + sx, a.y + (b.y - a.y) * u - LIFT.sag * 4 * u * (1 - u), a.z + (b.z - a.z) * u + sz));
-      }
-      const curve = new THREE.CatmullRomCurve3(pts);
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.045, 4, false), cableMat));
-      const len = a.distanceTo(b);
-      for (let d = (side > 0 ? 4 : 11); d < len - 3; d += LIFT.chairSpacing) {
-        const c = curve.getPointAt(d / len);
-        const chair = new THREE.Group();
-        const mat = chairMats[chairN++ % chairMats.length];
-        chair.add(new THREE.Mesh(hanger, steel));
-        const st = withOutline(new THREE.Mesh(seat, mat), 0.04);
-        chair.add(st);
-        const bk = withOutline(new THREE.Mesh(back, mat), 0.04);
-        chair.add(bk);
-        st.position.y = 0;
-        chair.position.set(c.x, c.y - 1.6, c.z);
-        chair.rotation.y = yaw + (side > 0 ? 0 : Math.PI);
-        g.add(chair);
-      }
-    }
-  }
-  return g;
-}
 
 /** A wooden signpost on the nose between the two ways down, with an arrow board each way. */
 function buildForkSign(world: World, x: number, z: number, dx: number, dz: number): THREE.Group {

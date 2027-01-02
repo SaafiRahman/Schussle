@@ -31,6 +31,9 @@ create table if not exists public.runs (
 );
 alter table public.runs add column if not exists loadout jsonb; -- for databases made before it existed
 -- What the run was played on, as the game says ('pc' keys, 'mobile' touch; null before it was kept). Looks only.
+-- Slow motion (user, 2026-12-31): seconds the run took by the server's clock, beyond what was skied, from two seconds in to the finish.
+-- About 0 for an honest run; more if the game was slowed down, or paused. Null: not known (an older game, or sent later). Only shown to us, in the daily email.
+alter table public.runs add column if not exists extra real;
 alter table public.runs add column if not exists device text check (device in ('pc', 'mobile'));
 create index if not exists runs_board on public.runs (day, track, time, achieved_at);
 -- Past mountains (2026-12-20): runs skied on a day after it closed. Kept apart from runs, so a day's
@@ -92,10 +95,11 @@ create table if not exists public.case_odds (
 -- Finishes (Gold, Chrome …): special looks a globe's item can come in; each unlocks on that one item.
 alter table public.case_items add column if not exists takes_finish boolean not null default true; -- false: its colours are fixed (Rainbow)
 create table if not exists public.finishes (id text primary key);
-alter table public.profiles add column if not exists pity int not null default 0; -- cases since the last epic or better
+alter table public.profiles add column if not exists pity int not null default 0; -- (cases since the last epic or better: not used since 2027-01-01)
 -- The bunny hill (tutorial): finishing it once gives the Snow Bunny title and a free globe.
 alter table public.profiles add column if not exists bunny_at timestamptz; -- when they collected it (null = not yet)
 alter table public.profiles add column if not exists free_globes int not null default 0; -- globes to open without paying
+alter table public.profiles add column if not exists epic_globes int not null default 0; -- … and Epic globes
 create table if not exists public.case_log (
   id bigint generated always as identity primary key,
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -173,6 +177,17 @@ create table if not exists public.quests (
   coins int not null,
   primary key (day, slot)
 );
+-- Weekly quests: three per week (week: its Monday), from the same file.
+create table if not exists public.weekly_quests (
+  week date not null,
+  slot int not null,
+  stat text not null,               -- a key of week_stats()
+  goal int not null,
+  coins int not null,
+  primary key (week, slot)
+);
+alter table public.weekly_quests enable row level security;
+revoke all on public.weekly_quests from anon, authenticated;
 create table if not exists public.owned_items (
   user_id uuid not null references public.profiles (id) on delete cascade,
   item text not null,
@@ -737,6 +752,32 @@ $$;
 --   copied: someone else has exactly this time, which only happens when their run was sent again;
 --   time: more skiing than the day has had time for; limit: 3000 runs a day; bad: shorter than 5 s or over 15 min.
 -- Returns your standing plus the rewards paid, your coins and refused: [{id, why}], or {error}.
+-- The start of the run someone is on, as the server saw it: when, and what they had pressed by then (so it can't be of another run).
+create table if not exists public.run_marks (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  at timestamptz not null default now(),
+  ticks int not null,
+  hash text not null
+);
+alter table public.run_marks enable row level security; -- no policies: only through the functions below
+revoke all on public.run_marks from anon, authenticated;
+create or replace function public.mark_run(p_ticks int, p_hash text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_ticks is null or p_ticks not between 60 and 600 or p_hash is null or p_hash !~ '^[0-9a-f]{32}$' or not exists (select 1 from profiles where id = auth.uid()) then return; end if;
+  insert into run_marks (user_id, ticks, hash) values (auth.uid(), p_ticks, p_hash)
+    on conflict (user_id) do update set at = now(), ticks = excluded.ticks, hash = excluded.hash;
+end
+$$;
+-- … for the run checker (supabase/functions/run): how many seconds ago.
+create or replace function public.run_mark(p_user uuid) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('ticks', ticks, 'hash', hash, 'ago', extract(epoch from now() - at)) from run_marks where user_id = p_user
+$$;
+revoke execute on function public.mark_run(int, text), public.run_mark(uuid) from public, anon, authenticated;
+grant execute on function public.mark_run(int, text) to authenticated;
+grant execute on function public.run_mark(uuid) to service_role;
+
 create or replace function public.post_runs(p_user uuid, p_day date, p_track text, p_runs jsonb, p_board boolean, p_loadout jsonb default null)
 returns json
 language plpgsql security definer set search_path = public as $$
@@ -808,11 +849,11 @@ begin
     end if;
 
     if t is not null and p_board then
-      insert into runs (user_id, day, track, time, ticks, inputs, loadout, device)
-        values (p_user, p_day, p_track, t, len, r->'inputs', own_loadout(p_user, p_loadout),
+      insert into runs (user_id, day, track, time, ticks, inputs, loadout, extra, device)
+        values (p_user, p_day, p_track, t, len, r->'inputs', own_loadout(p_user, p_loadout), (r->>'extra')::real,
           case when r->>'device' in ('pc', 'mobile') then r->>'device' end)
         on conflict (user_id, day, track) do update
-          set time = excluded.time, ticks = excluded.ticks, inputs = excluded.inputs, loadout = excluded.loadout, device = excluded.device, achieved_at = now()
+          set time = excluded.time, ticks = excluded.ticks, inputs = excluded.inputs, loadout = excluded.loadout, extra = excluded.extra, device = excluded.device, achieved_at = now()
           where excluded.time < runs.time;
       best := least(best, t);
     end if;
@@ -1103,24 +1144,30 @@ $$;
 revoke execute on function public.day_runs(date, text, int, int) from public, anon;
 grant execute on function public.day_runs(date, text, int, int) to authenticated;
 
--- Case price and pity (cases in a row without an epic or better, after which one is guaranteed).
+-- Case price. (Until 2027-01-01 every 10th case without an epic guaranteed one.)
 -- supabase/shop.sql replaces these with the values from config.ts.
 create or replace function public.case_price() returns int language sql immutable as $$ select 150 $$;
-create or replace function public.case_pity() returns int language sql immutable as $$ select 10 $$;
 create or replace function public.finish_chance() returns double precision language sql immutable as $$ select 0.1::double precision $$;
 
--- Open a case: pays case_price(), rolls a rarity by case_odds (epic or better once pity is due),
+-- Epic globes (2027-01-01): what one costs (shop.sql has the real price, from config.ts).
+create or replace function public.epic_price() returns int language sql immutable as $$ select 1500 $$;
+
+-- Open a case: pays case_price(), rolls a rarity by case_odds,
 -- then an item of that rarity, then sometimes a finish for it (finish_chance()). A finish you don't
 -- have on that item is new even if you have the item. A duplicate refunds coins. Returns
--- {ok, item, rarity, finish, had, duplicate, refund, coins, pity} (had: you already had the item) or {ok: false, error: 'coins' | 'name' | 'empty'}.
-create or replace function public.open_case() returns json
+-- {ok, item, rarity, finish, had, duplicate, refund, coins} (had: you already had the item) or {ok: false, error: 'coins' | 'name' | 'empty'}.
+-- p_epic: an Epic globe. Only epics and legendaries, one you don't have while there are any.
+-- (Older versions of the game call it without p_epic, and read pity: always 0.)
+drop function if exists public.open_case();
+create or replace function public.open_case(p_epic boolean default false) returns json
 language plpgsql security definer set search_path = public as $$
 declare
   uid uuid := auth.uid();
   bal int;
-  pit int;
-  cost int := case_price();
+  epic boolean := coalesce(p_epic, false);
+  cost int := case when epic then epic_price() else case_price() end;
   free int;
+  epics int;
   tier text;
   pick text;
   can_finish boolean;
@@ -1131,25 +1178,23 @@ declare
   logid bigint;
 begin
   if uid is null then raise exception 'not signed in'; end if;
-  select coins, pity, free_globes into bal, pit, free from profiles where id = uid for update; -- one case at a time per player
+  select coins, free_globes, epic_globes into bal, free, epics from profiles where id = uid for update; -- one case at a time per player
   if not found then return json_build_object('ok', false, 'error', 'name', 'coins', null); end if;
-  if free > 0 then cost := 0; end if; -- a free one goes first
+  if (case when epic then epics else free end) > 0 then cost := 0; end if; -- a free one goes first
   if bal < cost then return json_build_object('ok', false, 'error', 'coins', 'coins', bal); end if;
 
-  -- Rarity: weighted among rarities that have items; when pity is due, only epic or better.
-  for i in 1..2 loop
-    with t as (
-      select o.rarity, o.weight from case_odds o
-      where o.weight > 0 and exists (select 1 from case_items c where c.rarity = o.rarity)
-        and (i = 2 or pit + 1 < case_pity() or o.rarity in ('epic', 'legendary'))
-    ), c as (
-      select rarity, sum(weight) over (order by weight desc, rarity) as upto, sum(weight) over () as total from t
-    ), r as (select random() * max(total) as x from c)
-    select c.rarity into tier from c, r where c.upto > r.x order by c.upto limit 1;
-    exit when tier is not null; -- (no epic items yet: roll normally)
-  end loop;
+  -- Rarity: weighted among rarities that have items.
+  with t as (
+    select o.rarity, o.weight from case_odds o
+    where o.weight > 0 and exists (select 1 from case_items c where c.rarity = o.rarity)
+      and (not epic or o.rarity in ('epic', 'legendary'))
+  ), c as (
+    select rarity, sum(weight) over (order by weight desc, rarity) as upto, sum(weight) over () as total from t
+  ), r as (select random() * max(total) as x from c)
+  select c.rarity into tier from c, r where c.upto > r.x order by c.upto limit 1;
   if tier is null then return json_build_object('ok', false, 'error', 'empty', 'coins', bal); end if;
-  select item, takes_finish into pick, can_finish from case_items where rarity = tier order by random() limit 1;
+  select item, takes_finish into pick, can_finish from case_items c where rarity = tier
+    order by (epic and exists (select 1 from owned_items o where o.user_id = uid and o.item = c.item)), random() limit 1;
   if can_finish and random() < finish_chance() then
     select id into fin from finishes order by random() limit 1;
   end if;
@@ -1163,12 +1208,12 @@ begin
     if fin is not null then insert into owned_finishes (user_id, item, finish) values (uid, pick, fin); end if;
   end if;
   update profiles set coins = coins - cost + coalesce(back, 0),
-    pity = case when tier in ('epic', 'legendary') then 0 else pity + 1 end,
-    free_globes = greatest(free_globes - 1, 0)
-    where id = uid returning coins, pity, free_globes into bal, pit, free;
+    free_globes = case when epic then free_globes else greatest(free_globes - 1, 0) end,
+    epic_globes = case when epic then greatest(epic_globes - 1, 0) else epic_globes end
+    where id = uid returning coins, free_globes, epic_globes into bal, free, epics;
   insert into case_log (user_id, item, rarity, duplicate, finish) values (uid, pick, tier, dup, fin) returning id into logid;
   insert into coin_log (user_id, day, reason, amount) values (uid, today_et(), 'case ' || logid, coalesce(back, 0) - cost);
-  return json_build_object('ok', true, 'item', pick, 'rarity', tier, 'finish', fin, 'had', had, 'duplicate', dup, 'refund', coalesce(back, 0), 'coins', bal, 'pity', pit, 'free', free);
+  return json_build_object('ok', true, 'item', pick, 'rarity', tier, 'finish', fin, 'had', had, 'duplicate', dup, 'refund', coalesce(back, 0), 'coins', bal, 'pity', 0, 'free', free, 'epic', epics);
 end
 $$;
 
@@ -1192,6 +1237,22 @@ begin
   return json_build_object('ok', true, 'fresh', given, 'free', free);
 end
 $$;
+
+-- The Wildlife Menace title (skiing at 10 animals). The animals are only drawn, so the run checker can't see them:
+-- the game's count is trusted. Once per player. {ok: false}: no name yet.
+create or replace function public.claim_wildlife_menace() returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then raise exception 'not signed in'; end if;
+  if not exists (select 1 from profiles where id = uid) then return json_build_object('ok', false); end if;
+  insert into title_gifts (user_id, title, why) values (uid, 'wildlife_menace', 'animals') on conflict do nothing;
+  return json_build_object('ok', true);
+end
+$$;
+revoke execute on function public.claim_wildlife_menace() from public, anon;
+grant execute on function public.claim_wildlife_menace() to authenticated;
 
 -- --- The supporter pack. These four are for the payment function only (not callable from the browser).
 -- supabase/shop.sql replaces the price with the one in config.ts.
@@ -1248,14 +1309,17 @@ begin
 end
 $$;
 
--- What you own from cases (starter items aren't listed: everyone has them), your pity count and free globes.
+drop function if exists public.case_pity();
+
+-- What you own from cases (starter items aren't listed: everyone has them), and your free globes.
 create or replace function public.my_shop() returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object(
     'items', coalesce((select json_agg(item order by item) from owned_items where user_id = auth.uid()), '[]'::json),
     'finishes', coalesce((select json_agg(item || ':' || finish order by item, finish) from owned_finishes where user_id = auth.uid()), '[]'::json),
-    'pity', (select pity from profiles where id = auth.uid()),
+    'pity', 0, -- (for older versions of the game)
     'free', (select free_globes from profiles where id = auth.uid()),
+    'epic', (select epic_globes from profiles where id = auth.uid()),
     'emotes', coalesce((select json_agg(emote order by emote) from owned_emotes where user_id = auth.uid()), '[]'::json),
     'emote', (select emote from profiles where id = auth.uid()),
     'supporter', is_supporter(auth.uid()))
@@ -1499,9 +1563,79 @@ language sql stable security definer set search_path = public as $$
   from run_stats where user_id = uid and (day = p_day and not past or past and played_on = p_day) -- past mountains skied that day count too (not for the medal)
 $$;
 
+-- What a player did in one week (p_week: its Monday), for the weekly quests. Past mountains count on the day
+-- they were skied. (golds: different mountains finished within the gold time.)
+create or replace function public.week_stats(uid uuid, p_week date) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with r as materialized (
+    select * from run_stats where user_id = uid and not past and day between p_week and p_week + 6
+    union all
+    select * from run_stats where user_id = uid and past and played_on between p_week and p_week + 6)
+  select jsonb_build_object(
+    'runs', count(*) filter (where finished),
+    'clean', count(*) filter (where finished and crashes = 0 and falls = 0 and respawns = 0),
+    'airtotal', coalesce(floor(sum(total_air)), 0)::int,
+    'nobrake', count(*) filter (where finished and not braked),
+    'ice', coalesce(floor(sum(ice_m)), 0)::int,        -- metres
+    'powder', coalesce(floor(sum(powder_m)), 0)::int,
+    'minutes', coalesce(floor(sum(ticks) / 3600.0), 0)::int, -- skied, unfinished runs too
+    'live', (select count(*) from live_log_players p join live_log g on g.id = p.match
+      where p.user_id = uid and g.quick and g.day between p_week and p_week + 6 and p.gone is null), -- public ones not left early, like the titles
+    'livewins', (select count(*) from live_log_players p join live_log g on g.id = p.match
+      where p.user_id = uid and g.quick and g.day between p_week and p_week + 6 and p.gone is null and p.place = 1),
+    'days', count(distinct case when past then played_on else day end) filter (where finished),
+    'mountains', count(distinct day) filter (where finished),
+    'shortcuts', (select count(distinct (s.track, b.i)) from r s cross join generate_series(0, 15) b(i) where s.shortcuts & (1 << b.i) <> 0),
+    'golds', (select count(distinct s.day) from r s join day_medals m on m.day = s.day and m.track = s.track where s.finished and s.time <= m.gold))
+  from r
+$$;
+
+-- This week's quests with your progress: pays like the daily ones (coin_log 'weekly <slot>' on the week's Monday, and
+-- 'weekly' for the Epic globe). On Mondays last week's are settled first. Only called by daily_quests, which holds the player's row.
+create or replace function public.weekly_state(uid uuid, named boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  mon date := date_trunc('week', today_et())::date;
+  w date;
+  st jsonb;
+  q record;
+  got int;
+  total int;
+  ok int;
+  paid jsonb := '[]'::jsonb;
+  list jsonb := '[]'::jsonb;
+  globe boolean := false;
+begin
+  foreach w in array case when today_et() = mon then array[mon - 7, mon] else array[mon] end loop
+    st := week_stats(uid, w);
+    list := '[]'::jsonb; -- this week comes last, so that's the one returned
+    total := 0;
+    ok := 0;
+    for q in select * from weekly_quests where week = w order by slot loop
+      total := total + 1;
+      if named and (st->>q.stat)::int >= q.goal then
+        ok := ok + 1;
+        got := give_coins(uid, w, 'weekly ' || q.slot, q.coins);
+        if got > 0 then paid := paid || jsonb_build_object('stat', q.stat, 'goal', q.goal, 'amount', got); end if;
+      end if;
+      list := list || jsonb_build_object('stat', q.stat, 'goal', q.goal, 'coins', q.coins,
+        'have', coalesce((st->>q.stat)::int, 0), 'done', named and coalesce((st->>q.stat)::int, 0) >= q.goal);
+    end loop;
+    if total > 0 and ok = total then
+      insert into coin_log (user_id, day, reason, amount) values (uid, w, 'weekly', 0) on conflict do nothing;
+      if found then
+        update profiles set epic_globes = epic_globes + 1 where id = uid;
+        globe := true;
+      end if;
+    end if;
+  end loop;
+  return jsonb_build_object('quests', list, 'rewards', paid, 'globe', globe, 'days', mon + 7 - today_et());
+end
+$$;
+
 -- Today's quests with your progress. Pays each one you've finished, once (coin_log 'quest <slot>'),
 -- and a free snow globe when all of a day's are done ('quests'). Yesterday's are settled too, for a
--- run that ended just before midnight. Called when the game opens and after every run.
+-- run that ended just before midnight. Called when the game opens and after every run. weekly: see weekly_state.
 create or replace function public.daily_quests() returns json
 language plpgsql security definer set search_path = public as $$
 declare
@@ -1516,6 +1650,7 @@ declare
   paid jsonb := '[]'::jsonb;
   list jsonb := '[]'::jsonb;
   globe boolean := false;
+  weekly jsonb;
 begin
   if uid is null then raise exception 'not signed in'; end if;
   perform 1 from profiles where id = uid for update; -- one at a time per player
@@ -1543,8 +1678,10 @@ begin
       end if;
     end if;
   end loop;
-  return json_build_object('quests', list, 'rewards', paid, 'globe', globe, 'named', named,
-    'free', coalesce((select free_globes from profiles where id = uid), 0), 'coins', (select coins from profiles where id = uid));
+  weekly := weekly_state(uid, named); -- before reading the balance, so it includes what this pays
+  return json_build_object('quests', list, 'rewards', paid, 'globe', globe, 'named', named, 'weekly', weekly,
+    'free', coalesce((select free_globes from profiles where id = uid), 0), 'epic', coalesce((select epic_globes from profiles where id = uid), 0),
+    'coins', (select coins from profiles where id = uid));
 end
 $$;
 
@@ -1697,26 +1834,38 @@ create table if not exists public.title_owners (
 alter table public.title_owners enable row level security;
 revoke all on public.title_owners from anon, authenticated;
 
-create or replace function public.title_shares() returns json
+-- The count itself, every hour in the background (pg_cron). Until 2026-12-31 whoever asked first did it, but at 2,500 players
+-- it went over the 8 seconds a player's request may take, so nobody got numbers.
+create or replace function public.count_titles() returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  if coalesce((select counted_at from title_owners where id = ''), '-infinity') < now() - interval '1 hour'
-     and pg_try_advisory_xact_lock(hashtext('title_shares')) then -- one recount at a time; others get the last one
-    delete from title_owners where true; -- (a bare DELETE is refused when called through the API: "DELETE requires a WHERE clause")
-    -- Each player's stats once (materialized: inlined, it ran title_stats once per player per title,
-    -- ~50× the work, and hit the statement timeout from 2026-12-21 at 1,340 players).
-    insert into title_owners (id, owners)
-      with s as materialized (select title_stats(p.id) as st from profiles p)
-      select '', count(*) from profiles
-      union all
-      select t.id, count(*) filter (where coalesce((s.st->>t.stat)::int, 0) >= t.goal)
-      from titles t cross join s
-      group by t.id;
-  end if;
-  return (select json_build_object(
+  if not pg_try_advisory_xact_lock(hashtext('title_shares')) then return; end if; -- (one count at a time)
+  create temp table if not exists title_count (id text, owners int) on commit drop;
+  -- Each player's stats once (materialized: inlined, it ran title_stats once per player per title, ~50× the work).
+  insert into title_count (id, owners)
+    with s as materialized (select title_stats(p.id) as st from profiles p)
+    select '', count(*) from profiles
+    union all
+    select t.id, count(*) filter (where coalesce((s.st->>t.stat)::int, 0) >= t.goal)
+    from titles t cross join s
+    group by t.id;
+  delete from title_owners where true;
+  insert into title_owners (id, owners) select id, owners from title_count;
+end
+$$;
+create or replace function public.title_shares() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
     'players', coalesce(max(owners) filter (where id = ''), 0),
     'owners', coalesce(json_object_agg(id, owners) filter (where id <> ''), '{}'::json))
-    from title_owners);
+    from title_owners
+$$;
+revoke execute on function public.count_titles() from public, anon, authenticated;
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('count-titles', '7 * * * *', 'select public.count_titles()');
+  end if;
 end
 $$;
 
@@ -1735,6 +1884,7 @@ create table if not exists public.record_totals (
   counted_at timestamptz not null default now()
 );
 alter table public.record_totals add column if not exists longest double precision not null default 0; -- the slowest finish, seconds (2026-12-30)
+alter table public.record_totals add column if not exists shortest double precision not null default 0; -- the fastest one on any mountain (2026-12-31; 0: none)
 alter table public.record_totals enable row level security;
 revoke all on public.record_totals from anon, authenticated;
 
@@ -1743,17 +1893,18 @@ language plpgsql security definer set search_path = public as $$
 begin
   if coalesce((select max(counted_at) from record_totals), '-infinity') > now() - interval '10 minutes'
      or not pg_try_advisory_xact_lock(hashtext('count_records')) then return; end if; -- (one count at a time; others get the last one)
-  insert into record_totals as t (user_id, wins, playtime, runs, jump, airtime, speed, longest, counted_at)
-    select s.user_id, coalesce(w.n, 0), s.playtime, s.runs, s.jump, s.airtime, s.speed, s.longest, now()
+  insert into record_totals as t (user_id, wins, playtime, runs, jump, airtime, speed, longest, shortest, counted_at)
+    select s.user_id, coalesce(w.n, 0), s.playtime, s.runs, s.jump, s.airtime, s.speed, s.longest, s.shortest, now()
     from (select user_id, coalesce(sum(ticks), 0) / 60 as playtime, count(*) filter (where finished) as runs,
         coalesce(max(longest_air) filter (where falls = 0), 0) as jump,
         coalesce(sum(total_air), 0) as airtime,
         coalesce(max(top_speed) filter (where falls = 0), 0) * 3.6 as speed,
-        coalesce(max(time) filter (where finished), 0) as longest
+        coalesce(max(time) filter (where finished), 0) as longest,
+        coalesce(min(time) filter (where finished), 0) as shortest
       from run_stats group by user_id) s
     left join (select user_id, count(*) as n from coin_log where reason = 'podium1' group by user_id) w using (user_id)
     on conflict (user_id) do update set wins = excluded.wins, playtime = excluded.playtime, runs = excluded.runs,
-      jump = excluded.jump, airtime = excluded.airtime, speed = excluded.speed, longest = excluded.longest, counted_at = excluded.counted_at;
+      jump = excluded.jump, airtime = excluded.airtime, speed = excluded.speed, longest = excluded.longest, shortest = excluded.shortest, counted_at = excluded.counted_at;
 end
 $$;
 
@@ -1761,8 +1912,11 @@ $$;
 create or replace function public.record_of(t public.record_totals, p_stat text) returns double precision
 language sql immutable as $$
   select case p_stat when 'wins' then t.wins when 'playtime' then t.playtime when 'runs' then t.runs
-    when 'jump' then t.jump when 'airtime' then t.airtime when 'speed' then t.speed when 'longest' then t.longest end
+    when 'jump' then t.jump when 'airtime' then t.airtime when 'speed' then t.speed when 'longest' then t.longest when 'shortest' then t.shortest end
 $$;
+-- … and how good it is: more is better, except for the shortest run.
+create or replace function public.record_worth(t public.record_totals, p_stat text) returns double precision
+language sql immutable as $$ select case when p_stat = 'shortest' then -nullif(record_of(t, p_stat), 0) else record_of(t, p_stat) end $$;
 
 -- The top 25 of one record, and you. Equal values share a place.
 create or replace function public.records(p_stat text) returns json
@@ -1770,7 +1924,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   perform count_records();
   return (with r as materialized (
-      select t.user_id, record_of(t, p_stat) as value, rank() over (order by record_of(t, p_stat) desc) as rank
+      select t.user_id, record_of(t, p_stat) as value, rank() over (order by record_worth(t, p_stat) desc) as rank
       from record_totals t where record_of(t, p_stat) > 0)
     select json_build_object(
       'rows', coalesce((select json_agg(json_build_object('rank', r.rank, 'name', p.name, 'country', p.country, 'title', p.title,
@@ -1789,8 +1943,8 @@ begin
   if uid is null then return null; end if;
   perform count_records();
   return (select json_object_agg(s.stat, json_build_object('value', record_of(t, s.stat), 'rank', case when k.n < 25 then k.n + 1 end))
-    from record_totals t cross join unnest(array['wins', 'playtime', 'runs', 'jump', 'airtime', 'speed', 'longest']) s(stat)
-    cross join lateral (select count(*) as n from record_totals o where record_of(o, s.stat) > record_of(t, s.stat)) k
+    from record_totals t cross join unnest(array['wins', 'playtime', 'runs', 'jump', 'airtime', 'speed', 'longest', 'shortest']) s(stat)
+    cross join lateral (select count(*) as n from record_totals o where record_worth(o, s.stat) > record_worth(t, s.stat)) k
     where t.user_id = uid and record_of(t, s.stat) > 0);
 end
 $$;
@@ -1866,10 +2020,10 @@ grant execute on function public.friends_board(date, text, boolean), public.shar
 revoke execute on function public.streak_globe_every() from public, anon, authenticated;
 revoke execute on function public.my_coins(), public.my_streak(), public.claim_streak(), public.settle_rewards() from public, anon;
 grant execute on function public.my_coins(), public.my_streak(), public.claim_streak(), public.settle_rewards() to authenticated;
-revoke execute on function public.case_price(), public.case_pity(), public.finish_chance() from public, anon, authenticated;
-revoke execute on function public.open_case(), public.my_shop(), public.claim_bunny(), public.buy_emote(text), public.set_emote(text) from public, anon;
-grant execute on function public.open_case(), public.my_shop(), public.claim_bunny(), public.buy_emote(text), public.set_emote(text) to authenticated;
-revoke execute on function public.title_stats(uuid), public.found_shortcuts(uuid), public.day_stats(uuid, date) from public, anon, authenticated;
+revoke execute on function public.case_price(), public.epic_price(), public.finish_chance() from public, anon, authenticated;
+revoke execute on function public.open_case(boolean), public.my_shop(), public.claim_bunny(), public.buy_emote(text), public.set_emote(text) from public, anon;
+grant execute on function public.open_case(boolean), public.my_shop(), public.claim_bunny(), public.buy_emote(text), public.set_emote(text) to authenticated;
+revoke execute on function public.title_stats(uuid), public.found_shortcuts(uuid), public.day_stats(uuid, date), public.week_stats(uuid, date), public.weekly_state(uuid, boolean) from public, anon, authenticated;
 revoke execute on function public.daily_quests() from public, anon;
 grant execute on function public.daily_quests() to authenticated;
 revoke execute on function public.my_titles(), public.set_title(text), public.claim_titles() from public, anon;
@@ -1878,7 +2032,7 @@ revoke execute on function public.profile(text) from public, anon;
 grant execute on function public.profile(text) to authenticated;
 revoke execute on function public.title_shares() from public, anon;
 grant execute on function public.title_shares() to authenticated;
-revoke execute on function public.count_records(), public.record_of(public.record_totals, text) from public, anon, authenticated;
+revoke execute on function public.count_records(), public.record_of(public.record_totals, text), public.record_worth(public.record_totals, text) from public, anon, authenticated;
 revoke execute on function public.records(text), public.record_ranks(text) from public, anon;
 grant execute on function public.records(text), public.record_ranks(text) to authenticated;
 revoke execute on function public.podium() from public, anon;
@@ -2133,3 +2287,24 @@ revoke execute on function public.here() from public, anon;
 grant execute on function public.here() to authenticated;
 revoke execute on function public.my_replies(), public.seen_reply(bigint) from public, anon;
 grant execute on function public.my_replies(), public.seen_reply(bigint) to authenticated;
+
+-- The free Epic globe in the 1.5 patch note, because regular globes stopped guaranteeing an epic (user, 2027-01-01).
+-- Once per player. {ok, fresh: just given, epic: how many they have now} or {ok: false}: no name yet.
+create or replace function public.claim_epic_gift() returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  n int;
+  fresh boolean;
+begin
+  if uid is null then raise exception 'not signed in'; end if;
+  perform 1 from profiles where id = uid for update;
+  if not found then return json_build_object('ok', false); end if;
+  insert into coin_log (user_id, day, reason, amount) values (uid, date '2027-01-01', 'epic gift', 0) on conflict do nothing;
+  fresh := found;
+  update profiles set epic_globes = epic_globes + fresh::int where id = uid returning epic_globes into n;
+  return json_build_object('ok', true, 'fresh', fresh, 'epic', n);
+end
+$$;
+revoke execute on function public.claim_epic_gift() from public, anon;
+grant execute on function public.claim_epic_gift() to authenticated;

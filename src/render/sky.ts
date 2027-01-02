@@ -2,7 +2,7 @@
 // stars). It follows the camera, so it never gets nearer. Looks only.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { SKY } from '../config.ts';
+import { LIFE, SKY } from '../config.ts';
 import type { Weather } from '../track/types.ts';
 import { mulberry32 } from '../sim/math.ts';
 import { weatherLook } from './weather.ts';
@@ -10,6 +10,7 @@ import { weatherLook } from './weather.ts';
 export class Sky {
   private readonly group = new THREE.Group();
   private readonly clouds = new THREE.Group();
+  private readonly time = { value: 0 };
   private plumes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
 
   /** seed: the same sky for everyone that day. */
@@ -21,7 +22,11 @@ export class Sky {
       this.group.add(this.clouds);
       this.addClouds(w, mid, low, rand);
       if (!w.rain) this.light(w.night, look.sun);
-      if (w.night && !w.rain) this.stars(rand, top);
+      if (w.night && !w.rain) {
+        this.stars(rand, top);
+        this.aurora(rand);
+        this.addStreak();
+      }
     }
     this.group.renderOrder = -10;
     this.group.traverse((o) => {
@@ -31,8 +36,45 @@ export class Sky {
     scene.add(this.group);
   }
 
+  // A shooting star now and then, on nights with a clear sky.
+  private streak: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+  private streakAt = 0; // when the next one starts (s), or the one on now did
+  private readonly streakFrom = new THREE.Vector3();
+  private readonly streakWay = new THREE.Vector3();
+  private addStreak(): void {
+    const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 1.6, 0, 0, -1.6, 0, -1, 0, 0], 3)); // a head, and a tail to a point
+    geo.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 0.75, 0.9, 1, 0], 4));
+    this.streak = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    this.streak.visible = false;
+    this.group.add(this.streak);
+  }
+  private shoot(camera: THREE.Camera, t: number): void {
+    const S = LIFE.shootingStars, m = this.streak!, every = () => S.every[0] + Math.random() * (S.every[1] - S.every[0]);
+    if (!this.streakAt || t < this.streakAt - 60) this.streakAt = t + every();
+    const u = (t - this.streakAt) / S.time;
+    if (u < 0) return;
+    if (!m.visible) { // somewhere in front of you, falling sideways
+      const look = camera.getWorldDirection(new THREE.Vector3()), a = Math.atan2(look.x, look.z) + (Math.random() - 0.5) * 1.1, side = Math.random() < 0.5 ? -1 : 1;
+      this.streakFrom.set(Math.sin(a) * 1150, 430 + Math.random() * 330, Math.cos(a) * 1150);
+      this.streakWay.set(Math.cos(a) * side, -0.3 - Math.random() * 0.35, -Math.sin(a) * side).normalize();
+      m.visible = true;
+    }
+    if (u >= 1) {
+      m.visible = false;
+      this.streakAt = t + every();
+      return;
+    }
+    m.position.copy(this.streakFrom).addScaledVector(this.streakWay, u * 420);
+    const z = m.position.clone().normalize().negate(), x = this.streakWay.clone().addScaledVector(z, -this.streakWay.dot(z)).normalize();
+    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
+    m.scale.set(S.length * Math.min(1, u * 4), 1, 1);
+    m.material.opacity = Math.min(1, u * 8) * (1 - u) ** 0.7;
+  }
+
   update(camera: THREE.Camera, now: number): void {
+    if (this.streak) this.shoot(camera, now / 1000);
     this.group.position.copy(camera.position);
+    this.time.value = now / 1000;
     this.clouds.rotation.y = (now / 1000) * SKY.drift;
     if (this.plumes) this.plumes.material.opacity = 0.75 + 0.25 * Math.sin(now / 900) * Math.sin(now / 370); // gusts
   }
@@ -156,6 +198,43 @@ export class Sky {
     s.position.set(...S.dir).normalize().multiplyScalar(S.far);
     s.scale.setScalar(S.size * (night ? 0.6 : 1));
     this.group.add(s);
+  }
+
+  /** Northern lights: tall curtains that fold and shimmer, green at the foot, violet at the top. */
+  private aurora(rand: () => number): void {
+    const A = SKY.aurora, pos: number[] = [], uv: number[] = [], idx: number[] = [], SEG = 90;
+    for (let k = 0; k < A.curtains; k++) {
+      const from = -1.15 + 0.55 * k + rand() * 0.3, long = 1.3 + 0.7 * rand(), lift = A.up + 70 * k, tall = A.height * (0.75 + 0.5 * rand()), p1 = rand() * 6, p2 = rand() * 6;
+      for (let i = 0; i <= SEG; i++) {
+        const u = i / SEG, a = from + long * u, far = A.far - k * 60 + 60 * Math.sin(u * 15 + p1) + 28 * Math.sin(u * 37 + p2), y = lift + 60 * Math.sin(u * 5 + p2);
+        for (const v of [0, 1]) {
+          pos.push(Math.sin(a) * far, y + v * tall, Math.cos(a) * far);
+          uv.push(u * long * 9 + k * 31, v, Math.sin(Math.PI * u));
+        }
+        const b = (k * (SEG + 1) + i) * 2;
+        if (i < SEG) idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('at', new THREE.Float32BufferAttribute(uv, 3));
+    geo.setIndex(idx);
+    const c = A.colours.map((h) => new THREE.Color(h));
+    this.group.add(new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      uniforms: { uTime: this.time, uA: { value: c[0] }, uB: { value: c[1] }, uC: { value: c[2] }, uStrength: { value: A.strength } },
+      vertexShader: 'attribute vec3 at; varying vec3 vAt; uniform float uTime; void main() { vAt = at; vec3 p = position; p.x += sin(at.x * 1.3 + uTime * .25) * 22.; p.y += sin(at.x * .7 + uTime * .18) * 16.; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }',
+      fragmentShader: /* glsl */ `
+varying vec3 vAt; uniform float uTime, uStrength; uniform vec3 uA, uB, uC;
+void main() {
+  float rays = .5 + .28 * sin(vAt.x * 5.3 + uTime * .5) + .22 * sin(vAt.x * 13.7 - uTime * .8);
+  float slow = .6 + .4 * sin(vAt.x * .9 - uTime * .22);
+  float v = vAt.y, body = smoothstep(0., .1, v) * pow(1. - v, 1.5 + 1.2 * (1. - rays));
+  vec3 col = v < .35 ? mix(uA, uB, v / .35) : mix(uB, uC, (v - .35) / .65);
+  gl_FragColor = vec4(col, body * (.35 + .65 * rays) * slow * smoothstep(0., .25, vAt.z) * uStrength);
+  #include <colorspace_fragment>
+}`,
+      transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    })));
   }
 
   private stars(rand: () => number, top: THREE.Color): void {

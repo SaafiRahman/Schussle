@@ -7,6 +7,7 @@ import { logNote, type NoteView, type Reply } from './net/online.ts';
 import { PATCH_NOTES, type PatchNote } from './patchNotes.ts';
 
 const SEEN_KEY = 'skidle.newsSeen'; // id of the newest patch note this player has seen (the popup)
+const GIFT_KEY = 'skidle.noteGift'; // id of the note whose gift this player claimed ('open ' + id: opened the note, not claimed yet)
 const READ_KEY = 'skidle.newsRead'; // ids of every note opened (JSON list); ids up to SEEN_KEY count as read too
 
 export interface NewsUI {
@@ -41,6 +42,10 @@ export function setupNews(opts: {
   /** Our answers to their feedback (src/feedback.ts), and opening one. */
   replies: () => Reply[];
   openReply: (id: number) => void;
+  /** Claim the gift in a note (PatchNote.gift). name: they have no name yet; null: offline. */
+  claimGift: () => Promise<'ok' | 'name' | null>;
+  openGift: () => void;
+  globe: string; // the Epic globe's picture
 }): NewsUI {
   const root = document.getElementById('news')!;
   const card = root.querySelector<HTMLElement>('.card')!;
@@ -83,8 +88,32 @@ export function setupNews(opts: {
     `<section class="news-entry"><span class="eyebrow">${big ? "What's new · " : ''}${n.version ? `v${esc(n.version)} · ` : ''}${esc(n.date)}</span>` +
     `<${big ? 'h2 id="news-title"' : 'h3'}>${esc(n.title)}</${big ? 'h2' : 'h3'}>` +
     (n.tldr ? `<p class="news-tldr"><b>TL;DR</b>${esc(n.tldr)}</p>` : '') +
+    (n.gift ? `<div class="news-gift">${opts.globe}<span><b>Free Epic globe</b><small>${esc(n.gift)}</small></span><button type="button" id="news-gift"></button></div>` : '') +
     (n.message ?? []).map((p) => `<p>${esc(p)}</p>`).join('') +
     (n.notes.length ? `<div class="news-changes"><b>What's changed</b><ul>${n.notes.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '') + '</section>';
+
+  // The gift in a note: claimed with its button or by leaving the note. If that didn't get through (they closed the
+  // tab, were offline or had no name yet), the next menu claims it.
+  let gift: PatchNote | null = null; // on screen and not claimed yet
+  let claiming = false;
+  const claimed = (n: PatchNote) => opts.stored(GIFT_KEY) === n.id;
+  function showGift(n: PatchNote): void {
+    const b = card.querySelector<HTMLButtonElement>('#news-gift');
+    if (b) b.textContent = claimed(n) ? 'Open it' : 'Claim';
+  }
+  async function claim(n: PatchNote): Promise<void> {
+    if (claiming) return;
+    claiming = true;
+    const r = await opts.claimGift();
+    claiming = false;
+    if (r === 'ok') {
+      opts.store(GIFT_KEY, n.id);
+      gift = null;
+    }
+    showGift(n);
+    const line = card.querySelector('.news-gift small');
+    if (line && r !== 'ok') line.textContent = r === 'name' ? "Post a time with a name and it's yours." : "Couldn't claim it. Check your connection and try again.";
+  }
 
   // How long a note is on screen, and whether its last line was reached (counted for the daily report).
   const MAX_SECONDS = 300; // someone who walked away
@@ -117,9 +146,18 @@ export function setupNews(opts: {
       (n.discord ? `<a class="social-discord" href="${SOCIALS.discord}" target="_blank" rel="noopener">Join the Discord</a>` : '') +
       '<button id="news-ok" class="cta" type="button"><span>GOT IT</span><kbd class="keys">Space</kbd></button>' +
       (PATCH_NOTES.length > 1 ? '<button id="news-all" class="popup-skip" type="button">All updates</button>' : '');
+    gift = n.gift && !claimed(n) ? n : null;
+    if (gift) opts.store(GIFT_KEY, `open ${n.id}`);
+    showGift(n);
+    card.querySelector('#news-gift')?.addEventListener('click', () => {
+      if (!claimed(n)) return void claim(n);
+      close(true);
+      opts.openGift();
+    });
     card.querySelector('#news-ok')!.addEventListener('click', () => close(true));
     card.querySelector('#news-all')?.addEventListener('click', () => {
       sendView('all');
+      if (gift) void claim(gift);
       root.hidden = true;
       openMenu();
     });
@@ -167,11 +205,14 @@ export function setupNews(opts: {
   function close(ok = false): void {
     if (root.hidden || root.classList.contains('leaving')) return;
     sendView(ok ? 'ok' : 'close');
+    if (gift) void claim(gift);
     opts.leave(root);
   }
 
   return {
     maybeShow() {
+      const owed = root.hidden && PATCH_NOTES.find((n) => n.gift && opts.stored(GIFT_KEY) === `open ${n.id}`);
+      if (owed) void claim(owed);
       if (!unseen() || retry || newest.quiet) return; // a quiet note: the red dot on the bell only
       if (opts.newHere()) return markSeen();
       // Something else may be on screen (the menu still sliding in, another popup): try again for a while.

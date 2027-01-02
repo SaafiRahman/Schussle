@@ -14,6 +14,7 @@ export type TitleStat = 'bunny' | 'days' | 'streak' | 'golds' | 'top10' | 'podiu
   | 'pastrecord' // past mountains whose winning time you beat later (within the free days)
   | 'live' | 'livewins' | 'liveseconds' | 'livefirstout' | 'livepartywins' | 'livestreak' | 'liveset' // public live matches, and the skins won in them
   | 'last' // last of the day, 10+ players
+  | 'wildlife_menace' // kept in title_gifts like the hand-given ones, but the game asks for it (claim_wildlife_menace)
   | 'dead_heat' | 'silver_lining' | 'contributor'; // given by hand (title_gifts in schema.sql)
 /** A title's tier: the case rarities, and 'secret' above legendary (given by hand for one moment, or a surprise). */
 export type TitleRarity = Rarity | 'secret';
@@ -75,6 +76,7 @@ const STAT_UNIT: Record<TitleStat, [string, string]> = {
   livestreak: ['live win in a row', 'live wins in a row'],
   liveset: ['piece', 'pieces'],
   last: ['last place', 'last places'],
+  wildlife_menace: ['animal chased', 'animals chased'],
   dead_heat: ['shared win', 'shared wins'],
   silver_lining: ['shared 2nd place', 'shared 2nd places'],
   contributor: ['idea in the game', 'ideas in the game'],
@@ -128,6 +130,7 @@ export const TITLES: Title[] = [
   { id: 'history_maker', name: 'History Maker', rarity: 'legendary', coins: 300, stat: 'pastrecord', goal: 5, how: "Beat the winning time on 5 past mountains" },
   // Secret: only the players who have it see it. Scenic Route is earned (a player's idea, Łettuce, 2026-12-26); the rest are given by hand, for one moment.
   { id: 'scenic_route', name: 'Scenic Route', rarity: 'secret', coins: 150, stat: 'last', goal: 1, how: 'Finish a day in last place (10+ players)', secret: true },
+  { id: 'wildlife_menace', name: 'Wildlife Menace', rarity: 'secret', coins: 50, stat: 'wildlife_menace', goal: 1, how: 'Tried to run over 10 animals', secret: true }, // LIFE.animals.charge (user's idea, 2027-01-01)
   { id: 'dead_heat', name: 'Dead Heat', rarity: 'secret', coins: 150, stat: 'dead_heat', goal: 1, how: 'Shared first place on Dec 20, 2026', secret: true },
   { id: 'silver_lining', name: 'Silver Lining', rarity: 'secret', coins: 150, stat: 'silver_lining', goal: 1, how: 'Shared second place on Dec 28, 2026', secret: true }, // squirtle and Big BERT, 0.0000004 s apart
   { id: 'contributor', name: 'Contributor', rarity: 'secret', coins: 150, stat: 'contributor', goal: 1, how: 'Had an idea that made it into the game', secret: true }, // npm run gift, when a player's feedback is added

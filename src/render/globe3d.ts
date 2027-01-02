@@ -53,6 +53,15 @@ export class Globe3D {
   private readonly canvas: HTMLCanvasElement;
   private readonly glass = new THREE.Group(); // rim, shine, outline, cracks: hidden once it bursts
   private readonly rimTint: THREE.Color;
+  private readonly foot: THREE.MeshToonMaterial[];
+  private glassColour = 0xbfe0ff; // (an Epic globe's is violet)
+  /** An Epic globe: a purple foot and violet glass. */
+  setEpic(on: boolean): void {
+    this.foot[0].color.set(on ? 0x7a35d6 : 0xd8372c);
+    this.foot[1].color.set(on ? 0x3c1675 : 0x7d1d16);
+    this.glassColour = on ? 0xcfa8ff : 0xbfe0ff;
+    this.rimTint.set(this.glassColour);
+  }
   private readonly crackCore: THREE.Mesh;
   private readonly crackGlow: THREE.Mesh;
   private crackEnds: number[] = [];
@@ -99,6 +108,7 @@ export class Globe3D {
     const collar = outlined(new THREE.CylinderGeometry(0.86, 0.95, 0.14, 32), toon(0x7d1d16), 0.02);
     collar.position.y = 0.6;
     this.base.add(plinth, band, collar);
+    this.foot = [plinth.material as THREE.MeshToonMaterial, collar.material as THREE.MeshToonMaterial];
     this.root.add(this.base);
 
     // Inside: a snowy mound, three of the game's pines, a rock and a tiny skier.
@@ -381,7 +391,7 @@ export class Globe3D {
     this.shardMesh.visible = false;
     this.showCracks(0);
     this.light.intensity = 0;
-    this.rimTint.set(0xbfe0ff);
+    this.rimTint.set(this.glassColour);
     for (let i = 0; i < FLAKES; i++) this.respawn(i, true);
     if (pop) this.appearAt = performance.now();
   }
@@ -467,7 +477,7 @@ export class Globe3D {
     (this.crackCore.material as THREE.MeshBasicMaterial).color.copy(this.tint).lerp(white, 0.5);
     this.light.color.copy(this.tint);
     this.light.intensity = lvl * 8 * pulse * swell;
-    this.rimTint.set(0xbfe0ff).lerp(this.tint, Math.min(0.85, lvl * 0.7 + this.hush * 0.3));
+    this.rimTint.set(this.glassColour).lerp(this.tint, Math.min(0.85, lvl * 0.7 + this.hush * 0.3));
     // Rocking: none while gliding, builds through the shake, then harder with each crack plus a jolt; dead still at the end.
     if (t < SETTLE) return 0;
     if (t < shakeEnd) return 0.04 + 0.15 * ((t - SETTLE) / (shakeEnd - SETTLE)) ** 1.5;

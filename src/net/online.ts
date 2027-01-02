@@ -158,6 +158,13 @@ export async function postRuns(day: string, track: string, runs: SentRun[], { bo
     return null;
   }
 }
+/** Your run has started: what you pressed so far, as a fingerprint. The server notes the time, so it can tell a run skied in slow motion. */
+export async function markRun(inputs: number[]): Promise<void> {
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', Uint8Array.from(inputs));
+    await rpc('mark_run', { p_ticks: inputs.length, p_hash: [...new Uint8Array(digest).slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('') });
+  } catch { /* the run counts all the same */ }
+}
 /** Post one finished run: your standing, or null if it didn't get on the board. */
 export async function submitRun(day: string, track: string, inputs: number[], loadout: unknown, device?: 'pc' | 'mobile'): Promise<Standing | null> {
   const r = await postRuns(day, track, [{ id: `best-${Date.now().toString(36)}`, inputs, device }], { board: { loadout } });
@@ -169,8 +176,8 @@ export function myCoins(): Promise<number | null> {
   return rpc<number | null>('my_coins');
 }
 
-/** The case items you own (item keys, e.g. helmet.viking) and your pity count. Null if offline. */
-export function myShop(): Promise<{ items: string[]; finishes?: string[]; pity: number | null; free?: number | null; supporter?: boolean; emotes?: string[]; emote?: string | null } | null> {
+/** The case items you own (item keys, e.g. helmet.viking) and your free globes. Null if offline. */
+export function myShop(): Promise<{ items: string[]; finishes?: string[]; free?: number | null; epic?: number | null; supporter?: boolean; emotes?: string[]; emote?: string | null } | null> {
   return rpc('my_shop');
 }
 
@@ -200,10 +207,11 @@ export async function buyPack(): Promise<{ url: string } | { error: string }> {
 
 /** Open a case (the server rolls and pays). error: 'coins' (not enough), 'name' (pick a name first), 'empty'. */
 export type CaseResult =
-  | { ok: true; item: string; rarity: string; finish?: string | null; had?: boolean; duplicate: boolean; refund: number; coins: number; pity: number; free?: number }
+  | { ok: true; item: string; rarity: string; finish?: string | null; had?: boolean; duplicate: boolean; refund: number; coins: number; free?: number; epic?: number }
   | { ok: false; error: string; coins: number | null };
-export function openCase(): Promise<CaseResult | null> {
-  return rpc<CaseResult>('open_case');
+/** epic: an Epic globe (only epics and legendaries). */
+export function openCase(epic = false): Promise<CaseResult | null> {
+  return rpc<CaseResult>('open_case', epic ? { p_epic: true } : undefined);
 }
 
 /** Today's quests and your progress; also pays what you've finished (rewards: just paid, globe: just
@@ -212,8 +220,11 @@ export interface DailyQuests {
   quests: { stat: QuestStat; goal: number; coins: number; have: number; done: boolean }[];
   rewards: { stat: QuestStat; goal: number; amount: number }[];
   globe: boolean;
+  /** This week's, the same way. days: how many are left, today included. Missing: a database without them yet. */
+  weekly?: Pick<DailyQuests, 'quests' | 'rewards' | 'globe'> & { days: number };
   named: boolean;
   free: number; // globes to open without paying
+  epic?: number; // … and Epic globes
   coins: number | null;
 }
 export function dailyQuests(): Promise<DailyQuests | null> {
@@ -223,6 +234,14 @@ export function dailyQuests(): Promise<DailyQuests | null> {
 /** The bunny hill's reward (a title and a free globe, once per player). Null: offline, or a database without it yet. */
 export function claimBunny(): Promise<{ ok: true; fresh: boolean; free: number } | { ok: false; error: string } | null> {
   return rpc('claim_bunny');
+}
+
+/** The Wildlife Menace title (the game counts the animals). Null: offline, or a database without it yet. */
+export function claimEpicGift(): Promise<{ ok: boolean; fresh?: boolean; epic?: number } | null> {
+  return rpc('claim_epic_gift');
+}
+export function claimWildlifeMenace(): Promise<{ ok: boolean } | null> {
+  return rpc('claim_wildlife_menace');
 }
 
 /** Your title stats, the titles you've earned (ids) and the one you show. */
@@ -339,7 +358,7 @@ export function claimTitles(): Promise<{ rewards: Reward[]; coins: number | null
 }
 
 /** How many players there are and how many own each title (recounted by the server at most hourly). */
-export type RecordStat = 'wins' | 'playtime' | 'runs' | 'jump' | 'airtime' | 'speed' | 'longest';
+export type RecordStat = 'wins' | 'playtime' | 'runs' | 'jump' | 'airtime' | 'speed' | 'longest' | 'shortest';
 export interface RecordRow { rank: number; name: string; country?: string | null; title?: string | null; supporter?: boolean; value: number; me: boolean }
 /** The top 25 of an all-time record, and your own place on it (null: nothing yet). */
 export function records(stat: RecordStat): Promise<{ rows: RecordRow[]; me: { rank: number; value: number } | null } | null> {
@@ -516,6 +535,7 @@ export interface LivePlayer {
   // best: this round's; top: the whole match's
   i: number; me?: true; name: string; bot?: true; title?: string; supporter?: true;
   best?: number; top?: number; finished: number; place?: number; why?: 'cut' | 'left'; coins?: number; globes?: number;
+  prize?: 'half' | 'party' | 'new'; // yours only: why the prizes were small or none
   piece?: string; points?: number; // yours only: the piece of the set it gave, or points towards the next
   came?: number; // joined while it was running, after this many rounds …
   share?: [number, number]; // … and once it's over (yours only): the rounds you played, of how many. Prizes are that share
