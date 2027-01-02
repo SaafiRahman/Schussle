@@ -200,6 +200,7 @@
         <div id="race-right">
           <button id="restart" class="keypill" type="button" aria-label="Restart"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4.5 9M4.5 4v5h5"/></svg><kbd data-key="restart">R</kbd><span>Restart</span></button>
           <button id="respawn" class="keypill" type="button" aria-label="Back to last gate"><kbd data-key="respawn">⌫</kbd><span>Last gate</span></button>
+          <button id="fly-back" class="round touch-only" type="button" aria-label="Back to last gate, at speed"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M11.5 6v12L3.5 12zM20.5 6v12l-8-6z"/></svg></button>
           <button id="pause-button" class="round" type="button" aria-label="Pause"><i></i><i></i></button>
         </div>
         <!-- Countdown (10a / 11b) -->
@@ -577,12 +578,14 @@
                 <div class="how-key"><span><kbd data-key="carve">S</kbd></span><b>Carve</b><small>tighter turns, slower</small></div>
                 <div class="how-key"><span><kbd data-key="restart">R</kbd></span><b>Restart</b><small>from the top</small></div>
                 <div class="how-key"><span><kbd data-key="respawn">⌫</kbd></span><b>Go back</b><small>to the last gate</small></div>
+                <div class="how-key"><span><kbd data-key="fly">F</kbd></span><b>Fly back</b><small>to it, at speed</small></div>
               </div>
               <div class="touch-only how-keys">
                 <div class="how-key"><span><kbd>◀</kbd><kbd>▶</kbd></span><b>Steer</b><small>left thumb</small></div>
                 <div class="how-key"><span><kbd>Tuck</kbd></span><b>Faster</b><small>wider turns</small></div>
                 <div class="how-key"><span><kbd>Carve</kbd></span><b>Tighter turns</b><small>but slower</small></div>
                 <div class="how-key"><span><kbd>⌫</kbd></span><b>Go back</b><small>to the last gate</small></div>
+                <div class="how-key"><span><kbd><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M11.5 6v12L3.5 12zM20.5 6v12l-8-6z"/></svg></kbd></span><b>Fly back</b><small>to it, at speed</small></div>
               </div>
             </div>
             <div>
@@ -693,6 +696,7 @@
               <div><b>Tuck</b><span>Go faster, turn wider</span></div>
               <div><b>Carve</b><span>Turn tighter, slow down</span></div>
               <div><b>⌫ top-left</b><span>Back to last gate</span></div>
+              <div><b><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M11.5 6v12L3.5 12zM20.5 6v12l-8-6z"/></svg> next to it</b><span>The same, at speed</span></div>
             </div>
             <div id="settings-account-head" class="card-head sep" hidden>ACCOUNT</div>
             <div id="settings-account" class="set-row" hidden><span>Your progress<small class="sub" id="settings-account-sub">Only on this device</small></span><button id="settings-account-go" class="set-go" type="button">Save or sign in</button></div>

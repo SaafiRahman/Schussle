@@ -65,6 +65,11 @@ export class Input {
         e.preventDefault();
         return;
       }
+      if (el?.closest('#fly-back')) {
+        if (e.type === 'touchstart') this.fly = true;
+        e.preventDefault();
+        return;
+      }
       if (el?.closest('#restart')) {
         if (e.type === 'touchstart') onRestart();
         e.preventDefault();
@@ -87,6 +92,7 @@ export class Input {
     }
     document.getElementById('restart')?.addEventListener('click', () => onRestart());
     document.getElementById('respawn')?.addEventListener('click', () => (this.respawn = true));
+    document.getElementById('fly-back')?.addEventListener('click', () => (this.fly = true));
   }
 
   // How the current run is being played: ticks with a key down vs a thumb on the screen.

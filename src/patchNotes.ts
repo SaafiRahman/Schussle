@@ -31,7 +31,7 @@ export const PATCH_NOTES: PatchNote[] = [
       'If a mountain has something you have not seen before, How to play explains it (the ? on the menu).',
       'Weekly quests: finish all three for a free Epic globe. It always has an epic or a legendary inside, and you can buy one with coins too.',
       'Regular snow globes no longer guarantee an epic within 10 globes.',
-      'Fly back to the last gate: go back at speed instead of from a standstill. The key is in Settings, and the button is on the pause screen.',
+      'Fly back to the last gate: go back at speed instead of from a standstill. On a phone, tap the two arrows at the top of the screen. On a computer, press F.',
       'If your device struggles, lower the graphics in Settings. There is a new Medium setting too.',
       'There is also a new secret title to find.',
       "Today's mountain and your past times are unchanged.",

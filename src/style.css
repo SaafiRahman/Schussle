@@ -679,6 +679,8 @@ a.set-go { text-decoration: none; }
   #race-right :is(#restart, #respawn, .round) { width: 44px; height: 44px; padding: 0 !important; justify-content: center; border-radius: 50%; }
   #race-right :is(#restart, #respawn) > span, #restart kbd { display: none; }
   #restart svg { display: block; }
+  #race-right #fly-back { align-items: center; color: var(--ink); }
+  #race:has(#coach:not([hidden])) #fly-back { display: none !important; } /* (the bunny hill teaches the other one) */
   #void-note { text-align: center; text-wrap: balance; }
   #hud[data-void] #race-right #respawn { color: #fff; }
   #race-right #respawn kbd { background: none !important; color: inherit !important; font-size: 17px; padding: 0; }
@@ -902,6 +904,7 @@ a.set-go { text-decoration: none; }
   #respawn span { display: none; }
   #respawn kbd { background: none; color: var(--ink); font-size: 17px; padding: 0; }
   #race-right .round { width: 44px; height: 44px; }
+  #race-right #fly-back { position: absolute; left: 0; top: 52px; } /* (under the other one: beside it there's no room for the timer) */
   #hud[data-void] #respawn { display: flex; background: var(--red) !important; border-color: var(--red); animation: beckon 1.1s ease-in-out infinite; }
   #hud[data-void] #respawn kbd { color: #fff; }
   #void-back { display: none !important; }
@@ -2175,7 +2178,7 @@ a.set-go { text-decoration: none; }
 .lr-out b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 900 38px/1.1 var(--display); opacity: 0.85; }
 :is(.lr-out, .live-pop header) mark { position: absolute; right: -26px; top: 50%; padding: 1px 14px 3px; border: 4px solid #fff; border-radius: 8px; transform: translateY(-50%) rotate(-10deg); background: var(--red); color: #fff; font: italic 900 38px/1 var(--display); text-transform: uppercase; box-shadow: 0 6px 18px rgba(120, 8, 20, 0.45); animation: lr-stamp 0.32s 0.22s cubic-bezier(0.3, 0, 0.3, 1) backwards; }
 @keyframes lr-stamp { from { transform: translateY(-50%) rotate(8deg) scale(3.2); opacity: 0; } 70% { transform: translateY(-50%) rotate(-10deg) scale(0.9); opacity: 1; } }
-#hud[data-live-wait] #race-right > :is(#restart, #respawn) { opacity: 0.4; pointer-events: none; }
+#hud[data-live-wait] #race-right > :is(#restart, #respawn, #fly-back) { opacity: 0.4; pointer-events: none; }
 
 /* The match's cards: a pale top with slanted stripes, gold if you won and red if you're out */
 .live-pop .card { position: relative; }
@@ -2312,7 +2315,7 @@ a.set-go { text-decoration: none; }
 #live-watch b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 900 25px/1.1 var(--display); }
 #live-watch em { font: 700 14px var(--body); font-variant-numeric: tabular-nums; }
 #hud #live-watch button { width: 48px; height: 56px; border-radius: 12px; background: var(--yellow); font: 900 30px/1 var(--display); }
-#hud[data-watching] :is(#pads, #speedo, #timer, #gates, #hint, #restart, #respawn, #split, #landing, #popup, #flash, #snow) { visibility: hidden; }
+#hud[data-watching] :is(#pads, #speedo, #timer, #gates, #hint, #restart, #respawn, #fly-back, #split, #landing, #popup, #flash, #snow) { visibility: hidden; }
 /* The results stand beside the winner. */
 #live-stage { position: absolute; left: 4%; right: 520px; top: 8%; bottom: 8%; pointer-events: none; }
 .live-pop.results { place-items: center end; padding-right: 5vw; background: linear-gradient(90deg, transparent 40%, rgba(12, 32, 84, 0.3)); }
