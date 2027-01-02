@@ -1429,6 +1429,7 @@ language sql stable security definer set search_path = public as $$
     'top50', count(*) filter (where n >= 4 and rk <= ceil(n * 0.5)),
     'top25', count(*) filter (where n >= 8 and rk <= ceil(n * 0.25)),
     'last', count(*) filter (where n >= 10 and rk = n),                 -- secret title: Scenic Route
+    'middle', count(*) filter (where n >= 11 and rk * 2 - 1 = n and day >= date '2027-01-01'), -- secret: Average Joe
     'seconds', count(*) filter (where n >= 5 and rk = 2),
     'photo', count(*) filter (where n >= 5 and rk = 2 and time - ahead < 0.1),
     'runaway', count(*) filter (where n >= 5 and rk = 1 and behind - time > 0.5),
@@ -1458,6 +1459,12 @@ language sql stable security definer set search_path = public as $$
     'mostcrashes', coalesce(max(f.crashes), 0),
     'tourist', count(distinct f.day) filter (where f.past))
     from run_stats f join day_medals m on m.day = f.day and m.track = f.track where f.user_id = uid and f.finished)
+  || jsonb_build_object( -- secret ones. Times as the game shows them: 3 decimals. Only what happens after they came out (2027-01-01
+    -- 20:20 Phoenix time) counts, so 60 players didn't get one at once (user: quietly)
+    'sevens', (select count(*) from run_stats where user_id = uid and finished and created_at > timestamptz '2027-01-01 20:20-07' and time > 0 and round(time::numeric, 3) % 1 = 0.777),
+    'sametime', (select count(*) from (select 1 from run_stats where user_id = uid and finished and time > 0
+      group by track, round(time::numeric, 3) having count(distinct hash) > 1 and max(created_at) > timestamptz '2027-01-01 20:20-07') x),
+    'sameskin', coalesce((select max(c) from (select count(*) as c from case_log where user_id = uid group by item having max(opened_at) > timestamptz '2027-01-01 20:20-07') x), 0))
   || jsonb_build_object(
     'hours', (select coalesce(sum(ticks), 0) / 216000 from run_stats where user_id = uid),
     'dayruns', coalesce((select max(c) from (select count(*) as c from run_stats where user_id = uid and not past group by day) x), 0))

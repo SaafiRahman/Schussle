@@ -6,6 +6,11 @@ updated: 2026-12-30
 
 Dated log: decision, options considered, why. Newest first.
 
+## 2027-01-01: Four more secret titles, without a patch note
+- Average Joe (exact middle of a day, 11+ players), Deja Vu (same time twice on a mountain), Jackpot (time ending in .777), Not Again (same skin 5 times from globes); 100 coins each. They count from release on: with past runs 60 players would have got one at once, and the user wants it quiet. Dropped by the user: Sunday Driver, Boomerang. Each has its own dark plate (user: "they all have the same design, they dont need to be").
+- No more twinkling dots on legendary and secret titles (uneven since Dec 12; the user: "no dots, they are animated anyways").
+- The user wants to see new titles before they're added to the game.
+
 ## 2027-01-01: Epic globes, and better weekly quests
 - User: "50 is really low, and the reward should be better, maybe a random epic+ snowglobe … just make it way more expensive".
 - **Epic globe**: always epic (90%) or legendary (10%), 1,500 coins (`CASES.epicPrice`), no duplicates until you own every one of that rarity. Coins only, as the money rules say.

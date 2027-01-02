@@ -33,7 +33,7 @@ export const PATCH_NOTES: PatchNote[] = [
       'Regular snow globes no longer guarantee an epic within 10 globes.',
       'Fly back to the last gate: go back at speed instead of from a standstill. On a phone, tap the two arrows at the top of the screen. On a computer, press F.',
       'If your device struggles, lower the graphics in Settings. There is a new Medium setting too.',
-      'There is also a new secret title to find.',
+      'There are also new secret titles to find.',
       "Today's mountain and your past times are unchanged.",
     ],
   },

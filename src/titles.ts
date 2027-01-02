@@ -14,6 +14,7 @@ export type TitleStat = 'bunny' | 'days' | 'streak' | 'golds' | 'top10' | 'podiu
   | 'pastrecord' // past mountains whose winning time you beat later (within the free days)
   | 'live' | 'livewins' | 'liveseconds' | 'livefirstout' | 'livepartywins' | 'livestreak' | 'liveset' // public live matches, and the skins won in them
   | 'last' // last of the day, 10+ players
+  | 'middle' | 'sametime' | 'sevens' | 'sameskin' // more secret ones (2027-01-01)
   | 'wildlife_menace' // kept in title_gifts like the hand-given ones, but the game asks for it (claim_wildlife_menace)
   | 'dead_heat' | 'silver_lining' | 'contributor'; // given by hand (title_gifts in schema.sql)
 /** A title's tier: the case rarities, and 'secret' above legendary (given by hand for one moment, or a surprise). */
@@ -76,6 +77,10 @@ const STAT_UNIT: Record<TitleStat, [string, string]> = {
   livestreak: ['live win in a row', 'live wins in a row'],
   liveset: ['piece', 'pieces'],
   last: ['last place', 'last places'],
+  middle: ['day in the exact middle', 'days in the exact middle'],
+  sametime: ['time repeated', 'times repeated'],
+  sevens: ['time ending in .777', 'times ending in .777'],
+  sameskin: ['of the same skin', 'of the same skin'],
   wildlife_menace: ['animal chased', 'animals chased'],
   dead_heat: ['shared win', 'shared wins'],
   silver_lining: ['shared 2nd place', 'shared 2nd places'],
@@ -131,6 +136,11 @@ export const TITLES: Title[] = [
   // Secret: only the players who have it see it. Scenic Route is earned (a player's idea, Łettuce, 2026-12-26); the rest are given by hand, for one moment.
   { id: 'scenic_route', name: 'Scenic Route', rarity: 'secret', coins: 150, stat: 'last', goal: 1, how: 'Finish a day in last place (10+ players)', secret: true },
   { id: 'wildlife_menace', name: 'Wildlife Menace', rarity: 'secret', coins: 50, stat: 'wildlife_menace', goal: 1, how: 'Tried to run over 10 animals', secret: true }, // LIFE.animals.charge (user's idea, 2027-01-01)
+  // Four more, added without telling anyone (user, 2027-01-01). Only what happens from then on counts (schema.sql).
+  { id: 'average_joe', name: 'Average Joe', rarity: 'secret', coins: 100, stat: 'middle', goal: 1, how: 'Finish a day exactly in the middle (11+ players)', secret: true },
+  { id: 'deja_vu', name: 'Déjà Vu', rarity: 'secret', coins: 100, stat: 'sametime', goal: 1, how: 'Finish a mountain twice in exactly the same time', secret: true },
+  { id: 'jackpot', name: 'Jackpot', rarity: 'secret', coins: 100, stat: 'sevens', goal: 1, how: 'Finish a run with a time ending in .777', secret: true },
+  { id: 'not_again', name: 'Not Again', rarity: 'secret', coins: 100, stat: 'sameskin', goal: 5, how: 'Get the same skin from a snow globe 5 times', secret: true },
   { id: 'dead_heat', name: 'Dead Heat', rarity: 'secret', coins: 150, stat: 'dead_heat', goal: 1, how: 'Shared first place on Dec 20, 2026', secret: true },
   { id: 'silver_lining', name: 'Silver Lining', rarity: 'secret', coins: 150, stat: 'silver_lining', goal: 1, how: 'Shared second place on Dec 28, 2026', secret: true }, // squirtle and Big BERT, 0.0000004 s apart
   { id: 'contributor', name: 'Contributor', rarity: 'secret', coins: 150, stat: 'contributor', goal: 1, how: 'Had an idea that made it into the game', secret: true }, // npm run gift, when a player's feedback is added

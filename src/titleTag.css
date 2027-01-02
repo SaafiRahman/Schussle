@@ -11,15 +11,11 @@
 .tt.epic { --i: #fff; --e: rgba(255, 255, 255, 0.4); --g: rgba(90, 40, 160, 0.35); }
 .tt:is(.legendary, .secret) { padding: 0.3em 0.7em 0.3em 0.5em; }
 
-/* A glint runs across the epic and legendary ones; legendary plates also move and twinkle. */
+/* A glint runs across the epic and legendary ones; legendary plates also move. */
 .tt:is(.epic, .legendary, .secret)::after { content: ''; position: absolute; z-index: 1; inset: 0; pointer-events: none; transform: translateX(-110%);
   background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.65) 50%, transparent 65%); animation: tt-glint 5s ease-in-out infinite; }
 .tt:is(.legendary, .secret)::after { animation-duration: 3s; }
-.tt:is(.legendary, .secret)::before { content: ''; position: absolute; z-index: -1; inset: 0; pointer-events: none;
-  background: radial-gradient(circle at 3% 72%, #fff 0 0.07em, transparent 0.13em), radial-gradient(circle at 98% 74%, #fff 0 0.06em, transparent 0.12em), radial-gradient(circle at 96% 24%, #fff 0 0.06em, transparent 0.12em);
-  animation: tt-twinkle 1.6s ease-in-out infinite alternate; }
 @keyframes tt-glint { 0%, 55% { transform: translateX(-110%); } 100% { transform: translateX(110%); } }
-@keyframes tt-twinkle { from { opacity: 0.15; } to { opacity: 1; } }
 @keyframes tt-flow { to { background-position: 200% 0; } }
 
 /* Epic */
@@ -50,10 +46,25 @@
 .tt.t-silver_lining svg { color: #e6edf7; }
 .tt.t-scenic_route svg { color: #8dffb0; }
 .tt.t-contributor svg { color: #ffe66b; }
+/* Secret ones with a plate of their own, all near-black (2027-01-01). */
+/* Average Joe: plain grey, split exactly in the middle, and it doesn't even move. */
+.tt.t-average_joe { --p: linear-gradient(90deg, #1b1e26 50%, #373c49 50%); --i: #e9ecf2; --e: #8d95a6; --g: rgba(60, 66, 80, 0.5); background-size: 100% 100%; animation: none; text-shadow: none; }
+.tt.t-average_joe svg { color: #b9c1d0; filter: none; }
+/* Deja Vu: everything twice. */
+.tt.t-deja_vu { --p: linear-gradient(90deg, #04191f, #0b5560, #04191f, #0b5560, #04191f); --i: #eafffd; --e: #4fe3dc; --g: rgba(40, 200, 200, 0.6); text-shadow: 0.13em 0.07em 0 rgba(63, 235, 225, 0.5); }
+.tt.t-deja_vu svg { color: #7ffaf0; filter: drop-shadow(0.13em 0.07em 0 rgba(63, 235, 225, 0.45)); }
+/* Jackpot: black and red, gold lights. */
+.tt.t-jackpot { --p: linear-gradient(90deg, #120306, #7d0c1c, #120306, #7d0c1c, #120306); --i: #ffd95c; --e: #ffc21a; --g: rgba(255, 170, 30, 0.6); text-shadow: 0 0 0.35em rgba(255, 180, 40, 0.7); animation-duration: 3.5s; }
+.tt.t-jackpot svg { color: #ff5a5a; width: 1.05em; height: 1.05em; filter: drop-shadow(0 0 0.15em rgba(255, 90, 90, 0.9)); }
+/* Not Again: a gloomy night, and it's snowing. */
+.tt.t-not_again { --p: radial-gradient(circle at 8% 20%, rgba(255, 255, 255, 0.5) 0 0.05em, transparent 0.08em), radial-gradient(circle at 27% 70%, rgba(255, 255, 255, 0.4) 0 0.035em, transparent 0.065em), radial-gradient(circle at 41% 35%, rgba(255, 255, 255, 0.45) 0 0.045em, transparent 0.075em), radial-gradient(circle at 58% 88%, rgba(255, 255, 255, 0.5) 0 0.05em, transparent 0.08em), radial-gradient(circle at 73% 12%, rgba(255, 255, 255, 0.4) 0 0.035em, transparent 0.065em), radial-gradient(circle at 90% 55%, rgba(255, 255, 255, 0.45) 0 0.045em, transparent 0.075em), linear-gradient(180deg, #0d1426, #2c4066); --i: #dbe8ff; --e: #7f9fd6; --g: rgba(60, 95, 165, 0.6);
+  background-size: 3.7em 1.8em, 3.7em 1.8em, 3.7em 1.8em, 3.7em 1.8em, 3.7em 1.8em, 3.7em 1.8em, 100% 100%; animation: tt-snow 3s linear infinite; text-shadow: 0 0 0.3em rgba(10, 18, 40, 0.9); }
+.tt.t-not_again svg { color: #9fc6ff; filter: none; }
+@keyframes tt-snow { to { background-position: 0 1.8em, 0 1.8em, 0 1.8em, 0 1.8em, 0 1.8em, 0 1.8em, 0 0; } }
 
 .tt.locked { filter: grayscale(0.85); opacity: 0.6; }
-.tt.locked, .tt.locked::before, .tt.locked::after { animation: none !important; }
-@media (prefers-reduced-motion: reduce) { .tt, .tt::before, .tt::after { animation: none !important; } }
+.tt.locked, .tt.locked::after { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .tt, .tt::after { animation: none !important; } }
 
 /* Where they sit */
 .board-row .name .tt { margin-left: 9px; font-size: 14px; }
